@@ -353,6 +353,8 @@ def roles(identity, remove=None):
         return
     require(len(retained) != len(lines), 'No matching role.')
     require(input(f'Type REMOVE {remove}: ') == f'REMOVE {remove}', 'Cancelled.')
+    # restore refuses a copy that holds an edited server.cfg, so the safety copy would be useless.
+    check_credentials(path.with_name('server.cfg'))
     backup(identity)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
         out.writelines(retained)
@@ -363,6 +365,8 @@ def wipe(c, scope, approved=False):
     require(scope in ('map', 'blueprints', 'both'), 'Choose map, blueprints or both.')
     identity = c['identity']
     live = GAME / 'server' / identity
+    # restore refuses a copy that holds an edited server.cfg, so the safety copy would be useless.
+    check_credentials(live / 'cfg/server.cfg')
     before = manifest(live)
     pattern = rf"proceduralmap\.{c['worldsize']}\.{c['seed']}\.[0-9]+\.sav(?:\.[0-9]+)?"
     bp = r'player\.blueprints\.[0-9]+\.db(?:-wal|-shm|-journal)?'

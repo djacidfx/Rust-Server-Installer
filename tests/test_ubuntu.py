@@ -343,6 +343,10 @@ class Instances(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'server.cfg'):
             r.backup('second', prune=True)
         self.assertEqual(before, self.snapshots())
+        before = self.snapshots()
+        with self.assertRaisesRegex(ValueError, 'server.cfg'):
+            r.wipe(r.read_settings(r.SETTINGS), 'both', approved=True)
+        self.assertEqual(before, self.snapshots())
         # Restore takes this safety copy, so a damaged live file can still be repaired.
         self.assertNotIn(r.backup('second'), before)
 
