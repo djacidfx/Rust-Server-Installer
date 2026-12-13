@@ -53,7 +53,7 @@ Launchers and scheduled tasks run the copy kept in the server folder. After down
 
 ## Windows firewall question
 
-The first time the server runs, Windows may ask whether to let rustdedicated through the firewall. For play on this PC only, choose Cancel. Choose Allow only if you have set up network play and reviewed the firewall rules.
+The first time the server runs, Windows may ask whether to let rustdedicated through the firewall. For play on this PC only, choose Cancel. Choose Allow only if you have set up network play and reviewed the firewall rules. Cancel may leave a block rule. Before setting up network play, remove the inbound rules named rustdedicated that show Block.
 
 ## Typed console commands
 
