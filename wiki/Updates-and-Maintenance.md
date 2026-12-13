@@ -25,7 +25,7 @@ The original Windows installer generates `UpdateServer.bat` to invoke SteamCMD f
 - Do not assume a successful SteamCMD exit means plugins are compatible.
 - Do not delete old backups until the updated server has been validated.
 - Do not silently change from main to staging.
-- Do not run the game process as SYSTEM/root merely because a test agent happens to have that identity.
+- Do not run the game process as SYSTEM or root.
 
 ## Scheduled maintenance
 
