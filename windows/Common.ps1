@@ -47,6 +47,11 @@ function Assert-Settings($Config) {
     $ports = @($Config.GamePort,$Config.QueryPort,$Config.RconPort)
     foreach ($port in $ports) { Require (ValidPort $port) 'Invalid port.' }
     Require (@($ports | Sort-Object -Unique).Count -eq 3) 'Ports must differ.'
+    $keep = if ($Config -is [Collections.IDictionary]) { $Config['BackupKeep'] }
+        elseif ($Config.PSObject.Properties['BackupKeep']) { $Config.BackupKeep }
+    if ($null -ne $keep) {
+        Require ([string]$keep -cmatch '\A(0|[3-9]|[1-9][0-9]{1,2})\z') 'Keep 0 for every backup, or between 3 and 999.'
+    }
 }
 
 function Assert-Root([string]$Path) {
@@ -221,7 +226,149 @@ function New-IdentityBackup([string]$Root,[string]$Source) {
     Assert-Private $folder
     $dest = Join-Path $folder (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
     Save-Snapshot $Source $dest
+    $settings = Join-Path $Root 'server-config.json'
+    if (Test-Path -LiteralPath $settings) { Copy-Item -LiteralPath $settings -Destination (Join-Path $dest 'settings.json') }
     Write-Host "Verified private identity backup in $dest"
+}
+
+# Runs only after a new backup. Damaged and unfinished copies are reported and kept.
+function Remove-OldSnapshots([string]$Folder,[int]$Keep) {
+    if ($Keep -eq 0) { return }
+    Require ($Keep -ge 3) 'Retention keeps at least three backups.'
+    Assert-Private $Folder
+    $verified = 0
+    foreach ($item in (Get-ChildItem -LiteralPath $Folder -Directory | Sort-Object Name -Descending)) {
+        if ($item.Name -match '\.partial\z') { Write-Warning "Unfinished backup kept: $($item.Name)" }
+        if ($item.Name -cnotmatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z') { continue }
+        try { $null = Test-Snapshot $Folder $item.Name }
+        catch { Write-Warning "Backup $($item.Name) did not verify and was kept."; continue }
+        $verified++
+        if ($verified -le $Keep) { continue }
+        Remove-Item -LiteralPath $item.FullName -Recurse -Force
+        Write-Host "Removed old backup $($item.Name)"
+    }
+}
+
+function Copy-Snapshot([string]$From,[string]$To,[string]$Expected) {
+    Require (-not (Test-Path -LiteralPath $To)) 'That backup already exists at the destination.'
+    $partial = "$To.partial"
+    New-Item -ItemType Directory -Path $partial -ErrorAction Stop | Out-Null
+    Copy-Item -LiteralPath (Join-Path $From 'data') -Destination (Join-Path $partial 'data') -Recurse -Force
+    foreach ($file in @('manifest.json','settings.json')) {
+        $source = Join-Path $From $file
+        if (Test-Path -LiteralPath $source) { Copy-Item -LiteralPath $source -Destination (Join-Path $partial $file) }
+    }
+    $copied = Get-SnapshotManifest (Join-Path $partial 'data') | ConvertTo-Json -Depth 100 -Compress
+    Require ($copied -ceq $Expected) 'The copy could not be verified.'
+    [IO.Directory]::Move($partial,$To)
+}
+
+function Export-Snapshot([string]$Root,[string]$Identity,[string]$Name,[string]$Destination) {
+    $folder = Join-Path $Root 'backups'
+    $expected = Test-Snapshot $folder $Name
+    Require (-not [string]::IsNullOrWhiteSpace($Destination) -and
+        (Test-Path -LiteralPath $Destination -PathType Container)) 'Choose an existing destination folder.'
+    $target = Get-Item -LiteralPath $Destination -Force
+    Require (-not ($target.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'The destination cannot be a link.'
+    $inside = [IO.Path]::GetFullPath($Root).TrimEnd('\','/') + [IO.Path]::DirectorySeparatorChar
+    Require (-not ([IO.Path]::GetFullPath($target.FullName) + [IO.Path]::DirectorySeparatorChar).StartsWith(
+        $inside,[StringComparison]::OrdinalIgnoreCase)) 'Choose a destination outside this installation.'
+    Write-Warning 'The copy contains private credentials and player data. Removable drives may not restrict access.'
+    Require ((Read-Host "Type EXPORT $Name") -ceq "EXPORT $Name") 'Cancelled.'
+    $to = Join-Path $target.FullName "$Identity-$Name"
+    Copy-Snapshot (Join-Path $folder $Name) $to $expected
+    Write-Host "Verified export in $to"
+}
+
+function Import-Snapshot([string]$Root,[string]$Identity,[string]$Source) {
+    Require (-not [string]::IsNullOrWhiteSpace($Source) -and
+        (Test-Path -LiteralPath $Source -PathType Container)) 'Choose an exported backup folder.'
+    $item = Get-Item -LiteralPath $Source -Force
+    Require (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'The source cannot be a link.'
+    Require ($item.Name -cmatch ('\A' + [regex]::Escape($Identity) + '-[0-9]{8}-[0-9]{6}-[0-9]{3}\z')) 'That export belongs to another server or was renamed.'
+    # Named by import time so retention does not treat a recovered copy as the oldest.
+    $name = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+    $data = Join-Path $item.FullName 'data'
+    $expected = (Get-Content -Raw -LiteralPath (Join-Path $item.FullName 'manifest.json')).Trim()
+    Require ((Get-SnapshotManifest $data | ConvertTo-Json -Depth 100 -Compress) -ceq $expected) 'Damaged export.'
+    Require ((Get-Content -Raw -LiteralPath (Join-Path $data 'cfg/server.cfg')) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Invalid exported configuration.'
+    $folder = Join-Path $Root 'backups'
+    if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
+    Assert-Private $folder
+    Copy-Snapshot $item.FullName (Join-Path $folder $name) $expected
+    Write-Host "Imported backup $name. Use restore to apply it."
+}
+
+# Every installation is a folder directly under one base, so this list is complete.
+# A reservation holds the identity and ports of a setup that has not finished.
+function Get-Installations([string]$Base) {
+    foreach ($dir in Get-ChildItem -LiteralPath $Base -Directory -Force -ErrorAction SilentlyContinue) {
+        $file = Join-Path $dir.FullName 'server-config.json'
+        $complete = Test-Path -LiteralPath $file
+        if (-not $complete) { $file = Join-Path $dir.FullName 'reservation.json' }
+        if (-not (Test-Path -LiteralPath $file)) { continue }
+        $managed = (Test-Path -LiteralPath (Join-Path $dir.FullName 'management')) -or
+            (Test-Path -LiteralPath (Join-Path $dir.FullName 'steamcmd'))
+        try { $data = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
+        catch {
+            Require (-not $managed) "Cannot read the settings in $($dir.FullName). Repair them first."
+            continue
+        }
+        $names = if ($data -is [pscustomobject]) { @($data.PSObject.Properties | ForEach-Object Name) } else { @() }
+        if (@('InstallRoot','Identity','GamePort','QueryPort','RconPort' | Where-Object { $_ -notin $names }).Count) {
+            Require (-not $managed) "Incomplete settings in $($dir.FullName). Repair them first."
+            continue
+        }
+        [pscustomobject]@{
+            Root=$dir.FullName; Identity=[string]$data.Identity; Complete=$complete
+            Name=if ('Hostname' -in $names) { [string]$data.Hostname } else { '(setup unfinished)' }
+            GamePort=[int]$data.GamePort; QueryPort=[int]$data.QueryPort; RconPort=[int]$data.RconPort
+        }
+    }
+}
+
+function Assert-Isolated($Config,[object[]]$Installations) {
+    $mine = @([int]$Config.GamePort,[int]$Config.QueryPort,[int]$Config.RconPort)
+    foreach ($other in $Installations) {
+        if (-not $other -or $other.Root -eq $Config.InstallRoot) { continue }
+        Require ($other.Identity -ne $Config.Identity) "Save folder name already used by $($other.Root)"
+        foreach ($port in @($other.GamePort,$other.QueryPort,$other.RconPort)) {
+            Require ($port -notin $mine) "Port $port is reserved by $($other.Root)"
+        }
+    }
+}
+
+# Older setups gave every folder the same defaults, so starting refuses only a live clash.
+function Assert-StartIsolated($Config,[object[]]$Installations) {
+    $mine = @([int]$Config.GamePort,[int]$Config.QueryPort,[int]$Config.RconPort)
+    $running = @(Get-CimInstance Win32_Process -Filter "Name='RustDedicated.exe'" | ForEach-Object ExecutablePath)
+    foreach ($other in $Installations) {
+        if (-not $other -or $other.Root -eq $Config.InstallRoot) { continue }
+        if (-not @(@($other.GamePort,$other.QueryPort,$other.RconPort) | Where-Object { $_ -in $mine }).Count) { continue }
+        Require ((Join-Path $other.Root 'game\RustDedicated.exe') -notin $running) "Stop the server in $($other.Root) first. It uses the same ports."
+        Write-Warning "The server in $($other.Root) uses the same ports. Only one of them can run at a time."
+    }
+}
+
+function Get-FreeDefaults([object[]]$Installations) {
+    $others = @($Installations | Where-Object { $_ })
+    $used = @($others | ForEach-Object { $_.GamePort; $_.QueryPort; $_.RconPort })
+    $base = 28015
+    while (@(@($base,($base+1),($base+2)) | Where-Object { $_ -in $used }).Count) { $base += 10 }
+    $identity = 'rustserver'
+    for ($n=2; $identity -in @($others | ForEach-Object Identity); $n++) { $identity = "rustserver$n" }
+    return @{Identity=$identity; GamePort="$base"; RconPort="$($base+1)"; QueryPort="$($base+2)"}
+}
+
+function Show-Installations([object[]]$Installations) {
+    $running = @(Get-CimInstance Win32_Process -Filter "Name='RustDedicated.exe'" | ForEach-Object ExecutablePath)
+    foreach ($item in @($Installations | Where-Object { $_ })) {
+        $state = if (-not $item.Complete) { 'setup unfinished' }
+            elseif ((Join-Path $item.Root 'game\RustDedicated.exe') -in $running) { 'running' }
+            elseif (Test-Path -LiteralPath (Get-SessionMarker $item.Root)) { 'stopped, save unverified' }
+            else { 'stopped' }
+        Write-Host "$($item.Name) | $($item.Identity) | $state | UDP $($item.GamePort), $($item.QueryPort) | $($item.Root)"
+    }
 }
 
 function New-LocalConfig([string]$File) {

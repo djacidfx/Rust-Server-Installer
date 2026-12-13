@@ -82,12 +82,12 @@ function Show-Build([string]$Branch,[string]$Game,[string]$Steam) {
 
 function Edit-Settings($Current,[string]$File) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
-    foreach ($name in @('Hostname','Description','MaxPlayers','Bind')) {
+    foreach ($name in @('Hostname','Description','MaxPlayers','Bind','BackupKeep')) {
         $answer = Read-Host "$name [$($Current.$name)]"
         if (-not [string]::IsNullOrWhiteSpace($answer)) { $Current.$name = $answer.Trim() }
     }
     Assert-Settings $Current
-    Write-Host "Name $($Current.Hostname), description $($Current.Description), players $($Current.MaxPlayers), address $($Current.Bind)"
+    Write-Host "Name $($Current.Hostname), description $($Current.Description), players $($Current.MaxPlayers), address $($Current.Bind), backups kept $($Current.BackupKeep) (0 keeps all)"
     Require ((Read-Host 'Type APPLY to save') -ceq 'APPLY') 'Cancelled.'
     $tmp = $File + '.' + [guid]::NewGuid().ToString()
     $before = (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash

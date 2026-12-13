@@ -13,6 +13,8 @@ $c = @{Bind='127.0.0.1'; Description='Welcome'; BackupBeforeStart=$false; Identi
 $line = Get-LaunchLine $c 'C:\Test Path\log.txt'
 Require ($line.Contains('"' + $c.Hostname + '"') -and $line.Contains('"C:\Test Path\log.txt"') -and
     $line.Contains('"127.0.0.1"') -and -not $line.Contains('rcon.password')) 'Launch arguments'
+foreach ($keep in @(1,2,-1,1000,'all')) { $copy = $c.Clone(); $copy.BackupKeep = $keep; Reject { Assert-Settings $copy } }
+foreach ($keep in @(0,3,999)) { $copy = $c.Clone(); $copy.BackupKeep = $keep; Assert-Settings $copy }
 foreach ($port in @('028015','+28015','65536',' 1024','0')) { Require (-not (ValidPort $port)) 'Invalid port allowed' }
 foreach ($bad in @(@{QueryPort=28015},@{Identity='CON'},@{Identity='..'},@{Seed=2147483648},
     @{Hostname='A&B'},@{Hostname='A|B'},@{Hostname='A>B'},@{Hostname='A%B'},@{Hostname='A" B'})) {
@@ -94,6 +96,17 @@ Write-Host 'Windows portable regression checks passed.'
         $fake.HasExited = $true
         Reject { Start-Game }
         $fake.HasExited = $false
+
+        # A cancelled start after an unverified run leaves every backup alone.
+        & {
+            $made = [Collections.Generic.List[string]]::new()
+            function New-IdentityBackup { param($Root,$Source) $made.Add('backup') }
+            $c.BackupBeforeStart = $true
+            $answer = 'no'
+            Reject { Start-Game 3>$null }
+            Require ($made.Count -eq 0) 'Backed up before the start was approved.'
+            $c.BackupBeforeStart = $false
+        }
 
         function Get-ServerProcess { return $fake }
         # A clean exit code alone proves nothing, and neither do records from before the request.
@@ -392,6 +405,100 @@ Write-Host 'Credential generation and account range tests passed.'
     } finally { Remove-Item -LiteralPath $root -Recurse -Force }
 }
 Write-Host 'Management launcher tests passed.'
+
+& {
+    function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing test path' }
+    function Read-Host { param($Prompt) return $answer }
+    $base = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())
+    function New-Fixture([string]$Name,[string]$Identity,[int]$Port) {
+        $root = Join-Path $base $Name
+        New-Item -ItemType Directory -Path "$root/game/server/$Identity/cfg" | Out-Null
+        New-LocalConfig "$root/game/server/$Identity/cfg/server.cfg"
+        @{InstallRoot=$root; Identity=$Identity; Hostname=$Name; GamePort=$Port; RconPort=($Port+1); QueryPort=($Port+2)} |
+            ConvertTo-Json | Set-Content -LiteralPath "$root/server-config.json"
+        return $root
+    }
+    function Get-Tree([string]$Path) { Get-SnapshotManifest $Path | ConvertTo-Json -Depth 100 -Compress }
+    try {
+        New-Item -ItemType Directory -Path "$base/unrelated-app" | Out-Null
+        Set-Content -LiteralPath "$base/unrelated-app/server-config.json" -Value '{"theme":"dark"}'
+        $one = New-Fixture 'One' 'rustserver' 28015
+        $two = New-Fixture 'Two' 'rustserver2' 28025
+        $all = @(Get-Installations $base)
+        Require ($all.Count -eq 2) 'Wrong inventory.'
+        foreach ($odd in @('{}','[]','5','null','')) {
+            Set-Content -LiteralPath "$base/unrelated-app/server-config.json" -Value $odd
+            Require (@(Get-Installations $base).Count -eq 2) "Unrelated settings file broke the inventory: $odd"
+        }
+        $same = @{InstallRoot="$base/Copy"; Identity='rustserver'; GamePort=28015; RconPort=28016; QueryPort=28017}
+        $live = @()
+        function Get-CimInstance { param($ClassName,$Filter) foreach ($path in $live) { [pscustomobject]@{ExecutablePath=$path} } }
+        Assert-StartIsolated $same $all 3>$null
+        $live = @(Join-Path $one 'game\RustDedicated.exe')
+        Reject { Assert-StartIsolated $same $all 3>$null }
+        $next = Get-FreeDefaults $all
+        Require ($next.Identity -ceq 'rustserver3' -and $next.GamePort -eq '28035') 'Wrong free defaults.'
+        Require ((Get-FreeDefaults @()).GamePort -eq '28015') 'Wrong first default.'
+        $new = @{InstallRoot="$base/Three"; Identity='third'; GamePort=28035; RconPort=28036; QueryPort=28037}
+        Assert-Isolated $new $all
+        foreach ($clash in @(@{Identity='RUSTSERVER'},@{GamePort=28027},@{QueryPort=28016},@{RconPort=28025})) {
+            $copy = $new.Clone()
+            foreach ($key in $clash.Keys) { $copy[$key] = $clash[$key] }
+            Reject { Assert-Isolated $copy $all }
+        }
+        New-Item -ItemType Directory -Path "$base/Pending/steamcmd" | Out-Null
+        @{InstallRoot="$base/Pending"; Identity='pending'; GamePort=28035; RconPort=28036; QueryPort=28037} |
+            ConvertTo-Json | Set-Content -LiteralPath "$base/Pending/reservation.json"
+        Reject { Assert-Isolated $new @(Get-Installations $base) }
+        Set-Content -LiteralPath "$base/Pending/reservation.json" -Value '{'
+        Reject { Get-Installations $base }
+        Remove-Item -LiteralPath "$base/Pending" -Recurse -Force
+
+        # Retention, export and import on one server leave the other untouched.
+        $untouched = Get-Tree $two
+        $backups = "$one/backups"
+        foreach ($i in 1..6) {
+            New-IdentityBackup $one "$one/game/server/rustserver"
+            Start-Sleep -Milliseconds 5
+        }
+        $names = @(Get-ChildItem -LiteralPath $backups -Directory | Sort-Object Name | ForEach-Object Name)
+        Require (Test-Path -LiteralPath "$backups/$($names[0])/settings.json") 'Settings not kept with backup.'
+        Set-Content -LiteralPath "$backups/$($names[1])/manifest.json" -Value '{}'
+        New-Item -ItemType Directory -Path "$backups/20000101-000000-000.partial","$backups/manual" | Out-Null
+        Remove-OldSnapshots $backups 0
+        Require (@(Get-ChildItem -LiteralPath $backups).Count -eq 8) 'Zero must keep everything.'
+        Reject { Remove-OldSnapshots $backups 2 }
+        Remove-OldSnapshots $backups 3 3>$null
+        $left = @(Get-ChildItem -LiteralPath $backups | ForEach-Object Name)
+        foreach ($kept in @($names[1],$names[3],$names[4],$names[5],'manual','20000101-000000-000.partial')) {
+            Require ($kept -in $left) "Removed $kept"
+        }
+        Require ($left.Count -eq 6) 'Old backups remain.'
+
+        $away = Join-Path $base 'external'
+        New-Item -ItemType Directory -Path $away | Out-Null
+        $answer = 'no'
+        Reject { Export-Snapshot $one 'rustserver' $names[5] $away }
+        $answer = "EXPORT $($names[5])"
+        Reject { Export-Snapshot $one 'rustserver' $names[5] "$one/backups" }
+        Export-Snapshot $one 'rustserver' $names[5] $away 3>$null
+        $export = Join-Path $away "rustserver-$($names[5])"
+        Reject { Import-Snapshot $two 'rustserver2' $export }
+        Remove-Item -LiteralPath "$backups/$($names[5])" -Recurse -Force
+        Start-Sleep -Milliseconds 5
+        Import-Snapshot $one 'rustserver' $export
+        $imported = @(Get-ChildItem -LiteralPath $backups -Directory | Where-Object Name -Match '^[0-9]{8}-' | Sort-Object Name | ForEach-Object Name)[-1]
+        Require ($imported -cgt $names[5]) 'Import not named by import time.'
+        $null = Test-Snapshot $backups $imported
+        Remove-OldSnapshots $backups 3 3>$null
+        Require (Test-Path -LiteralPath "$backups/$imported") 'Retention removed the import.'
+        Remove-Item -LiteralPath "$backups/$imported" -Recurse -Force
+        Add-Content -LiteralPath "$export/data/cfg/server.cfg" -Value 'tampered'
+        Reject { Import-Snapshot $one 'rustserver' $export }
+        Require ((Get-Tree $two) -ceq $untouched) 'Unselected server changed.'
+    } finally { Remove-Item -LiteralPath $base -Recurse -Force }
+}
+Write-Host 'Isolation, retention, export and import checks passed.'
 
 & {
     . "$PSScriptRoot/../windows/Interface.ps1"
