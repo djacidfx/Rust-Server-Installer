@@ -17,6 +17,65 @@
 
 ---
 
+## 🚧 Active development — the server is not finished cooking
+
+> **Development status:** The current published installer is the original Windows batch utility. A next-generation **Windows + Ubuntu** guided installer, reusable management interface, safer start/stop/update/wipe launchers, scheduled backups, optional scheduled wipes, and a complete administrator handbook are **being implemented and tested**. These are not all released features. Check [releases](https://github.com/djacidfx/Rust-Server-Installer/releases) before treating your production server as a test subject.
+
+**The goal:** Download → run the installer → answer plain-English questions → start your Rust server. Later, reopen the same tool to manage settings and maintenance. No ceremonial sacrifice to the command-line gods required.
+
+### At a glance
+
+| Topic | What to know |
+| --- | --- |
+| Product | Guided installer and management tooling for **Rust Dedicated Server**, Steam app **258550** |
+| Publisher | **WildCat Studio** — independent community project |
+| Cost | **Free software (GPLv3)**; donations are voluntary, with no paid feature unlocks |
+| Available today | Original Windows `Setup.bat` and generated start/update/wipe launchers |
+| In active development | Modernized Windows and Ubuntu installers, shared management engine, safe maintenance, scheduling, and documentation |
+| Audience | First-time admins, hobby communities, and experienced self-hosters |
+| Server types | Vanilla, with optional framework/custom-map paths subject to actual version compatibility |
+| Risk level | Updates and wipes can affect world data; **verify backups first** |
+| Support | [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) |
+
+### Start here
+
+1. **New to server hosting?** Read the [Administrator Wiki home](wiki/Home.md) and [preparation checklist](wiki/Requirements-and-Preparation.md).
+2. **Installing on Windows?** Follow the [current Windows walkthrough](wiki/Windows-Installation.md).
+3. **Waiting for Ubuntu?** Read the [Ubuntu development and verification guide](wiki/Ubuntu-Installation.md); don't mistake a development branch for a release.
+4. **Opening your server to friends?** Use [networking guidance](wiki/Networking-and-Connections.md) and [security basics](wiki/Security-and-Administrators.md).
+5. **Planning maintenance?** Read [backups](wiki/Backups-and-Recovery.md), [wipes](wiki/Wipes-and-Scheduling.md), and [updates](wiki/Updates-and-Maintenance.md) before experimenting on real player data.
+
+### Documentation library
+
+| Guide | You'll learn |
+| --- | --- |
+| [Wiki home](wiki/Home.md) | Navigation and project status |
+| [Requirements](wiki/Requirements-and-Preparation.md) | Hardware, disk, network, and preflight checks |
+| [Windows](wiki/Windows-Installation.md) / [Ubuntu](wiki/Ubuntu-Installation.md) | Platform-specific installation and qualification |
+| [Configuration](wiki/Server-Configuration.md) | Identity, world, ports, player limits, RCON |
+| [Networking](wiki/Networking-and-Connections.md) | Local, LAN, internet, NAT/CGNAT, query ports |
+| [Administrators & security](wiki/Security-and-Administrators.md) | SteamID64, permissions, credential hygiene |
+| [Backups & recovery](wiki/Backups-and-Recovery.md) | Safe copies, verification, restore testing |
+| [Wipes & scheduling](wiki/Wipes-and-Scheduling.md) | Map/blueprint wipes, safe procedures, automation roadmap |
+| [Updates & maintenance](wiki/Updates-and-Maintenance.md) | SteamCMD updates, compatibility, rollback |
+| [Troubleshooting](wiki/Troubleshooting.md) | Diagnostics and useful bug reports |
+
+> **Reality check:** A server that starts once is a demo. A server that starts again after an update, restores its backups, and survives a scheduled wipe is a product.
+
+### Roadmap priorities
+
+**Now:** First-time Windows/Ubuntu setup; real SteamCMD/Rust qualification; safe credentials and world-save handling; modern standalone management scripts.  
+**Next:** Re-runnable management, multiple-server isolation, automatic backup/restore, opt-in wipe schedules, diagnostics, and mod/map workflows.  
+**Before release:** End-to-end platform qualification, security review, documentation accuracy, recovery drills, and release packaging.
+
+Follow the [issue tracker](https://github.com/djacidfx/Rust-Server-Installer/issues) for actual progress. **Roadmap ≠ shipped functionality.**
+
+### A note on support
+
+WildCat Studio keeps the installer free. If it saves you time, you can [buy the developer a coffee](https://buymeacoffee.com/wildcatstudio). If it doesn't, [file a useful bug report](https://github.com/djacidfx/Rust-Server-Installer/issues). Both help; only one contains caffeine.
+
+---
+
 ## Overview
 
 Rust Server Installer helps you set up and configure a dedicated server for **Rust**, the multiplayer survival game from Facepunch Studios. The existing Windows batch installer guides you through downloading SteamCMD, installing Rust Dedicated Server, selecting server options, and generating management scripts.
