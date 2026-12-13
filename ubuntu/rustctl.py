@@ -188,7 +188,9 @@ def handbook():
     path = Path(__file__).resolve().parents[1] / HANDBOOK
     if not path.is_file():
         path = CONFIG / HANDBOOK
-    require(path.is_file() and not path.is_symlink(), 'Open the handbook in the complete installer package.')
+    if not path.is_file() or path.is_symlink():
+        print('The offline handbook is in the complete installer package. Online guides:', SITE)
+        return
     print('For a headless server, copy this HTML file to your computer and open it in a browser.')
     visit(str(path))
 
@@ -1372,6 +1374,8 @@ def main(*argv):
         if action == 'scheduled' and state != 'inactive':
             print('Skipped daily backup because server is not offline.')
             return
+        require(state != 'failed', 'The service failed and may not have saved. Read sudo rustctl logs, check the world, '
+                f'then run: sudo systemctl reset-failed {UNIT}')
         require(state == 'inactive', 'Stop the service cleanly first.')
     if exporting or importing:
         return transfer_action(c, action, args)
