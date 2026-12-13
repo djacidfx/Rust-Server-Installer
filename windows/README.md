@@ -1,0 +1,46 @@
+# WildCat Studio · Windows setup
+
+Free development preview. Start on a test PC. Windows 11 Pro x64 has partial native test coverage. Windows 10, Windows Server and full operation as a standard user have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
+
+## Set up a local server
+
+1. Extract the whole Windows ZIP. Keep it in a folder only you control. Open that folder in File Explorer. Double-click the **included** Setup.bat or open a normal PowerShell terminal there and run `./Install-RustServer.ps1`. The original standalone 2023 download is different. Never run the wizard as administrator. If policy blocks scripts, consult your administrator. Do not disable protections.
+2. Choose Install and press Enter to use WildCatRustServer under your private LocalAppData folder. A different name creates a separate installation. Never share a folder or set of ports. Existing managed folders open management. Keep partial or legacy directories intact.
+3. Press Enter for Quick Start. Give your server a short name and description. Leave owner blank or supply your own Steam64 ID. An owner has full control. For LAN play choose Advanced, select network play only on a protected network, and leave the stable build selected. Staging is experimental. World size and player limits increase memory use.
+4. Review settings. Optional backups before each launch accumulate on disk. You can start immediately or later. SteamCMD goes into your private folder. Only the verified Microsoft runtime setup requests elevation if required. Check the displayed publisher. If cancelled, retry from a normal PowerShell window. If Windows asks for a restart, restart at a convenient time before continuing.
+5. Expect a large download. The installer checks Steam's result and the executable header. It never opens firewall ports. The first launch may take minutes. Confirm joining separately. On the same PC press F1 in Rust and enter `client.connect 127.0.0.1:28015`. Substitute your game port. Steam query may listen on all interfaces. RCON is unavailable. Do not open administrative ports.
+6. Successful interactive setup offers voluntary support. Enter skips this. No features require payment.
+
+## Daily management
+
+Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen setup, choose Manage and enter its name. For commands below, add `-InstallRoot "$env:LOCALAPPDATA\Your Folder"` when needed.
+
+| Action | What to expect |
+|---|---|
+| start, status, logs | Start checks the server's actual executable and UDP listeners. Logs follows recent output until Ctrl+C. If startup times out, check status before retrying. |
+| stop, restart | In the game server console enter `server.save`, wait for confirmation, then enter `quit`. Management waits five minutes and never forces termination. If the console is unavailable, do not perform maintenance. |
+| edit | Stop first. Review the name, description, player limit and bind address. APPLY retains a copy of the previous settings. |
+| admins, admin, remove | Review roles. While stopped, add a limited moderator with `./Manage-RustServer.ps1 admin -Role moderatorid -SteamId YOUR_STEAM64_ID`. Use ownerid only for trusted operators. Removing a role requires confirmation and backup. |
+| backup, snapshots, verify | A stopped server can create a SHA-256 verified identity snapshot. Copy the timestamp from snapshots. Check with `./Manage-RustServer.ps1 verify -Snapshot TIMESTAMP`. Backups include private files. |
+| restore | While stopped, select a timestamp. This verifies the snapshot, makes a safety copy, asks for confirmation, then replaces the whole identity including permissions in users.cfg. Global setup settings are separate. |
+| check, update, rollback | Compare Steam build IDs. Stop first for changes. Update also repairs by staging a new validated vanilla server. Keep space for several full copies. Rollback restores the previous version **and its saves**. Start manually and confirm the world before inviting players. |
+| wipe | Choose map, blueprints or both. Review every file. Map resets the world save, retaining terrain and other player databases. Learned items are separate. The tool requires the exact phrase and a verified safety backup. |
+| schedule, startup | Optional per-user Task Scheduler tasks run a daily offline backup at 04:00 or start the server on sign-in. They run only while signed in. A running server blocks offline backup. Choose the option again to remove the matching task. Review Last Run Result in Task Scheduler. Keep the trusted script folder at the same path. |
+
+## Troubleshooting and recovery
+
+Keep settings, private credentials, backups and logs off public sites. Back up the entire private folder separately. No automatic deletion occurs. If a directory switch is interrupted, leave the server stopped. If game is missing, have an administrator verify previous/game against previous/manifest.json before moving it back. For interrupted restore or wipe, preserve the previous subfolder in the operation directory and verify the safety backup before recovery. Never delete original data on a failed install.
+
+For a failed download, check internet and free space, preserve the partial folder and choose another fresh name. Archive changes require a maintainer to review the official distribution and refresh its pin. The Microsoft installer is checked against a pinned digest and Windows Authenticode. Valve's bootstrap ZIP has a reviewed digest and a single fixed output. Neither is bundled.
+
+## Qualification still needed
+
+From the source checkout run tests/windows.ps1 in both PowerShell versions. The tests use temporary files and simulated server operations. In an isolated standard-user Windows session confirm paths with spaces, restricted folders, Unicode, a second user's access denial, UAC cancellation, actual Steam installation, real server lifecycle and console save, local join, persistence after restore, update and rollback, scheduled execution and interrupted recovery. Keep firewall changes off the qualification PC unless authorized.
+
+[WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)
+
+## Direct launchers and recurring resets
+
+In your installed private folder use StartServer.bat or OpenServerManager.bat. StopServer, RestartServer, BackupServer, RestoreServer, ConfigureServer, UpdateServer and WipeServer also have .bat launchers. They read the current installation settings through the local management copy. Choose launchers to regenerate missing files. Preserve the original installer package for repair. Open Administrator Handbook uses the local HTML file in a complete package.
+
+Use **wipes** only on disposable test data. Select new, weekly, biweekly, monthly or a day interval, then enter the first date, local 24-hour time and scope. Confirm the exact phrase. Windows checks daily under your signed-in account. The game must already be stopped. A missing monthly day or missed time is skipped. A repeated hour cannot repeat a recorded attempt. No automatic restart occurs. Check next, history and Task Scheduler. Pause keeps the daily check dormant. Resume reauthorizes it. Disable before changing the plan, moving time zones or retiring the server. A time-zone change blocks execution. Stop and verify a separate backup before manual recovery.

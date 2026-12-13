@@ -1,74 +1,121 @@
 #Requires -Version 5.1
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory=$true,Position=0)]
-  [ValidateSet('start','stop','status','backup','update','logs')]
-  [string]$Action,
-  [string]$InstallRoot = "$env:ProgramData\WildCatRustServer"
+    [Parameter(Position=0)]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due')]
+    [string]$Action = 'menu',
+    [string]$Scope,
+    [string]$Role,
+    [string]$SteamId,
+    [string]$Snapshot,
+    [string]$InstallRoot = "$env:LOCALAPPDATA\WildCatRustServer"
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
+. "$PSScriptRoot/windows/Common.ps1"
+. "$PSScriptRoot/windows/Interface.ps1"
+. "$PSScriptRoot/windows/Maintenance.ps1"
+if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
+Assert-Root $InstallRoot
+Assert-Private $InstallRoot
 $cfgPath = Join-Path $InstallRoot 'server-config.json'
-if (-not (Test-Path -LiteralPath $cfgPath)) { throw "No installation found at $InstallRoot" }
+Assert-Private $cfgPath
 $c = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
-$gameDir=Join-Path $InstallRoot 'game'
-$exe=Join-Path $gameDir 'RustDedicated.exe'
-$secret=Join-Path $InstallRoot 'rcon-secret.txt'
-$pidFile=Join-Path $InstallRoot 'rust-server.pid'
-$logFile=Join-Path $InstallRoot 'server.log'
-function Get-ServerProcess {
-  if (-not (Test-Path -LiteralPath $pidFile)) { return $null }
-  $serverPid = 0
-  if (-not [int]::TryParse((Get-Content -LiteralPath $pidFile -Raw).Trim(),[ref]$serverPid)) { return $null }
-  $p=Get-Process -Id $serverPid -ErrorAction SilentlyContinue
-  if ($null -eq $p -or $p.ProcessName -ne 'RustDedicated') { return $null }
-  return $p
+if (-not $c.PSObject.Properties['Bind']) { $c | Add-Member NoteProperty Bind '127.0.0.1' }
+if (-not $c.PSObject.Properties['Description']) { $c | Add-Member NoteProperty Description 'Welcome' }
+Assert-Settings $c
+Require ($c.InstallRoot -eq $InstallRoot) 'Configuration belongs to another folder.'
+$gameDir = Join-Path $InstallRoot 'game'
+$exe = Join-Path $gameDir 'RustDedicated.exe'
+$server = Join-Path $gameDir 'server'
+$identityDir = Join-Path $server $c.Identity
+$cfg = Join-Path $identityDir 'cfg'
+$secret = Join-Path $cfg 'server.cfg'
+$logFile = Join-Path $InstallRoot 'server.log'
+foreach ($path in @($gameDir,$exe,$server,$identityDir,$cfg,$secret)) { Assert-Private $path }
+
+. "$PSScriptRoot/windows/Lifecycle.ps1"
+. "$PSScriptRoot/windows/Update.ps1"
+
+function Get-SnapshotNames([string]$Root) {
+    $folder = Join-Path $Root 'backups'
+    if (-not (Test-Path -LiteralPath $folder)) { Write-Host 'No backups yet.'; return }
+    Assert-Private $folder
+    Get-ChildItem -Directory -LiteralPath $folder | Where-Object Name -Match '^[0-9]{8}-[0-9]{6}-[0-9]{3}$' |
+        Sort-Object Name -Descending | Select-Object -ExpandProperty Name
 }
-switch ($Action) {
-  'status' {
-    $p=Get-ServerProcess
-    if ($p) { Write-Host "Running PID $($p.Id)" } else { Write-Host 'Not running' }
-  }
-  'logs' {
-    if (Test-Path -LiteralPath $logFile) { Get-Content -LiteralPath $logFile -Tail 100 -Wait } else { Write-Host 'No log file yet.' }
-  }
-  'start' {
-    if (Get-ServerProcess) { throw 'Server already running.' }
-    if (-not (Test-Path -LiteralPath $exe)) { throw 'RustDedicated.exe is missing.' }
-    if (-not (Test-Path -LiteralPath $secret)) { throw 'RCON credential is missing.' }
-    $password=(Get-Content -LiteralPath $secret -Raw).Trim()
-    $args=@('-batchmode','-nographics','-logfile', $logFile,
-      '+server.port',[string]$c.GamePort,'+server.queryport',[string]$c.QueryPort,
-      '+server.level','Procedural Map','+server.seed',[string]$c.Seed,
-      '+server.worldsize',[string]$c.WorldSize,'+server.maxplayers',[string]$c.MaxPlayers,
-      '+server.hostname',[string]$c.Hostname,'+server.identity',[string]$c.Identity,
-      '+rcon.ip','127.0.0.1','+rcon.port',[string]$c.RconPort,
-      '+rcon.password',$password,'+rcon.web','1')
-    # Note: RCON password is passed in process arguments; do not allow untrusted local users.
-    $p=Start-Process -FilePath $exe -WorkingDirectory $gameDir -ArgumentList $args -PassThru
-    Set-Content -LiteralPath $pidFile -Value $p.Id -Encoding ASCII
-    Start-Sleep -Seconds 5
-    if ($p.HasExited) { throw "Server exited early ($($p.ExitCode)); inspect $logFile" }
-    Write-Host "Started PID $($p.Id). Startup and world generation can take several minutes."
-  }
-  'stop' {
-    $p=Get-ServerProcess
-    if (-not $p) { Write-Host 'Already stopped.'; break }
-    Write-Warning 'Graceful RCON save/quit is not yet implemented. Do not use forced stop for a production server.'
-    throw 'Safe stop is not yet implemented. Use the server console to save and quit.'
-  }
-  'backup' {
-    if (Get-ServerProcess) { throw 'Stop the server gracefully before backing up.' }
-    $source=Join-Path $gameDir 'server'
-    if (-not (Test-Path -LiteralPath $source)) { throw 'No server data directory found.' }
-    $dest=Join-Path $InstallRoot ('backups\'+(Get-Date -Format 'yyyyMMdd-HHmmss'))
-    New-Item -ItemType Directory -Force -Path $dest | Out-Null
-    Copy-Item -LiteralPath $source -Destination $dest -Recurse -Force
-    Copy-Item -LiteralPath $cfgPath -Destination $dest
-    Write-Host "Backup created at $dest. Verify it before relying on it."
-  }
-  'update' {
-    if (Get-ServerProcess) { throw 'Stop the server gracefully before updating.' }
-    throw 'Automated update requires verified backup/rollback and is not yet implemented.'
-  }
+
+if ($Action -eq 'menu') {
+    Show-Management $InstallRoot $PSCommandPath
+    return
 }
+if ($Action -eq 'logs') {
+    Assert-Private $logFile
+    Get-Content -LiteralPath $logFile -Tail 100 -Wait | ForEach-Object {
+        if ($_ -notmatch 'password|[a-f0-9]{64}') { $_ }
+    }
+    return
+}
+$lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
+try {
+    Require ((Get-Content -Raw -LiteralPath $secret) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Check private server.cfg.'
+    switch ($Action) {
+        'due' { Invoke-DueWipe $c $identityDir (Get-Date) }
+        'wipes' { Set-WipeSchedule $c (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') }
+        'launchers' { Install-Launchers $InstallRoot $PSCommandPath }
+        'edit' { Edit-Settings $c $cfgPath }
+        'schedule' { Set-Maintenance $InstallRoot (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') 'backup' }
+        'startup' { Set-Maintenance $InstallRoot (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') 'start' }
+        'check' { Show-Build $c.Branch $gameDir (Join-Path $InstallRoot 'steamcmd') }
+        'snapshots' {
+            Get-SnapshotNames $InstallRoot
+        }
+        'verify' {
+            $null = Test-Snapshot (Join-Path $InstallRoot 'backups') $Snapshot
+            Write-Host 'Snapshot verified.'
+        }
+        'wipe' {
+            Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Write-Host "$($c.Hostname) | $($c.Identity) | $InstallRoot"
+            if (-not $Scope) { $Scope = Read-Host 'Reset map, blueprints or both' }
+            Reset-World $c $identityDir $InstallRoot $Scope
+        }
+        'admins' { Get-Roles $cfg }
+        'remove' {
+            Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Require (Test-Steam64 $SteamId) 'Invalid Steam64 ID.'
+            Get-Roles $cfg $SteamId
+        }
+        'status' {
+            Show-TaskStatus $InstallRoot
+            Write-Host "$($c.Hostname) | $($c.Identity) | $gameDir | UDP $($c.GamePort), $($c.QueryPort)"
+            Write-Host "Free disk $([math]::Floor([IO.DriveInfo]::new([IO.Path]::GetPathRoot($InstallRoot)).AvailableFreeSpace/1GB)) GiB"
+
+            $p = Get-ServerProcess
+            if ($p) { Write-Host "Started $($p.StartTime) | RAM $([math]::Floor($p.WorkingSet64/1MB)) MiB | CPU seconds $($p.CPU) | Running PID $($p.Id), ports ready = $(Test-Listening $p)" }
+            else { Write-Host 'Stopped' }
+        }
+        'start' { Start-Game }
+        'stop' { Stop-Game }
+        'restart' { Stop-Game; Start-Game }
+        'backup' {
+            Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            New-IdentityBackup $InstallRoot $identityDir
+        }
+        'admin' {
+            Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Add-ServerAdmin $cfg $Role $SteamId
+        }
+        'restore' {
+            Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Write-Host "$($c.Hostname) | $($c.Identity) | $InstallRoot"
+            if (-not $Snapshot) {
+                Get-SnapshotNames $InstallRoot
+                $Snapshot = Read-Host 'Backup timestamp'
+            }
+            Restore-Snapshot $identityDir (Join-Path $InstallRoot 'backups') $Snapshot $c.Identity
+        }
+        'update' { Switch-Game $InstallRoot $c 'UPDATE' }
+        'rollback' { Switch-Game $InstallRoot $c 'ROLLBACK' }
+    }
+} finally { $lock.Dispose() }
