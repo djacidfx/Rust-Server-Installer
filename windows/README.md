@@ -28,6 +28,14 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 | wipe | Choose map, blueprints or both. Review every file. Map resets the world save, retaining terrain and other player databases. Learned items are separate. The tool requires the exact phrase and a verified safety backup. |
 | schedule, startup | Optional per-user Task Scheduler tasks run a daily offline backup at 04:00 or start the server on sign-in. They run only while signed in. A running server blocks offline backup. Choose the option again to remove the matching task. Review Last Run Result in Task Scheduler. Keep the trusted script folder at the same path. |
 
+## More than one server
+
+Each server is its own folder directly under LocalAppData, with separate settings, world, backups, logs and tasks. Run setup again and choose a new folder name. Setup lists existing servers, proposes unused ports and refuses a save folder name or port that another server holds, even while it is stopped. `list` shows every server and its state.
+
+## Retention and off-machine copies
+
+Choose `edit` to keep the newest 3 to 999 backups, or 0 to keep all (the default). Old copies are removed only after a new explicit, scheduled or pre-start backup. Damaged and unfinished copies are never removed. `export -Snapshot TIMESTAMP -Destination FOLDER` writes a verified copy, for example to an external disk. `import -Destination EXPORTED_FOLDER` brings it back for `restore`. Exports contain private credentials.
+
 ## Typed console commands (experimental)
 
 `./Manage-RustServer.ps1 stop -UseConsole` types `server.save` into the server console, waits for proof of the save, then types `quit`. `restart` accepts the same switch. No password or network connection is used. This has not been verified against a real Windows server. Success is judged by the same save evidence as a manual stop, so if the typing has no effect the command fails and the server keeps running.

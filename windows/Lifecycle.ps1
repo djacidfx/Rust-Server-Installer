@@ -25,7 +25,12 @@ function Test-Listening($Process) {
 
 function Start-Game {
     Require ($null -eq (Get-ServerProcess)) 'Already running.'
-    if ($c.BackupBeforeStart -eq $true) { New-IdentityBackup $InstallRoot $identityDir }
+    if ($c.BackupBeforeStart -eq $true) {
+        New-IdentityBackup $InstallRoot $identityDir
+        # Get-Member rather than indexing, because settings arrive as an object.
+        $keep = if ($c.PSObject.Properties['BackupKeep']) { $c.BackupKeep } else { 0 }
+        if ($keep) { Remove-OldSnapshots (Join-Path $InstallRoot 'backups') $keep }
+    }
     $line = Get-LaunchLine $c $logFile
     $marker = Get-SessionMarker $InstallRoot
     if (Test-Path -LiteralPath $marker) {

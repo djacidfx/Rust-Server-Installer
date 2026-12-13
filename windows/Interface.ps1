@@ -29,7 +29,7 @@ function Show-Support([bool]$Success,[bool]$Interactive) {
 
 function Show-Management([string]$Root,[string]$Manager) {
     $options = @('start','stop','restart','status','logs','backup','snapshots','verify','restore',
-                 'update','rollback','admins','admin','remove','wipe','check','Support WildCat Studio','Help','schedule','startup','edit','launchers','Open Administrator Handbook','wipes','confirm')
+                 'update','rollback','admins','admin','remove','wipe','check','Support WildCat Studio','Help','schedule','startup','edit','launchers','Open Administrator Handbook','wipes','confirm','list','export','import')
     while ($true) {
         Write-Host "$Product | $Root"
         for ($i=0; $i -lt $options.Count; $i++) {
@@ -47,7 +47,7 @@ function Show-Management([string]$Root,[string]$Manager) {
                 Write-Host 'Stop before maintenance. See windows/README.md. Check your backups regularly.'
                 continue
             }
-            if ($op -in @('verify','restore')) {
+            if ($op -in @('verify','restore','export')) {
                 & $Manager snapshots -InstallRoot $Root
                 $params.Snapshot = Read-Host 'Backup timestamp'
             }
