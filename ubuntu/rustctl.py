@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
 """Control a single vanilla instance. Only system operations run as root."""
+import ctypes
 import fcntl
 import hashlib
 import json
@@ -91,27 +92,31 @@ def download(c):
     require(not os.path.lexists(GAME / 'server'), 'Existing server data. Preserve it.')
     GAME.mkdir(exist_ok=True)
     require(not GAME.is_symlink(), 'Unexpected game directory link.')
-    beta = ['-beta', 'staging'] if c['branch'] == 'staging' else []
-    print('Downloading and validating Rust. This may take several minutes.', flush=True)
-    log = HOME / 'install.log'
-    with log.open('w') as out:
-        run(STEAM, '+force_install_dir', str(GAME), '+login', 'anonymous',
-            '+app_update', '258550', *beta, 'validate', '+quit',
-            stdout=out, stderr=subprocess.STDOUT, timeout=7200)
-    require(re.search(r"Success! App '258550' (fully installed|already up to date)",
-                      log.read_text(errors='replace')), 'Check install.log for Steam errors.')
-    binary = GAME / 'RustDedicated'
-    require(binary.is_file() and not binary.is_symlink() and os.access(binary, os.X_OK),
-            'Missing executable RustDedicated.')
-    with binary.open('rb') as stream:
-        require(stream.read(5) == b'\x7fELF\x02', 'Expected a 64-bit ELF executable.')
-    require(not os.path.lexists(GAME / 'server'), 'Unexpected existing server data.')
+    fetch(c, GAME)
     cfg = GAME / 'server' / c['identity'] / 'cfg'
     cfg.mkdir(parents=True)
     write_credentials(cfg / 'server.cfg')
     if c['owner']:
         add_admin(cfg, 'ownerid', c['owner'])
     (HOME / 'configured').touch(exist_ok=False)
+
+
+def fetch(c, target):
+    beta = ['-beta', 'staging'] if c['branch'] == 'staging' else []
+    print('Downloading and validating Rust. This may take several minutes.', flush=True)
+    log = HOME / 'install.log'
+    with log.open('w') as out:
+        run(STEAM, '+force_install_dir', str(target), '+login', 'anonymous',
+            '+app_update', '258550', *beta, 'validate', '+quit',
+            stdout=out, stderr=subprocess.STDOUT, timeout=7200)
+    require(re.search(r"Success! App '258550' (fully installed|already up to date)",
+                      log.read_text(errors='replace')), 'Check install.log for Steam errors.')
+    binary = target / 'RustDedicated'
+    require(binary.is_file() and not binary.is_symlink() and os.access(binary, os.X_OK),
+            'Missing executable RustDedicated.')
+    with binary.open('rb') as stream:
+        require(stream.read(5) == b'\x7fELF\x02', 'Expected a 64-bit ELF executable.')
+    require(not os.path.lexists(target / 'server'), 'Unexpected existing server data.')
 
 
 def write_credentials(path):
@@ -207,6 +212,54 @@ def verify(identity, name):
     return folder / identity, expected
 
 
+def exchange(a, b):
+    # Linux RENAME_EXCHANGE swaps both directories in a single filesystem operation.
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renameat2(-100, os.fsencode(a), -100, os.fsencode(b), 2):
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
+
+
+def update(c, rollback=False):
+    identity = c['identity']
+    require(GAME.is_dir() and not GAME.is_symlink(), 'Unexpected game path.')
+    require(not any(os.path.lexists(GAME / mod) for mod in ('oxide', 'carbon')),
+            'Only managed vanilla installations support this operation.')
+    data = GAME / 'server'
+    require(not data.is_symlink() and list(data.iterdir()) == [data / identity],
+            'Expected one managed vanilla identity.')
+    check_credentials(data / identity / 'cfg' / 'server.cfg')
+    previous = HOME / 'previous'
+    if rollback:
+        require(previous.is_dir() and not previous.is_symlink(), 'No previous installation.')
+        expected = json.loads((previous / 'manifest.json').read_text())
+        require(manifest(previous / 'game') == expected, 'Previous installation changed.')
+        check_credentials(previous / 'game' / 'server' / identity / 'cfg' / 'server.cfg')
+    else:
+        require(shutil.disk_usage(HOME).free >= 20 * 1024**3, 'Free at least 20 GiB.')
+    action = 'ROLLBACK' if rollback else 'UPDATE'
+    print(f'{action} will replace {GAME} including all files for {identity}.')
+    print('Rollback restores the earlier save state. A verified snapshot will be made first.')
+    require(input(f'Type {action} {identity}: ') == f'{action} {identity}', 'Cancelled.')
+    backup(identity)
+    before = manifest(GAME)
+    stage = Path(tempfile.mkdtemp(dir=HOME, prefix='.version-'))
+    candidate = stage / 'game'
+    if rollback:
+        checked_copy(previous / 'game', candidate, expected)
+    else:
+        candidate.mkdir()
+        fetch(c, candidate)
+        checked_copy(data, candidate / 'server', before['server'])
+    require(manifest(GAME) == before, 'Live installation changed during staging.')
+    (stage / 'manifest.json').write_text(json.dumps(before))
+    if os.path.lexists(previous):
+        previous.rename(HOME / ('.retained-' + secrets.token_hex(8)))
+    stage.rename(previous)
+    exchange(GAME, previous / 'game')
+    print('Switched versions. Run sudo rustctl start and verify your world before inviting players.')
+
+
 def restore(identity, name):
     src, expected = verify(identity, name)
     live = GAME / 'server' / identity
@@ -216,12 +269,8 @@ def restore(identity, name):
     require(input('Type RESTORE ' + identity + ' to continue: ') == 'RESTORE ' + identity, 'Cancelled.')
     work = Path(tempfile.mkdtemp(dir=GAME, prefix='.restore-'))
     checked_copy(src, work / 'new', expected)
-    live.rename(work / 'previous')
-    try:
-        (work / 'new').rename(live)
-    except BaseException:
-        (work / 'previous').rename(live)
-        raise
+    exchange(live, work / 'new')
+    (work / 'new').rename(work / 'previous')
     print('Previous files retained at', work / 'previous')
 
 
@@ -254,6 +303,14 @@ def ready(c):
     raise ValueError('Startup timed out. See sudo rustctl logs.')
 
 
+def opt_in(prompt):
+    try:
+        return input(prompt + ' [y/N] ').strip().lower() == 'y'
+    except EOFError:
+        print('No response. Leaving this setting unchanged.')
+        return False
+
+
 def control(action, c):
     if action == 'logs':
         run('journalctl', '--no-pager', '-u', UNIT, '-n', '100', '-f')
@@ -261,11 +318,11 @@ def control(action, c):
         run('systemctl', '--no-pager', '--lines=0', 'status', UNIT)
     elif action == 'finish':
         ready(c)
-        if input('Start automatically at boot? [y/N] ').lower() == 'y':
+        if opt_in('Start automatically at boot?'):
             run('systemctl', 'enable', UNIT)
         if shutil.which('ufw') and 'Status: active' in run(
                 'ufw', 'status', capture_output=True, text=True).stdout:
-            if input('Allow inbound game and query UDP in UFW? [y/N] ').lower() == 'y':
+            if opt_in('Allow inbound game and query UDP in UFW?'):
                 for key in ('port', 'queryport'):
                     run('ufw', 'allow', c[key] + '/udp')
         print('Rust F1 console: client.connect SERVER_LAN_IP:' + c['port'])
@@ -312,13 +369,15 @@ def main(action='', *args):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             sys.exit(75)
-        if action in ('admin', 'backup', 'restore', 'verify'):
+        if action in ('admin', 'backup', 'restore', 'verify', 'update', 'rollback'):
             require((HOME / 'configured').is_file(), 'Incomplete installation.')
         if action == 'serve' and not args:
             os.chdir(GAME)
             serve(c, lock)
         elif action == 'download' and not args:
             download(c)
+        elif action in ('update', 'rollback') and not args:
+            update(c, rollback=action == 'rollback')
         elif action == 'backup' and not args:
             backup(identity)
         elif action == 'verify' and len(args) == 1:
@@ -329,7 +388,7 @@ def main(action='', *args):
         elif action == 'admin' and len(args) == 2:
             add_admin(GAME / 'server' / identity / 'cfg', *args)
         else:
-            sys.exit('Usage: rustctl start|stop|restart|status|logs|backup|verify ID|restore ID|admin ROLE ID')
+            sys.exit('Usage: rustctl start|stop|restart|status|logs|update|rollback|backup|verify ID|restore ID|admin ROLE ID')
 
 
 if __name__ == '__main__':

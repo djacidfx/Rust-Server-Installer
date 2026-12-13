@@ -43,6 +43,11 @@ echo "Success! App '258550' fully installed."
         with self.assertRaises(ValueError):
             r.available(dict(self.c, port=self.c['rcon']))
 
+    def test_optional_consent(self):
+        with patch('builtins.input', side_effect=[EOFError, '', 'no', 'y']):
+            for expected in (False, False, False, True):
+                self.assertEqual(r.opt_in('Allow'), expected)
+
     def test_defaults_and_cancel(self):
         dest = r.HOME / 'output'
         with patch('builtins.input', side_effect=['', ' ', '', 'no']), patch.object(r, 'available'):
@@ -78,6 +83,38 @@ echo "Success! App '258550' fully installed."
             self.assertIn('127.0.0.1', args)
             self.assertIn('My Rust Server', args)
             self.assertNotIn(secret.read_text().split('"')[1], str(args))
+
+    def test_update_and_rollback(self):
+        self.install()
+        old = r.GAME / 'old-build'
+        old.write_text('original')
+        save = self.cfg.parent / 'test.sav'
+        save.write_text('world')
+        with patch('builtins.input', return_value='yes'), self.assertRaises(ValueError):
+            r.update(self.c)
+        self.assertTrue(old.exists())
+        with patch('builtins.input', return_value='UPDATE rustserver'):
+            r.update(self.c)
+        self.assertFalse(old.exists())
+        self.assertEqual(save.read_text(), 'world')
+        save.write_text('later')
+        with patch('builtins.input', return_value='ROLLBACK rustserver'):
+            r.update(self.c, rollback=True)
+        self.assertEqual(old.read_text(), 'original')
+        self.assertEqual(save.read_text(), 'world')
+        self.assertEqual((r.HOME / 'previous/game/server/rustserver/test.sav').read_text(), 'later')
+        (r.HOME / 'previous/game/RustDedicated').write_text('bad')
+        with self.assertRaises(ValueError):
+            r.update(self.c, rollback=True)
+
+    def test_failed_update(self):
+        self.install()
+        before = r.manifest(r.GAME)
+        self.steam.write_text('#!/bin/sh\nexit 1\n')
+        with patch('builtins.input', return_value='UPDATE rustserver'), self.assertRaises(subprocess.CalledProcessError):
+            r.update(self.c)
+        self.assertEqual(before, r.manifest(r.GAME))
+        self.assertEqual(len(list(r.BACKUPS.iterdir())), 1)
 
     def test_failure(self):
         for code in (1, 0):
