@@ -62,7 +62,7 @@ Wait until the server reports that it has started. On the same computer, open Ru
 client.connect 127.0.0.1:28015
 ```
 
-From another computer on your network, choose network play during setup and use the server's local address. Internet players also need router and firewall changes, which the installer does not make. See [networking](https://github.com/djacidfx/Rust-Server-Installer/wiki/Networking-and-Connections).
+From another computer on your network, choose network play during setup and use the server's local address. Internet players also need router changes, which the installer does not make. On Ubuntu, setup can add UFW rules for the game and query ports if you agree. See [networking](https://github.com/djacidfx/Rust-Server-Installer/wiki/Networking-and-Connections).
 
 ## Owners and moderators
 
@@ -106,6 +106,7 @@ Keep copies on a separate private disk. A local snapshot shares the server's per
 ## Security checklist
 
 - Do not expose RCON. It is not available in this preview.
+- Keep the operating system, Rust server and frameworks updated.
 - Open only the game and query ports you need, and only to the networks you intend.
 - Treat backups and exports as private. They contain credentials, administrator lists and player data.
 - Install plugins and maps only from sources you trust. Plugins run with your server account's access.
@@ -118,13 +119,13 @@ Keep copies on a separate private disk. A local snapshot shares the server's per
 | SteamCMD or Rust does not download | Check the internet connection and free disk space, then read the platform guide's recovery section |
 | Server does not start | Check status and logs. Look for busy ports and low memory |
 | Friends cannot connect | Confirm the server is running, then check the address, game port, firewall and router. On Windows, run `diagnose` |
-| Plugins fail after an update | Check that the framework supports the new build, and roll back if needed |
+| Plugins fail after an update | Check that the framework supports the new build. Rolling back also returns saves to their earlier state |
 
 When you [report a problem](https://github.com/djacidfx/Rust-Server-Installer/issues), include your operating system, the step that failed and whether you use Oxide or Carbon. Remove passwords, Steam details and IP addresses first.
 
 ## Before a release
 
-Both platforms still need complete real-server qualification, player connection tests and recovery drills. The [issue tracker](https://github.com/djacidfx/Rust-Server-Installer/issues) shows what remains. See [frameworks and custom worlds](docs/EXTENSIONS.md).
+Both platforms still need complete real-server qualification, player connection tests and recovery drills. The [issue tracker](https://github.com/djacidfx/Rust-Server-Installer/issues) shows what remains.
 
 ## Community
 
