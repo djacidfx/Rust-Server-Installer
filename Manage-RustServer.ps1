@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose')]
     [string]$Action = 'menu',
     [string]$Scope,
     [string]$Role,
@@ -19,6 +19,7 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Interface.ps1"
 . "$PSScriptRoot/windows/Maintenance.ps1"
 . "$PSScriptRoot/windows/Frameworks.ps1"
+. "$PSScriptRoot/windows/Diagnostics.ps1"
 if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
 Assert-Root $InstallRoot
 Assert-Private $InstallRoot
@@ -145,6 +146,7 @@ try {
             Switch-Game $InstallRoot $c 'UPDATE' $Framework
         }
         'map' { Set-CustomMap $c $cfgPath $InstallRoot }
+        'diagnose' { Show-Diagnostics $c (Get-ServerProcess) $exe }
         'rollback' { Switch-Game $InstallRoot $c 'ROLLBACK' }
     }
 } finally { $lock.Dispose() }

@@ -548,6 +548,24 @@ foreach ($url in @('http://a.test/x.map','https://a.test/x.zip','https://a.test/
 }
 Write-Host 'Framework integrity, extraction, update and map checks passed.'
 
+& {
+    . "$PSScriptRoot/../windows/Diagnostics.ps1"
+    foreach ($case in @(@('127.0.0.1','this computer'),@('172.31.0.1','private LAN'),@('172.32.0.1','public'),
+        @('192.168.1.2','private LAN'),@('100.64.0.1','carrier-grade NAT or VPN'),@('100.128.0.1','public'),@('169.254.3.3','no network address assigned'))) {
+        Require ((Get-AddressKind $case[0]) -ceq $case[1]) "Wrong address kind for $($case[0])"
+    }
+    function Get-NetUDPEndpoint { [pscustomobject]@{LocalPort=28015; OwningProcess=$owner; LocalAddress='0.0.0.0'} }
+    function Get-NetTCPConnection { param($State) [pscustomobject]@{LocalPort=28016; LocalAddress=$rcon} }
+    $process = [pscustomobject]@{Id=42}
+    $owner = 42; $rcon = '127.0.0.1'
+    $report = @(Get-PortReport $c $process) -join '|'
+    Require ($report -match 'Game UDP 28015: open' -and $report -match 'Query UDP 28017: PROBLEM' -and $report -match 'this computer only') 'Running report'
+    $owner = 7; $rcon = '0.0.0.0'
+    $report = @(Get-PortReport $c $null) -join '|'
+    Require ($report -match 'used by process 7' -and $report -match 'Query UDP 28017: free' -and $report -match 'Block it') 'Stopped report'
+}
+Write-Host 'Network report checks passed.'
+
 if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     # Compiles the helper and checks that it refuses a process that is not the expected server.
     & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File "$PSScriptRoot/../windows/ConsoleCommand.ps1" -ProcessId $PID -Command 'quit' -ExpectedPath 'C:\not-the-server.exe'
