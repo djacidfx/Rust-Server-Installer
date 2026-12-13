@@ -283,22 +283,7 @@ title Setting Up Your Server
 choice /c yn /m "Are you using a custom map file? (For normal/first time installs, you likely aren't): "
 cls
 IF ERRORLEVEL 2 goto startproc
-IF ERRORLEVEL 1 goto rusteditchoice
-
-:rusteditchoice
-choice /c yn /m "Do you want to install the RustEdit DLL? (You usually need this for custom maps): "
-echo.
-IF ERRORLEVEL 2 goto startcustom
-IF ERRORLEVEL 1 goto rusteditinstall
-
-:rusteditinstall
-title Installing RustEdit DLL...
-powershell -Command "Invoke-WebRequest https://github.com/k1lly0u/Oxide.Ext.RustEdit/raw/master/Oxide.Ext.RustEdit.dll -OutFile '"%forceinstall%"\RustDedicated_Data\Managed\Oxide.Ext.RustEdit.dll'
-cls
-echo RustEdit DLL installed!
-echo -----------------------
-echo.
-goto startcustom
+IF ERRORLEVEL 1 goto startcustom
 
 :startproc
 cd /d "%forceinstall%"
@@ -331,8 +316,7 @@ echo.
 set description=An unconfigured Rust server.
 set /p description="Enter your server's description: "
 echo.
-set rconpw=ChangeThisPlease
-set /p rconpw="Enter your RCON password (make it secure!): "
+echo Remote console credentials are not configured by this legacy installer.
 echo.
 set /p serverurl="Enter your Server URL (Ex: Your Discord invite link. Can be blank if you don't have one): "
 echo.
@@ -342,7 +326,6 @@ set /p headerimage="Enter your Server Header Image (Can be blank if you don't ha
 REM Creating Start File (Procedural Map)
 (
 	echo @echo off
-	echo :start
 	echo RustDedicated.exe -batchmode ^^
 	echo -logFile "%identity%_logs.txt" ^^
 	echo +server.queryport %queryport% ^^
@@ -357,9 +340,8 @@ REM Creating Start File (Procedural Map)
 	echo +server.url "%serverurl%" ^^
 	echo +server.identity "%identity%" ^^
 	echo +rcon.port %rconport% ^^
-	echo +rcon.password %rconpw% ^^
+	echo +rcon.ip 127.0.0.1 ^^
 	echo +rcon.web 1
-	echo goto start
 )>StartServer.bat
 
 REM Creating server.cfg (Procedural Map)
@@ -453,9 +435,16 @@ set identity=RustServer
 echo Don't have any spaces in the identity name!
 set /p identity="Enter your server identity (Default: RustServer): "
 echo.
-set levelurl=https://www.dropbox.com/s/ig1ds1m3q5hnflj/proc_install_1.0.map?dl=1
-set /p levelurl="Enter your custom map URL (Must be a direct download link!): "
-echo.
+echo Use only a trusted public HTTPS .map file. RustEdit is not installed.
+echo Press Enter to return to procedural setup.
+set "levelurl="
+set /p levelurl="Public HTTPS direct .map URL without a query string: "
+if not defined levelurl goto startproc
+powershell.exe -NoProfile -NonInteractive -Command "if ($env:levelurl -cnotmatch '\Ahttps://[a-zA-Z0-9][a-zA-Z0-9.-]+[.][a-zA-Z]{2,63}/[a-zA-Z0-9_./-]+[.]map\z' -or $env:levelurl.Contains('..') -or -not [Uri]::IsWellFormedUriString($env:levelurl, [UriKind]::Absolute)) { exit 1 }"
+if errorlevel 1 (
+    echo Invalid map URL. Use a public HTTPS .map path or press Enter.
+    goto startcustom
+)
 set maxplayers=150
 set /p maxplayers="Enter the max players (Default: 150): "
 echo.
@@ -465,8 +454,7 @@ echo.
 set description=An unconfigured Rust server.
 set /p description="Enter your server's description: "
 echo.
-set rconpw=ChangeThisPlease
-set /p rconpw="Enter your RCON password (make it secure!): "
+echo Remote console credentials are not configured by this legacy installer.
 echo.
 set /p serverurl="Enter your Server URL (Ex: Your Discord invite link. Can be blank if you don't have one): "
 echo.
@@ -476,10 +464,9 @@ set /p headerimage="Enter your Server Header Image (Can be blank if you don't ha
 REM Creating Start File (Custom Map)
 (
 	echo @echo off
-	echo :start
 	echo RustDedicated.exe -batchmode ^^
 	echo -logFile "%identity%_logs.txt" ^^
-	echo -levelurl "%levelurl%" ^^
+	echo +server.levelurl "%levelurl%" ^^
 	echo +server.queryport %queryport% ^^
 	echo +server.port %serverport% ^^
 	echo +server.maxplayers %maxplayers% ^^
@@ -489,9 +476,8 @@ REM Creating Start File (Custom Map)
 	echo +server.url "%serverurl%" ^^
 	echo +server.identity "%identity%" ^^
 	echo +rcon.port %rconport% ^^
-	echo +rcon.password %rconpw% ^^
+	echo +rcon.ip 127.0.0.1 ^^
 	echo +rcon.web 1
-	echo goto start
 )>StartServer.bat
 
 REM Creating server.cfg (Custom Map)
@@ -570,19 +556,13 @@ IF ERRORLEVEL 2 goto finish
 IF ERRORLEVEL 1 goto admin
 
 :admin
-REM This is not a valid SteamID, don't worry!
-set steamid=12345678901234567
-echo If you do not know your SteamID, please go here: https://www.businessinsider.com/how-to-find-steam-id
-echo.
-echo Admin and Moderator users are stored in the users.cfg folder located here: %forceinstall%\server\%identity%\cfg
-echo.
+set "steamid="
 set /p steamid="Enter your Steam64 ID: "
-
-cd /d "%forceinstall%"\server\%identity%\cfg
-(
-	echo ownerid %steamid% "unknown" "no reason"
-)>users.cfg
-cls
+powershell.exe -NoProfile -NonInteractive -Command "if ($env:steamid -cnotmatch '\A7656119[0-9]{10}\z' -or $env:identity -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9_-]{0,31}\z') { exit 1 }; $cfg = Join-Path $env:forceinstall ('server\' + $env:identity + '\cfg\users.cfg'); if (Test-Path -LiteralPath $cfg) { Write-Host 'Existing users.cfg preserved. Use the server console to add an owner.'; exit 0 }; $ErrorActionPreference = 'Stop'; $out = [IO.File]::Open($cfg, 'CreateNew', 'Write'); try { $bytes = [Text.Encoding]::ASCII.GetBytes('ownerid ' + $env:steamid + [Environment]::NewLine); $out.Write($bytes,0,$bytes.Length) } finally { $out.Dispose() }"
+if errorlevel 1 (
+    echo Owner was not added. Check the Steam64 ID and folder permissions.
+    exit /b 1
+)
 goto finish
 
 :finish
