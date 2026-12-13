@@ -24,6 +24,8 @@ function Install-Runtime {
         $url = 'https://download.visualstudio.microsoft.com/download/pr/abe25094-a33b-4d5d-8ada-f9e2e1bdd7a0/7ACA0477C32519E54D888102ECF02495C8C05F83D61858A73BF75958DDC29835/VC_redist.x64.exe'
         Invoke-WebRequest -Uri $url -OutFile $file -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 180
         Assert-RuntimeInstaller $file
+        Write-Host 'Windows asks for permission, then a Microsoft window opens. Read its license terms, and if you agree tick the box and choose Install.'
+        Write-Host 'If you do not see the window, select it on the taskbar. Setup waits here until it closes.'
         try {
             $proc = Start-Process -FilePath $file -ArgumentList '/install /norestart' -Verb RunAs -PassThru -Wait
         } catch {
