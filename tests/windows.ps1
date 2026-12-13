@@ -39,13 +39,25 @@ Write-Host 'Windows portable regression checks passed.'
 # Simulate Windows process and socket APIs without launching a game.
 & {
     . "$PSScriptRoot/../windows/Lifecycle.ps1"
+    function Assert-Private { param($Path) Require (Test-Path -LiteralPath $Path) 'Missing file.' }
+    $root = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())
+    $InstallRoot = $root
+    $identityDir = Join-Path $root 'identity'
     $exe = 'example.exe'
     $gameDir = 'example'
-    $logFile = 'server.log'
-    $fake = [pscustomobject]@{Id=42; HasExited=$false; ExitCode=0; Clean=$true}
-    $fake | Add-Member ScriptMethod WaitForExit { param($timeout) return $this.Clean }
+    $logFile = Join-Path $root 'server.log'
+    $world = Join-Path $identityDir 'proceduralmap.3500.1337.291.sav'
+    $marker = Get-SessionMarker $root
+    $fake = [pscustomobject]@{Id=42; Handle=1; HasExited=$false; ExitCode=0; Clean=$true; OnExit={}; ExitTime=[datetime]::Now.AddSeconds(2)}
+    $fake | Add-Member ScriptMethod WaitForExit { param($timeout) & $this.OnExit; return $this.Clean }
+    function Write-World([string]$Path,[int]$Offset=1) {
+        Set-Content -LiteralPath $Path -Value 'world'
+        (Get-Item -LiteralPath $Path).LastWriteTimeUtc = [datetime]::UtcNow.AddSeconds($Offset)
+    }
+    $goodSave = { Add-Content -LiteralPath $logFile -Value 'Saving complete'; Write-World $world }
     function Get-CimInstance { param($Filter) }
     function Start-Sleep { param($Seconds) }
+    function Read-Host { param($Prompt) return $answer }
     function Start-Process {
         param($FilePath,$WorkingDirectory,$ArgumentList,[switch]$PassThru)
         Require ($ArgumentList -notmatch 'password') 'Secret on command line.'
@@ -60,26 +72,89 @@ Write-Host 'Windows portable regression checks passed.'
             [pscustomobject]@{LocalPort=$port; OwningProcess=42}
         }
     }
-    $address = '127.0.0.1'
-    Start-Game
-    $InstallRoot = 'mock'
-    $identityDir = 'mock'
-    function New-IdentityBackup { param($Root,$Source) throw 'Storage full' }
-    $c.BackupBeforeStart = $true
-    Reject { Start-Game }
-    $c.BackupBeforeStart = $false
-    $address = '0.0.0.0'
-    Reject { Start-Game }
-    $fake.HasExited = $true
-    Reject { Start-Game }
-    function Get-ServerProcess { return $fake }
-    Stop-Game
-    $fake.Clean = $false
-    Reject { Stop-Game }
-    $fake.Clean = $true
-    $fake.ExitCode = 2
-    Reject { Stop-Game }
-    Reject { Start-Game }
+    try {
+        New-Item -ItemType Directory -Path $identityDir | Out-Null
+        Set-Content -LiteralPath $logFile -Value 'Saving complete'
+        $answer = ''
+        $address = '127.0.0.1'
+        Start-Game
+        Require (Test-Path -LiteralPath $marker) 'Start did not record the session.'
+        Reject { Start-Game }
+        $answer = 'START rustserver'
+        Start-Game
+        $identityDir2 = $identityDir
+        & {
+            function New-IdentityBackup { param($Root,$Source) throw 'Storage full' }
+            $c.BackupBeforeStart = $true
+            Reject { Start-Game }
+            $c.BackupBeforeStart = $false
+        }
+        $address = '0.0.0.0'
+        Reject { Start-Game }
+        $fake.HasExited = $true
+        Reject { Start-Game }
+        $fake.HasExited = $false
+
+        function Get-ServerProcess { return $fake }
+        # A clean exit code alone proves nothing, and neither do records from before the request.
+        Write-World $world -3600
+        Reject { Stop-Game }
+        $fake.OnExit = { Write-World $world }
+        Reject { Stop-Game }
+        $fake.OnExit = { Add-Content -LiteralPath $logFile -Value 'Saving complete' }
+        Write-World $world -3600
+        Reject { Stop-Game }
+        $fake.OnExit = { Add-Content -LiteralPath $logFile -Value 'Saving complete'
+            Write-World (Join-Path $identityDir 'proceduralmap.3500.9999.291.sav') }
+        Write-World $world -3600
+        Reject { Stop-Game }
+        $fake.OnExit = { Set-Content -LiteralPath $logFile -Value '' ; Write-World $world }
+        Reject { Stop-Game }
+        # A save long before the exit, for example an early autosave, is not enough.
+        $fake.OnExit = $goodSave
+        $fake.ExitTime = [datetime]::Now.AddSeconds(120)
+        Reject { Stop-Game }
+        $fake.ExitTime = [datetime]::Now.AddSeconds(2)
+        $fake.Clean = $false
+        Reject { Stop-Game }
+        $fake.Clean = $true
+        $fake.ExitCode = 2
+        Reject { Stop-Game }
+        $fake.ExitCode = 0
+        Require (Test-Path -LiteralPath $marker) 'Failed stops must keep the marker.'
+        Reject { Assert-CleanStop $root }
+        Stop-Game
+        Require (-not (Test-Path -LiteralPath $marker)) 'Verified stop kept the marker.'
+        Stop-Game
+        Assert-CleanStop $root
+
+        # Console path: quit is sent only after the save is proven.
+        $sent = [Collections.Generic.List[string]]::new()
+        $respond = $false
+        function Send-ServerCommand($Process,$Command) {
+            $sent.Add($Command)
+            if ($respond -and $Command -eq 'server.save') { & $goodSave }
+        }
+        $fake.OnExit = {}
+        Write-World $world -3600
+        Reject { Stop-Game -UseConsole }
+        Require (($sent -join ',') -ceq 'server.save') 'Quit sent without a confirmed save.'
+        $sent.Clear()
+        $respond = $true
+        Stop-Game -UseConsole
+        Require (($sent -join ',') -ceq 'server.save,quit') 'Wrong console sequence.'
+        Require (-not (Test-Path -LiteralPath $marker)) 'Console stop kept the marker.'
+
+        # Stopped after an unverified run: destructive work waits for the operator.
+        Set-Content -LiteralPath $marker -Value 'crash'
+        function Get-ServerProcess {}
+        $answer = 'yes'
+        Reject { Confirm-Save $root 'rustserver' }
+        Require (Test-Path -LiteralPath $marker) 'Cancelled confirmation cleared the marker.'
+        $answer = 'CONFIRM SAVE rustserver'
+        Confirm-Save $root 'rustserver'
+        Require (-not (Test-Path -LiteralPath $marker)) 'Confirmation ignored.'
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
 }
 Write-Host 'Simulated Windows lifecycle checks passed.'
 
@@ -130,6 +205,10 @@ Write-Host 'Local snapshot recovery tests passed with mocked Windows ACL and pro
         $offline = $false
         Reject { Switch-Game $root $c UPDATE }
         $answer = 'UPDATE rustserver'
+        Set-Content -LiteralPath (Get-SessionMarker $root) -Value 'crash'
+        Reject { Switch-Game $root $c UPDATE }
+        Require ((Get-Content "$live/RustDedicated.exe") -eq 'old') 'Updated after an unverified stop.'
+        Remove-Item -LiteralPath (Get-SessionMarker $root)
         $offline = $true
         Reject { Switch-Game $root $c UPDATE }
         Require ((Get-Content "$live/RustDedicated.exe") -eq 'old') 'Failed download changed live version.'
@@ -249,6 +328,11 @@ Write-Host 'Simulated SteamCMD stable, staging, failure and executable checks pa
         Reject { Reset-World $c $live $root 'map' }
         Require (Test-Path -LiteralPath $map) 'Cancelled wipe changed saves.'
         $answer = 'WIPE map rustserver'
+        Set-Content -LiteralPath (Get-SessionMarker $root) -Value 'crash'
+        Reject { Reset-World $c $live $root 'map' }
+        Require (Test-Path -LiteralPath $map) 'Wiped after an unverified stop.'
+        Remove-Item -LiteralPath (Get-SessionMarker $root)
+        $answer = 'WIPE map rustserver'
         Reset-World $c $live $root 'map'
         Require (-not (Test-Path -LiteralPath $map)) 'Map remained.'
         Require (Test-Path -LiteralPath $bp) 'Blueprints lost.'
@@ -308,6 +392,37 @@ Write-Host 'Credential generation and account range tests passed.'
     } finally { Remove-Item -LiteralPath $root -Recurse -Force }
 }
 Write-Host 'Management launcher tests passed.'
+
+& {
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing file' }
+    function Get-ServerProcess {}
+    function Read-Host { param($Prompt) return $answer }
+    $root = Join-Path $PSScriptRoot ('Upgrade ' + [guid]::NewGuid())
+    $mgr = Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1'
+    try {
+        Install-Launchers $root $mgr
+        Require (Test-ManagementCurrent $root $mgr) 'Fresh copy reported stale.'
+        Set-Content -LiteralPath "$root/management/windows/Lifecycle.ps1" -Value 'old'
+        Require (-not (Test-ManagementCurrent $root $mgr)) 'Stale copy missed.'
+        $answer = 'no'
+        Reject { Update-Management $root $mgr 'rustserver' }
+        $answer = 'UPGRADE rustserver'
+        Update-Management $root $mgr 'rustserver'
+        Require (Test-ManagementCurrent $root $mgr) 'Upgrade incomplete.'
+        Require (@(Get-ChildItem -LiteralPath $root -Directory -Filter 'management-previous-*').Count -eq 1) 'Old scripts not kept.'
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Management upgrade checks passed.'
+
+if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+    # Compiles the helper and checks that it refuses a process that is not the expected server.
+    & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File "$PSScriptRoot/../windows/ConsoleCommand.ps1" -ProcessId $PID -Command 'quit' -ExpectedPath 'C:\not-the-server.exe'
+    Require ($LASTEXITCODE -eq 6) 'Console helper accepted the wrong process.'
+    # Hosted runners exit with the last native code; this refusal was expected.
+    $global:LASTEXITCODE = 0
+    Write-Host 'Console helper target check passed.'
+}
 
 & {
     . "$PSScriptRoot/../windows/Maintenance.ps1"

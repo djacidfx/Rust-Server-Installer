@@ -29,6 +29,7 @@ function Install-Game([string]$InstallRoot,[string]$gameDir,$Config) {
 
 function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][string]$Mode) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+    Assert-CleanStop $Root
     $live = Join-Path $Root 'game'
     $previous = Join-Path $Root 'previous'
     $identity = $Config.Identity

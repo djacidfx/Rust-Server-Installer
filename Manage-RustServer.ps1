@@ -2,12 +2,13 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','upgrade')]
     [string]$Action = 'menu',
     [string]$Scope,
     [string]$Role,
     [string]$SteamId,
     [string]$Snapshot,
+    [switch]$UseConsole,
     [string]$InstallRoot = "$env:LOCALAPPDATA\WildCatRustServer"
 )
 $ErrorActionPreference='Stop'
@@ -59,7 +60,11 @@ if ($Action -eq 'logs') {
 $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
 try {
     Require ((Get-Content -Raw -LiteralPath $secret) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Check private server.cfg.'
+    if ($Action -notin @('upgrade','status','snapshots','verify','admins','check')) {
+        Require (Test-ManagementCurrent $InstallRoot $PSCommandPath) 'The installed management scripts differ from this package. Run upgrade first.'
+    }
     switch ($Action) {
+        'upgrade' { Update-Management $InstallRoot $PSCommandPath $c.Identity }
         'due' { Invoke-DueWipe $c $identityDir (Get-Date) }
         'wipes' { Set-WipeSchedule $c (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') }
         'launchers' { Install-Launchers $InstallRoot $PSCommandPath }
@@ -96,8 +101,12 @@ try {
             else { Write-Host 'Stopped' }
         }
         'start' { Start-Game }
-        'stop' { Stop-Game }
-        'restart' { Stop-Game; Start-Game }
+        'stop' { Stop-Game -UseConsole:$UseConsole }
+        'restart' { Stop-Game -UseConsole:$UseConsole; Start-Game }
+        'confirm' {
+            Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Confirm-Save $InstallRoot $c.Identity
+        }
         'backup' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
             New-IdentityBackup $InstallRoot $identityDir
