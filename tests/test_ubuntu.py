@@ -771,6 +771,19 @@ echo "Success! App '258550' fully installed."
             for extra in (copy / 'extra', copy / 'second/pipe', copy / 'second/link'):
                 extra.unlink(missing_ok=True)
 
+    def test_failed_service_names_the_recovery_step(self):
+        r.select('second')
+        with patch.object(os, 'getuid', return_value=0), patch.object(r, 'run') as run:
+            run.return_value.stdout = 'failed\n'
+            expected = '(?s)rustctl --instance second logs.*pgrep -u rust-second .*reset-failed rust-dedicated@second'
+            with self.assertRaisesRegex(ValueError, expected):
+                r.main('--instance', 'second', 'backup')
+
+    def test_missing_handbook_does_not_abort_management(self):
+        with patch.object(r, 'HANDBOOK', 'absent-handbook.html'), patch.object(r, 'visit') as visit:
+            r.handbook()
+        visit.assert_not_called()
+
     def test_export_requires_a_stopped_server(self):
         r.select('second')
         name = self.snapshots()[0]

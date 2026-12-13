@@ -188,7 +188,9 @@ def handbook():
     path = Path(__file__).resolve().parents[1] / HANDBOOK
     if not path.is_file():
         path = CONFIG / HANDBOOK
-    require(path.is_file() and not path.is_symlink(), 'Open the handbook in the complete installer package.')
+    if not path.is_file() or path.is_symlink():
+        print('The offline handbook is in the complete installer package. Online guides:', SITE)
+        return
     print('For a headless server, copy this HTML file to your computer and open it in a browser.')
     visit(str(path))
 
@@ -1374,6 +1376,9 @@ def main(*argv):
         if action == 'scheduled' and state != 'inactive':
             print('Skipped daily backup because server is not offline.')
             return
+        require(state != 'failed', f'The service failed and may not have saved. Read {command()} logs and check the world. '
+                f'Make sure nothing is left running (pgrep -u {ACCOUNT} RustDedicated shows nothing), '
+                f'then run: sudo systemctl reset-failed {UNIT}')
         require(state == 'inactive', 'Stop the service cleanly first.')
     if exporting or importing:
         return transfer_action(c, action, args)
@@ -1399,6 +1404,7 @@ def offline(c, action, args, approved=False):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
+            print('The game or another management operation still holds this installation. Nothing was changed.', file=sys.stderr)
             sys.exit(75)
         if action in ('admins', 'wipe', 'remove', 'admin', 'backup', 'restore', 'verify', 'update', 'rollback'):
             require((HOME / 'configured').is_file(), 'Incomplete installation.')
