@@ -5,7 +5,7 @@ if ($source -match '(?im)\b(curl|del|erase|rmdir|steamcmd|expand-archive|invoke-
     throw 'Launcher must never download, expand input, write settings or run maintenance.'
 }
 if ($source -notmatch 'DisableDelayedExpansion' -or
-    [regex]::Matches($source,'-NoProfile -File "%~dp0Install-RustServer.ps1"').Count -ne 2) {
+    [regex]::Matches($source,'"%ps%" -NoProfile %policy% -File "%~dp0Install-RustServer.ps1"').Count -ne 1) {
     throw 'Expected a fixed, quoted launcher target.'
 }
 $launcher = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'Setup.bat') -Raw
