@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','upgrade')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','upgrade')]
     [string]$Action = 'menu',
     [string]$Scope,
     [string]$Role,
@@ -10,6 +10,7 @@ param(
     [string]$Snapshot,
     [switch]$UseConsole,
     [string]$Destination,
+    [string]$Framework,
     [string]$InstallRoot = "$env:LOCALAPPDATA\WildCatRustServer"
 )
 $ErrorActionPreference='Stop'
@@ -17,6 +18,7 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Common.ps1"
 . "$PSScriptRoot/windows/Interface.ps1"
 . "$PSScriptRoot/windows/Maintenance.ps1"
+. "$PSScriptRoot/windows/Frameworks.ps1"
 if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
 Assert-Root $InstallRoot
 Assert-Private $InstallRoot
@@ -24,6 +26,7 @@ $cfgPath = Join-Path $InstallRoot 'server-config.json'
 Assert-Private $cfgPath
 $c = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
 if (-not $c.PSObject.Properties['Bind']) { $c | Add-Member NoteProperty Bind '127.0.0.1' }
+if (-not $c.PSObject.Properties['MapUrl']) { $c | Add-Member NoteProperty MapUrl '' }
 if (-not $c.PSObject.Properties['BackupKeep']) { $c | Add-Member NoteProperty BackupKeep 0 }
 if (-not $c.PSObject.Properties['Description']) { $c | Add-Member NoteProperty Description 'Welcome' }
 Assert-Settings $c
@@ -143,6 +146,11 @@ try {
             Restore-Snapshot $identityDir (Join-Path $InstallRoot 'backups') $Snapshot $c.Identity
         }
         'update' { Switch-Game $InstallRoot $c 'UPDATE' }
+        'framework' {
+            if (-not $Framework) { $Framework = Read-Host "Installed: $(Get-InstalledFramework $gameDir). Choose none, oxide or carbon" }
+            Switch-Game $InstallRoot $c 'UPDATE' $Framework
+        }
+        'map' { Set-CustomMap $c $cfgPath $InstallRoot }
         'rollback' { Switch-Game $InstallRoot $c 'ROLLBACK' }
     }
 } finally { $lock.Dispose() }

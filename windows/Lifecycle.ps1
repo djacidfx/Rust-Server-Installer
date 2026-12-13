@@ -66,7 +66,9 @@ function Test-SaveEvidence([long]$Offset,[datetime]$Since,[datetime]$ExitedAt=[d
         $added = [IO.StreamReader]::new($stream).ReadToEnd()
     } finally { $stream.Dispose() }
     if ($added -cnotmatch '(?m)^Saving complete\r?$') { return $false }
-    $world = '^proceduralmap\.' + $c.WorldSize + '\.' + $c.Seed + '\.[0-9]+\.sav\z'
+    # Custom map saves are named after the map. Each identity folder serves one server.
+    $world = if (Get-MapUrl $c) { '\.[0-9]+\.sav\z' }
+        else { '^proceduralmap\.' + $c.WorldSize + '\.' + $c.Seed + '\.[0-9]+\.sav\z' }
     $oldest = $Since
     if ($ExitedAt -ne [datetime]::MinValue -and $ExitedAt.AddSeconds(-30) -gt $oldest) { $oldest = $ExitedAt.AddSeconds(-30) }
     return @(Get-ChildItem -LiteralPath $identityDir -File |

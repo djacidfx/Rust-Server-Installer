@@ -28,6 +28,12 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 | wipe | Choose map, blueprints or both. Review every file. Map resets the world save, retaining terrain and other player databases. Learned items are separate. The tool requires the exact phrase and a verified safety backup. |
 | schedule, startup | Optional per-user Task Scheduler tasks run a daily offline backup at 04:00 or start the server on sign-in. They run only while signed in. A running server blocks offline backup. Choose the option again to remove the matching task. Review Last Run Result in Task Scheduler. Keep the trusted script folder at the same path. |
 
+## Oxide/uMod, Carbon and custom maps
+
+Stop the server and choose `framework`, then `oxide`, `carbon` or `none`. The download comes from the project's official GitHub release and must match the SHA-256 that GitHub records for it. That detects a damaged or swapped file but is not a publisher signature. The switch builds a fresh server, keeps the world, and retains the previous installation for `rollback`. `update` reinstalls the current framework and carries its plugin folder. Stable build only. Plugins are not part of identity backups, so copy the `oxide` or `carbon` folder separately. Plugins run with your account's access.
+
+Choose `map` for a direct https link to a `.map` file, or `procedural` to return. The link is downloaded once to check it, optionally against the author's SHA-256. The game and players download it again, so keep it online and unchanged. The RustEdit extension is not provided.
+
 ## More than one server
 
 Each server is its own folder directly under LocalAppData, with separate settings, world, backups, logs and tasks. Run setup again and choose a new folder name. Setup lists existing servers, proposes unused ports and refuses a save folder name or port that another server holds, even while it is stopped. `list` shows every server and its state.

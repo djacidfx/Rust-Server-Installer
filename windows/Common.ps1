@@ -26,6 +26,12 @@ function ValidPort([string]$Value) {
     return $Value -cmatch '\A[1-9][0-9]{3,4}\z' -and [int]$Value -ge 1024 -and [int]$Value -le 65535
 }
 
+function Get-MapUrl($Config) {
+    if ($Config -is [Collections.IDictionary]) { return [string]$Config['MapUrl'] }
+    if ($Config.PSObject.Properties['MapUrl']) { return [string]$Config.MapUrl }
+    return ''
+}
+
 function Assert-Settings($Config) {
     foreach ($value in @($Config.Identity,$Config.Hostname,$Config.Branch)) {
         Require ($value -is [string]) 'Expected a text setting.'
@@ -36,6 +42,8 @@ function Assert-Settings($Config) {
     Require ($Config.Description -is [string] -and $Config.Description -cmatch '\A[\w][\w .,!()-]{0,119}\z') 'Use a short description without quotes or commands.'
     Require ($Config.Bind -is [string] -and $Config.Bind -in @('127.0.0.1','0.0.0.0')) 'Invalid game address.'
     Require ($Config.Branch -cin @('stable','staging')) 'Invalid branch.'
+    $map = Get-MapUrl $Config
+    if ($map) { Assert-MapUrl $map }
     foreach ($item in @(
         @{Value=$Config.Seed; Min=1; Max=2147483647}
         @{Value=$Config.WorldSize; Min=1000; Max=6000}
@@ -108,13 +116,15 @@ function Expand-Steam([string]$Archive,[string]$Target) {
 function Get-LaunchLine($Config,[string]$Log) {
     Assert-Settings $Config
     Require ($Log -notmatch '["\r\n]') 'Invalid log path.'
+    $map = Get-MapUrl $Config
+    $world = if ($map) { @('+server.levelurl',$map) }
+        else { @('+server.level','Procedural Map','+server.seed',$Config.Seed,'+server.worldsize',$Config.WorldSize) }
     $parts = @('-batchmode','-nographics','-logfile',$Log,
         '+server.ip',$Config.Bind,'+app.port','1-','+server.saveinterval','60',
         '+server.description',$Config.Description,'+server.port',$Config.GamePort,'+server.queryport',$Config.QueryPort,
-        '+server.level','Procedural Map','+server.seed',$Config.Seed,
-        '+server.worldsize',$Config.WorldSize,'+server.maxplayers',$Config.MaxPlayers,
+        '+server.maxplayers',$Config.MaxPlayers,
         '+server.hostname',$Config.Hostname,'+server.identity',$Config.Identity,
-        '+rcon.ip','127.0.0.1','+rcon.port',$Config.RconPort,'+rcon.web','1')
+        '+rcon.ip','127.0.0.1','+rcon.port',$Config.RconPort,'+rcon.web','1') + $world
     return (($parts | ForEach-Object { '"' + $_ + '"' }) -join ' ')
 }
 
