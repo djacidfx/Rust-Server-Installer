@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Control a single vanilla instance. Only system operations run as root."""
+"""Control vanilla instances, one per invocation. Only system operations run as root."""
 import ctypes
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, available_timezones
@@ -13,16 +13,34 @@ import re
 import secrets
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
 import time
 
-HOME = Path('/opt/rustserver')
+CONFIG = Path('/etc/rust-dedicated')
+DEFAULT_HOME = Path('/opt/rustserver')
+INSTANCES = Path('/opt/rustserver-instances')
+RUN = Path('/run')
+# The selected instance. These values describe the original installation until select() runs.
+NAME = 'default'
+ACCOUNT = 'rustserver'
+HOME = DEFAULT_HOME
 GAME = HOME / 'game'
 BACKUPS = HOME / 'backups'
 UNIT = 'rust-dedicated.service'
-SETTINGS = Path('/etc/rust-dedicated/settings.json')
+BACKUP_UNIT = 'rust-offline-backup'
+WIPE_UNIT = 'rust-wipe'
+LOCK = RUN / 'rust-dedicated-control.lock'
+SETTINGS = CONFIG / 'settings.json'
+INSTANCE_NAME = r'[a-z](?:[a-z0-9-]{0,22}[a-z0-9])?'
+RESERVED_NAMES = r'default|rustserver|con|prn|aux|nul|com[0-9]|lpt[0-9]'
+SNAPSHOT = r'[0-9]{8}-[0-9]{6}-[a-f0-9]{8}'
+SNAPSHOT_FILES = {'manifest.json', 'settings.json'}
+KEEP_MINIMUM = 3
+SECRET_WARNING = ('Snapshots contain private credentials, administrator roles and player data. '
+                  'Keep every copy on storage only you control.')
 STEAM = '/usr/games/steamcmd'
 FIELDS = {
     'identity': ('Save folder name', 'rustserver', r'[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}'),
@@ -57,6 +75,99 @@ def valid(key, value):
     return bool(re.fullmatch(rule, value))
 
 
+def instance_name(name):
+    return bool(re.fullmatch(INSTANCE_NAME, name)) and not re.fullmatch(RESERVED_NAMES, name)
+
+
+def layout(name):
+    require(name == 'default' or instance_name(name),
+            'Invalid instance name. Use 1-24 lowercase letters, digits or inner hyphens, starting with a letter.')
+    default = name == 'default'
+    home = DEFAULT_HOME if default else INSTANCES / name
+    config = CONFIG if default else CONFIG / 'instances' / name
+    suffix = '' if default else '@' + name
+    return dict(NAME=name, ACCOUNT='rustserver' if default else 'rust-' + name, HOME=home,
+                GAME=home / 'game', BACKUPS=home / 'backups', SETTINGS=config / 'settings.json',
+                UNIT=f'rust-dedicated{suffix}.service', BACKUP_UNIT='rust-offline-backup' + suffix,
+                WIPE_UNIT='rust-wipe' + suffix,
+                LOCK=RUN / ('rust-dedicated-control' + ('' if default else '-' + name) + '.lock'))
+
+
+def select(name):
+    globals().update(layout(name))
+
+
+def prefix():
+    return [] if NAME == 'default' else ['--instance', NAME]
+
+
+def command():
+    return ' '.join(['sudo rustctl', *prefix()])
+
+
+def read_settings(path):
+    c = json.loads(path.read_text())
+    require(isinstance(c, dict) and isinstance(c.get('launch', True), bool), 'Invalid settings file.')
+    for k in ('description', 'ip'):
+        c.setdefault(k, FIELDS[k][1])
+    require(all(valid(k, c[k]) for k in FIELDS) and len({c[k] for k in PORTS}) == 3,
+            'Invalid installation settings.')
+    return c
+
+
+def registered():
+    names = ['default'] if (CONFIG / 'settings.json').is_file() else []
+    folder = CONFIG / 'instances'
+    if os.path.lexists(folder):
+        require(folder.is_dir() and not folder.is_symlink(), 'Unexpected instance registry.')
+        for item in sorted(folder.iterdir()):
+            require(instance_name(item.name) and item.is_dir() and not item.is_symlink(),
+                    f'Unexpected entry in the instance registry: {item}')
+            if os.path.lexists(item / 'settings.json'):
+                names.append(item.name)
+    return names
+
+
+def conflicts(c):
+    """Refuse identities, ports or folders shared with any other instance, running or not."""
+    require(not HOME.is_symlink(), 'Linked installation path refused.')
+    for name in registered():
+        if name == NAME:
+            continue
+        other = layout(name)
+        settings = read_settings(other['SETTINGS'])
+        require(settings['identity'].lower() != c['identity'].lower(),
+                f"Save folder name {c['identity']} already belongs to instance {name}.")
+        shared = sorted({c[k] for k in PORTS} & {settings[k] for k in PORTS})
+        require(not shared, f"Port {', '.join(shared)} already belongs to instance {name}.")
+        mine, theirs = Path(os.path.realpath(HOME)), Path(os.path.realpath(other['HOME']))
+        require(mine != theirs and mine not in theirs.parents and theirs not in mine.parents,
+                f'Server folder overlaps instance {name}.')
+
+
+def unit_state(unit):
+    result = subprocess.run(['systemctl', 'show', '-p', 'ActiveState', '--value', unit],
+                            capture_output=True, text=True)
+    return result.stdout.strip() or 'unknown'
+
+
+def show_instances():
+    names = registered()
+    for i, name in enumerate(names, 1):
+        item = layout(name)
+        identity = read_settings(item['SETTINGS'])['identity']
+        print(f"[{i}] {name} | identity {identity} | path {item['HOME']} | {unit_state(item['UNIT'])}")
+    return names
+
+
+def choose():
+    names = show_instances()
+    choice = input('Select a server number or Enter to exit: ').strip()
+    if choice not in map(str, range(1, len(names) + 1)):
+        return None
+    return names[int(choice) - 1]
+
+
 def available(c):
     require(len({c[k] for k in PORTS}) == 3, 'Choose three different ports.')
     for key in PORTS:
@@ -76,7 +187,7 @@ HANDBOOK = 'Rust_Server_Administrator_Handbook.html'
 def handbook():
     path = Path(__file__).resolve().parents[1] / HANDBOOK
     if not path.is_file():
-        path = SETTINGS.parent / HANDBOOK
+        path = CONFIG / HANDBOOK
     require(path.is_file() and not path.is_symlink(), 'Open the handbook in the complete installer package.')
     print('For a headless server, copy this HTML file to your computer and open it in a browser.')
     visit(str(path))
@@ -94,7 +205,8 @@ def launchers():
                    Restore='restore', Wipe='wipe', Configure='edit', Open='menu')
     for name, action in actions.items():
         path = folder / (name + ('ServerManager' if name == 'Open' else 'Server') + '.sh')
-        script = f'#!/bin/sh\nexec /usr/bin/sudo /usr/local/bin/rustctl {action}\n'
+        words = ' '.join([*prefix(), action])
+        script = f'#!/bin/sh\nexec /usr/bin/sudo /usr/local/bin/rustctl {words}\n'
         require(not path.is_symlink(), 'Linked command refused.')
         if path.exists():
             require(path.is_file() and path.read_text() == script and path.stat().st_mode & 0o777 == 0o755,
@@ -107,7 +219,7 @@ def launchers():
 
 
 def visit(url):
-    require(url in (SITE, SUPPORT, str(SETTINGS.parent / HANDBOOK), str(Path(__file__).resolve().parents[1] / HANDBOOK)), 'Unexpected destination.')
+    require(url in (SITE, SUPPORT, str(CONFIG / HANDBOOK), str(Path(__file__).resolve().parents[1] / HANDBOOK)), 'Unexpected destination.')
     print(url)
     desktop = os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY')
     opener = shutil.which('xdg-open')
@@ -166,9 +278,10 @@ def welcome():
 def menu(c):
     choices = ['start', 'stop', 'restart', 'status', 'logs', 'backup', 'snapshots', 'verify',
                'restore', 'update', 'rollback', 'admins', 'admin', 'remove', 'wipe', 'startup',
-               'Support WildCat Studio', 'Help', 'schedule', 'check', 'edit', 'launchers', 'Open Administrator Handbook', 'wipes']
+               'Support WildCat Studio', 'Help', 'schedule', 'check', 'edit', 'launchers', 'Open Administrator Handbook', 'wipes',
+               'retention', 'export', 'import', 'instances', 'resume-pruning']
     while True:
-        print(PRODUCT, c['hostname'], c['identity'], GAME)
+        print(PRODUCT, c['hostname'], c['identity'], GAME, '| instance', NAME)
         for i, item in enumerate(choices, 1):
             print(f'[{i}] {item}', end='   ' if i % 3 else '\n')
         try:
@@ -188,16 +301,20 @@ def menu(c):
             if action == 'Help':
                 print('Stop before maintenance. Verify backups before restore. See ubuntu/README.md.', SITE)
                 continue
-            if action in ('restore', 'verify'):
-                run('/usr/local/bin/rustctl', 'snapshots')
+            if action in ('restore', 'verify', 'export'):
+                run('/usr/local/bin/rustctl', *prefix(), 'snapshots')
                 args = [input('Snapshot ID: ').strip()]
+                if action == 'export':
+                    args.append(input('Existing destination directory (full path): ').strip())
+            elif action == 'import':
+                args = [input('Exported snapshot folder (full path): ').strip()]
             elif action == 'admin':
                 args = [input('Full control (ownerid) or limited role (moderatorid): '), input('Steam64 ID: ')]
             elif action == 'remove':
                 args = [input('Steam64 ID to remove: ')]
             elif action == 'wipe':
                 args = [input('Reset map, blueprints or both: ')]
-            run('/usr/local/bin/rustctl', action, *args)
+            run('/usr/local/bin/rustctl', *prefix(), action, *args)
             if action == 'edit':
                 c = json.loads(SETTINGS.read_text())
         except (KeyboardInterrupt, subprocess.CalledProcessError, OSError):
@@ -212,7 +329,7 @@ def snapshot_list():
         return
     require(not BACKUPS.is_symlink(), 'Unexpected backup path.')
     for item in sorted(BACKUPS.iterdir(), reverse=True):
-        if re.fullmatch('[0-9]{8}-[0-9]{6}-[a-f0-9]{8}', item.name) and not item.is_symlink():
+        if re.fullmatch(SNAPSHOT, item.name) and not item.is_symlink():
             print(item.name, sum(p.stat().st_size for p in item.rglob('*')
                                  if not p.is_symlink() and p.is_file()), 'bytes. Verify before use.')
 
@@ -270,9 +387,29 @@ def wipe(c, scope, approved=False):
     print('Reset verified. Previous identity retained in', stage)
 
 
+def suggested():
+    defaults = {key: field[1] for key, field in FIELDS.items()}
+    if NAME == 'default':
+        return defaults
+    used = {read_settings(layout(n)['SETTINGS'])[k] for n in registered() for k in PORTS}
+    defaults['identity'] = NAME
+    for offset in range(10, 10000, 10):
+        ports = {k: str(int(FIELDS[k][1]) + offset) for k in PORTS}
+        if not used & set(ports.values()):
+            return {**defaults, **ports}
+    raise ValueError('No unused port block found.')
+
+
 def wizard(dest):
-    if sys.stdin.isatty() and not welcome():
-        return
+    if NAME == 'default':
+        if sys.stdin.isatty() and not welcome():
+            return
+    else:
+        require(NAME not in registered() and not os.path.lexists(HOME),
+                f'Instance {NAME} or its folder already exists. Nothing changed.')
+        print(f'Additional instance {NAME} in {HOME}. Existing servers:')
+        show_instances()
+    defaults = suggested()
     free = shutil.disk_usage('/opt').free >> 30
     ram = os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE') >> 30
     print(f'Vanilla procedural server. {free} GiB free, {ram} GiB RAM.')
@@ -281,8 +418,8 @@ def wizard(dest):
         print('Low memory. Consider a smaller map and fewer players.')
     advanced = input('Advanced settings? Enter for Quick Start [y/N] ').lower() == 'y'
     c = {}
-    for key, (label, default, rule) in FIELDS.items():
-        value = default
+    for key, (label, _, rule) in FIELDS.items():
+        value = default = defaults[key]
         if advanced or key in ('hostname', 'owner'):
             while True:
                 value = input(f'{label} [{default}] ').strip() or default
@@ -290,13 +427,18 @@ def wizard(dest):
                     break
                 print('Invalid entry. Expected', rule)
         c[key] = value
+    conflicts(c)
     available(c)
     print(json.dumps(c, indent=2, ensure_ascii=False))
     print('The game uses the selected IP. Steam query may listen on all interfaces.')
     print('Keep the firewall on. RCON is disabled. The reserved port is not opened.')
     print('A new world and application download need several GiB. The server runs under its own account.')
-    print('Adds i386, Ubuntu multiverse if needed, packages, rustserver account,')
-    print('and systemd units. Downloads app 258550 to /opt/rustserver. Schedule disabled by default.')
+    if NAME == 'default':
+        print('Adds i386, Ubuntu multiverse if needed, packages, rustserver account,')
+        print('and systemd units. Downloads app 258550 to /opt/rustserver. Schedule disabled by default.')
+    else:
+        print(f'Adds account {ACCOUNT}, systemd unit {UNIT} and a separate download in {HOME}.')
+        print('Updates the shared rustctl manager from this package. Schedules disabled by default.')
     print('SteamCMD package:', 'detected' if os.access(STEAM, os.X_OK) else 'installation required')
     if input('Type INSTALL to proceed: ') == 'INSTALL':
         try:
@@ -384,10 +526,14 @@ def add_admin(cfg, role, steam):
 
 def serve(c, lock):
     require((HOME / 'configured').is_file(), 'Incomplete installation.')
+    conflicts(c)
     cfg = GAME / 'server' / c['identity'] / 'cfg' / 'server.cfg'
     check_credentials(cfg)
-    if SETTINGS.with_name('backup-before-start').exists():
-        backup(c['identity'])
+    binary = GAME / 'RustDedicated'
+    require(binary.is_file() and not binary.is_symlink() and os.access(binary, os.X_OK),
+            'Missing executable RustDedicated.')
+    clean = ended_cleanly()
+    newest = backup(c['identity']) if SETTINGS.with_name('backup-before-start').exists() else None
     args = ['./RustDedicated', '-batchmode', '-nographics', '-logfile', '-',
             '+server.ip', c['ip'], '+app.port', '1-', '+server.saveinterval', '60',
             '+server.description', c['description'], '+server.level', 'Procedural Map', '+rcon.ip', '127.0.0.1',
@@ -397,6 +543,15 @@ def serve(c, lock):
     os.environ['LD_LIBRARY_PATH'] = str(GAME)
     os.environ['SSL_CERT_FILE'] = '/etc/ssl/certs/ca-certificates.crt'
     os.set_inheritable(lock.fileno(), True)
+    record_launch()
+    # Pruning comes last, so a launch refused above never removes anything.
+    if newest:
+        try:
+            available(c)
+        except (OSError, ValueError):
+            print('Retention skipped, nothing removed: a game port is already in use.')
+        else:
+            apply_retention(c['identity'], newest, clean)
     os.execv(args[0], args)
 
 
@@ -424,7 +579,7 @@ def checked_copy(src, dest, expected):
     require(manifest(dest) == expected == manifest(src), 'Copy verification failed.')
 
 
-def backup(identity):
+def backup(identity, prune=False):
     src = GAME / 'server' / identity
     expected = manifest(src)
     require('server.cfg' in expected.get('cfg', {}), 'Missing server.cfg.')
@@ -434,18 +589,319 @@ def backup(identity):
     pending.mkdir()
     checked_copy(src, pending / identity, expected)
     (pending / 'manifest.json').write_text(json.dumps(expected))
+    if SETTINGS.is_file() and not SETTINGS.is_symlink():
+        # Kept beside the identity data, for rebuilding a lost host. It holds no passwords.
+        (pending / 'settings.json').write_bytes(SETTINGS.read_bytes())
     pending.rename(BACKUPS / name)
     print('Verified local snapshot', name)
+    if prune:
+        apply_retention(identity, name)
+    return name
 
 
 def verify(identity, name):
-    require(re.fullmatch('[0-9]{8}-[0-9]{6}-[a-f0-9]{8}', name), 'Invalid snapshot ID.')
+    require(re.fullmatch(SNAPSHOT, name), 'Invalid snapshot ID.')
     folder = BACKUPS / name
     require(not folder.is_symlink() and not (folder / 'manifest.json').is_symlink(), 'Unexpected link.')
     expected = json.loads((folder / 'manifest.json').read_text())
     require(manifest(folder / identity) == expected and 'server.cfg' in expected.get('cfg', {}),
             'Snapshot failed verification.')
     return folder / identity, expected
+
+
+def retention():
+    path = SETTINGS.with_name('retention')
+    if not os.path.lexists(path):
+        return None
+    require(path.is_file() and not path.is_symlink(), 'Unexpected retention setting.')
+    value = path.read_text().strip()
+    require(re.fullmatch('[1-9][0-9]{0,3}', value) and int(value) >= KEEP_MINIMUM, 'Invalid retention setting.')
+    return int(value)
+
+
+# Written at each launch and removed only by a stop with a confirmed save, or by the operator.
+def unclean_marker():
+    return HOME / 'unclean-run'
+
+
+def ended_cleanly():
+    return not os.path.lexists(unclean_marker())
+
+
+def record_launch():
+    fd = os.open(unclean_marker(), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    directory = os.open(HOME, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def pruning_paused():
+    return ('the last run did not end with a confirmed save. Check the world, then complete a normal run '
+            f'ended by {command()} stop, or run {command()} resume-pruning.')
+
+
+def apply_retention(identity, newest, clean=None):
+    """Run only after `newest` verified. Anything doubtful is kept.
+
+    `clean` describes the run before this backup; by default the marker is read now.
+    """
+    try:
+        keep = retention()
+    except (OSError, ValueError) as error:
+        print('Retention skipped, nothing removed:', error)
+        return
+    if keep is None:
+        return
+    if not (ended_cleanly() if clean is None else clean):
+        print('Retention skipped, nothing removed:', pruning_paused())
+        return
+    kept = 1
+    for item in sorted(BACKUPS.iterdir(), key=lambda p: p.name, reverse=True):
+        if item.name == newest:
+            continue
+        if not re.fullmatch(SNAPSHOT, item.name):
+            print('Retention kept unrecognized or incomplete entry', item)
+            continue
+        try:
+            require(not item.is_symlink() and set(os.listdir(item)) <= SNAPSHOT_FILES | {identity},
+                    'Unexpected contents.')
+            verify(identity, item.name)
+        except Exception:
+            print('Retention kept damaged or unverifiable snapshot', item.name)
+            continue
+        if kept < keep:
+            kept += 1
+            continue
+        try:
+            doomed = BACKUPS / ('.pruning-' + item.name)
+            item.rename(doomed)
+            shutil.rmtree(doomed)
+            print('Retention removed verified snapshot', item.name)
+        except OSError as error:
+            print('Retention could not remove', item.name, error)
+
+
+def set_retention(c):
+    path = SETTINGS.with_name('retention')
+    try:
+        current = retention() or 'keep everything'
+    except ValueError:
+        current = 'invalid, nothing is removed'
+    print('Snapshot retention:', current)
+    print('Applies after manual, daily and before-launch backups. Damaged or incomplete copies are never removed.')
+    if not ended_cleanly():
+        print('Pruning is paused:', pruning_paused())
+    value = input(f'Newest verified snapshots to keep ({KEEP_MINIMUM} or more), off, or Enter to cancel: ').strip()
+    if not value:
+        return
+    if value == 'off':
+        require(input('Type KEEP ALL to confirm: ') == 'KEEP ALL', 'Cancelled.')
+        path.unlink(missing_ok=True)
+        return
+    require(re.fullmatch('[1-9][0-9]{0,3}', value) and int(value) >= KEEP_MINIMUM,
+            f'Choose {KEEP_MINIMUM} to 9999.')
+    phrase = f"KEEP {value} {c['identity']}"
+    print('Older verified snapshots, including earlier safety copies, will be permanently deleted.')
+    require(input(f'Type {phrase} to confirm: ') == phrase, 'Cancelled.')
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        out.write((value + '\n').encode())
+    os.chmod(out.name, 0o644)
+    os.replace(out.name, path)
+
+
+# Export and import run as root so they can reach an owner's disk. Every step below a
+# starting folder goes through a directory descriptor, so no link is ever followed.
+def open_dir(path, parent=None):
+    return os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+
+
+def own(fd, owner):
+    if owner:
+        os.fchown(fd, *owner)
+
+
+def make_dir(parent, name, owner):
+    os.mkdir(name, 0o700, dir_fd=parent)
+    fd = open_dir(name, parent)
+    own(fd, owner)
+    return fd
+
+
+def write_new(parent, name, chunks, owner):
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=parent)
+    with os.fdopen(fd, 'wb') as out:
+        own(out.fileno(), owner)
+        for block in chunks:
+            out.write(block)
+        out.flush()
+        os.fsync(out.fileno())
+
+
+def read_blocks(parent, name):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    with os.fdopen(fd, 'rb') as stream:
+        require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode), 'Unsupported file in snapshot.')
+        yield from iter(lambda: stream.read(1048576), b'')
+
+
+def tree(source, target=None, owner=None):
+    """Return the manifest of an open directory, optionally copying it into another."""
+    result = {}
+    for name in os.listdir(source):
+        mode = os.stat(name, dir_fd=source, follow_symlinks=False).st_mode
+        if stat.S_ISDIR(mode):
+            child = open_dir(name, source)
+            copy = None
+            try:
+                copy = None if target is None else make_dir(target, name, owner)
+                result[name] = tree(child, copy, owner)
+            finally:
+                os.close(child)
+                if copy is not None:
+                    os.close(copy)
+        else:
+            require(stat.S_ISREG(mode), 'Links and special files are refused.')
+            digest = hashlib.sha256()
+
+            def hashed():
+                for block in read_blocks(source, name):
+                    digest.update(block)
+                    yield block
+
+            if target is None:
+                for _ in hashed():
+                    pass
+            else:
+                write_new(target, name, hashed(), owner)
+            result[name] = digest.hexdigest()
+    return result
+
+
+def small_file(parent, name):
+    data = bytearray()
+    for block in read_blocks(parent, name):
+        data.extend(block)
+        require(len(data) <= 16 * 1024**2, f'{name} is unexpectedly large.')
+    return bytes(data)
+
+
+def transfer(source, parent, name, identity, settings, owner):
+    """Copy one verified snapshot folder to parent/name and verify the written files."""
+    found = set(os.listdir(source))
+    require({identity, 'manifest.json'} <= found <= SNAPSHOT_FILES | {identity},
+            f'Expected only manifest.json, settings.json and the {identity} folder.')
+    recorded = small_file(source, 'manifest.json')
+    expected = json.loads(recorded)
+    require(isinstance(expected, dict) and isinstance(expected.get('cfg'), dict)
+            and 'server.cfg' in expected['cfg'], 'Snapshot failed verification.')
+    if 'settings.json' in found:
+        settings = small_file(source, 'settings.json')
+    require(name not in os.listdir(parent), f'{name} already exists. Nothing overwritten.')
+    data = open_dir(identity, source)
+    try:
+        size = sum(os.stat(f, dir_fd=fd, follow_symlinks=False).st_size
+                   for _, _, files, fd in os.fwalk('.', dir_fd=data) for f in files)
+        space = os.fstatvfs(parent)
+        require(space.f_bavail * space.f_frsize > size + 1024**3, 'Insufficient free space.')
+        pending = '.partial-' + name
+        folder = make_dir(parent, pending, owner)
+        try:
+            copy = make_dir(folder, identity, owner)
+            try:
+                require(tree(data, copy, owner) == expected, 'Snapshot failed verification. Partial copy retained.')
+            finally:
+                os.close(copy)
+            copy = open_dir(identity, folder)
+            try:
+                require(tree(copy) == expected, 'Copy verification failed. Partial copy retained.')
+            finally:
+                os.close(copy)
+            write_new(folder, 'manifest.json', [recorded], owner)
+            if settings is not None:
+                write_new(folder, 'settings.json', [settings], owner)
+            os.fsync(folder)
+        finally:
+            os.close(folder)
+    finally:
+        os.close(data)
+    os.rename(pending, name, src_dir_fd=parent, dst_dir_fd=parent)
+    os.fsync(parent)
+
+
+def plain_directory(path):
+    require(os.path.isabs(path) and os.path.realpath(path) == os.path.normpath(path) and os.path.isdir(path),
+            'Give the full path of an existing directory, without symbolic links.')
+    return Path(os.path.normpath(path))
+
+
+def export_snapshot(identity, name, destination):
+    require(re.fullmatch(SNAPSHOT, name), 'Invalid snapshot ID.')
+    target = plain_directory(destination)
+    for protected in (HOME, DEFAULT_HOME, INSTANCES, CONFIG):
+        real = Path(os.path.realpath(protected))
+        require(target != real and real not in target.parents,
+                'Choose a destination outside the server and configuration folders.')
+    print(SECRET_WARNING)
+    print(f'Export {name} from instance {NAME} to {target / name}')
+    require(input(f'Type EXPORT {identity}: ') == f'EXPORT {identity}', 'Cancelled.')
+    fallback = SETTINGS.read_bytes() if SETTINGS.is_file() and not SETTINGS.is_symlink() else None
+    handles = []
+    try:
+        handles.append(open_dir(BACKUPS))
+        handles.append(open_dir(name, handles[0]))
+        handles.append(open_dir(target))
+        transfer(handles[1], handles[2], name, identity, fallback, None)
+        if os.stat(name, dir_fd=handles[2]).st_mode & 0o077:
+            print('Warning: this disk does not enforce private permissions. Protect the disk itself.')
+    finally:
+        for fd in handles:
+            os.close(fd)
+    print('Verified exported snapshot', target / name)
+
+
+def import_snapshot(identity, folder, owner):
+    source = plain_directory(folder)
+    name = source.name
+    require(re.fullmatch(SNAPSHOT, name), 'Select the exported folder named with its snapshot ID.')
+    print(SECRET_WARNING)
+    print(f'Import {name} into instance {NAME}. Live files change only if you later restore it.')
+    require(input(f'Type IMPORT {identity}: ') == f'IMPORT {identity}', 'Cancelled.')
+    handles = []
+    try:
+        handles.append(open_dir(source))
+        handles.append(open_dir(BACKUPS.parent))
+        if not os.path.lexists(BACKUPS):
+            handles.append(make_dir(handles[1], BACKUPS.name, owner))
+        else:
+            handles.append(open_dir(BACKUPS.name, handles[1]))
+        transfer(handles[0], handles[2], name, identity, None, owner)
+    finally:
+        for fd in handles:
+            os.close(fd)
+    print('Verified imported snapshot', name)
+    print('Restore it before further backups: retention treats it by the date in its name.')
+
+
+def transfer_action(c, action, args):
+    """Offline export or import, holding this instance's locks."""
+    require((HOME / 'configured').is_file(), 'Incomplete installation.')
+    account = pwd.getpwnam(ACCOUNT)
+    owner = (account.pw_uid, account.pw_gid)
+    fd = os.open(HOME / '.lock', os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'a') as lock:
+        require(os.fstat(lock.fileno()).st_nlink == 1, 'Unexpected lock link.')
+        own(lock.fileno(), owner)
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if action == 'export':
+            export_snapshot(c['identity'], *args)
+        else:
+            import_snapshot(c['identity'], *args, owner)
 
 
 def exchange(a, b):
@@ -493,7 +949,7 @@ def update(c, rollback=False):
         previous.rename(HOME / ('.retained-' + secrets.token_hex(8)))
     stage.rename(previous)
     exchange(GAME, previous / 'game')
-    print('Switched versions. Run sudo rustctl start and verify your world before inviting players.')
+    print(f'Switched versions. Run {command()} start and verify your world before inviting players.')
 
 
 def restore(identity, name):
@@ -547,7 +1003,7 @@ def wait_for_save():
         if journal_match('^Saving complete$', since):
             return
         time.sleep(1)
-    raise ValueError('No new save confirmed. Server left running. Check sudo rustctl logs.')
+    raise ValueError('No new save confirmed. Server left running. Check ' + command() + ' logs.')
 
 
 def ready(c):
@@ -560,7 +1016,7 @@ def ready(c):
             print('Game and query UDP bound. RCON authentication unavailable. Verify joining in Rust.')
             return
         time.sleep(5)
-    raise ValueError('Startup timed out. See sudo rustctl logs.')
+    raise ValueError(f'Startup timed out. See {command()} logs.')
 
 
 def opt_in(prompt):
@@ -658,7 +1114,7 @@ def next_wipe(plan, c):
 
 def wipe_menu(c):
     path = SETTINGS.parent / 'wipe.json'
-    timer = 'rust-wipe.timer'
+    timer = WIPE_UNIT + '.timer'
     plan = json.loads(path.read_text()) if path.exists() else None
     if plan:
         print(plan, 'Next:', next_wipe(plan, c) if plan['enabled'] else 'paused')
@@ -668,7 +1124,7 @@ def wipe_menu(c):
     print('Requires a verified backup. Missed times are skipped. Repeated times run once. Warn players yourself.')
     choice = input('new, pause, resume, disable, history or Enter to cancel: ').strip()
     if choice == 'history':
-        return run('journalctl', '-u', 'rust-wipe.service', '--no-pager', '-n', '60')
+        return run('journalctl', '-u', WIPE_UNIT + '.service', '--no-pager', '-n', '60')
     if choice in ('pause', 'disable') and plan:
         if input('Type ' + choice.upper() + ' to confirm: ') != choice.upper():
             return
@@ -717,7 +1173,7 @@ def run_due(c):
     require(state in ('active', 'inactive'), 'Inspect the service before retrying manually.')
     if state == 'active':
         control('stop', c)
-    run('systemctl', 'is-enabled', '--quiet', 'rust-wipe.timer')
+    run('systemctl', 'is-enabled', '--quiet', WIPE_UNIT + '.timer')
     require(run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT,
                 capture_output=True, text=True).stdout.strip() == 'inactive', 'Server still running.')
     sys.stdout.flush()
@@ -736,6 +1192,41 @@ def run_due(c):
     print('Scheduled maintenance finished.')
 
 
+def invocation():
+    return run('systemctl', 'show', UNIT, '-p', 'InvocationID', '--value',
+               capture_output=True, text=True).stdout.strip()
+
+
+def stop_server():
+    """Stop, and record a clean end only when one run saved and then exited successfully."""
+    saved = None
+    if subprocess.run(['systemctl', 'is-active', '--quiet', UNIT]).returncode == 0:
+        saved = invocation()
+        wait_for_save()
+        if invocation() != saved:
+            saved = None
+    run('systemctl', 'stop', UNIT)
+    if saved:
+        result = run('systemctl', 'show', UNIT, '-p', 'ActiveState,Result',
+                     capture_output=True, text=True).stdout.split()
+        if sorted(result) == ['ActiveState=inactive', 'Result=success']:
+            unclean_marker().unlink(missing_ok=True)
+
+
+def resume_pruning(c):
+    if ended_cleanly():
+        print('Pruning is not paused.')
+        return
+    require(run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT,
+                capture_output=True, text=True).stdout.strip() in ('inactive', 'failed'),
+            'Stop the server first.')
+    print('The last run did not end with a confirmed save. Verify the world and your snapshots first.')
+    print('With retention on, later backups will permanently delete older verified snapshots.')
+    phrase = f"RESUME PRUNING {c['identity']}"
+    require(input(f'Type {phrase} to confirm: ') == phrase, 'Cancelled.')
+    unclean_marker().unlink(missing_ok=True)
+
+
 def control(action, c):
     if action == 'wipes':
         wipe_menu(c)
@@ -744,14 +1235,18 @@ def control(action, c):
     elif action == 'launchers':
         launchers()
     elif action == 'schedule':
-        timer = 'rust-offline-backup.timer'
-        print('Daily at 04:00 local time. Skips running servers. No automatic deletion.')
+        timer = BACKUP_UNIT + '.timer'
+        print('Daily at 04:00 local time. Skips running servers. Removes old copies only if you set retention.')
         if opt_in('Enable offline daily backups?'):
             run('systemctl', 'enable', '--now', timer)
         elif opt_in('Disable daily backups?'):
             run('systemctl', 'disable', '--now', timer)
     elif action == 'edit':
         edit_settings(c)
+    elif action == 'retention':
+        set_retention(c)
+    elif action == 'resume-pruning':
+        resume_pruning(c)
     elif action == 'startup':
         if opt_in('Enable startup at boot?'):
             run('systemctl', 'enable', UNIT)
@@ -773,10 +1268,10 @@ def control(action, c):
     elif action == 'finish':
         if c.get('launch', True):
             ready(c)
-        if opt_in('Back up before each future launch? Copies accumulate on disk'):
+        if opt_in(f'Back up before each future launch? Copies accumulate unless you set {command()} retention'):
             SETTINGS.with_name('backup-before-start').touch()
         if sys.stdin.isatty() and opt_in('Enable daily 04:00 local backups? Requires a stopped server and free disk space'):
-            run('systemctl', 'enable', '--now', 'rust-offline-backup.timer')
+            run('systemctl', 'enable', '--now', BACKUP_UNIT + '.timer')
         if sys.stdin.isatty() and opt_in('Would you like to configure automatic server wipes?'):
             wipe_menu(c)
         print('Manual start is the default. Crash retries are limited to three starts per ten minutes.')
@@ -789,7 +1284,7 @@ def control(action, c):
                     run('ufw', 'allow', c[key] + '/udp')
         host = '127.0.0.1' if c['ip'] == '127.0.0.1' else 'SERVER_LAN_IP'
         control('status', c)
-        for label, unit in [('Automatic boot', UNIT), ('Daily offline backup', 'rust-offline-backup.timer')]:
+        for label, unit in [('Automatic boot', UNIT), ('Daily offline backup', BACKUP_UNIT + '.timer')]:
             print(label, subprocess.check_output(['systemctl', 'show', '-p', 'UnitFileState', '--value', unit], text=True).strip())
         print('Owner requested during setup:', bool(c['owner']), '| Review router and firewall before network play.')
         plan = SETTINGS.parent / 'wipe.json'
@@ -798,12 +1293,13 @@ def control(action, c):
             control('start', c)
         print('Rust F1 console: client.connect ' + host + ':' + c['port'])
         print('Installation configured. RCON disabled. Run sudo rustctl for the management menu.')
+        if NAME != 'default':
+            print('Direct commands for this server start with:', command())
     else:
         if action in ('stop', 'restart'):
-            if subprocess.run(['systemctl', 'is-active', '--quiet', UNIT]).returncode == 0:
-                wait_for_save()
-            run('systemctl', 'stop', UNIT)
+            stop_server()
         if action in ('start', 'restart'):
+            conflicts(c)
             available(c)
             run('systemctl', 'start', UNIT)
             try:
@@ -813,27 +1309,39 @@ def control(action, c):
                 raise
 
 
-def main(action='', *args):
+def main(*argv):
     os.umask(0o077)
+    argv = list(argv)
+    explicit = argv[:1] == ['--instance']
+    if explicit:
+        require(len(argv) > 1, 'Name the instance after --instance.')
+        select(argv[1])
+        del argv[:2]
+    else:
+        select('default')
+    action, args = (argv[0], tuple(argv[1:])) if argv else ('', ())
     if action == 'wizard' and len(args) == 1:
         return wizard(Path(args[0]))
     os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL='C')
-    c = json.loads(SETTINGS.read_text())
-    require(isinstance(c, dict) and isinstance(c.get('launch', True), bool), 'Invalid settings file.')
-    for k in ('description', 'ip'):
-        c.setdefault(k, FIELDS[k][1])
-    require(all(valid(k, c[k]) for k in FIELDS) and len({c[k] for k in PORTS}) == 3,
-            'Invalid installation settings.')
+    if action == 'instances' and not args:
+        return show_instances()
     if not args and action in ('', 'menu'):
         require(os.getuid() == 0, 'Run sudo rustctl')
-        return menu(c)
+        if not explicit and len(registered()) > 1:
+            name = choose()
+            if name is None:
+                return
+            select(name)
+        return menu(read_settings(SETTINGS))
+    require(NAME == 'default' or SETTINGS.is_file(), f'No instance named {NAME}. Run sudo rustctl instances.')
+    c = read_settings(SETTINGS)
     if not args and action == 'support':
         return visit(SUPPORT)
-    if action in ('start', 'stop', 'restart', 'status', 'logs', 'finish', 'startup', 'installed', 'edit', 'schedule', 'launchers', 'wipes', 'due') and not args:
+    if action in ('start', 'stop', 'restart', 'status', 'logs', 'finish', 'startup', 'installed', 'edit', 'schedule', 'launchers', 'wipes', 'due', 'retention', 'resume-pruning') and not args:
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         if action in ('logs', 'status'):
             return control(action, c)
-        with open('/run/rust-dedicated-control.lock', 'a') as guard:
+        with open(LOCK, 'a') as guard:
             fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
             if action == 'installed':
                 require((HOME / 'configured').is_file(), 'Incomplete installation.')
@@ -846,14 +1354,18 @@ def main(action='', *args):
             return control(action, c)
     if not args and action in ('wipe', 'restore'):
         require(os.getuid() == 0, 'Run with sudo.')
-        print(c['hostname'], c['identity'], GAME)
+        print('Instance', NAME, '|', c['hostname'], c['identity'], HOME, '|', unit_state(UNIT))
         if action == 'restore':
-            run('/usr/local/bin/rustctl', 'snapshots')
+            run('/usr/local/bin/rustctl', *prefix(), 'snapshots')
             args = (input('Snapshot ID: ').strip(),)
         else:
             args = (input('Reset map, blueprints or both: ').strip(),)
+    exporting = action == 'export' and len(args) == 2
+    importing = action == 'import' and len(args) == 1
+    if exporting or importing:
+        require(os.getuid() == 0, 'Run with sudo.')
     if os.getuid() == 0:
-        guard = open('/run/rust-dedicated-control.lock', 'a')
+        guard = open(LOCK, 'a')
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
         state = run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT,
                     capture_output=True, text=True).stdout.strip()
@@ -861,21 +1373,23 @@ def main(action='', *args):
             print('Skipped daily backup because server is not offline.')
             return
         require(state == 'inactive', 'Stop the service cleanly first.')
+    if exporting or importing:
+        return transfer_action(c, action, args)
     offline(c, action, args)
 
 
 def offline(c, action, args, approved=False):
-    account = pwd.getpwnam('rustserver')
+    account = pwd.getpwnam(ACCOUNT)
     if os.getuid() == 0:
         os.setgroups([])
         os.setgid(account.pw_gid)
         os.setuid(account.pw_uid)
     require(os.getuid() == account.pw_uid, 'Run with sudo.')
     os.environ.clear()
-    os.environ.update(HOME=str(HOME), USER='rustserver', PATH='/usr/bin:/bin', LANG='C.UTF-8')
+    os.environ.update(HOME=str(HOME), USER=ACCOUNT, PATH='/usr/bin:/bin', LANG='C.UTF-8')
     os.chdir(HOME)
     identity = c['identity']
-    for parent in (GAME, GAME / 'server', GAME / 'server' / identity,
+    for parent in (HOME, GAME, GAME / 'server', GAME / 'server' / identity,
                    GAME / 'server' / identity / 'cfg', BACKUPS):
         require(not parent.is_symlink(), 'Linked installation path refused.')
     require(not (HOME / '.lock').is_symlink(), 'Unexpected lock link.')
@@ -896,7 +1410,7 @@ def offline(c, action, args, approved=False):
         elif action == 'check' and not args:
             check_build(c)
         elif action in ('backup', 'scheduled') and not args:
-            backup(identity)
+            backup(identity, prune=True)
         elif action == 'verify' and len(args) == 1:
             verify(identity, args[0])
             print('Snapshot verified.')
@@ -913,7 +1427,8 @@ def offline(c, action, args, approved=False):
         elif action == 'admin' and len(args) == 2:
             add_admin(GAME / 'server' / identity / 'cfg', *args)
         else:
-            sys.exit('Usage: rustctl start|stop|restart|status|logs|update|rollback|backup|verify ID|restore ID|admin ROLE ID')
+            sys.exit('Usage: rustctl [--instance NAME] instances|start|stop|restart|status|logs|update|rollback|'
+                     'backup|retention|resume-pruning|verify ID|restore ID|export ID DIRECTORY|import FOLDER|admin ROLE ID')
 
 
 if __name__ == '__main__':

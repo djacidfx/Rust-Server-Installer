@@ -5,13 +5,23 @@ export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 umask 022
 trap 'echo "Stopped at line $LINENO. Keep partial files for diagnosis. See ubuntu/README.md." >&2' ERR
 cd -- "$(dirname -- "$0")"
+instance=''
+if (( $# )); then
+  if [[ $# != 2 || $1 != --instance ]]; then echo 'Usage: sudo bash ubuntu-install.sh [--instance NAME]'; exit 1; fi
+  instance=$2
+  # The name becomes part of account, unit and folder names. Keep in step with rustctl.py.
+  if [[ ! $instance =~ ^[a-z]([a-z0-9-]{0,22}[a-z0-9])?$ || $instance =~ ^(default|rustserver|con|prn|aux|nul|com[0-9]|lpt[0-9])$ ]]; then
+    echo 'Instance name: 1-24 lowercase letters, digits or inner hyphens, starting with a letter. Some names are reserved.'
+    exit 1
+  fi
+fi
 if (( EUID )); then echo 'Run sudo bash ubuntu-install.sh'; exit 1; fi
 if ! grep -qx "ID=ubuntu" /etc/os-release; then echo "Requires Ubuntu."; exit 1; fi
 if [[ $(uname -m) != x86_64 || ! -d /run/systemd/system ]]; then
   echo "Requires Ubuntu x86-64 with systemd."; exit 1
 fi
 command -v python3 >/dev/null || { echo 'Install python3 with apt first.'; exit 1; }
-if [[ -f /etc/rust-dedicated/settings.json && -x /usr/local/bin/rustctl && -t 0 ]]; then
+if [[ -z $instance && -f /etc/rust-dedicated/settings.json && -x /usr/local/bin/rustctl && -t 0 ]]; then
   echo "Existing managed server found. Opening management without overwriting files."
   exec /usr/local/bin/rustctl menu
 fi
@@ -20,6 +30,46 @@ flock -n 9 || { echo 'Another installation is running.'; exit 1; }
 root=/opt/rustserver
 unit=rust-dedicated.service
 tool=/usr/local/bin/rustctl
+
+add_instance() {
+  local config=/etc/rust-dedicated registry=/etc/rust-dedicated/instances parent=/opt/rustserver-instances
+  local account=rust-$instance home=/opt/rustserver-instances/$instance file path previous
+  if [[ ! -f $config/settings.json || ! -x $tool || ! -f $root/configured ]]; then
+    echo 'Install the first server (without --instance) before adding another.'; exit 1
+  fi
+  for path in "$registry" "$parent"; do
+    if [[ -L $path || ( -e $path && ! -d $path ) ]]; then echo "Preserving unexpected $path"; exit 1; fi
+  done
+  for path in "$registry/$instance" "$home" /etc/systemd/system/rust-{dedicated,wipe,offline-backup}@"$instance".{service,timer}{,.d}; do
+    if [[ -e $path || -L $path ]]; then echo "Preserving $path. See ubuntu/README.md."; exit 1; fi
+  done
+  if getent passwd "$account" || getent group "$account"; then echo 'Existing user or group. Refusing to reuse it.'; exit 1; fi
+  for file in ubuntu/rust-{dedicated@.service,wipe@.service,wipe@.timer,offline-backup@.service,offline-backup@.timer}; do
+    path=/etc/systemd/system/${file#ubuntu/}
+    if [[ -L $path ]] || { [[ -e $path ]] && ! cmp -s "$file" "$path"; }; then echo "Preserving changed $path"; exit 1; fi
+  done
+  test -x /usr/games/steamcmd
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  python3 -I ubuntu/rustctl.py --instance "$instance" wizard "$tmp/settings.json"
+  if [[ ! -f $tmp/settings.json ]]; then echo Cancelled; exit 0; fi
+  if ! cmp -s ubuntu/rustctl.py "$tool"; then
+    previous=$config/rustctl-previous-$(date +%Y%m%d-%H%M%S)-$$
+    cp -p -- "$tool" "$previous"
+    install -m 755 ubuntu/rustctl.py "$tool"
+    echo "Previous manager retained at $previous"
+  fi
+  install -m 644 ubuntu/rust-{dedicated@.service,wipe@.service,wipe@.timer,offline-backup@.service,offline-backup@.timer} /etc/systemd/system/
+  install -d -m 755 "$registry" "$registry/$instance" "$parent"
+  install -m 644 "$tmp/settings.json" "$registry/$instance/settings.json"
+  useradd --system --user-group --create-home --home-dir "$home" --shell /usr/sbin/nologin "$account"
+  chmod 700 "$home"
+  systemctl daemon-reload
+  "$tool" --instance "$instance" download
+  "$tool" --instance "$instance" installed
+}
+if [[ -n $instance ]]; then add_instance; exit 0; fi
+
 for path in /etc/systemd/system/rust-offline-backup.{service,timer} /etc/systemd/system/rust-wipe.{service,timer} "$root" "/etc/systemd/system/$unit" "$tool" /etc/rust-dedicated; do
   if [[ -e $path || -L $path ]]; then echo "Preserving $path. See ubuntu/README.md."; exit 1; fi
 done

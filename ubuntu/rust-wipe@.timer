@@ -1,0 +1,8 @@
+[Unit]
+Description=Check approved maintenance time for Rust instance %i
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=1s
+Persistent=false
+[Install]
+WantedBy=timers.target
