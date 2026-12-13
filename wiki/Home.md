@@ -13,6 +13,12 @@ Welcome! This is the operations manual for installing, configuring, securing, up
 5. Read [Wipes and scheduling](Wipes-and-Scheduling) before trusting a schedule with your players' bases.
 6. Keep [Updates and maintenance](Updates-and-Maintenance) and [Troubleshooting](Troubleshooting) handy.
 
+## Build your first modded Rust server
+
+**Want plugins? Start here:** [Modded server setup](Modded-Server-Setup) walks through framework selection during Windows installation, Ubuntu considerations, verification, and converting an existing vanilla server. Then use [free and paid plugin marketplaces](Plugin-Marketplaces), [plugin installation and configuration](Installing-and-Configuring-Plugins), [permissions and commands](Plugin-Permissions-and-Commands), and [modded server operations](Modded-Server-Operations).
+
+> Free plugins can be excellent. Paid plugins can be excellent. Neither is a substitute for reading the installation instructions, unfortunately.
+
 ## What ships today?
 
 The default-branch README documents the original Windows `Setup.bat`, which guides SteamCMD installation, server installation, configuration, and generation of `StartServer.bat`, `UpdateServer.bat`, and `WipeServer.bat`. The new cross-platform manager, unattended maintenance, backup automation, and polished handbook are **in development**; do not assume a feature is released because it has an open PR.
