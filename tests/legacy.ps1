@@ -1,38 +1,31 @@
-# Run the embedded PowerShell guards without executing the batch installer.
 $ErrorActionPreference = 'Stop'
-$batch = Get-Content -LiteralPath "$PSScriptRoot/../Setup.bat" -Raw
-if ($batch -match 'ChangeThisPlease|\+rcon\.password|dropbox\.com|Oxide\.Ext\.RustEdit|>users\.cfg') {
-    throw 'Unsafe legacy default reintroduced.'
+$bat = Join-Path $PSScriptRoot '../Setup.bat'
+$source = Get-Content -LiteralPath $bat -Raw
+if ($source -match '(?im)\b(curl|del|erase|rmdir|steamcmd|expand-archive|invoke-webrequest|bypass)\b|%\*|%[1-9]|set /p|rcon\.password|users\.cfg|goto start') {
+    throw 'Launcher must never download, expand input, write settings or run maintenance.'
 }
-if ([regex]::Matches($batch,'\+rcon\.ip 127\.0\.0\.1').Count -ne 2) { throw 'Missing local binding.' }
-if ([regex]::Matches($batch,'(?m)^\s*echo goto start\s*$').Count) { throw 'Unbounded restart.' }
-$guards = [regex]::Matches($batch,'(?m)^powershell.exe -NoProfile -NonInteractive -Command "([^"]+)"')
-if ($guards.Count -ne 2) { throw 'Expected two input guards.' }
-function Check-Guard([int]$Index,[int]$Expected) {
-    $program = (Get-Process -Id $PID).Path
-    & $program -NoProfile -NonInteractive -Command $guards[$Index].Groups[1].Value
-    if ($LASTEXITCODE -ne $Expected) { throw "Unexpected result from guard $Index" }
+if ($source -notmatch 'DisableDelayedExpansion' -or
+    [regex]::Matches($source,'-NoProfile -File "%~dp0Install-RustServer.ps1"').Count -ne 2) {
+    throw 'Expected a fixed, quoted launcher target.'
 }
-foreach ($url in @('','http://maps.example/world.map','https://example.org/world.map?token=x',
-                   'https://example.org/../world.map','https://example.org/a&b.map')) {
-    $env:levelurl = $url
-    Check-Guard 0 1
-}
-$env:levelurl = 'https://maps.example.org/world-1.map'
-Check-Guard 0 0
-$env:forceinstall = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
-$env:identity = 'rustserver'
+Write-Host 'Legacy launcher static checks passed.'
+if ([Environment]::OSVersion.Platform -ne 'Win32NT') { return }
+$dir = Join-Path $PSScriptRoot ('Test & map ! ' + [char]0xe3 + [guid]::NewGuid())
 try {
-    $dir = Join-Path $env:forceinstall 'server/rustserver/cfg'
     New-Item -Type Directory -Path $dir | Out-Null
-    $env:steamid = 'invalid'
-    Check-Guard 1 1
-    $env:steamid = '76561198000000001'
-    Check-Guard 1 0
-    $env:steamid = '76561198000000002'
-    Check-Guard 1 0
-    if ((Get-Content -LiteralPath "$dir/users.cfg" -Raw).Trim() -ne 'ownerid 76561198000000001') {
-        throw 'Existing owner changed.'
-    }
-} finally { Remove-Item -LiteralPath $env:forceinstall -Recurse -Force }
-Write-Host 'Legacy static and embedded PowerShell tests passed.'
+    Copy-Item -LiteralPath $bat -Destination $dir
+    Push-Location -LiteralPath $dir
+    try {
+        & $env:ComSpec /d /c 'Setup.bat "invalid&argument"'
+        if ($LASTEXITCODE -ne 2) { throw 'Incomplete folder must fail closed.' }
+        New-Item -Type Directory -Path windows | Out-Null
+        New-Item -Type File -Path windows/Common.ps1,Manage-RustServer.ps1 | Out-Null
+        Set-Content -LiteralPath Install-RustServer.ps1 -Value 'if ($args.Count) { exit 3 }; exit 0' -Encoding ASCII
+        & $env:ComSpec /d /c 'Setup.bat "invalid&argument"'
+        if ($LASTEXITCODE -ne 0) { throw 'Quoted or argument-free wizard launch failed.' }
+        Set-Content -LiteralPath Install-RustServer.ps1 -Value 'exit 5' -Encoding ASCII
+        & $env:ComSpec /d /c Setup.bat
+        if ($LASTEXITCODE -ne 1) { throw 'Wizard failure was ignored.' }
+    } finally { Pop-Location }
+} finally { Remove-Item -LiteralPath $dir -Recurse -Force }
+Write-Host 'Native cmd.exe launcher tests passed with a simulated wizard.'

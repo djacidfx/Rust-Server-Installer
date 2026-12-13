@@ -1,144 +1,41 @@
 # Rust Server Installer
 
-**A guided dedicated-server setup utility for Rust, maintained by WildCat Studio.**
+**[WildCat Studio](https://wildcatstudio.us/)** · [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
-[![Windows](https://img.shields.io/badge/Windows-Batch%20Installer-0078D4?logo=windows&logoColor=white)](Setup.bat)
-[![Linux](https://img.shields.io/badge/Linux-Planned-555555?logo=linux&logoColor=white)](#project-roadmap)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Latest Release](https://img.shields.io/github/v/release/djacidfx/Rust-Server-Installer?display_name=tag)](https://github.com/djacidfx/Rust-Server-Installer/releases)
-[![Issues](https://img.shields.io/github/issues/djacidfx/Rust-Server-Installer)](https://github.com/djacidfx/Rust-Server-Installer/issues)
-[![Stars](https://img.shields.io/github/stars/djacidfx/Rust-Server-Installer?style=flat)](https://github.com/djacidfx/Rust-Server-Installer/stargazers)
+[![License GPL v3](https://img.shields.io/badge/license-GPL_v3-blue)](LICENSE)
+[![Development preview](https://img.shields.io/badge/status-development_preview-orange)](RELEASE_NOTES.md)
+[![Windows](https://img.shields.io/badge/Windows-under_test-0078D4)](windows/README.md)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-under_test-E95420)](ubuntu/README.md)
 
-**[Website](https://wildcatstudio.us/)** · **[Download](https://github.com/djacidfx/Rust-Server-Installer/releases)** · **[Report an issue](https://github.com/djacidfx/Rust-Server-Installer/issues)** · **[Support WildCat Studio](https://buymeacoffee.com/wildcatstudio)**
+Set up a dedicated server for the multiplayer survival game Rust. The guided installer downloads the server through SteamCMD, helps you choose a world and gives you a menu for day-to-day administration.
 
----
+**Free to use. Development preview for isolated testing.** Public hosting and recovery of valuable worlds still require qualification. The [release archive](https://github.com/djacidfx/Rust-Server-Installer/releases) contains an older standalone batch installer. It does not contain this preview. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
 
-## Overview
+## Get started
 
-Rust Server Installer helps you set up and configure a dedicated server for **Rust**, the multiplayer survival game from Facepunch Studios. The existing Windows batch installer guides you through downloading SteamCMD, installing Rust Dedicated Server, selecting server options, and generating management scripts.
+Use a complete preview checkout or verification package containing both platform folders. Extract it before running anything. For the first trial choose Quick Start and leave internet access to the game closed.
 
-**Current availability:** The repository currently ships a Windows batch installer (`Setup.bat`). A beginner-oriented Linux installer and further automation are planned, but are **not included in the current release**.
+| Platform | Requirements for testing | Install | Manage |
+|---|---|---|---|
+| [Ubuntu](ubuntu/README.md) | 24.04 LTS x86-64, Python 3, sudo, systemd | Open Terminal here and run `sudo bash ubuntu-install.sh` | `sudo rustctl` |
+| [Windows](windows/README.md) | Windows 11 x64, local NTFS, ordinary account, 64-bit PowerShell | Run the included Setup.bat or `./Install-RustServer.ps1` | `./Manage-RustServer.ps1` |
 
-> **Before you begin:** Review the script before running it. The existing installer downloads and executes third-party components, writes server configuration files, and can generate destructive wipe scripts. Run it only on a machine you control, and back up any existing server data.
+Ubuntu has real server trial evidence. Windows 11 has partial native coverage. Windows 10 and Windows Server, full Windows setup, player connections and staging remain unqualified. No supported production matrix has been declared.
 
-## Features in the current Windows script
+Allow at least 20 GiB free before installing and additional space for each retained backup, update and rollback. Start with a small world and light player load. A 14 GiB VM was used for Ubuntu testing. Actual memory needs vary. Both platforms require internet access, Steam terms review and a substantial download. The setup uses anonymous Steam access. Do not enter personal Steam passwords.
 
-- Guided SteamCMD installation and Rust Dedicated Server download (Steam app ID `258550`).
-- Main or staging server branch selection.
-- Vanilla, Oxide/uMod, or Carbon installation options, subject to branch compatibility.
-- Procedural maps or a user-supplied public HTTPS .map URL. Press Enter for procedural setup. No RustEdit DLL is downloaded. URL syntax checks do not verify map content or compatibility.
-- Prompts for ports, server identity, map settings, player limits, hostname, description, and RCON settings.
-- Optional first owner SteamID configuration. Add further administrators in the server console.
-- Generates `StartServer.bat`, `UpdateServer.bat`, and `WipeServer.bat`.
+## What you can do
 
-**Important:** These are capabilities present in the source script, not a guarantee that every download endpoint, mod framework, or configuration path works with the latest Rust release. Test on a non-production server first.
+- Choose a name, description, player limit, terrain seed, map size and network settings. Try local play before sharing.
+- Start, inspect, stop and restart the selected server. Windows shutdown requires console participation.
+- Review owner and moderator access. Remote console login is unavailable in this preview. Do not expose RCON.
+- Make verified offline copies, stage a restore, validate a new server build or return to the previous local version.
+- Schedule offline backups and preview the exact files for a world or blueprint reset.
 
-## Quick start — Windows
+Keep copies on a separate private disk. A local snapshot shares the server's permissions and storage. Read [operations and recovery](docs/OPERATIONS.md) before altering an existing world and [security guidance](SECURITY.md) before sharing access. This preview installs vanilla procedural maps only. See [framework and map limitations](docs/EXTENSIONS.md).
 
-1. Download the current [`Setup.bat`](Setup.bat) or obtain the published [release asset](https://github.com/djacidfx/Rust-Server-Installer/releases).
-2. Read the script and back up any existing Rust server files.
-3. On a Windows machine, run `Setup.bat` from Command Prompt with the permissions needed for your chosen installation directory.
-4. Follow the prompts to choose SteamCMD and server locations, the Rust branch, optional mod framework, and server configuration.
-5. Review the generated files before starting the server. This batch script binds RCON to loopback and leaves password setup disabled. Use the local console. Never forward the RCON port.
-6. Start the server using the generated `StartServer.bat`. Allow time for the first world generation.
+## Community
 
-The script uses Windows Command Prompt, PowerShell archive extraction, and `curl` downloads. It does **not** currently perform a comprehensive prerequisite check or install every missing Windows dependency.
+Read the [contribution guide](CONTRIBUTING.md), [license](LICENSE) and [third-party notices](THIRD_PARTY.md). No Steam, Rust or mod binaries are included.
 
-### Files created by the installer
-
-| File | Purpose |
-| --- | --- |
-| `StartServer.bat` | Launches the configured Rust server. |
-| `UpdateServer.bat` | Updates Rust and, for supported selections, offers mod-framework update steps. |
-| `WipeServer.bat` | Removes selected world/player data and can also remove blueprint data. **Back up first.** |
-| `server/<identity>/cfg/server.cfg` | Basic server configuration generated by the script. |
-| `server/<identity>/cfg/users.cfg` | Optional first owner. Existing files are left intact. |
-
-The default script locations are `C:\SteamCMD` and `C:\RustServer` (or `C:\RustStagingServer` for staging), unless you choose other paths.
-
-## Connect to your server
-
-Once the server has fully started, launch Rust, open the in-game console with **F1**, and connect using your configured game port. For a server on the same computer, the default example is:
-
-```text
-client.connect localhost:28015
-```
-
-For a server on another computer, replace `localhost` with that computer's reachable IP address or hostname. Internet access may require router port forwarding and firewall rules; the correct protocol and ports depend on your configuration. **Keep RCON private.**
-
-## Server administration
-
-To grant ownership using the server console, use your own 17-digit SteamID64:
-
-```text
-ownerid 12345678901234567 "Admin Name"
-writecfg
-```
-
-For a moderator:
-
-```text
-moderatorid 12345678901234567 "Moderator Name"
-writecfg
-```
-
-Replace the example ID with a real SteamID64. Reconnect if necessary for permissions to take effect.
-
-### Security and backup checklist
-
-- Use a long, unique RCON password; never publish it in issues, screenshots, or committed configuration files.
-- Keep the operating system, Rust server, and installed frameworks updated.
-- Restrict inbound firewall rules to ports and networks you actually need.
-- Back up the entire server identity directory before updating, modifying plugins, or wiping a world.
-- Treat `WipeServer.bat` as destructive: inspect its deletion commands before use.
-- Download plugins and frameworks only from sources you trust.
-- Avoid installing over an existing server without a verified backup.
-
-## Requirements and compatibility
-
-Rust dedicated-server requirements depend on world size, entity count, player count, plugins, and operating system. Plan for sufficient memory, free disk space, CPU performance, and stable networking; **8 GB of RAM is a practical starting budget for a small server, not a guaranteed minimum or a sizing recommendation for large servers**.
-
-The current installer is **Windows-only**. It expects a Windows environment capable of running batch scripts, PowerShell, and `curl`. The SteamCMD and Rust downloads also require an internet connection.
-
-For official server guidance, consult [Facepunch's Rust server documentation](https://wiki.facepunch.com/rust/Creating-a-server) and [Valve's SteamCMD documentation](https://developer.valvesoftware.com/wiki/SteamCMD).
-
-## Project roadmap
-
-Planned improvements include:
-
-- A guided Linux installer, including Ubuntu support.
-- First-run prerequisite detection and installation where safe and supported.
-- More robust validation of download failures, ports, disk space, and configuration values.
-- Safer updates, backups, and explicit confirmations before destructive operations.
-- Improved Windows/Linux parity, logging, diagnostics, and recovery guidance.
-- Clearer handling of vanilla servers and optional mod frameworks.
-
-Roadmap items are **proposed work**, not features of the current published installer. Follow the [issue tracker](https://github.com/djacidfx/Rust-Server-Installer/issues) for implementation and progress.
-
-## Troubleshooting
-
-**SteamCMD or Rust fails to download:** Check internet access, available disk space, folder permissions, and any error messages. Verify that SteamCMD's download source is reachable.
-
-**Server will not start:** Review the console output and log file, confirm the installation completed, and check for conflicts with another process using the same ports.
-
-**Friends cannot connect:** Confirm the server is running, use the correct public address and game port, and check host firewall and router configuration.
-
-**Plugins fail after an update:** Verify framework compatibility with the installed Rust build and review the relevant framework logs. Restore a known-good backup if needed.
-
-When [opening an issue](https://github.com/djacidfx/Rust-Server-Installer/issues), include your Windows version, the installer step that failed, relevant sanitized logs, and whether you selected vanilla, Oxide, or Carbon. **Remove passwords, tokens, personal IP addresses, and other sensitive details first.**
-
-## License
-
-This repository includes the [GNU General Public License, version 3](LICENSE). Rust, SteamCMD, Oxide/uMod, Carbon, and other third-party software remain subject to their respective owners' terms and licenses.
-
-This is an independent community utility and is **not affiliated with or endorsed by Facepunch Studios or Valve**.
-
-## WildCat Studio
-
-Developed and maintained by **WildCat Studio**.
-
-**Website:** [wildcatstudio.us](https://wildcatstudio.us/)  
-**Support development:** [Buy Me a Coffee](https://buymeacoffee.com/wildcatstudio)  
-**Source code and contributions:** [GitHub repository](https://github.com/djacidfx/Rust-Server-Installer)
-
-Contributions, reproducible bug reports, and documentation improvements are welcome.
+This software is completely free. Donations are voluntary and never change features. Visit [Support WildCat Studio](https://wildcatstudio.us/support/) to choose a contribution method on the website. The installer never processes payments or tracks whether you donate.
