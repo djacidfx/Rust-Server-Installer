@@ -76,6 +76,12 @@ WildCat Studio keeps the installer free. If it saves you time, you can [buy the 
 
 ---
 
+## 📖 Standalone Rust Server Administrator Handbook
+
+The [GitHub Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki) is intended to work as a **complete Rust administration reference even without this installer**: first-time hosting, vanilla/modded setup, Oxide/uMod and Carbon, free/paid plugins, ports and DNS, RCON, Rust+, maps, browser tags, backups, wipe timers, automation, performance, migration, community management, and incident recovery. Start with the [first-server walkthrough](https://github.com/djacidfx/Rust-Server-Installer/wiki/First-Server-Walkthrough) or browse the Wiki sidebar.
+
+Installer-specific commands are clearly marked; **unreleased automation is not represented as working functionality**.
+
 ## 🏁 First-time server administrator?
 
 Start with the [complete first-server walkthrough](https://github.com/djacidfx/Rust-Server-Installer/wiki/First-Server-Walkthrough). The handbook also covers [Community vs Modded rules](https://github.com/djacidfx/Rust-Server-Installer/wiki/Community-vs-Modded-Servers), [secure RCON](https://github.com/djacidfx/Rust-Server-Installer/wiki/RCON-and-Remote-Administration), [custom maps](https://github.com/djacidfx/Rust-Server-Installer/wiki/Custom-Maps-and-Monuments), [console commands](https://github.com/djacidfx/Rust-Server-Installer/wiki/Server-Console-Reference), and [performance monitoring](https://github.com/djacidfx/Rust-Server-Installer/wiki/Performance-and-Monitoring).
