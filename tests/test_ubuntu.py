@@ -1,0 +1,122 @@
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ubuntu'))
+import rustctl as r
+
+
+class Vanilla(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name)
+        self.c = {key: field[1] for key, field in r.FIELDS.items()}
+        self.steam = home / 'steam'
+        paths = patch.multiple(r, HOME=home, GAME=home / 'game', STEAM=str(self.steam),
+                               BACKUPS=home / 'backups')
+        paths.start()
+        self.addCleanup(paths.stop)
+        self.cfg = home / 'game/server/rustserver/cfg'
+        self.addCleanup(os.umask, os.umask(0o077))
+
+    def install(self):
+        self.steam.write_text("""#!/bin/sh
+set -eu
+echo "$@" > "$2/args"
+cp /bin/true "$2/RustDedicated"
+echo "Success! App '258550' fully installed."
+""")
+        self.steam.chmod(0o700)
+        r.download(self.c)
+
+    def test_input(self):
+        for key, value in [('port', '028015'), ('port', '65536'), ('identity', '..'),
+                           ('hostname', 'a|b'), ('hostname', 'a\nb'), ('owner', '1'),
+                           ('seed', '2147483648'), ('worldsize', '999'), ('branch', 'dev')]:
+            self.assertFalse(r.valid(key, value), (key, value))
+        self.assertTrue(r.valid('hostname', 'São Paulo'))
+        with self.assertRaises(ValueError):
+            r.available(dict(self.c, port=self.c['rcon']))
+
+    def test_defaults_and_cancel(self):
+        dest = r.HOME / 'output'
+        with patch('builtins.input', side_effect=['', ' ', '', 'no']), patch.object(r, 'available'):
+            r.wizard(dest)
+        self.assertFalse(dest.exists())
+
+    def test_install(self):
+        self.c['branch'] = 'staging'
+        self.install()
+        self.assertIn('258550 -beta staging validate', (r.GAME / 'args').read_text())
+        secret = self.cfg / 'server.cfg'
+        self.assertEqual(secret.stat().st_mode & 0o777, 0o600)
+        with self.assertRaises(ValueError):
+            r.download(self.c)
+        with patch.object(os, 'execv') as launch, (r.HOME / 'lock').open('w') as lock:
+            r.serve(self.c, lock)
+            args = launch.call_args.args[1]
+            self.assertIn('127.0.0.1', args)
+            self.assertIn('My Rust Server', args)
+            self.assertNotIn(secret.read_text().split('"')[1], str(args))
+
+    def test_failure(self):
+        for code in (1, 0):
+            self.steam.write_text(f'#!/bin/sh\nexit {code}\n')
+            self.steam.chmod(0o700)
+            with self.assertRaises((ValueError, subprocess.CalledProcessError)):
+                r.download(self.c)
+            self.assertFalse(self.cfg.exists())
+
+    def test_admin(self):
+        self.install()
+        users = self.cfg / 'users.cfg'
+        first = b'ownerid 76561198000000000 "Name"'
+        users.write_bytes(first)
+        for _ in range(2):
+            r.add_admin(self.cfg, 'moderatorid', '76561198000000001')
+        self.assertEqual(users.read_bytes(), first + b'\nmoderatorid 76561198000000001 "" ""\n')
+        with self.assertRaises(ValueError):
+            r.add_admin(self.cfg, 'ownerid', '76561198000000001')
+
+    def test_restore(self):
+        self.install()
+        save = self.cfg.parent / 'map.sav'
+        save.write_bytes(b'old')
+        r.backup('rustserver')
+        name = next(r.BACKUPS.iterdir()).name
+        save.write_bytes(b'new')
+        with patch('builtins.input', return_value='yes'), self.assertRaises(ValueError):
+            r.restore('rustserver', name)
+        self.assertEqual(save.read_bytes(), b'new')
+        with patch('builtins.input', return_value='RESTORE rustserver'):
+            r.restore('rustserver', name)
+        self.assertEqual(save.read_bytes(), b'old')
+        (r.BACKUPS / name / 'rustserver/map.sav').write_bytes(b'corrupt')
+        with self.assertRaises(ValueError):
+            r.restore('rustserver', name)
+        self.assertEqual(save.read_bytes(), b'old')
+
+    def test_link_and_space(self):
+        self.install()
+        link = self.cfg / 'link'
+        link.symlink_to(self.steam)
+        with self.assertRaises(ValueError):
+            r.backup('rustserver')
+        link.unlink()
+        with patch.object(r.shutil, 'disk_usage') as usage, self.assertRaises(ValueError):
+            usage.return_value.free = 0
+            r.backup('rustserver')
+
+    def test_readiness(self):
+        sockets = '\n'.join(f'{proto} LISTEN 0 0 {host}:{port} *:* users:(("Rust",pid=42,fd=2))'
+                            for proto, host, port in [('udp', '*', 28015), ('udp', '*', 28017),
+                                                      ('tcp', '127.0.0.1', 28016)])
+        self.assertTrue(r.listening(self.c, '42', sockets))
+        self.assertFalse(r.listening(self.c, '4', sockets))
+        with self.assertRaises(ValueError):
+            r.listening(self.c, '42', sockets.replace('127.0.0.1', '*'))
