@@ -8,10 +8,10 @@ function Reject([scriptblock]$Check) {
     try { & $Check } catch { return }
     throw 'Expected rejection.'
 }
-$c = @{BackupBeforeStart=$false; Identity='rustserver'; Hostname='São Paulo!'; GamePort=28015; QueryPort=28017;
+$c = @{BackupBeforeStart=$false; Identity='rustserver'; Hostname=('S' + [char]0xe3 + 'o Paulo!'); GamePort=28015; QueryPort=28017;
     RconPort=28016; Seed=1337; WorldSize=3500; MaxPlayers=50; Branch='stable'}
 $line = Get-LaunchLine $c 'C:\Test Path\log.txt'
-Require ($line.Contains('"São Paulo!"') -and $line.Contains('"C:\Test Path\log.txt"') -and
+Require ($line.Contains('"' + $c.Hostname + '"') -and $line.Contains('"C:\Test Path\log.txt"') -and
     $line.Contains('"127.0.0.1"') -and -not $line.Contains('rcon.password')) 'Launch arguments'
 foreach ($port in @('028015','+28015','65536',' 1024','0')) { Require (-not (ValidPort $port)) 'Invalid port allowed' }
 foreach ($bad in @(@{QueryPort=28015},@{Identity='CON'},@{Identity='..'},@{Seed=2147483648},
@@ -176,3 +176,34 @@ Write-Host 'Simulated runtime detection, refusal and corrupt package checks pass
     } finally { Remove-Item -LiteralPath $tmp -Recurse -Force }
 }
 Write-Host 'Admin and backup checks passed.'
+
+& {
+    . "$PSScriptRoot/../windows/Update.ps1"
+    function Assert-Private { param($Path) Require (Test-Path -LiteralPath $Path) 'Missing file.' }
+    function Invoke-Steam([string]$Program,[string[]]$Arguments,[string]$Log) {
+        Require ($Arguments[1] -eq $target -and $Arguments[5] -eq '258550') 'Invalid Steam arguments.'
+        Require (($Arguments -contains '-beta') -eq ($c.Branch -eq 'staging')) 'Branch mismatch.'
+        Set-Content -LiteralPath $Log -Value $message
+        Set-Content -LiteralPath "$target/RustDedicated.exe" -Value $header -Encoding ASCII
+        return $result
+    }
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    $target = Join-Path $tmp 'test path'
+    try {
+        New-Item -Type Directory -Path "$tmp/steamcmd",$target | Out-Null
+        New-Item -Type File -Path "$tmp/steamcmd/steamcmd.exe" | Out-Null
+        $result = 1
+        $message = 'Failed'
+        $header = 'invalid'
+        Reject { Install-Game $tmp $target $c }
+        $result = 0
+        Reject { Install-Game $tmp $target $c }
+        $message = "Success! App '258550' fully installed."
+        Reject { Install-Game $tmp $target $c }
+        $header = 'MZ'
+        Install-Game $tmp $target $c
+        $c.Branch = 'staging'
+        Install-Game $tmp $target $c
+    } finally { Remove-Item -LiteralPath $tmp -Recurse -Force }
+}
+Write-Host 'Simulated SteamCMD stable, staging, failure and executable checks passed.'

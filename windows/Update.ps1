@@ -1,3 +1,8 @@
+function Invoke-Steam([string]$Program,[string[]]$Arguments,[string]$Log) {
+    & $Program @Arguments | Out-File -LiteralPath $Log
+    return $LASTEXITCODE
+}
+
 function Install-Game([string]$InstallRoot,[string]$gameDir,$Config) {
     $steamDir = Join-Path $InstallRoot 'steamcmd'
     $steamExe = Join-Path $steamDir 'steamcmd.exe'
@@ -10,12 +15,15 @@ function Install-Game([string]$InstallRoot,[string]$gameDir,$Config) {
     Write-Host 'Installing Rust Dedicated Server; this can take considerable time.'
     $installLog = Join-Path $InstallRoot 'install.log'
     Push-Location -LiteralPath $steamDir
-    try { & $steamExe @steamArgs | Out-File -LiteralPath $installLog } finally { Pop-Location }
-    Require ($LASTEXITCODE -eq 0) "SteamCMD failed with exit code $LASTEXITCODE"
+    try { $code = Invoke-Steam $steamExe $steamArgs $installLog } finally { Pop-Location }
+    Require ($code -eq 0) "SteamCMD failed with exit code $code"
     Require (Test-Path -LiteralPath $gameExe) 'RustDedicated.exe missing after SteamCMD completed.'
     Require (Select-String -LiteralPath $installLog -Quiet -Pattern "Success! App '258550' (fully installed|already up to date)") 'Check install.log for Steam errors.'
     Assert-Private $gameExe
-    Require ((Get-Item -LiteralPath $gameExe).Length -gt 0) 'Empty server executable.'
+    $file = [IO.File]::OpenRead($gameExe)
+    try {
+        Require ($file.ReadByte() -eq 77 -and $file.ReadByte() -eq 90) 'Invalid Windows executable header.'
+    } finally { $file.Dispose() }
     Require (-not (Test-Path -LiteralPath (Join-Path $gameDir 'server'))) 'Unexpected existing data.'
 }
 
