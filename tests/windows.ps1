@@ -718,6 +718,17 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
         } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
     }
     Write-Host 'Server launch helper check passed.'
+    # The server process can take a moment to appear, and may never.
+    & {
+        . "$PSScriptRoot/../windows/Common.ps1"
+        . "$PSScriptRoot/../windows/Lifecycle.ps1"
+        function Start-Sleep { param($Milliseconds) }
+        $script:looks = 0
+        function Get-ServerProcess { $script:looks++; if ($script:looks -ge 3) { return 'server' } }
+        Require ((Wait-ServerProcess) -eq 'server') 'A slow start was not found.'
+        function Get-ServerProcess {}
+        Reject { Wait-ServerProcess }
+    }
 }
 
 & {
