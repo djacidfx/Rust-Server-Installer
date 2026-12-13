@@ -419,3 +419,22 @@ function Show-TaskPolicyWarning([string]$Arguments) {
         Write-Warning 'Windows will refuse to run this scheduled task. Remove it and create it again.'
     }
 }
+
+# A task may have been created by either PowerShell; accept both so it can still be managed.
+function Get-KnownTaskPrograms {
+    (Get-Process -Id $PID).Path
+    if ($env:SystemRoot) { Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe' }
+    if ($env:ProgramFiles) { Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe' }
+}
+
+function Show-TaskProgramWarning([string]$Program) {
+    if (-not (Test-Path -LiteralPath $Program)) {
+        Write-Warning 'The PowerShell this task starts is no longer installed. Remove the task and create it again.'
+    }
+}
+
+function Show-TaskPolicyNotice {
+    if (Get-PolicyArgument) {
+        Write-Host 'Windows has no script setting yet. The task allows these installer scripts for its own run only; no setting is changed.'
+    }
+}

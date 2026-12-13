@@ -765,6 +765,15 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
                 $answers.Enqueue('')
                 Set-WipeSchedule $conf $manager
             }
+            $state.Argument = $arguments
+            foreach ($program in @(Get-KnownTaskPrograms)) {
+                $state.Execute = $program
+                $answers.Enqueue('')
+                Set-WipeSchedule $conf $manager
+            }
+            $state.Execute = Join-Path $root 'other.exe'
+            Reject { Set-WipeSchedule $conf $manager }
+            $state.Execute = (Get-Process -Id $PID).Path
             $state.Argument = '-File something-else.ps1'
             Reject { Set-WipeSchedule $conf $manager }
         } finally { Remove-Item -LiteralPath $root -Recurse -Force }
@@ -782,19 +791,25 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
             [pscustomobject]@{Scope=$scope; ExecutionPolicy=$value}
         }
     }
-    $probe = (Get-PolicyProbe) -replace '; exit ','; '
+    $probe = [scriptblock]::Create(((Get-PolicyProbe) -replace '\bexit\b','return'))
     Require ((Get-PolicyArgument) -ceq '-ExecutionPolicy RemoteSigned ') 'Default policy not accommodated.'
-    Require ((Invoke-Expression $probe) -eq 0) 'Launcher check missed the default.'
+    Require ((& $probe) -eq 0) 'Launcher check missed the default.'
     foreach ($scope in 'MachinePolicy','UserPolicy','CurrentUser','LocalMachine') {
         foreach ($value in 'Restricted','AllSigned','RemoteSigned') {
             $policy.Clear(); $policy[$scope] = $value
             Require ((Get-PolicyArgument) -ceq '') "Overrode $scope $value"
-            Require ((Invoke-Expression $probe) -ne 0) "Launcher would override $scope $value"
+            $expected = if ($value -eq 'RemoteSigned') { 1 } else { 3 }
+            Require ((& $probe) -eq $expected) "Launcher misread $scope $value"
         }
     }
     $policy.Clear(); $policy.Process = 'RemoteSigned'
     Require ((Get-PolicyArgument) -ceq '-ExecutionPolicy RemoteSigned ') 'Own launcher hid the default from tasks.'
-    Require ((Invoke-Expression $probe) -ne 0) 'Launcher would override the calling session.'
+    Require ((& $probe) -ne 0) 'Launcher would override the calling session.'
+    Require (@(Get-KnownTaskPrograms) -contains (Get-Process -Id $PID).Path) 'Current PowerShell not accepted.'
+    if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+        Require (@(Get-KnownTaskPrograms | Where-Object { $_ -like '*WindowsPowerShell*powershell.exe' }).Count -ge 1 -and
+            @(Get-KnownTaskPrograms | Where-Object { $_ -like '*PowerShell\7\pwsh.exe' }).Count -ge 1) 'A PowerShell edition is missing.'
+    }
     $known = @(Get-KnownTaskArguments '-File "a.ps1" due')
     $saved = $env:PSExecutionPolicyPreference
     try {
@@ -812,9 +827,10 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
         # The real command the launchers run, under whatever this host has configured.
         Remove-Item Function:Get-ExecutionPolicy
-        $configured = @(Get-ExecutionPolicy -List | Where-Object { $_.ExecutionPolicy -ne 'Undefined' }).Count
+        $chosen = @(Get-ExecutionPolicy -List | Where-Object { $_.ExecutionPolicy -ne 'Undefined' })
+        $expected = if (-not $chosen.Count) { 0 } elseif ($chosen[0].ExecutionPolicy -in @('Restricted','AllSigned')) { 3 } else { 1 }
         & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command (Get-PolicyProbe)
-        Require ($LASTEXITCODE -eq $configured) 'Native policy check disagrees with the host.'
+        Require ($LASTEXITCODE -eq $expected) 'Native policy check disagrees with the host.'
         # Force the default branch in a real launcher and confirm the manager receives the setting.
         $root = Join-Path $PSScriptRoot ('Policy ' + [guid]::NewGuid())
         New-Item -ItemType Directory -Path $root | Out-Null
@@ -824,8 +840,13 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
             $start = Join-Path $root 'StartServer.bat'
             [IO.File]::WriteAllText($start,[IO.File]::ReadAllText($start).Replace((Get-PolicyProbe),'exit 0'),[Text.Encoding]::ASCII)
             Set-Content -LiteralPath "$root/management/Manage-RustServer.ps1" -Encoding ASCII -Value 'if ($env:PSExecutionPolicyPreference -ne "RemoteSigned") { exit 1 }'
-            & $env:ComSpec /d /c "`"$start`" <nul" | Out-Null
+            $said = (& $env:ComSpec /d /c "`"$start`" <nul" | Out-String)
             Require ($LASTEXITCODE -eq 0) 'Launcher did not pass the setting on.'
+            Require ($said.Contains('allowed for this window only')) 'The setting was applied silently.'
+            $blocked = [IO.File]::ReadAllText($start).Replace('-Command "exit 0"','-Command "exit 3"')
+            [IO.File]::WriteAllText($start,$blocked,[Text.Encoding]::ASCII)
+            $said = (& $env:ComSpec /d /c "`"$start`" <nul" | Out-String)
+            Require ($LASTEXITCODE -ne 0 -and $said.Contains('blocks these scripts')) 'A blocking setting was not explained.'
             $window = Start-Process -FilePath $env:ComSpec -ArgumentList '/d /c "ping -n 30 127.0.0.1 >nul & rem StartServer.bat"' -PassThru -WindowStyle Hidden
             try {
                 Start-Sleep -Seconds 1
