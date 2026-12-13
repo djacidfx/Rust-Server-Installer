@@ -11,6 +11,7 @@
 [![Development preview](https://img.shields.io/badge/status-development_preview-orange)](RELEASE_NOTES.md)
 [![Windows](https://img.shields.io/badge/Windows-under_test-0078D4)](windows/README.md)
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-under_test-E95420)](ubuntu/README.md)
+[![Issues](https://img.shields.io/github/issues/djacidfx/Rust-Server-Installer)](https://github.com/djacidfx/Rust-Server-Installer/issues)
 
 ## 📚 Administrator Wiki
 
@@ -19,9 +20,22 @@
 > **A quick warning from your future self:** Read the [backup and recovery guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Backups-and-Recovery) before touching the [wipe guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Wipes-and-Scheduling). Your players will appreciate not losing three weeks of progress because someone clicked the exciting button.
 
 
+**A guided dedicated-server setup utility for Rust, maintained by WildCat Studio.**
+
 Set up a dedicated server for the multiplayer survival game Rust. The guided installer downloads the server through SteamCMD, helps you choose a world and gives you a menu for day-to-day administration.
 
 **Free to use. Development preview for isolated testing.** Public hosting and recovery of valuable worlds still require qualification. The [release archive](https://github.com/djacidfx/Rust-Server-Installer/releases) contains an older standalone batch installer. It does not contain this preview. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
+
+## At a glance
+
+| Topic | What to know |
+|---|---|
+| Product | Setup and management for **Rust Dedicated Server**, Steam app **258550** |
+| Platforms | Windows 11 x64 and Ubuntu 24.04 LTS x86-64, both under test |
+| Server types | Vanilla on both. Oxide/uMod, Carbon and custom maps on Windows only, not yet proven on a real server |
+| Audience | First-time administrators, hobby communities and experienced self-hosters |
+| Cost | Free software under GPLv3. No paid feature unlocks |
+| Risk | Updates, restores and wipes change world data. **Verify a backup first** |
 
 ## Get started
 
@@ -36,6 +50,31 @@ Ubuntu has real server trial evidence. Windows 11 has partial native coverage. W
 
 Allow at least 20 GiB free before installing and additional space for each retained backup, update and rollback. Start with a small world and light player load. A 14 GiB VM was used for Ubuntu testing. Actual memory needs vary. Both platforms require internet access, Steam terms review and a substantial download. The setup uses anonymous Steam access. Do not enter personal Steam passwords.
 
+New to hosting? Work through the [first-server walkthrough](https://github.com/djacidfx/Rust-Server-Installer/wiki/First-Server-Walkthrough) and the [preparation checklist](https://github.com/djacidfx/Rust-Server-Installer/wiki/Requirements-and-Preparation).
+
+Facepunch [currently lists](https://wiki.facepunch.com/rust/Creating-a-server) 12 GB of free RAM and 15 GB of free disk for a dedicated server, with an SSD strongly preferred. Larger maps, more players and plugins need more.
+
+## Connect to your server
+
+Wait until the server reports that it has started. On the same computer, open Rust, press **F1** and enter the following, changing the number if you chose another game port:
+
+```text
+client.connect 127.0.0.1:28015
+```
+
+From another computer on your network, choose network play during setup and use the server's local address. Internet players also need router and firewall changes, which the installer does not make. See [networking](https://github.com/djacidfx/Rust-Server-Installer/wiki/Networking-and-Connections).
+
+## Owners and moderators
+
+Stop the server, then add your own 17-digit Steam64 ID. An owner has full control, so use a moderator role for helpers.
+
+| Platform | Add a moderator | Review roles |
+|---|---|---|
+| Windows | Open `OpenServerManager.bat` in the server folder, choose `admin`, then answer `moderatorid` and the ID | Choose `admins` |
+| Ubuntu | `sudo rustctl admin moderatorid YOUR_STEAM64_ID` | `sudo rustctl admins` |
+
+Use `ownerid` instead of `moderatorid` only for people you fully trust.
+
 ## What you can do
 
 - Choose a name, description, player limit, terrain seed, map size and network settings. Try local play before sharing.
@@ -44,7 +83,48 @@ Allow at least 20 GiB free before installing and additional space for each retai
 - Make verified offline copies, stage a restore, validate a new server build or return to the previous local version.
 - Schedule offline backups and preview the exact files for a world or blueprint reset.
 
-Keep copies on a separate private disk. A local snapshot shares the server's permissions and storage. Read [operations and recovery](docs/OPERATIONS.md) before altering an existing world and [security guidance](SECURITY.md) before sharing access. Ubuntu installs vanilla procedural maps only. Windows mod framework and custom map support is untested on real servers. See [frameworks and custom worlds](docs/EXTENSIONS.md).
+- Run several separate servers on one computer, keep a chosen number of backups, and export copies to another disk.
+
+Keep copies on a separate private disk. A local snapshot shares the server's permissions and storage. Read [operations and recovery](docs/OPERATIONS.md) before altering an existing world and [security guidance](SECURITY.md) before sharing access. Ubuntu installs vanilla procedural maps only. Windows mod framework and custom map support is untested on real servers.
+
+## Documentation
+
+| Guide | What you will learn |
+|---|---|
+| [Windows](windows/README.md) / [Ubuntu](ubuntu/README.md) | Installing and managing on each platform |
+| [Quick start](docs/QUICK_START.md) | A first private server |
+| [Operations](docs/OPERATIONS.md) | Backups, updates, restores and networking |
+| [Frameworks and custom maps](docs/EXTENSIONS.md) | Oxide/uMod, Carbon and `.map` files |
+| [Administrator Handbook](Rust_Server_Administrator_Handbook.html) | Offline reference |
+| [Wiki home](https://github.com/djacidfx/Rust-Server-Installer/wiki) | All Wiki chapters |
+| [Configuration](https://github.com/djacidfx/Rust-Server-Installer/wiki/Server-Configuration) | Identity, world, ports and player limits |
+| [Administrators and security](https://github.com/djacidfx/Rust-Server-Installer/wiki/Security-and-Administrators) | SteamID64, permissions and credentials |
+| [Backups](https://github.com/djacidfx/Rust-Server-Installer/wiki/Backups-and-Recovery) / [Wipes](https://github.com/djacidfx/Rust-Server-Installer/wiki/Wipes-and-Scheduling) / [Updates](https://github.com/djacidfx/Rust-Server-Installer/wiki/Updates-and-Maintenance) | Safe maintenance |
+| [Modded setup](https://github.com/djacidfx/Rust-Server-Installer/wiki/Modded-Server-Setup) / [Plugins](https://github.com/djacidfx/Rust-Server-Installer/wiki/Installing-and-Configuring-Plugins) | Frameworks and plugins |
+| [Troubleshooting](https://github.com/djacidfx/Rust-Server-Installer/wiki/Troubleshooting) | Diagnostics and useful bug reports |
+
+## Security checklist
+
+- Do not expose RCON. It is not available in this preview.
+- Open only the game and query ports you need, and only to the networks you intend.
+- Treat backups and exports as private. They contain credentials, administrator lists and player data.
+- Install plugins and maps only from sources you trust. Plugins run with your server account's access.
+- Verify a backup and test a restore before you rely on it.
+
+## Troubleshooting
+
+| Symptom | Try |
+|---|---|
+| SteamCMD or Rust does not download | Check the internet connection and free disk space, then read the platform guide's recovery section |
+| Server does not start | Check status and logs. Look for busy ports and low memory |
+| Friends cannot connect | Confirm the server is running, then check the address, game port, firewall and router. On Windows, run `diagnose` |
+| Plugins fail after an update | Check that the framework supports the new build, and roll back if needed |
+
+When you [report a problem](https://github.com/djacidfx/Rust-Server-Installer/issues), include your operating system, the step that failed and whether you use Oxide or Carbon. Remove passwords, Steam details and IP addresses first.
+
+## Before a release
+
+Both platforms still need complete real-server qualification, player connection tests and recovery drills. The [issue tracker](https://github.com/djacidfx/Rust-Server-Installer/issues) shows what remains. See [frameworks and custom worlds](docs/EXTENSIONS.md).
 
 ## Community
 
