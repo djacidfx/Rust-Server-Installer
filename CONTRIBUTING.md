@@ -14,4 +14,4 @@ pwsh -NoProfile -File tests/legacy.ps1
 
 Read tests/vm/README.md in the source tree for the disposable Ubuntu test. Run native PowerShell and cmd.exe checks in an isolated Windows guest. Include the exact commit, OS, commands, observed failures, retest outcomes and limitations. Distinguish a test double from a real server. Local checks do not waive required hosted checks or independent review.
 
-For a private preview package use `python3 tools/package.py OUTPUT_DIRECTORY UBUNTU_SHA WINDOWS_SHA` in the documentation checkout, with full commit IDs available locally. The output directory must be new. Confirm the integrated tree includes the same reviewed sources, test the extracted files and preserve their checksums. Do not publish without approval.
+For a private preview package use `python3 tools/package.py OUTPUT_DIRECTORY UBUNTU_SHA WINDOWS_SHA` in the repository checkout, with full commit IDs available locally. The output directory must be new. Confirm the integrated tree includes the same reviewed sources, test the extracted files and preserve their checksums. Do not publish without approval.

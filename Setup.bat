@@ -15,6 +15,7 @@ set "policy="
 "%ps%" -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; exit @(Get-ExecutionPolicy -List | Where-Object { $_.ExecutionPolicy -ne 'Undefined' }).Count" >nul 2>nul && set "policy=-ExecutionPolicy RemoteSigned"
 "%ps%" -NoProfile %policy% -File "%~dp0Install-RustServer.ps1"
 if errorlevel 1 goto failed
+pause
 exit /b 0
 :incomplete
 echo This launcher needs the complete Windows installer folder.

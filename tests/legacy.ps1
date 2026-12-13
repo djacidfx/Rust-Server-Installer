@@ -10,7 +10,7 @@ if ($source -notmatch 'DisableDelayedExpansion' -or
 }
 $launcher = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'Setup.bat') -Raw
 if (-not $launcher.Contains("Where-Object { `$_.ExecutionPolicy -ne 'Undefined' }).Count")) { throw 'Setup must only act on the untouched default.' }
-if ([regex]::Matches($launcher,'(?m)^pause\r?$').Count -ne 2) { throw 'Failures must stay on screen.' }
+if ([regex]::Matches($launcher,'(?m)^pause\r?$').Count -ne 3) { throw 'Messages must stay on screen.' }
 if ($launcher -match 'Bypass|Unrestricted|Set-ExecutionPolicy') { throw 'Setup weakens script policy.' }
 Write-Host 'Legacy launcher static checks passed.'
 if ([Environment]::OSVersion.Platform -ne 'Win32NT') { return }

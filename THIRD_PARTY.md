@@ -4,6 +4,7 @@ The installer source is distributed under the included GNU GPL version 3 license
 
 - [SteamCMD](https://developer.valvesoftware.com/wiki/SteamCMD) installs app 258550 by anonymous login. Review [Steam terms](https://store.steampowered.com/subscriber_agreement/) and the applicable package license. Ubuntu uses its configured signed apt repositories, including multiverse and i386. Windows fetches Valve's bootstrap ZIP over HTTPS and accepts one fixed member after checksum verification.
 - [Microsoft Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/) is fetched only with consent when required on Windows. Its installer must pass SHA-256 and publisher verification. Review the Microsoft dialog yourself.
+- [Oxide/uMod](https://github.com/OxideMod/Oxide.Rust) and [Carbon](https://github.com/CarbonCommunity/Carbon) are downloaded from their official GitHub releases only when a Windows administrator chooses one. They remain subject to their own licenses.
 - The platform scripts use their operating system's utilities, Python 3 or PowerShell. New packages installed by the operating system remain subject to their respective terms.
 
 ## Updating download pins

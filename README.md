@@ -30,7 +30,7 @@ Use a complete preview checkout or verification package containing both platform
 | Platform | Requirements for testing | Install | Manage |
 |---|---|---|---|
 | [Ubuntu](ubuntu/README.md) | 24.04 LTS x86-64, Python 3, sudo, systemd | Open Terminal here and run `sudo bash ubuntu-install.sh` | `sudo rustctl` |
-| [Windows](windows/README.md) | Windows 11 x64, local NTFS, ordinary account, 64-bit PowerShell | Run the included Setup.bat or `./Install-RustServer.ps1` | `./Manage-RustServer.ps1` |
+| [Windows](windows/README.md) | Windows 11 x64, local NTFS, ordinary account, 64-bit PowerShell | Double-click the included Setup.bat | `./Manage-RustServer.ps1` |
 
 Ubuntu has real server trial evidence. Windows 11 has partial native coverage. Windows 10 and Windows Server, full Windows setup, player connections and staging remain unqualified. No supported production matrix has been declared.
 
@@ -49,5 +49,7 @@ Keep copies on a separate private disk. A local snapshot shares the server's per
 ## Community
 
 Read the [contribution guide](CONTRIBUTING.md), [license](LICENSE) and [third-party notices](THIRD_PARTY.md). No Steam, Rust or mod binaries are included.
+
+This is an independent community utility and is not affiliated with or endorsed by Facepunch Studios or Valve.
 
 This software is completely free. Donations are voluntary and never change features. Visit [Support WildCat Studio](https://wildcatstudio.us/support/) to choose a contribution method on the website. The installer never processes payments or tracks whether you donate.
