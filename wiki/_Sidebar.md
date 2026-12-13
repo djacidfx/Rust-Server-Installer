@@ -7,6 +7,13 @@
 - [Windows installation](Windows-Installation)
 - [Ubuntu installation](Ubuntu-Installation)
 
+### MODDED SERVERS
+- [Modded server: first install](Modded-Server-Setup)
+- [Free & paid plugin sources](Plugin-Marketplaces)
+- [Install & configure plugins](Installing-and-Configuring-Plugins)
+- [Plugin permissions & commands](Plugin-Permissions-and-Commands)
+- [Modded server operations](Modded-Server-Operations)
+
 ### RUN YOUR SERVER
 - [Server configuration](Server-Configuration)
 - [Networking & connections](Networking-and-Connections)
