@@ -267,3 +267,54 @@ echo "Success! App '258550' fully installed."
             with self.assertRaises(OSError):
                 r.restore('rustserver', name)
         self.assertEqual((self.cfg / 'marker').read_text(), 'preserve')
+
+class Commands(unittest.TestCase):
+    def test_repair(self):
+        with tempfile.TemporaryDirectory(prefix='server folder ') as base, patch.object(r, 'SETTINGS', Path(base)/'settings.json'):
+            r.launchers()
+            folder = Path(base)/'commands'
+            self.assertEqual(len(list(folder.glob('*.sh'))), 9)
+            start = folder/'StartServer.sh'
+            start.unlink()
+            r.launchers()
+            self.assertTrue(os.access(start, os.X_OK))
+            self.assertEqual(start.read_text(), '#!/bin/sh\nexec /usr/bin/sudo /usr/local/bin/rustctl start\n')
+            start.write_text('custom')
+            with self.assertRaises(ValueError):
+                r.launchers()
+            self.assertEqual(start.read_text(), 'custom')
+
+class Schedules(unittest.TestCase):
+    def setUp(self):
+        self.c = {key: field[1] for key, field in r.FIELDS.items()}
+        self.plan = dict(first='2026-01-31', days=0, last='', enabled=True, time='03:15',
+                         scope='map', restart=False, zone='UTC', server=['rustserver', '1337', '3500', 'stable'])
+
+    def test_month_and_intervals(self):
+        day = r.date.fromisoformat
+        self.assertFalse(r.occurrence(self.plan, day('2026-02-28')))
+        self.assertTrue(r.occurrence(self.plan, day('2026-03-31')))
+        for interval in (7, 14, 27):
+            self.plan.update(days=interval)
+            self.assertFalse(r.occurrence(self.plan, day('2026-02-01')))
+            self.assertTrue(r.occurrence(self.plan, day('2026-01-31') + r.timedelta(days=interval)))
+
+    def test_wrong_world_or_scope(self):
+        for bad in (dict(zone='../UTC'), dict(scope='all'), dict(days=-1), dict(server=[]), dict(time='25:00')):
+            with self.assertRaises(ValueError):
+                r.clock({**self.plan, **bad}, self.c)
+
+    def test_no_replay(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(r, 'SETTINGS', Path(tmp)/'settings.json'), patch.object(r, 'run') as run:
+            r.save_plan({**self.plan, 'days': 1})
+            with patch.object(r, 'clock', return_value=r.datetime(2026, 11, 1, 3, 15, fold=1)):
+                r.run_due(self.c)
+            with patch.object(r, 'clock', return_value=r.datetime(2026, 11, 1, 3, 16)):
+                r.run_due(self.c)
+            run.assert_not_called()
+            with patch.object(r, 'clock', return_value=r.datetime(2026, 11, 1, 3, 15)):
+                run.side_effect = OSError
+                with self.assertRaises(OSError):
+                    r.run_due(self.c)
+                r.run_due(self.c)
+            run.assert_called_once()

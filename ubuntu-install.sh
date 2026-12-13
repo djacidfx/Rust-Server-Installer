@@ -20,10 +20,10 @@ flock -n 9 || { echo 'Another installation is running.'; exit 1; }
 root=/opt/rustserver
 unit=rust-dedicated.service
 tool=/usr/local/bin/rustctl
-for path in /etc/systemd/system/rust-offline-backup.{service,timer} "$root" "/etc/systemd/system/$unit" "$tool" /etc/rust-dedicated; do
+for path in /etc/systemd/system/rust-offline-backup.{service,timer} /etc/systemd/system/rust-wipe.{service,timer} "$root" "/etc/systemd/system/$unit" "$tool" /etc/rust-dedicated; do
   if [[ -e $path || -L $path ]]; then echo "Preserving $path. See ubuntu/README.md."; exit 1; fi
 done
-for name in rust-offline-backup.timer rust-offline-backup.service; do
+for name in rust-wipe.timer rust-wipe.service rust-offline-backup.timer rust-offline-backup.service; do
   if systemctl cat "$name" &>/dev/null; then echo "Preserving $name"; exit 1; fi
 done
 if getent passwd rustserver || getent group rustserver || systemctl cat "$unit" &>/dev/null; then
@@ -36,7 +36,7 @@ if [[ ! -f $tmp/settings.json ]]; then echo Cancelled; exit 0; fi
 echo 'Installing dependencies. Read the Steam license and choose whether to accept it when prompted.'
 dpkg --add-architecture i386
 apt-get -o APT::Update::Error-Mode=any update
-apt-get install -y ca-certificates lib32gcc-s1 lib32stdc++6 iproute2
+apt-get install -y ca-certificates tzdata lib32gcc-s1 lib32stdc++6 iproute2
 if ! apt-cache show steamcmd:i386 2>/dev/null | grep '^Package: steamcmd$' >/dev/null; then
   if ! command -v add-apt-repository >/dev/null; then
     apt-get install -y software-properties-common
@@ -48,12 +48,14 @@ DEBIAN_FRONTEND=readline apt-get install -y steamcmd:i386
 test -x /usr/games/steamcmd
 mkdir -m 755 /etc/rust-dedicated
 install -m 644 "$tmp/settings.json" /etc/rust-dedicated/settings.json
+book=Rust_Server_Administrator_Handbook.html
+if [[ -f $book && ! -L $book ]]; then install -m 644 "$book" /etc/rust-dedicated/; fi
 install -m 755 ubuntu/rustctl.py "$tool"
 systemd-analyze verify "$PWD/ubuntu/$unit"
 useradd --system --user-group --create-home --home-dir "$root" --shell /usr/sbin/nologin rustserver
 chmod 700 "$root"
 install -m 644 "ubuntu/$unit" "/etc/systemd/system/$unit"
-install -m 644 ubuntu/rust-offline-backup.{service,timer} /etc/systemd/system/
+install -m 644 ubuntu/rust-wipe.{service,timer} ubuntu/rust-offline-backup.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
 "$tool" download
 "$tool" installed

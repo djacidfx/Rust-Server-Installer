@@ -1,6 +1,8 @@
 #!/usr/bin/python3 -I
 """Control a single vanilla instance. Only system operations run as root."""
 import ctypes
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo, available_timezones
 import fcntl
 import hashlib
 import json
@@ -68,8 +70,44 @@ SUPPORT = SITE + 'support/'
 PRODUCT = 'WildCat Studio | Rust Server Installer | Development preview 1'
 
 
+HANDBOOK = 'Rust_Server_Administrator_Handbook.html'
+
+
+def handbook():
+    path = Path(__file__).resolve().parents[1] / HANDBOOK
+    if not path.is_file():
+        path = SETTINGS.parent / HANDBOOK
+    require(path.is_file() and not path.is_symlink(), 'Open the handbook in the complete installer package.')
+    print('For a headless server, copy this HTML file to your computer and open it in a browser.')
+    visit(str(path))
+
+
+def launchers():
+    folder = SETTINGS.parent / 'commands'
+    require(not folder.is_symlink(), 'Linked command directory refused.')
+    if not folder.exists():
+        folder.mkdir()
+        folder.chmod(0o755)
+    require(folder.stat().st_uid == os.getuid() and not folder.stat().st_mode & 0o022,
+            'Unexpected command directory permissions.')
+    actions = dict(Start='start', Stop='stop', Restart='restart', Update='update', Backup='backup',
+                   Restore='restore', Wipe='wipe', Configure='edit', Open='menu')
+    for name, action in actions.items():
+        path = folder / (name + ('ServerManager' if name == 'Open' else 'Server') + '.sh')
+        script = f'#!/bin/sh\nexec /usr/bin/sudo /usr/local/bin/rustctl {action}\n'
+        require(not path.is_symlink(), 'Linked command refused.')
+        if path.exists():
+            require(path.is_file() and path.read_text() == script and path.stat().st_mode & 0o777 == 0o755,
+                    f'Preserving unexpected command {path}')
+            continue
+        with path.open('x') as out:
+            out.write(script)
+            os.fchmod(out.fileno(), 0o755)
+    print('Management scripts:', folder)
+
+
 def visit(url):
-    require(url in (SITE, SUPPORT), 'Unexpected destination.')
+    require(url in (SITE, SUPPORT, str(SETTINGS.parent / HANDBOOK), str(Path(__file__).resolve().parents[1] / HANDBOOK)), 'Unexpected destination.')
     print(url)
     desktop = os.getenv('DISPLAY') or os.getenv('WAYLAND_DISPLAY')
     opener = shutil.which('xdg-open')
@@ -108,7 +146,7 @@ def welcome():
     print(PRODUCT, 'Ubuntu x86-64', SITE)
     print('Free setup for a dedicated game server. Plan for a large download and extra disk space.')
     while True:
-        choice = input('[1] Install  [2] Manage  [3] Help  [4] Exit [1] ').strip()
+        choice = input('[1] Install  [2] Manage  [3] Help  [4] Exit  [5] Open Administrator Handbook [1] ').strip()
         if choice in ('', '1'):
             return True
         if choice == '2':
@@ -117,6 +155,9 @@ def welcome():
             else:
                 print('No managed installation found.')
             return False
+        if choice == '5':
+            handbook()
+            continue
         if choice == '4':
             return False
         print('Use Quick Start for a local server. See ubuntu/README.md for networking and recovery.')
@@ -125,7 +166,7 @@ def welcome():
 def menu(c):
     choices = ['start', 'stop', 'restart', 'status', 'logs', 'backup', 'snapshots', 'verify',
                'restore', 'update', 'rollback', 'admins', 'admin', 'remove', 'wipe', 'startup',
-               'Support WildCat Studio', 'Help', 'schedule', 'check', 'edit']
+               'Support WildCat Studio', 'Help', 'schedule', 'check', 'edit', 'launchers', 'Open Administrator Handbook', 'wipes']
     while True:
         print(PRODUCT, c['hostname'], c['identity'], GAME)
         for i, item in enumerate(choices, 1):
@@ -140,6 +181,9 @@ def menu(c):
             args = []
             if action == 'Support WildCat Studio':
                 visit(SUPPORT)
+                continue
+            if action == 'Open Administrator Handbook':
+                handbook()
                 continue
             if action == 'Help':
                 print('Stop before maintenance. Verify backups before restore. See ubuntu/README.md.', SITE)
@@ -196,7 +240,7 @@ def roles(identity, remove=None):
     os.replace(out.name, path)
 
 
-def wipe(c, scope):
+def wipe(c, scope, approved=False):
     require(scope in ('map', 'blueprints', 'both'), 'Choose map, blueprints or both.')
     identity = c['identity']
     live = GAME / 'server' / identity
@@ -211,7 +255,7 @@ def wipe(c, scope):
     for name in targets:
         print(live / name)
     phrase = f'WIPE {scope} {identity}'
-    require(input(f'Type {phrase}: ') == phrase, 'Cancelled.')
+    require(approved or input(f'Type {phrase}: ') == phrase, 'Cancelled.')
     backup(identity)
     stage = Path(tempfile.mkdtemp(dir=GAME, prefix='.wipe-')) / 'identity'
     checked_copy(live, stage, before)
@@ -566,8 +610,140 @@ def edit_settings(c):
     print('Settings saved. Previous file:', prior)
 
 
+def save_plan(plan):
+    target = SETTINGS.parent / 'wipe.json'
+    with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as out:
+        out.write(json.dumps(plan).encode())
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(out.name, target)
+    directory = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def occurrence(plan, day):
+    first = date.fromisoformat(plan['first'])
+    if day < first or day.isoformat() <= plan['last']:
+        return False
+    if plan['days'] == 0:
+        return day.day == first.day
+    return (day - first).days % plan['days'] == 0
+
+
+def clock(plan, c):
+    require(plan['server'] == [c[k] for k in ('identity', 'seed', 'worldsize', 'branch')] and
+            plan['scope'] in ('map', 'blueprints', 'both') and
+            type(plan['days']) is int and 0 <= plan['days'] <= 365 and
+            type(plan['restart']) is bool and type(plan['enabled']) is bool and
+            re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', plan['time'], re.ASCII) and
+            plan['zone'] in available_timezones(), 'Invalid schedule or different world.')
+    if plan['last']:
+        date.fromisoformat(plan['last'])
+    return datetime.now(ZoneInfo(plan['zone']))
+
+
+def next_wipe(plan, c):
+    now = clock(plan, c)
+    for offset in range(732):
+        day = now.date() + timedelta(days=offset)
+        if occurrence(plan, day):
+            local = datetime.fromisoformat(f"{day}T{plan['time']}").replace(tzinfo=now.tzinfo)
+            if local.timestamp() > now.timestamp() and datetime.fromtimestamp(local.timestamp(), now.tzinfo) == local:
+                return local.isoformat()
+    raise ValueError('No valid occurrence within two years.')
+
+
+def wipe_menu(c):
+    path = SETTINGS.parent / 'wipe.json'
+    timer = 'rust-wipe.timer'
+    plan = json.loads(path.read_text()) if path.exists() else None
+    if plan:
+        print(plan, 'Next:', next_wipe(plan, c) if plan['enabled'] else 'paused')
+        run('systemctl', 'show', timer, '-p', 'UnitFileState,ActiveState')
+        print('Changes replace the current schedule.')
+    print('Resets world entities (map), learned recipes (blueprints) or both. Game updates can independently force a reset.')
+    print('Requires a verified backup. Missed times are skipped. Repeated times run once. Warn players yourself.')
+    choice = input('new, pause, resume, disable, history or Enter to cancel: ').strip()
+    if choice == 'history':
+        return run('journalctl', '-u', 'rust-wipe.service', '--no-pager', '-n', '60')
+    if choice in ('pause', 'disable') and plan:
+        if input('Type ' + choice.upper() + ' to confirm: ') != choice.upper():
+            return
+        plan['enabled'] = False
+        save_plan(plan)
+        run('systemctl', 'disable', '--now', timer)
+        if choice == 'disable':
+            path.unlink()
+        return
+    if choice == 'new':
+        interval = input('weekly, biweekly, monthly or number of days (1-365): ')
+        days = {'weekly': 7, 'biweekly': 14, 'monthly': 0}.get(interval)
+        if days is None:
+            require(re.fullmatch('[1-9][0-9]{0,2}', interval), 'Invalid interval.')
+            days = int(interval)
+        plan = dict(days=days, first=input('First date YYYY-MM-DD (sets weekday or monthly day, missing dates skipped): '),
+                    time=input('Local time HH:MM (24 hour): '), zone=input('Time zone, e.g. America/New_York [UTC]: ') or 'UTC',
+                    scope=input('map, blueprints or both: '), restart=opt_in('Restart if running before maintenance?'),
+                    enabled=True, last='', server=[c[k] for k in ('identity', 'seed', 'worldsize', 'branch')])
+        require(0 <= (date.fromisoformat(plan['first']) - clock(plan, c).date()).days <= 365,
+                'Select a date from today through the next year.')
+    elif choice != 'resume' or not plan:
+        return
+    now = clock(plan, c)
+    if now.strftime('%H:%M') >= plan['time']:
+        plan['last'] = max(plan['last'], now.date().isoformat())
+    plan['enabled'] = True
+    print(c['hostname'], GAME, plan, 'Next:', next_wipe(plan, c))
+    phrase = f"SCHEDULE {plan['scope']} {c['identity']}"
+    if input(f'Type {phrase} to approve recurring wipes: ') != phrase:
+        return
+    run('systemctl', 'enable', '--now', timer)
+    save_plan(plan)
+
+
+def run_due(c):
+    plan = json.loads((SETTINGS.parent / 'wipe.json').read_text())
+    now = clock(plan, c)
+    if not (plan['enabled'] and not now.fold and now.strftime('%H:%M') == plan['time']
+            and occurrence(plan, now.date())):
+        return
+    plan['last'] = now.date().isoformat()
+    save_plan(plan)
+    print('Scheduled wipe attempt', plan, flush=True)
+    state = run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT, capture_output=True, text=True).stdout.strip()
+    require(state in ('active', 'inactive'), 'Inspect the service before retrying manually.')
+    if state == 'active':
+        control('stop', c)
+    run('systemctl', 'is-enabled', '--quiet', 'rust-wipe.timer')
+    require(run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT,
+                capture_output=True, text=True).stdout.strip() == 'inactive', 'Server still running.')
+    sys.stdout.flush()
+    pid = os.fork()
+    if pid == 0:
+        try:
+            offline(c, 'wipe', (plan['scope'],), approved=True)
+            sys.stdout.flush()
+        except BaseException as exc:
+            print('Maintenance stopped:', exc, file=sys.stderr, flush=True)
+            os._exit(1)
+        os._exit(0)
+    require(os.waitpid(pid, 0)[1] == 0, 'Check snapshots and logs before restarting.')
+    if state == 'active' and plan['restart']:
+        control('start', c)
+    print('Scheduled maintenance finished.')
+
+
 def control(action, c):
-    if action == 'schedule':
+    if action == 'wipes':
+        wipe_menu(c)
+    elif action == 'due':
+        run_due(c)
+    elif action == 'launchers':
+        launchers()
+    elif action == 'schedule':
         timer = 'rust-offline-backup.timer'
         print('Daily at 04:00 local time. Skips running servers. No automatic deletion.')
         if opt_in('Enable offline daily backups?'):
@@ -599,6 +775,11 @@ def control(action, c):
             ready(c)
         if opt_in('Back up before each future launch? Copies accumulate on disk'):
             SETTINGS.with_name('backup-before-start').touch()
+        if sys.stdin.isatty() and opt_in('Enable daily 04:00 local backups? Requires a stopped server and free disk space'):
+            run('systemctl', 'enable', '--now', 'rust-offline-backup.timer')
+        if sys.stdin.isatty() and opt_in('Would you like to configure automatic server wipes?'):
+            wipe_menu(c)
+        print('Manual start is the default. Crash retries are limited to three starts per ten minutes.')
         if opt_in('Start automatically at boot?'):
             run('systemctl', 'enable', UNIT)
         if c['ip'] != '127.0.0.1' and shutil.which('ufw') and 'Status: active' in run(
@@ -607,6 +788,14 @@ def control(action, c):
                 for key in ('port', 'queryport'):
                     run('ufw', 'allow', c[key] + '/udp')
         host = '127.0.0.1' if c['ip'] == '127.0.0.1' else 'SERVER_LAN_IP'
+        control('status', c)
+        for label, unit in [('Automatic boot', UNIT), ('Daily offline backup', 'rust-offline-backup.timer')]:
+            print(label, subprocess.check_output(['systemctl', 'show', '-p', 'UnitFileState', '--value', unit], text=True).strip())
+        print('Owner requested during setup:', bool(c['owner']), '| Review router and firewall before network play.')
+        plan = SETTINGS.parent / 'wipe.json'
+        print('Wipe plan:', plan.read_text() if plan.exists() else 'off')
+        if sys.stdin.isatty() and not c.get('launch', True) and opt_in('Start now?'):
+            control('start', c)
         print('Rust F1 console: client.connect ' + host + ':' + c['port'])
         print('Installation configured. RCON disabled. Run sudo rustctl for the management menu.')
     else:
@@ -640,7 +829,7 @@ def main(action='', *args):
         return menu(c)
     if not args and action == 'support':
         return visit(SUPPORT)
-    if action in ('start', 'stop', 'restart', 'status', 'logs', 'finish', 'startup', 'installed', 'edit', 'schedule') and not args:
+    if action in ('start', 'stop', 'restart', 'status', 'logs', 'finish', 'startup', 'installed', 'edit', 'schedule', 'launchers', 'wipes', 'due') and not args:
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         if action in ('logs', 'status'):
             return control(action, c)
@@ -648,13 +837,21 @@ def main(action='', *args):
             fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
             if action == 'installed':
                 require((HOME / 'configured').is_file(), 'Incomplete installation.')
+                launchers()
                 if c.get('launch', True):
                     control('start', c)
                 control('finish', c)
                 support_prompt(True)
                 return
             return control(action, c)
-    account = pwd.getpwnam('rustserver')
+    if not args and action in ('wipe', 'restore'):
+        require(os.getuid() == 0, 'Run with sudo.')
+        print(c['hostname'], c['identity'], GAME)
+        if action == 'restore':
+            run('/usr/local/bin/rustctl', 'snapshots')
+            args = (input('Snapshot ID: ').strip(),)
+        else:
+            args = (input('Reset map, blueprints or both: ').strip(),)
     if os.getuid() == 0:
         guard = open('/run/rust-dedicated-control.lock', 'a')
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -664,6 +861,12 @@ def main(action='', *args):
             print('Skipped daily backup because server is not offline.')
             return
         require(state == 'inactive', 'Stop the service cleanly first.')
+    offline(c, action, args)
+
+
+def offline(c, action, args, approved=False):
+    account = pwd.getpwnam('rustserver')
+    if os.getuid() == 0:
         os.setgroups([])
         os.setgid(account.pw_gid)
         os.setuid(account.pw_uid)
@@ -706,7 +909,7 @@ def main(action='', *args):
         elif action == 'remove' and len(args) == 1:
             roles(identity, args[0])
         elif action == 'wipe' and len(args) == 1:
-            wipe(c, args[0])
+            wipe(c, args[0], approved)
         elif action == 'admin' and len(args) == 2:
             add_admin(GAME / 'server' / identity / 'cfg', *args)
         else:

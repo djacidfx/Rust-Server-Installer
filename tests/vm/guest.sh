@@ -32,8 +32,9 @@ printf '\n\n\nINSTALL\nn\nn\n' | bash ubuntu-install.sh
 rustctl status
 if systemctl is-enabled --quiet rust-dedicated; then exit 1; fi
 if rustctl backup; then exit 1; fi
-rustctl restart
-rustctl stop
+commands=/etc/rust-dedicated/commands
+"$commands/RestartServer.sh"
+"$commands/StopServer.sh"
 cd /opt/rustserver/game/server/rustserver
 test "$(cat example.sav)" = saved
 rustctl admin moderatorid 76561198000000001
@@ -41,13 +42,13 @@ rustctl backup
 name=$(find /opt/rustserver/backups -mindepth 1 -maxdepth 1 -type d -printf "%f")
 rustctl verify "$name"
 printf changed >example.sav
-printf 'RESTORE rustserver\n' | rustctl restore "$name"
+printf '%s\nRESTORE rustserver\n' "$name" | "$commands/RestoreServer.sh"
 cd /opt/rustserver/game/server/rustserver
 test "$(cat example.sav)" = saved
 if bash /root/trial/ubuntu-install.sh; then exit 1; fi
 cd /
-printf 'UPDATE rustserver\n' | rustctl update
-rustctl start
+printf 'UPDATE rustserver\n' | "$commands/UpdateServer.sh"
+"$commands/StartServer.sh"
 rustctl stop
 printf 'ROLLBACK rustserver\n' | rustctl rollback
 rustctl start
@@ -63,4 +64,26 @@ printf 'y\n' | rustctl schedule
 systemctl is-active --quiet rust-offline-backup.timer
 printf 'n\ny\n' | rustctl schedule
 if systemctl is-enabled --quiet rust-offline-backup.timer; then exit 1; fi
+world=/opt/rustserver/game/server/rustserver
+save="$world/proceduralmap.3500.1337.99.sav"
+runuser -u rustserver -- touch "$save" "$world/player.blueprints.20.db"
+rustctl start
+at=$(date -u -d '+75 seconds' '+%F %H:%M')
+printf 'new\nweekly\n%s\n%s\nUTC\nmap\ny\nSCHEDULE map rustserver\n' "${at% *}" "${at#* }" | rustctl wipes
+systemctl is-active --quiet rust-wipe.timer
+for _ in {1..110}; do
+    if [[ ! -f $save ]] && systemctl is-active --quiet rust-dedicated && [[ $(systemctl show -p ActiveState --value rust-wipe.service) == inactive ]]; then break; fi
+    sleep 1
+done
+journalctl -u rust-wipe.service -n 20 --no-pager
+test "$(systemctl show -p Result --value rust-wipe.service)" = success
+journalctl -u rust-wipe.service --no-pager | grep "Scheduled maintenance finished."
+test ! -f "$save"
+test -f "$world/player.blueprints.20.db"
+systemctl is-active --quiet rust-dedicated
+printf 'pause\nPAUSE\n' | rustctl wipes
+printf 'resume\nSCHEDULE map rustserver\n' | rustctl wipes
+printf 'disable\nDISABLE\n' | rustctl wipes
+test ! -e /etc/rust-dedicated/wipe.json
+rustctl stop
 echo 'GUEST PASS'
