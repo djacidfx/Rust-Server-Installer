@@ -857,3 +857,29 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     }
     Write-Host 'Default execution policy tests passed.'
 }
+
+& {
+    . "$PSScriptRoot/../windows/Common.ps1"
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    $manifest = [ordered]@{ 'b.txt'='22'; 'A.txt'='11'; cfg=[ordered]@{ 'x & y.cfg'='33' }; empty=[ordered]@{} }
+    $stored = '{"empty":{},"cfg":{"x \u0026 y.cfg":"33"},"A.txt":"11","b.txt":"22"}'
+    Require (Test-ManifestMatch $stored $manifest) 'Order or escaping changed the result.'
+    foreach ($bad in @($stored.Replace('"11"','"12"'),$stored.Replace('"empty":{},',''),$stored.Replace('"b.txt":"22"','"b.txt":"22","c":"1"'))) {
+        Require (-not (Test-ManifestMatch $bad $manifest)) "Difference missed: $bad"
+    }
+    Require (Test-ManifestMatch '{"Keys":"1"}' ([ordered]@{Keys='1'})) 'A single entry or a file named Keys broke the comparison.'
+    $setup = Join-Path (Split-Path $PSScriptRoot) 'Setup.bat'
+    Require ([IO.File]::ReadAllText($setup).Contains((Get-PolicyProbe))) 'Setup and launchers check the policy differently.'
+    $root = Join-Path $PSScriptRoot ('Revision ' + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path "$root/management/windows" -Force | Out-Null
+    function Test-ManagementCurrent { $false }
+    function Get-ServerProcess {}
+    try {
+        Set-Content -LiteralPath "$root/management/windows/Common.ps1" -Value ('$ManagementRevision = ' + ($ManagementRevision + 1))
+        $message = ''
+        try { Update-Management $root (Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1') 'rustserver' }
+        catch { $message = $_.Exception.Message }
+        Require ($message.Contains('newer than this package')) 'Downgrade allowed.'
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+    Write-Host 'Manifest and revision tests passed.'
+}

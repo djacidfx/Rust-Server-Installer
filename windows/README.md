@@ -57,7 +57,7 @@ Launchers and scheduled tasks run the copy kept in the server folder. After down
 
 ## Troubleshooting and recovery
 
-Keep settings, private credentials, backups and logs off public sites. Back up the entire private folder separately. No automatic deletion occurs. If a directory switch is interrupted, leave the server stopped. If game is missing, have an administrator verify previous/game against previous/manifest.json before moving it back. For interrupted restore or wipe, preserve the previous subfolder in the operation directory and verify the safety backup before recovery. Never delete original data on a failed install.
+Keep settings, private credentials, backups and logs off public sites. Back up the entire private folder separately. Nothing is deleted automatically unless you turn on backup retention; restore and update safety copies then count toward the number kept. Do not edit `server.cfg`: it must keep only the line setup generated, or every management action stops until you remove the addition. If a directory switch is interrupted, leave the server stopped. If game is missing, have an administrator verify previous/game against previous/manifest.json before moving it back. For interrupted restore or wipe, preserve the previous subfolder in the operation directory and verify the safety backup before recovery. Never delete original data on a failed install.
 
 For a failed download, check internet and free space, preserve the partial folder and choose another fresh name. Archive changes require a maintainer to review the official distribution and refresh its pin. The Microsoft installer is checked against a pinned digest and Windows Authenticode. Valve's bootstrap ZIP has a reviewed digest and a single fixed output. Neither is bundled.
 

@@ -169,7 +169,7 @@ function Test-Snapshot([string]$Folder,[string]$Name) {
     $manifest = Join-Path $snapshot 'manifest.json'
     foreach ($path in @($Folder,$snapshot,$manifest,$data)) { Assert-Private $path }
     $expected = (Get-Content -Raw -LiteralPath $manifest).Trim()
-    Require ((Get-SnapshotManifest $data | ConvertTo-Json -Depth 100 -Compress) -ceq $expected) 'Damaged snapshot.'
+    Require (Test-ManifestMatch $expected (Get-SnapshotManifest $data)) 'Damaged snapshot.'
     $savedConfig = Join-Path $data 'cfg/server.cfg'
     Assert-Private $savedConfig
     Require ((Get-Content -Raw -LiteralPath $savedConfig) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Invalid snapshot configuration.'
@@ -188,7 +188,7 @@ function Restore-Snapshot([string]$Live,[string]$Folder,[string]$Name,[string]$I
     $stage = Join-Path $work 'staged'
     $old = Join-Path $work 'previous'
     Copy-Item -LiteralPath $data -Destination $stage -Recurse -Force
-    Require ((Get-SnapshotManifest $stage | ConvertTo-Json -Depth 100 -Compress) -ceq $expected) 'Staging failed.'
+    Require (Test-ManifestMatch $expected (Get-SnapshotManifest $stage)) 'Staging failed.'
     Require ($null -eq (Get-ServerProcess)) 'Server running.'
     [IO.Directory]::Move($Live,$old)
     try {
@@ -197,7 +197,7 @@ function Restore-Snapshot([string]$Live,[string]$Folder,[string]$Name,[string]$I
         [IO.Directory]::Move($old,$Live)
         throw
     }
-    if ((Get-SnapshotManifest $Live | ConvertTo-Json -Depth 100 -Compress) -cne $expected) {
+    if (-not (Test-ManifestMatch $expected (Get-SnapshotManifest $Live))) {
         [IO.Directory]::Move($Live,$stage)
         [IO.Directory]::Move($old,$Live)
         throw 'Restoration could not be verified. Original data restored.'
@@ -262,14 +262,14 @@ function Remove-OldSnapshots([string]$Folder,[int]$Keep) {
 function Copy-Snapshot([string]$From,[string]$To,[string]$Expected) {
     Require (-not (Test-Path -LiteralPath $To)) 'That backup already exists at the destination.'
     $partial = "$To.partial"
+    Require (-not (Test-Path -LiteralPath $partial)) "An earlier copy did not finish. Check and remove $partial, then try again."
     New-Item -ItemType Directory -Path $partial -ErrorAction Stop | Out-Null
     Copy-Item -LiteralPath (Join-Path $From 'data') -Destination (Join-Path $partial 'data') -Recurse -Force
     foreach ($file in @('manifest.json','settings.json')) {
         $source = Join-Path $From $file
         if (Test-Path -LiteralPath $source) { Copy-Item -LiteralPath $source -Destination (Join-Path $partial $file) }
     }
-    $copied = Get-SnapshotManifest (Join-Path $partial 'data') | ConvertTo-Json -Depth 100 -Compress
-    Require ($copied -ceq $Expected) 'The copy could not be verified.'
+    Require (Test-ManifestMatch $Expected (Get-SnapshotManifest (Join-Path $partial 'data'))) 'The copy could not be verified.'
     [IO.Directory]::Move($partial,$To)
 }
 
@@ -437,4 +437,27 @@ function Show-TaskPolicyNotice {
     if (Get-PolicyArgument) {
         Write-Host 'Windows has no script setting yet. The task allows these installer scripts for its own run only; no setting is changed.'
     }
+}
+
+# Raise this whenever the management scripts change, so an older package cannot replace a newer copy.
+$ManagementRevision = 2
+
+function Get-ManifestEntries($Node,[string]$Prefix) {
+    # get_Keys, because a file named Keys would otherwise answer for the property.
+    $table = $Node -is [Collections.IDictionary]
+    $names = if ($table) { $Node.get_Keys() } else { $Node.PSObject.Properties | ForEach-Object Name }
+    foreach ($name in $names) {
+        $value = if ($table) { $Node[$name] } else { $Node.PSObject.Properties[$name].Value }
+        if ($value -is [string]) { "$Prefix$name|$value" }
+        else { "$Prefix$name/"; Get-ManifestEntries $value "$Prefix$name/" }
+    }
+}
+
+# Windows PowerShell 5.1 and PowerShell 7 sort names and escape text differently.
+function Test-ManifestMatch([string]$Expected,$Actual) {
+    $left = [string[]]@(Get-ManifestEntries (ConvertFrom-Json $Expected) '')
+    $right = [string[]]@(Get-ManifestEntries $Actual '')
+    [Array]::Sort($left,[StringComparer]::Ordinal)
+    [Array]::Sort($right,[StringComparer]::Ordinal)
+    return ($left -join "`n") -ceq ($right -join "`n")
 }

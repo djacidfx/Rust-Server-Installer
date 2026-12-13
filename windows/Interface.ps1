@@ -96,6 +96,11 @@ function Update-Management([string]$Root,[string]$Manager,[string]$Identity) {
         Write-Host 'Nothing to upgrade. Run this from the newer installer package.'
         return
     }
+    $installed = Join-Path $Root 'management/windows/Common.ps1'
+    if ((Test-Path -LiteralPath $installed) -and
+        [IO.File]::ReadAllText($installed) -match '(?m)^\$ManagementRevision = (\d+)') {
+        Require ([int]$Matches[1] -le $ManagementRevision) 'The installed management scripts are newer than this package. Use the newer package.'
+    }
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     Write-Host 'Replaces the management scripts that launchers and scheduled tasks run. The old copy is kept.'
     Require ((Read-Host "Type UPGRADE $Identity") -ceq "UPGRADE $Identity") 'Cancelled.'
