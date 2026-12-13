@@ -76,6 +76,12 @@ WildCat Studio keeps the installer free. If it saves you time, you can [buy the 
 
 ---
 
+## 🏁 First-time server administrator?
+
+Start with the [complete first-server walkthrough](https://github.com/djacidfx/Rust-Server-Installer/wiki/First-Server-Walkthrough). The handbook also covers [Community vs Modded rules](https://github.com/djacidfx/Rust-Server-Installer/wiki/Community-vs-Modded-Servers), [secure RCON](https://github.com/djacidfx/Rust-Server-Installer/wiki/RCON-and-Remote-Administration), [custom maps](https://github.com/djacidfx/Rust-Server-Installer/wiki/Custom-Maps-and-Monuments), [console commands](https://github.com/djacidfx/Rust-Server-Installer/wiki/Server-Console-Reference), and [performance monitoring](https://github.com/djacidfx/Rust-Server-Installer/wiki/Performance-and-Monitoring).
+
+**Official baseline:** Facepunch currently specifies **12 GB free RAM and 15 GB free disk**, with SSD/NVMe preferred. Modded servers and larger maps need more capacity. [Source](https://wiki.facepunch.com/rust/Creating-a-server).
+
 ## 🧩 Modded Rust servers: plugins, frameworks, and guides
 
 Want to run a modded server? The [modded server setup guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Modded-Server-Setup) covers choosing Oxide/uMod or Carbon during installation, checking framework compatibility, and verifying the first plugin. Browse [free and paid plugin sources](https://github.com/djacidfx/Rust-Server-Installer/wiki/Plugin-Marketplaces), follow the [plugin installation walkthrough](https://github.com/djacidfx/Rust-Server-Installer/wiki/Installing-and-Configuring-Plugins), and learn [permissions and commands](https://github.com/djacidfx/Rust-Server-Installer/wiki/Plugin-Permissions-and-Commands).
@@ -171,7 +177,7 @@ Replace the example ID with a real SteamID64. Reconnect if necessary for permiss
 
 ## Requirements and compatibility
 
-Rust dedicated-server requirements depend on world size, entity count, player count, plugins, and operating system. Plan for sufficient memory, free disk space, CPU performance, and stable networking; **8 GB of RAM is a practical starting budget for a small server, not a guaranteed minimum or a sizing recommendation for large servers**.
+Rust dedicated-server requirements depend on world size, entity count, player count, plugins, and operating system. Plan for sufficient memory, free disk space, CPU performance, and stable networking; **Facepunch currently lists 12 GB of free RAM and 15 GB of free disk as requirements; SSD/NVMe is strongly preferred. Larger maps and modded servers need additional headroom**.
 
 The current installer is **Windows-only**. It expects a Windows environment capable of running batch scripts, PowerShell, and `curl`. The SteamCMD and Rust downloads also require an internet connection.
 
