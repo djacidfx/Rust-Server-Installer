@@ -27,6 +27,15 @@ Welcome! This is the operations manual for installing, configuring, securing, up
 - [Performance](Performance-and-Monitoring), [migration](Server-Migration), [hosting choices](Hosting-Options-and-Costs), and [daily operations](Daily-Operations-Checklist).
 - [Community management](Community-Management): moderation, rules, and responsible donations.
 
+## Additional standalone references
+
+- [Rust+ companion](Rust-Plus-and-Companion) — pairing, connectivity, and preserving `companion.id`.
+- [DNS and custom domains](DNS-and-Player-Connections) — A/SRV records and connection testing.
+- [Browser tags and wipe timer](Server-Tags-and-Wipe-Timer) — accurate listings; **a wipe timer does not delete files**.
+- [Automation and services](Server-Automation-and-Services) — systemd, Windows tasks, safe shutdown and scheduling.
+- [Logs and incident response](Logs-and-Incident-Response) — diagnosing failures and preserving evidence.
+- [Glossary and FAQ](Glossary-and-FAQ) — beginner terminology and common questions.
+
 ## What ships today?
 
 The default-branch README documents the original Windows `Setup.bat`, which guides SteamCMD installation, server installation, configuration, and generation of `StartServer.bat`, `UpdateServer.bat`, and `WipeServer.bat`. The new cross-platform manager, unattended maintenance, backup automation, and polished handbook are **in development**; do not assume a feature is released because it has an open PR.
