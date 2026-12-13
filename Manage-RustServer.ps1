@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','upgrade')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade')]
     [string]$Action = 'menu',
     [string]$Scope,
     [string]$Role,
@@ -19,6 +19,7 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Interface.ps1"
 . "$PSScriptRoot/windows/Maintenance.ps1"
 . "$PSScriptRoot/windows/Frameworks.ps1"
+. "$PSScriptRoot/windows/Diagnostics.ps1"
 if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
 Assert-Root $InstallRoot
 Assert-Private $InstallRoot
@@ -65,7 +66,7 @@ if ($Action -eq 'logs') {
 $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
 try {
     Require ((Get-Content -Raw -LiteralPath $secret) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Check private server.cfg.'
-    if ($Action -notin @('upgrade','status','snapshots','verify','admins','check','list')) {
+    if ($Action -notin @('upgrade','status','snapshots','verify','admins','check','list','diagnose')) {
         Require (Test-ManagementCurrent $InstallRoot $PSCommandPath) 'The installed management scripts differ from this package. Run upgrade first.'
     }
     if ($Action -in @('start','restart')) {
@@ -151,6 +152,7 @@ try {
             Switch-Game $InstallRoot $c 'UPDATE' $Framework
         }
         'map' { Set-CustomMap $c $cfgPath $InstallRoot }
+        'diagnose' { Show-Diagnostics $c (Get-ServerProcess) $exe }
         'rollback' { Switch-Game $InstallRoot $c 'ROLLBACK' }
     }
 } finally { $lock.Dispose() }

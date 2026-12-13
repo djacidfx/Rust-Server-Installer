@@ -34,6 +34,10 @@ Stop the server and choose `framework`, then `oxide`, `carbon` or `none`. The do
 
 Choose `map` for a direct https link to a `.map` file, or `procedural` to return. The link is downloaded once to check it, optionally against the author's SHA-256. The game and players download it again, so keep it online and unchanged. The RustEdit extension is not provided.
 
+## Connection problems
+
+`diagnose` reports whether the game and query ports are free or open, warns if administration is reachable from the network, lists local address types and firewall rules naming the server, and prints a narrow firewall command for an administrator. It changes nothing and contacts no outside service, so it cannot prove that players on the internet can reach you.
+
 ## More than one server
 
 Each server is its own folder directly under LocalAppData, with separate settings, world, backups, logs and tasks. Run setup again and choose a new folder name. Setup lists existing servers, proposes unused ports and refuses a save folder name or port that another server holds, even while it is stopped. `list` shows every server and its state.
