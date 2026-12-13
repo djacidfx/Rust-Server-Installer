@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -23,6 +24,10 @@ class Vanilla(unittest.TestCase):
         self.addCleanup(paths.stop)
         self.cfg = home / 'game/server/rustserver/cfg'
         self.addCleanup(os.umask, os.umask(0o077))
+        # Free space on the test host must not decide results; low-space cases patch their own value.
+        space = patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=1 << 40))
+        space.start()
+        self.addCleanup(space.stop)
 
     def install(self):
         self.steam.write_text("""#!/bin/sh
