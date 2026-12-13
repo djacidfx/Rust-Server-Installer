@@ -90,7 +90,9 @@ Assert-Settings $config
 Assert-Isolated $config $installed
 $owner = (Read-Host 'Owner Steam64 ID (optional)').Trim()
 Require (-not $owner -or (Test-Steam64 $owner)) 'Invalid Steam64 ID.'
-Write-Host "Owner ID $owner. Owners have full control. Local RCON credentials cannot activate this build."
+if ($owner) { Write-Host "Owner ID $owner. An owner has full control of the server." }
+else { Write-Host 'No owner added. You can add one later with admin in server management.' }
+Write-Host 'Remote console access (RCON) is not available in this preview.'
 Write-Host "Description $description. Game address $bind. Query may listen on all interfaces."
 Write-Host "Backup before launch $($config.BackupBeforeStart). Microsoft runtime present $(Test-Runtime)."
 Write-Host 'SteamCMD is installed in this folder only. Firewall settings stay unchanged.'
@@ -104,7 +106,7 @@ $steamExe = Join-Path $steamDir 'steamcmd.exe'
 Write-Host ""
 Write-Host "Server: $hostname | Identity: $identity | Branch: $branch"
 Write-Host "Install: $InstallRoot | Players: $players | Map: $world / $seed"
-Write-Host "UDP ports: $gamePort, $queryPort | Local RCON TCP: $rconPort"
+Write-Host "Game port: $gamePort (UDP) | Server list port: $queryPort (UDP) | Reserved, not used: $rconPort"
 if (-not (AskYes 'Download SteamCMD and Rust Dedicated Server, then configure this server?')) { Write-Host 'Cancelled.'; exit 0 }
 Install-Runtime
 # Check again and reserve under one lock so two setups cannot take the same ports.
