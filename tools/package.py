@@ -20,10 +20,13 @@ def build(output, ubuntu, windows):
                   'docs/OPERATIONS.md', 'docs/EXTENSIONS.md']),
         (ubuntu, ['ubuntu-install.sh', 'ubuntu/README.md', 'tests/vm/README.md', 'ubuntu/rustctl.py',
                   'ubuntu/rust-dedicated.service', 'ubuntu/rust-offline-backup.service',
-                  'ubuntu/rust-offline-backup.timer', 'ubuntu/rust-wipe.timer', 'ubuntu/rust-wipe.service']),
+                  'ubuntu/rust-offline-backup.timer', 'ubuntu/rust-wipe.timer', 'ubuntu/rust-wipe.service',
+                  'ubuntu/rust-dedicated@.service', 'ubuntu/rust-offline-backup@.service',
+                  'ubuntu/rust-offline-backup@.timer', 'ubuntu/rust-wipe@.service', 'ubuntu/rust-wipe@.timer']),
         (windows, ['Install-RustServer.ps1', 'Manage-RustServer.ps1', 'windows/README.md',
                    'windows/Common.ps1', 'windows/Prerequisites.ps1', 'windows/Update.ps1',
-                   'windows/Lifecycle.ps1', 'windows/Maintenance.ps1', 'windows/Interface.ps1'])
+                   'windows/Lifecycle.ps1', 'windows/Maintenance.ps1', 'windows/Interface.ps1',
+                   'windows/ConsoleCommand.ps1', 'windows/Frameworks.ps1', 'windows/Diagnostics.ps1'])
     ]
     files = {}
     for sha, names in sources:

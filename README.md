@@ -44,7 +44,7 @@ Allow at least 20 GiB free before installing and additional space for each retai
 - Make verified offline copies, stage a restore, validate a new server build or return to the previous local version.
 - Schedule offline backups and preview the exact files for a world or blueprint reset.
 
-Keep copies on a separate private disk. A local snapshot shares the server's permissions and storage. Read [operations and recovery](docs/OPERATIONS.md) before altering an existing world and [security guidance](SECURITY.md) before sharing access. This preview installs vanilla procedural maps only. See [framework and map limitations](docs/EXTENSIONS.md).
+Keep copies on a separate private disk. A local snapshot shares the server's permissions and storage. Read [operations and recovery](docs/OPERATIONS.md) before altering an existing world and [security guidance](SECURITY.md) before sharing access. Ubuntu installs vanilla procedural maps only. Windows mod framework and custom map support is untested on real servers. See [frameworks and custom worlds](docs/EXTENSIONS.md).
 
 ## Community
 
