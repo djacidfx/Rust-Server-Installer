@@ -1,4 +1,4 @@
-"""Build a deterministic private verification ZIP from explicit source commits."""
+"""Build a deterministic preview ZIP from explicit source commits."""
 import hashlib
 import posixpath
 from pathlib import Path
