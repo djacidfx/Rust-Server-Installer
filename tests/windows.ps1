@@ -103,3 +103,53 @@ Write-Host 'Simulated Windows lifecycle checks passed.'
     } finally { Remove-Item -LiteralPath $tmp -Recurse -Force }
 }
 Write-Host 'Local snapshot recovery tests passed with mocked Windows ACL and process checks.'
+
+& {
+    . "$PSScriptRoot/../windows/Update.ps1"
+    function Get-ServerProcess {}
+    function Assert-Private { param($Path) Require (Test-Path -LiteralPath $Path) 'Missing private file.' }
+    function Read-Host { param($Prompt) return $answer }
+    function Install-Game($Root,$Stage,$Config) {
+        if ($offline) { throw 'Offline' }
+        Set-Content -LiteralPath "$Stage/RustDedicated.exe" -Value 'new'
+    }
+    $root = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    $live = Join-Path $root 'game'
+    $save = "$live/server/rustserver/world.sav"
+    try {
+        New-Item -Type Directory -Path "$live/server/rustserver" | Out-Null
+        Set-Content -LiteralPath $save -Value 'before'
+        Set-Content -LiteralPath "$live/RustDedicated.exe" -Value 'old'
+        $answer = 'yes'
+        $offline = $false
+        Reject { Switch-Game $root $c UPDATE }
+        $answer = 'UPDATE rustserver'
+        $offline = $true
+        Reject { Switch-Game $root $c UPDATE }
+        Require ((Get-Content "$live/RustDedicated.exe") -eq 'old') 'Failed download changed live version.'
+        $offline = $false
+        Switch-Game $root $c UPDATE
+        Require ((Get-Content "$live/RustDedicated.exe") -eq 'new') 'Version unchanged.'
+        Require ((Get-Content $save) -eq 'before') 'Lost save.'
+        Set-Content -LiteralPath $save -Value 'after'
+        $answer = 'ROLLBACK rustserver'
+        Switch-Game $root $c ROLLBACK
+        Require ((Get-Content "$live/RustDedicated.exe") -eq 'old') 'Wrong rollback version.'
+        Require ((Get-Content $save) -eq 'before') 'Wrong rollback save.'
+        Set-Content -LiteralPath "$root/previous/game/RustDedicated.exe" -Value 'damaged'
+        Reject { Switch-Game $root $c ROLLBACK }
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Simulated Windows update and rollback checks passed.'
+
+& {
+    . "$PSScriptRoot/../windows/Prerequisites.ps1"
+    function Test-Runtime { return $installed }
+    function AskYes { param($Message) return $false }
+    $installed = $true
+    Install-Runtime
+    $installed = $false
+    Reject { Install-Runtime }
+    Reject { Assert-RuntimeInstaller "$PSScriptRoot/windows.ps1" }
+}
+Write-Host 'Simulated runtime detection, refusal and corrupt package checks passed.'

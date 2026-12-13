@@ -1,0 +1,81 @@
+function Install-Game([string]$InstallRoot,[string]$gameDir,$Config) {
+    $steamDir = Join-Path $InstallRoot 'steamcmd'
+    $steamExe = Join-Path $steamDir 'steamcmd.exe'
+    $gameExe = Join-Path $gameDir 'RustDedicated.exe'
+    Assert-Private $steamDir
+    Assert-Private $steamExe
+    $steamArgs = @('+force_install_dir', $gameDir, '+login','anonymous','+app_update','258550')
+    if ($Config.Branch -eq 'staging') { $steamArgs += @('-beta','staging') }
+    $steamArgs += @('validate','+quit')
+    Write-Host 'Installing Rust Dedicated Server; this can take considerable time.'
+    $installLog = Join-Path $InstallRoot 'install.log'
+    Push-Location -LiteralPath $steamDir
+    try { & $steamExe @steamArgs | Out-File -LiteralPath $installLog } finally { Pop-Location }
+    Require ($LASTEXITCODE -eq 0) "SteamCMD failed with exit code $LASTEXITCODE"
+    Require (Test-Path -LiteralPath $gameExe) 'RustDedicated.exe missing after SteamCMD completed.'
+    Require (Select-String -LiteralPath $installLog -Quiet -Pattern "Success! App '258550' (fully installed|already up to date)") 'Check install.log for Steam errors.'
+    Assert-Private $gameExe
+    Require ((Get-Item -LiteralPath $gameExe).Length -gt 0) 'Empty server executable.'
+    Require (-not (Test-Path -LiteralPath (Join-Path $gameDir 'server'))) 'Unexpected existing data.'
+}
+
+function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][string]$Mode) {
+    Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+    $live = Join-Path $Root 'game'
+    $previous = Join-Path $Root 'previous'
+    $identity = $Config.Identity
+    $data = Join-Path $live 'server'
+    $target = Join-Path $data $identity
+    Assert-Private $target
+    Require (@(Get-ChildItem -Force -LiteralPath $data).Count -eq 1) 'Only one managed identity is supported.'
+    foreach ($mod in @('carbon','oxide')) {
+        Require (-not (Test-Path -LiteralPath (Join-Path $live $mod))) 'Only vanilla updates are supported.'
+    }
+    if ($Mode -eq 'ROLLBACK') {
+        $prior = Join-Path $previous 'game'
+        Assert-Private $previous
+        Assert-Private $prior
+        $expected = (Get-Content -Raw -LiteralPath (Join-Path $previous 'manifest.json')).Trim()
+        Require ((Get-SnapshotManifest $prior | ConvertTo-Json -Depth 100 -Compress) -ceq $expected) 'Damaged previous installation.'
+    }
+    Write-Host "$Mode replaces the entire $live directory. Rollback also returns saves to their earlier state."
+    Require ((Read-Host "Type $Mode $identity") -ceq "$Mode $identity") 'Cancelled.'
+    $folder = Join-Path $Root 'backups'
+    if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
+    Assert-Private $folder
+    $backup = Join-Path $folder (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
+    Save-Snapshot $target $backup
+    Write-Host "Verified safety snapshot $backup"
+    $before = Get-SnapshotManifest $live | ConvertTo-Json -Depth 100 -Compress
+    $work = Join-Path $Root ([guid]::NewGuid().ToString())
+    $stage = Join-Path $work 'candidate'
+    New-Item -ItemType Directory -Path $work | Out-Null
+    if ($Mode -eq 'ROLLBACK') {
+        Copy-Item -LiteralPath $prior -Destination $stage -Force -Recurse
+        Require ((Get-SnapshotManifest $stage | ConvertTo-Json -Depth 100 -Compress) -ceq $expected) 'Rollback staging failed.'
+    } else {
+        New-Item -ItemType Directory -Path $stage | Out-Null
+        Install-Game $Root $stage $Config
+        $copy = Join-Path $stage 'server'
+        Copy-Item -LiteralPath $data -Destination $copy -Force -Recurse
+        Require ((Get-SnapshotManifest $copy | ConvertTo-Json -Depth 100 -Compress) -ceq
+            (Get-SnapshotManifest $data | ConvertTo-Json -Depth 100 -Compress)) 'Save verification failed.'
+    }
+    Require ((Get-SnapshotManifest $live | ConvertTo-Json -Depth 100 -Compress) -ceq $before) 'Installation changed.'
+    Set-Content -LiteralPath (Join-Path $work 'manifest.json') -Value $before -Encoding UTF8
+    Require ($null -eq (Get-ServerProcess)) 'Server running.'
+    if (Test-Path -LiteralPath $previous) {
+        Assert-Private $previous
+        [IO.Directory]::Move($previous,(Join-Path $Root ('retained-' + [guid]::NewGuid().ToString())))
+    }
+    [IO.Directory]::Move($work,$previous)
+    $old = Join-Path $previous 'game'
+    [IO.Directory]::Move($live,$old)
+    try {
+        [IO.Directory]::Move((Join-Path $previous 'candidate'),$live)
+    } catch {
+        [IO.Directory]::Move($old,$live)
+        throw
+    }
+    Write-Host 'Version switched. Run start and verify the world before inviting players.'
+}

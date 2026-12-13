@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true,Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','logs')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs')]
     [string]$Action,
     [string]$Snapshot,
     [string]$InstallRoot = "$env:LOCALAPPDATA\WildCatRustServer"
@@ -27,6 +27,7 @@ $logFile = Join-Path $InstallRoot 'server.log'
 foreach ($path in @($gameDir,$exe,$server,$identityDir,$cfg,$secret)) { Assert-Private $path }
 
 . "$PSScriptRoot/windows/Lifecycle.ps1"
+. "$PSScriptRoot/windows/Update.ps1"
 
 if ($Action -eq 'logs') {
     Assert-Private $logFile
@@ -60,6 +61,7 @@ try {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
             Restore-Snapshot $identityDir (Join-Path $InstallRoot 'backups') $Snapshot $c.Identity
         }
-        'update' { throw 'Updates disabled pending verified rollback.' }
+        'update' { Switch-Game $InstallRoot $c 'UPDATE' }
+        'rollback' { Switch-Game $InstallRoot $c 'ROLLBACK' }
     }
 } finally { $lock.Dispose() }

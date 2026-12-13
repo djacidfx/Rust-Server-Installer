@@ -17,11 +17,13 @@ function AskYes([string]$Message) {
   return (Read-Host "$Message [y/N]") -match '^(y|yes)$'
 }
 . "$PSScriptRoot/windows/Common.ps1"
+. "$PSScriptRoot/windows/Prerequisites.ps1"
+. "$PSScriptRoot/windows/Update.ps1"
 Assert-Root $InstallRoot
 Require (-not (Test-Path -LiteralPath $InstallRoot)) 'Preserving existing directory. Use the manager or a new folder.'
 Require ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($InstallRoot)).AvailableFreeSpace -ge 20GB) 'Free at least 20 GB.'
 Write-Host '=== Rust Dedicated Server - Windows first-run wizard ==='
-Require ([Environment]::Is64BitOperatingSystem) 'A 64-bit Windows installation is required.'
+Require ([Environment]::Is64BitProcess -and $env:PROCESSOR_ARCHITECTURE -eq "AMD64") "Open 64-bit PowerShell on Windows x64."
 $mem = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
 if ($mem -lt 12GB) { Write-Warning 'Less than 12 GB RAM detected. Large worlds or player counts may be unstable.' }
 $identity = Ask 'Server identity (letters, numbers, dash, underscore)' 'rustserver'
@@ -53,12 +55,12 @@ Write-Host "Owner ID: $owner"
 $steamDir = Join-Path $InstallRoot 'steamcmd'
 $gameDir = Join-Path $InstallRoot 'game'
 $steamExe = Join-Path $steamDir 'steamcmd.exe'
-$gameExe = Join-Path $gameDir 'RustDedicated.exe'
 Write-Host ""
 Write-Host "Server: $hostname | Identity: $identity | Branch: $branch"
 Write-Host "Install: $InstallRoot | Players: $players | Map: $world / $seed"
 Write-Host "UDP ports: $gamePort, $queryPort | Local RCON TCP: $rconPort"
 if (-not (AskYes 'Download SteamCMD and Rust Dedicated Server, then configure this server?')) { Write-Host 'Cancelled.'; exit 0 }
+Install-Runtime
 New-PrivateRoot $InstallRoot
 New-Item -ItemType Directory -Path $steamDir,$gameDir | Out-Null
 $archive = Join-Path $steamDir 'steamcmd.zip'
@@ -68,18 +70,7 @@ try {
 } finally {
   if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
 }
-$steamArgs = @('+force_install_dir', $gameDir, '+login','anonymous','+app_update','258550')
-if ($branch -eq 'staging') { $steamArgs += @('-beta','staging') }
-$steamArgs += @('validate','+quit')
-Write-Host 'Installing Rust Dedicated Server; this can take considerable time.'
-$installLog = Join-Path $InstallRoot 'install.log'
-Push-Location -LiteralPath $steamDir
-try { & $steamExe @steamArgs | Out-File -LiteralPath $installLog } finally { Pop-Location }
-Require ($LASTEXITCODE -eq 0) "SteamCMD failed with exit code $LASTEXITCODE"
-Require (Test-Path -LiteralPath $gameExe) 'RustDedicated.exe missing after SteamCMD completed.'
-Require (Select-String -LiteralPath $installLog -Quiet -Pattern "Success! App '258550' (fully installed|already up to date)") 'Check install.log for Steam errors.'
-Assert-Private $gameExe
-Require ((Get-Item -LiteralPath $gameExe).Length -gt 0) 'Empty server executable.'
+Install-Game $InstallRoot $gameDir $config
 $bytes = New-Object byte[] 32
 $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
 try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
