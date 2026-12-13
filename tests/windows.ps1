@@ -298,6 +298,8 @@ Write-Host 'Admin and backup checks passed.'
         # One retry after exit code 7, never more.
         $script:codes = @()
         function Invoke-Steam([string]$Program,[string[]]$Arguments,[string]$Log) {
+            Require ($Arguments[1] -eq $target -and $Arguments[5] -eq '258550') 'Invalid Steam arguments.'
+            Require (($Arguments -contains '-beta') -eq ($c.Branch -eq 'staging')) 'Branch mismatch.'
             Set-Content -LiteralPath $Log -Value $message
             $script:calls++
             return $script:codes[$script:calls - 1]
