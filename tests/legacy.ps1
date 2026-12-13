@@ -8,6 +8,9 @@ if ($source -notmatch 'DisableDelayedExpansion' -or
     [regex]::Matches($source,'-NoProfile -File "%~dp0Install-RustServer.ps1"').Count -ne 2) {
     throw 'Expected a fixed, quoted launcher target.'
 }
+$launcher = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'Setup.bat') -Raw
+if (-not $launcher.Contains("Where-Object { `$_.ExecutionPolicy -ne 'Undefined' }).Count")) { throw 'Setup must only act on the untouched default.' }
+if ($launcher -match 'Bypass|Unrestricted|Set-ExecutionPolicy') { throw 'Setup weakens script policy.' }
 Write-Host 'Legacy launcher static checks passed.'
 if ([Environment]::OSVersion.Platform -ne 'Win32NT') { return }
 $dir = Join-Path $PSScriptRoot ('Test & map ! ' + [char]0xe3 + [guid]::NewGuid())
