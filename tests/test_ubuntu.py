@@ -1,4 +1,5 @@
 import contextlib
+import contextlib
 import datetime
 import fcntl
 import io
@@ -217,7 +218,8 @@ echo "Success! App '258550' fully installed."
                 with patch.object(sys.stdin, 'isatty', return_value=False):
                     r.support_prompt(True)
                 self.assertEqual(ask.call_count, 5)
-            with patch('builtins.input', side_effect=['17', '']):
+            support = 1 + [action for _, action, _ in r.MENU].index('Support WildCat Studio')
+            with patch('builtins.input', side_effect=[str(support), '']):
                 r.menu(self.c)
                 visit.assert_called_with(r.SUPPORT)
 
@@ -927,3 +929,64 @@ echo "Success! App '258550' fully installed."
                 r.serve(c, lock)
         self.assertEqual(self.snapshots()[:5], original)
         self.assertEqual(len(self.snapshots()), 6)
+
+
+class TerminalInterface(unittest.TestCase):
+    def shown(self, call, tty=False):
+        out = io.StringIO()
+        out.isatty = lambda: tty
+        with contextlib.redirect_stdout(out):
+            call()
+        return out.getvalue()
+
+    def test_plain_output_has_no_art_or_escape_codes(self):
+        def everything():
+            r.banner()
+            r.screen('WORLD WIPE', danger=True)
+            r.quip()
+            r.say('DANGER', 'careful', 'danger')
+        self.assertEqual(self.shown(everything), '== WORLD WIPE ==\n[DANGER] careful\n')
+        with patch.object(r, 'UI_NO_COLOUR', True), patch.object(r, 'UI_PLAIN', False):
+            coloured_off = self.shown(everything, tty=True)
+        self.assertNotIn('\x1b', coloured_off)
+        self.assertIn('[DANGER] careful', coloured_off)
+        with patch.object(r, 'UI_NO_COLOUR', False), patch.object(r, 'UI_PLAIN', False):
+            self.assertIn('\x1b[31m', self.shown(everything, tty=True))
+        self.assertTrue(''.join(r.BANNER).isascii())
+
+    def test_progress_only_from_steamcmd(self):
+        self.assertIsNone(r.steam_progress('Loading Steam API...OK'))
+        self.assertIsNone(r.steam_progress(' Update state (0x61) downloading, progress: 912.00 (1 / 1)'))
+        text = (' Update state (0x61) downloading, progress: 10.00 (1 / 9)\n'
+                ' Update state (0x81) verifying update, progress: 45.23 (4 / 9)\n')
+        self.assertEqual(r.steam_progress(text), ('verifying update', 45))
+
+    def test_dashboard_reads_the_installation_or_says_unknown(self):
+        config = {'hostname': 'Test', 'identity': 'rustserver', 'seed': '1', 'worldsize': '3000',
+                  'branch': 'stable', 'port': '28015', 'queryport': '28017', 'ip': '127.0.0.1'}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'game/steamapps').mkdir(parents=True)
+            (root / 'backups/20260102-030405-0123abcd').mkdir(parents=True)
+            (root / 'backups/.partial-20270102-030405-0123abcd').mkdir()
+            (root / 'secret').write_text('"buildid" "999"')
+            manifest = root / 'game/steamapps/appmanifest_258550.acf'
+            with patch.multiple(r, GAME=root / 'game', HOME=root, BACKUPS=root / 'backups',
+                                SETTINGS=root / 'settings.json', unit_state=lambda unit: 'inactive'):
+                manifest.write_text('"buildid"   "123456"')
+                shown = self.shown(lambda: r.dashboard(config))
+                for expected in ('inactive', '123456 (stable)', '2026-01-02 03:04', 'seed 1, size 3000', 'off'):
+                    self.assertIn(expected, shown)
+                manifest.unlink()
+                manifest.symlink_to(root / 'secret')
+                linked = self.shown(lambda: r.dashboard(config))
+                self.assertNotIn('999', linked)
+                self.assertIn('unknown', linked)
+
+    def test_menu_entries_are_unique_and_grouped(self):
+        actions = [action for _, action, _ in r.MENU]
+        self.assertEqual(len(actions), len(set(actions)))
+        groups = [group for group, _, _ in r.MENU]
+        self.assertEqual(len(dict.fromkeys(groups)), sum(a != b for a, b in zip([None] + groups, groups)))
+        for wanted in ('start', 'stop', 'backup', 'restore', 'wipe', 'retention', 'resume-pruning', 'instances'):
+            self.assertIn(wanted, actions)

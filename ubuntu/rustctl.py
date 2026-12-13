@@ -3,6 +3,7 @@
 import ctypes
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, available_timezones
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -17,6 +18,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 CONFIG = Path('/etc/rust-dedicated')
@@ -57,6 +59,186 @@ FIELDS = {
     'owner': ('Owner Steam64 ID (optional)', '', r'(?:[0-9]{17})?'),
 }
 PORTS = ('port', 'queryport', 'rcon')
+
+# Terminal presentation. Nothing here decides what the manager does or claims a result it did not get.
+# Read once at start, because maintenance later clears the environment.
+UI_PLAIN = bool(os.environ.get('WILDCAT_PLAIN'))
+UI_NO_COLOUR = bool(os.environ.get('NO_COLOR')) or os.environ.get('TERM') == 'dumb'
+COLOURS = {'brand': '33', 'info': '36', 'good': '32', 'danger': '31', 'quiet': '90'}
+BANNER = (' _____________________________________________________________',
+          '|#|                                                       |#|',
+          '|#|    /\\_/\\      W I L D C A T   S T U D I O            |#|',
+          '|#|   ( x.o )     R U S T   S E R V E R   C R E W        |#|',
+          '|#|    > ^ <      salvaged, bolted down, kept running    |#|',
+          '|#|_______________________________________________________|#|')
+QUIPS = ('Somewhere a naked survivor is already planning to raid this box.',
+         'Large download ahead. Good time to argue about which monument is best.',
+         'No helicopters were provoked in the making of this step.',
+         'If this were a furnace you would have metal fragments by now.',
+         'Your future players have not yet lost a single door. Enjoy it.',
+         'Rocks first, sulfur later, patience always.')
+# Group, action and one-line help. The menu numbers follow this order.
+MENU = (
+    ('SERVER', 'start', 'Start the server and wait until it is listening'),
+    ('SERVER', 'stop', 'Wait for a new world save, then stop'),
+    ('SERVER', 'restart', 'Stop with a confirmed save, then start again'),
+    ('SERVER', 'status', 'Service state, ports, disk space and memory'),
+    ('SERVER', 'logs', 'Follow the server log. Ctrl+C returns'),
+    ('BACKUPS', 'backup', "Make a verified copy of this server's saves and settings"),
+    ('BACKUPS', 'snapshots', 'List backups'),
+    ('BACKUPS', 'verify', 'Check that a backup is complete and undamaged'),
+    ('BACKUPS', 'restore', 'Replace the current world with a backup. Destructive'),
+    ('BACKUPS', 'export', 'Copy a backup to another folder or drive'),
+    ('BACKUPS', 'import', 'Bring an exported backup back into this server'),
+    ('BACKUPS', 'retention', 'Choose how many backups to keep'),
+    ('BACKUPS', 'resume-pruning', 'Allow old backups to be removed again after a bad stop'),
+    ('UPDATES AND WORLD', 'check', 'Compare the installed build with Steam'),
+    ('UPDATES AND WORLD', 'update', 'Download and switch to the current build. Saves are backed up first'),
+    ('UPDATES AND WORLD', 'rollback', 'Return to the previous installation and its older saves. Destructive'),
+    ('UPDATES AND WORLD', 'wipe', 'Reset the world, learned blueprints or both. Destructive'),
+    ('UPDATES AND WORLD', 'wipes', 'Plan automatic wipes'),
+    ('PLAYERS AND SETTINGS', 'admins', 'List owners and moderators'),
+    ('PLAYERS AND SETTINGS', 'admin', 'Add an owner (full control) or moderator'),
+    ('PLAYERS AND SETTINGS', 'remove', 'Remove an owner or moderator'),
+    ('PLAYERS AND SETTINGS', 'edit', 'Change name, description, player limit or address'),
+    ('PLAYERS AND SETTINGS', 'startup', 'Start the server when the computer starts'),
+    ('PLAYERS AND SETTINGS', 'schedule', 'Back up daily while the server is stopped'),
+    ('TOOLS', 'instances', 'Show every server on this computer'),
+    ('TOOLS', 'launchers', 'Create the command shortcuts again'),
+    ('HELP', 'Help', 'What to do first, and where to read more'),
+    ('HELP', 'Open Administrator Handbook', 'Open the offline handbook'),
+    ('HELP', 'Support WildCat Studio', 'Optional donation. Every feature stays free'),
+)
+
+
+def ui_plain():
+    return UI_PLAIN or not sys.stdout.isatty()
+
+
+def paint(text, colour):
+    # Colour is extra: every message also carries a text tag.
+    if ui_plain() or UI_NO_COLOUR or not colour:
+        return text
+    return f'\033[{COLOURS[colour]}m{text}\033[0m'
+
+
+def say(tag, text, colour):
+    print(paint(f'[{tag}] {text}', colour), flush=True)
+
+
+def banner():
+    if not ui_plain() and shutil.get_terminal_size().columns >= 64:
+        print(paint('\n'.join(BANNER), 'brand'))
+
+
+def screen(title, danger=False):
+    if ui_plain():
+        print(f'== {title} ==', flush=True)
+        return
+    rule = '=' * min(63, shutil.get_terminal_size().columns - 1)
+    print(paint(f'{rule}\n  {title}\n{rule}', 'danger' if danger else 'brand'), flush=True)
+
+
+def quip():
+    # Flavour text for long waits. It never states progress or success.
+    if not ui_plain():
+        print(paint('  ' + secrets.choice(QUIPS), 'quiet'), flush=True)
+
+
+def steam_progress(text):
+    """The last percentage SteamCMD itself reported, or None."""
+    found = [(stage.strip(), int(value)) for stage, value in
+             re.findall(r'Update state \(0x[0-9a-fA-F]+\) ([a-z ]+), progress: ([0-9]{1,3})', text) if int(value) <= 100]
+    return found[-1] if found else None
+
+
+@contextlib.contextmanager
+def download_progress(log):
+    # Reads the log SteamCMD is already writing, so the download itself is unchanged.
+    done = threading.Event()
+
+    def watch():
+        shown = None
+        while not done.wait(2):
+            try:
+                with log.open('rb') as stream:
+                    stream.seek(max(0, stream.seek(0, os.SEEK_END) - 4096))
+                    latest = steam_progress(stream.read().decode('utf-8', 'replace'))
+            except OSError:
+                continue
+            if latest and latest != shown:
+                shown = latest
+                print(f'\r[INFO] SteamCMD {latest[0]} {latest[1]}%      ', end='', flush=True)
+        if shown:
+            print()
+
+    worker = threading.Thread(target=watch, daemon=True) if not ui_plain() else None
+    if worker:
+        worker.start()
+    try:
+        yield
+    finally:
+        done.set()
+        if worker:
+            worker.join()
+
+
+def small_text(path):
+    # The dashboard runs as root and reads files the server account owns: no links, no special files.
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, 'rb') as stream:
+        require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode), 'Not a file.')
+        return stream.read(65536).decode('utf-8', 'replace')
+
+
+def dashboard(c):
+    # Every value is read from this installation when shown. Anything unreadable says unknown.
+    def build():
+        found = re.search(r'"buildid"\s+"([0-9]+)"', small_text(GAME / 'steamapps/appmanifest_258550.acf'))
+        return f'{found[1]} ({c["branch"]})' if found else None
+
+    def last_backup():
+        if not BACKUPS.exists():
+            return 'none'
+        names = sorted(item.name for item in BACKUPS.iterdir() if re.fullmatch(SNAPSHOT, item.name))
+        if not names:
+            return 'none'
+        day, clock = names[-1].split('-')[:2]
+        return f'{day[:4]}-{day[4:6]}-{day[6:]} {clock[:2]}:{clock[2:4]}'
+
+    def auto_wipe():
+        path = SETTINGS.parent / 'wipe.json'
+        if not path.exists():
+            return 'off'
+        plan = json.loads(small_text(path))
+        every = 'month' if plan['days'] == 0 else f'{plan["days"]} days'
+        return f'{plan["scope"]} at {plan["time"]} {plan["zone"]}, every {every}' if plan['enabled'] else 'paused'
+
+    rows = (('Server', lambda: f'{c["hostname"]} ({c["identity"]}), instance {NAME}'),
+            ('State', lambda: unit_state(UNIT)),
+            ('World', lambda: f'procedural, seed {c["seed"]}, size {c["worldsize"]}'),
+            ('Build', build),
+            ('Ports', lambda: f'game {c["port"]}/UDP, query {c["queryport"]}/UDP, address {c["ip"]}'),
+            ('Last backup', last_backup),
+            ('Free disk', lambda: f'{shutil.disk_usage(HOME).free >> 30} GiB'),
+            ('Auto wipe', auto_wipe))
+    for label, read in rows:
+        try:
+            value = read()
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+            value = None
+        print(f'  {label:<12}{value or "unknown"}')
+
+
+def show_menu():
+    wide = shutil.get_terminal_size().columns >= 100
+    group = None
+    for number, (section, action, text) in enumerate(MENU, 1):
+        if section != group:
+            group = section
+            print(paint(f'-- {group} --', 'brand'))
+        label = f'[{number:2}] {action}'
+        print(f'{label:<34}{text}' if wide else label)
 
 
 def require(ok, message):
@@ -257,6 +439,7 @@ def support_prompt(success):
 
 
 def welcome():
+    banner()
     print(PRODUCT, 'Ubuntu x86-64', SITE)
     print('Free setup for a dedicated game server. Plan for a large download and extra disk space.')
     while True:
@@ -278,21 +461,21 @@ def welcome():
 
 
 def menu(c):
-    choices = ['start', 'stop', 'restart', 'status', 'logs', 'backup', 'snapshots', 'verify',
-               'restore', 'update', 'rollback', 'admins', 'admin', 'remove', 'wipe', 'startup',
-               'Support WildCat Studio', 'Help', 'schedule', 'check', 'edit', 'launchers', 'Open Administrator Handbook', 'wipes',
-               'retention', 'export', 'import', 'instances', 'resume-pruning']
     while True:
-        print(PRODUCT, c['hostname'], c['identity'], GAME, '| instance', NAME)
-        for i, item in enumerate(choices, 1):
-            print(f'[{i}] {item}', end='   ' if i % 3 else '\n')
+        banner()
+        print(PRODUCT, '|', GAME)
+        dashboard(c)
+        show_menu()
         try:
-            choice = input('Choose a number or Enter to exit: ').strip()
+            choice = input('Number, ?number for help, or Enter to exit: ').strip()
             if not choice:
                 return
-            if choice not in map(str, range(1, len(choices) + 1)):
+            if choice.lstrip('?') not in map(str, range(1, len(MENU) + 1)) or choice.startswith('??'):
                 continue
-            action = choices[int(choice) - 1]
+            _, action, text = MENU[int(choice.lstrip('?')) - 1]
+            if choice.startswith('?'):
+                say('INFO', f'{action}: {text}.', 'info')
+                continue
             args = []
             if action == 'Support WildCat Studio':
                 visit(SUPPORT)
@@ -301,7 +484,9 @@ def menu(c):
                 handbook()
                 continue
             if action == 'Help':
-                print('Stop before maintenance. Verify backups before restore. See ubuntu/README.md.', SITE)
+                say('INFO', 'First time: start, wait until it is listening, then join from Rust.', 'info')
+                say('INFO', 'Stop before maintenance. Verify backups before restore. Type ?number for one item.', 'info')
+                print('Guide: ubuntu/README.md in the installer folder, or', SITE)
                 continue
             if action in ('restore', 'verify', 'export'):
                 run('/usr/local/bin/rustctl', *prefix(), 'snapshots')
@@ -477,9 +662,10 @@ def download(c):
 def fetch(c, target):
     beta = ['-beta', 'staging'] if c['branch'] == 'staging' else []
     print('Downloading and validating Rust. This may take several minutes.', flush=True)
+    quip()
     log = HOME / 'install.log'
     require(not log.is_symlink(), 'Unexpected installer log link.')
-    with log.open('w') as out:
+    with log.open('w') as out, download_progress(log):
         run(STEAM, '+force_install_dir', str(target), '+login', 'anonymous',
             '+app_update', '258550', *beta, 'validate', '+quit',
             stdout=out, stderr=subprocess.STDOUT, timeout=7200)
@@ -1295,6 +1481,7 @@ def control(action, c):
                 for key in ('port', 'queryport'):
                     run('ufw', 'allow', c[key] + '/udp')
         host = '127.0.0.1' if c['ip'] == '127.0.0.1' else 'SERVER_LAN_IP'
+        screen('INSTALLATION COMPLETE')
         control('status', c)
         for label, unit in [('Automatic boot', UNIT), ('Daily offline backup', BACKUP_UNIT + '.timer')]:
             print(label, subprocess.check_output(['systemctl', 'show', '-p', 'UnitFileState', '--value', unit], text=True).strip())
@@ -1313,6 +1500,8 @@ def control(action, c):
         if action in ('start', 'restart'):
             conflicts(c)
             available(c)
+            screen('SERVER START')
+            quip()
             run('systemctl', 'start', UNIT)
             try:
                 ready(c)
@@ -1422,15 +1611,19 @@ def offline(c, action, args, approved=False):
         elif action == 'download' and not args:
             download(c)
         elif action in ('update', 'rollback') and not args:
+            screen(action.upper(), danger=action == 'rollback')
             update(c, rollback=action == 'rollback')
         elif action == 'check' and not args:
             check_build(c)
         elif action in ('backup', 'scheduled') and not args:
+            screen('BACKUP')
             backup(identity, prune=True)
         elif action == 'verify' and len(args) == 1:
             verify(identity, args[0])
             print('Snapshot verified.')
         elif action == 'restore' and len(args) == 1:
+            screen('RESTORE A BACKUP', danger=True)
+            say('DANGER', 'The current world, settings and admin list are replaced by the chosen backup.', 'danger')
             restore(identity, args[0])
         elif action == 'snapshots' and not args:
             snapshot_list()
@@ -1439,6 +1632,8 @@ def offline(c, action, args, approved=False):
         elif action == 'remove' and len(args) == 1:
             roles(identity, args[0])
         elif action == 'wipe' and len(args) == 1:
+            screen('WORLD WIPE', danger=True)
+            say('DANGER', 'Players lose what this wipe resets. A verified backup is made before anything changes.', 'danger')
             wipe(c, args[0], approved)
         elif action == 'admin' and len(args) == 2:
             add_admin(GAME / 'server' / identity / 'cfg', *args)

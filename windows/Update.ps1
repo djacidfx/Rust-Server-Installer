@@ -1,6 +1,13 @@
 function Invoke-Steam([string]$Program,[string[]]$Arguments,[string]$Log) {
-    & $Program @Arguments | Out-File -LiteralPath $Log
-    return $LASTEXITCODE
+    # The log gets every line. The bar moves only when SteamCMD reports a percentage.
+    & $Program @Arguments | ForEach-Object {
+        $progress = Get-SteamPercent ([string]$_)
+        if ($progress) { Write-Progress -Activity 'SteamCMD' -Status "$($progress.Stage) $($progress.Percent)%" -PercentComplete $progress.Percent }
+        $_
+    } | Out-File -LiteralPath $Log
+    $code = $LASTEXITCODE
+    Write-Progress -Activity 'SteamCMD' -Completed
+    return $code
 }
 
 function Install-Game([string]$InstallRoot,[string]$gameDir,$Config) {
