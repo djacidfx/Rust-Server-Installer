@@ -358,6 +358,10 @@ echo "Success! App '258550' fully installed."
         paths.start()
         self.addCleanup(paths.stop)
         self.addCleanup(os.umask, os.umask(0o077))
+        # Free space on the test host must not decide results; low-space cases patch their own value.
+        space = patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=1 << 40))
+        space.start()
+        self.addCleanup(space.stop)
         ticks = itertools.count()
         real = r.time.strftime
         # Ordered snapshot names; every other caller keeps the real formatting.
