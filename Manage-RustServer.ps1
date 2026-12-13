@@ -2,12 +2,13 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm')]
     [string]$Action = 'menu',
     [string]$Scope,
     [string]$Role,
     [string]$SteamId,
     [string]$Snapshot,
+    [switch]$UseConsole,
     [string]$InstallRoot = "$env:LOCALAPPDATA\WildCatRustServer"
 )
 $ErrorActionPreference='Stop'
@@ -96,8 +97,12 @@ try {
             else { Write-Host 'Stopped' }
         }
         'start' { Start-Game }
-        'stop' { Stop-Game }
-        'restart' { Stop-Game; Start-Game }
+        'stop' { Stop-Game -UseConsole:$UseConsole }
+        'restart' { Stop-Game -UseConsole:$UseConsole; Start-Game }
+        'confirm' {
+            Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Confirm-Save $InstallRoot $c.Identity
+        }
         'backup' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
             New-IdentityBackup $InstallRoot $identityDir

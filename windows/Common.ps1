@@ -2,6 +2,22 @@ function Require([bool]$Condition,[string]$Message) {
     if (-not $Condition) { throw $Message }
 }
 
+# Present from start until a verified stop. Survives crashes, window closes and reboots.
+function Get-SessionMarker([string]$Root) { return Join-Path $Root 'unverified-session.txt' }
+
+function Assert-CleanStop([string]$Root) {
+    Require (-not (Test-Path -LiteralPath (Get-SessionMarker $Root))) 'The last run ended without a verified save. Check the world, then run confirm.'
+}
+
+function Confirm-Save([string]$Root,[string]$Identity) {
+    $marker = Get-SessionMarker $Root
+    if (-not (Test-Path -LiteralPath $marker)) { Write-Host 'Nothing to confirm.'; return }
+    Write-Host 'No save was verified for the last run. Recent progress may be missing from disk.'
+    Write-Host 'Check server.log and the world save time, or start the server and inspect the world.'
+    Require ((Read-Host "Type CONFIRM SAVE $Identity") -ceq "CONFIRM SAVE $Identity") 'Cancelled.'
+    Remove-Item -LiteralPath $marker
+}
+
 function Test-Steam64([string]$Value) {
     return $Value -cmatch '\A[0-9]{17}\z' -and [long]$Value -ge 76561197960265729 -and [long]$Value -le 76561202255233023
 }

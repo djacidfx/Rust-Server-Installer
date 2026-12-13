@@ -23,6 +23,7 @@ function Get-Roles([string]$Directory,[string]$Remove) {
 
 function Reset-World($Config,[string]$Live,[string]$Root,[string]$Kind,[switch]$Scheduled) {
     Assert-Settings $Config
+    Assert-CleanStop $Root
     Require ($Kind -cin @('map','blueprints','both')) 'Choose map, blueprints or both.'
     $id = $Config.Identity
     Require ($Live -eq (Join-Path $Root "game/server/$id")) 'Wrong identity.'
