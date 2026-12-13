@@ -341,8 +341,10 @@ class Instances(unittest.TestCase):
         cfg.write_text(cfg.read_text() + 'server.maxplayers 10\n')
         before = self.snapshots()
         with self.assertRaisesRegex(ValueError, 'server.cfg'):
-            r.backup('second')
+            r.backup('second', prune=True)
         self.assertEqual(before, self.snapshots())
+        # Restore takes this safety copy, so a damaged live file can still be repaired.
+        self.assertNotIn(r.backup('second'), before)
 
     """The original installation and one named instance side by side in a temporary tree."""
 

@@ -300,7 +300,7 @@ function Import-Snapshot([string]$Root,[string]$Identity,[string]$Source) {
     $name = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
     $data = Join-Path $item.FullName 'data'
     $expected = (Get-Content -Raw -LiteralPath (Join-Path $item.FullName 'manifest.json')).Trim()
-    Require ((Get-SnapshotManifest $data | ConvertTo-Json -Depth 100 -Compress) -ceq $expected) 'Damaged export.'
+    Require (Test-ManifestMatch $expected (Get-SnapshotManifest $data)) 'Damaged export.'
     Require ((Get-Content -Raw -LiteralPath (Join-Path $data 'cfg/server.cfg')) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Invalid exported configuration.'
     $folder = Join-Path $Root 'backups'
     if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }

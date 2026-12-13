@@ -585,8 +585,10 @@ def backup(identity, prune=False):
     src = GAME / 'server' / identity
     expected = manifest(src)
     require('server.cfg' in expected.get('cfg', {}), 'Missing server.cfg.')
-    # A copy with an edited server.cfg could never be restored, yet would count toward retention.
-    check_credentials(src / 'cfg/server.cfg')
+    if prune:
+        # A requested backup must be restorable. Safety copies are taken whatever state the settings are in,
+        # so a good snapshot can still be restored over a damaged server.cfg.
+        check_credentials(src / 'cfg/server.cfg')
     BACKUPS.mkdir(exist_ok=True)
     name = time.strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(4)
     pending = BACKUPS / ('.partial-' + name)
@@ -675,7 +677,7 @@ def apply_retention(identity, newest, clean=None):
         try:
             require(not item.is_symlink() and set(os.listdir(item)) <= SNAPSHOT_FILES | {identity},
                     'Unexpected contents.')
-            verify(identity, item.name)
+            check_credentials(verify(identity, item.name)[0] / 'cfg/server.cfg')
         except Exception:
             print('Retention kept damaged or unverifiable snapshot', item.name)
             continue

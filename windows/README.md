@@ -80,7 +80,7 @@ Windows decides whether PowerShell scripts may run. A new PC has no setting, and
 If you see "A script setting on this PC blocks these scripts", someone chose `Restricted` or `AllSigned`, and the installer will not override it.
 
 1. On a work or school PC, ask your administrator. Do not work around their setting.
-2. On your own PC, open **Windows PowerShell** from the Start menu and run `Get-ExecutionPolicy -List` to see which line sets it.
+2. On your own PC, open **PowerShell 7** if it is installed, otherwise **Windows PowerShell**, and run `Get-ExecutionPolicy -List` to see which line sets it. The installer uses PowerShell 7 when present, and the two keep separate settings.
 3. If you chose it yourself and want to allow scripts written on your PC and unblocked downloads for your account only, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` and answer the prompt. This is a lasting change to your account; `Set-ExecutionPolicy -Scope CurrentUser Undefined` undoes it.
 
 "Not digitally signed" means Windows still marks the files as downloaded. Right-click the ZIP, choose Properties, tick **Unblock**, and extract it again.

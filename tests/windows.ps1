@@ -496,6 +496,15 @@ Write-Host 'Management launcher tests passed.'
         Remove-OldSnapshots $backups 3 3>$null
         Require (Test-Path -LiteralPath "$backups/$imported") 'Retention removed the import.'
         Remove-Item -LiteralPath "$backups/$imported" -Recurse -Force
+        # The other PowerShell edition may have written the same manifest in another order and with escapes.
+        $stored = Get-Content -Raw -LiteralPath "$export/manifest.json" | ConvertFrom-Json
+        $reordered = [ordered]@{}
+        foreach ($property in @($stored.PSObject.Properties | Sort-Object Name -Descending)) { $reordered[$property.Name] = $property.Value }
+        Set-Content -LiteralPath "$export/manifest.json" -Encoding UTF8 -Value (
+            ($reordered | ConvertTo-Json -Depth 100).Replace('"cfg"','"c\u0066g"'))
+        Start-Sleep -Milliseconds 5
+        Import-Snapshot $one 'rustserver' $export
+        Remove-Item -LiteralPath (Join-Path $backups @(Get-ChildItem -LiteralPath $backups -Directory | Where-Object Name -Match '^[0-9]{8}-' | Sort-Object Name | ForEach-Object Name)[-1]) -Recurse -Force
         Add-Content -LiteralPath "$export/data/cfg/server.cfg" -Value 'tampered'
         Reject { Import-Snapshot $one 'rustserver' $export }
         Require ((Get-Tree $two) -ceq $untouched) 'Unselected server changed.'
