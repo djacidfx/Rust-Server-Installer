@@ -1,0 +1,11 @@
+[Unit]
+Description=Snapshot Rust instance %i when offline
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rustctl --instance %i scheduled
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/run /opt/rustserver-instances/%i
+ProtectHome=true
+PrivateTmp=true

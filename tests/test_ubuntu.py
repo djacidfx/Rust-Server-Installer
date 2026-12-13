@@ -1,8 +1,15 @@
+import contextlib
+import fcntl
+import io
+import itertools
+import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -18,7 +25,8 @@ class Vanilla(unittest.TestCase):
         self.c = {key: field[1] for key, field in r.FIELDS.items()}
         self.steam = home / 'steam'
         paths = patch.multiple(r, HOME=home, GAME=home / 'game', STEAM=str(self.steam),
-                               BACKUPS=home / 'backups', SETTINGS=home / 'settings.json')
+                               BACKUPS=home / 'backups', SETTINGS=home / 'settings.json',
+                               CONFIG=home / 'etc')
         paths.start()
         self.addCleanup(paths.stop)
         self.cfg = home / 'game/server/rustserver/cfg'
@@ -318,3 +326,445 @@ class Schedules(unittest.TestCase):
                     r.run_due(self.c)
                 r.run_due(self.c)
             run.assert_called_once()
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Instances(unittest.TestCase):
+    """The original installation and one named instance side by side in a temporary tree."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = base = Path(tmp.name).resolve()
+        self.steam = base / 'steam'
+        self.steam.write_text("""#!/bin/sh
+cp /bin/true "$2/RustDedicated"
+cp /bin/true "$2/steamclient.so"
+echo "Success! App '258550' fully installed."
+""")
+        self.steam.chmod(0o700)
+        self.disk = base / 'disk'
+        for folder in (self.disk, base / 'run', base / 'opt/rustserver', base / 'etc'):
+            folder.mkdir(parents=True)
+        saved = {key: getattr(r, key) for key in r.layout('default')}
+        paths = patch.multiple(r, CONFIG=base / 'etc', DEFAULT_HOME=base / 'opt/rustserver',
+                               INSTANCES=base / 'opt/rustserver-instances', RUN=base / 'run',
+                               STEAM=str(self.steam), **saved)
+        paths.start()
+        self.addCleanup(paths.stop)
+        self.addCleanup(os.umask, os.umask(0o077))
+        ticks = itertools.count()
+        real = r.time.strftime
+        # Ordered snapshot names; every other caller keeps the real formatting.
+        clock = patch.object(r.time, 'strftime', lambda form, *a: f'20260101-{next(ticks):06d}-'
+                             if form == '%Y%m%d-%H%M%S-' else real(form, *a))
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.quiet = contextlib.redirect_stdout(io.StringIO())
+        self.output = self.quiet.__enter__()
+        self.addCleanup(self.quiet.__exit__, None, None, None)
+        self.configs = {'default': {key: field[1] for key, field in r.FIELDS.items()}}
+        self.configs['second'] = dict(self.configs['default'], identity='second', port='28025',
+                                      queryport='28027', rcon='28026')
+        for name, c in self.configs.items():
+            self.register(name, c)
+            r.HOME.mkdir(parents=True, exist_ok=True)
+            r.download(c)
+            r.backup(c['identity'])
+
+    def register(self, name, c):
+        r.select(name)
+        r.SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+        r.SETTINGS.write_text(json.dumps(c))
+
+    def state(self, name):
+        item = r.layout(name)
+        config = item['SETTINGS'].parent
+        return (r.manifest(item['HOME']),
+                {p.name: p.read_bytes() for p in config.iterdir() if p.is_file()},
+                sorted(p.name for p in config.iterdir()))
+
+    def snapshots(self):
+        return sorted(p.name for p in r.BACKUPS.iterdir() if not p.name.startswith('.'))
+
+    def keep(self, value):
+        r.SETTINGS.with_name('retention').write_text(value)
+
+    def answer(self, *replies):
+        return patch('builtins.input', side_effect=list(replies))
+
+    @contextlib.contextmanager
+    def as_account(self):
+        account = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
+        cwd = os.getcwd()
+        with patch.dict(os.environ), patch.object(r.pwd, 'getpwnam', return_value=account):
+            try:
+                yield
+            finally:
+                os.chdir(cwd)
+
+    def exercise(self, name):
+        c = self.configs[name]
+        identity = c['identity']
+        r.select(name)
+        cfg = r.GAME / 'server' / identity / 'cfg'
+        world = cfg.parent / 'proceduralmap.3500.1337.1.sav'
+        world.write_text('world')
+        self.keep('3')
+        for _ in range(4):
+            r.backup(identity, prune=True)
+        with self.answer('RESTORE ' + identity):
+            r.restore(identity, self.snapshots()[-1])
+        with self.answer(f'WIPE map {identity}'):
+            r.wipe(c, 'map')
+        with self.answer('UPDATE ' + identity):
+            r.update(c)
+        with self.answer('ROLLBACK ' + identity):
+            r.update(c, rollback=True)
+        r.add_admin(cfg, 'ownerid', '76561198000000001')
+        with self.answer('REMOVE 76561198000000001'):
+            r.roles(identity, '76561198000000001')
+        with patch.object(os, 'execv'), (r.HOME / 'lock-test').open('w') as lock:
+            (r.SETTINGS.with_name('backup-before-start')).touch()
+            r.serve(c, lock)
+        with self.answer('', 'Renamed', '', '', 'APPLY'), patch.object(r, 'run') as run:
+            run.return_value.stdout = 'inactive\n'
+            r.edit_settings(c)
+        with self.answer('4', f'KEEP 4 {identity}'):
+            r.set_retention(c)
+        r.save_plan(dict(first='2026-01-31', days=7, last='', enabled=True, time='03:15', scope='map',
+                         restart=False, zone='UTC', server=[identity, '1337', '3500', 'stable']))
+        r.launchers()
+        with self.answer('EXPORT ' + identity):
+            r.export_snapshot(identity, self.snapshots()[-1], str(self.disk))
+        exported = self.snapshots()[-1]
+        shutil.rmtree(r.BACKUPS / exported)
+        with self.answer('IMPORT ' + identity):
+            r.import_snapshot(identity, str(self.disk / exported), (os.getuid(), os.getgid()))
+        r.verify(identity, exported)
+
+    def test_operations_leave_the_other_instance_unchanged(self):
+        for name, other in (('second', 'default'), ('default', 'second')):
+            before = self.state(other)
+            self.exercise(name)
+            self.assertEqual(before, self.state(other), name)
+
+    def test_default_layout_is_unchanged(self):
+        item = r.layout('default')
+        self.assertEqual((item['ACCOUNT'], item['UNIT'], item['BACKUP_UNIT'], item['WIPE_UNIT']),
+                         ('rustserver', 'rust-dedicated.service', 'rust-offline-backup', 'rust-wipe'))
+        self.assertEqual(item['LOCK'].name, 'rust-dedicated-control.lock')
+        self.assertEqual(item['HOME'], r.DEFAULT_HOME)
+        self.assertEqual(item['SETTINGS'], r.CONFIG / 'settings.json')
+        named = r.layout('second')
+        for key in ('ACCOUNT', 'HOME', 'GAME', 'BACKUPS', 'SETTINGS', 'UNIT', 'BACKUP_UNIT', 'WIPE_UNIT', 'LOCK'):
+            self.assertNotEqual(item[key], named[key], key)
+
+    def test_names(self):
+        for good in ('a', 'second', 'pvp-2', 'a' * 24):
+            r.layout(good)
+        for bad in ('', 'A', '2nd', '-a', 'a-', 'a_b', 'a.b', 'a b', 'a/b', '../a', 'a@b', 'a%i', 'a\n',
+                    'a' * 25, 'rustserver', 'con', 'nul', 'com1', 'lpt9', 'é'):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                r.layout(bad)
+        with self.assertRaises(ValueError):
+            r.main('--instance', '../x', 'backup')
+        with self.assertRaises(ValueError):
+            r.main('--instance', 'missing', 'backup')
+        self.assertFalse((r.RUN / 'rust-dedicated-control-missing.lock').exists())
+
+    @unittest.skipIf(os.getuid() == 0, 'Never run the installer from tests as root.')
+    def test_installer_names(self):
+        script = str(ROOT / 'ubuntu-install.sh')
+        for args, expected in ((['--instance', 'pvp-2'], 'Run sudo bash'), ([], 'Run sudo bash'),
+                               (['--instance', '../x'], 'Instance name'), (['--instance', 'default'], 'Instance name'),
+                               (['--instance', 'com1'], 'Instance name'), (['--instance', 'A'], 'Instance name'),
+                               (['--instance'], 'Usage'), (['extra'], 'Usage')):
+            result = subprocess.run(['bash', script, *args], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(expected, result.stdout, args)
+
+    def test_conflicts(self):
+        r.select('second')
+        r.conflicts(self.configs['second'])
+        for bad in (dict(identity='rustserver'), dict(identity='RustServer'), dict(port='28015'),
+                    dict(queryport='28016'), dict(rcon='28017'), dict(port='28016')):
+            with self.assertRaises(ValueError, msg=bad):
+                r.conflicts(dict(self.configs['second'], **bad))
+        # The stopped instance's files still reserve them, and start is refused before systemctl.
+        clash = dict(self.configs['second'], port='28015')
+        with patch.object(r, 'run') as run, patch.object(r, 'available'):
+            with self.assertRaises(ValueError):
+                r.control('start', clash)
+            run.assert_not_called()
+        with patch.object(os, 'execv') as launch, self.assertRaises(ValueError):
+            r.serve(clash, None)
+        launch.assert_not_called()
+
+    def test_linked_folder(self):
+        third = dict(self.configs['default'], identity='third', port='29000', queryport='29001', rcon='29002')
+        self.register('third', third)
+        r.INSTANCES.mkdir(exist_ok=True)
+        r.HOME.symlink_to(r.DEFAULT_HOME)
+        with self.assertRaises(ValueError):
+            r.conflicts(third)
+        r.select('default')
+        with self.assertRaises(ValueError):
+            r.conflicts(self.configs['default'])
+
+    def test_unexpected_registry_entry(self):
+        (r.CONFIG / 'instances/Bad Name').mkdir()
+        with self.assertRaises(ValueError):
+            r.registered()
+
+    def test_listing_and_selection(self):
+        with patch.object(r, 'unit_state', return_value='inactive'), self.answer('2'):
+            self.assertEqual(r.choose(), 'second')
+        shown = self.output.getvalue()
+        for text in ('default', 'identity rustserver', str(r.DEFAULT_HOME), 'identity second',
+                     str(r.INSTANCES / 'second'), 'inactive'):
+            self.assertIn(text, shown)
+        for reply in ('', '3', 'second'):
+            with patch.object(r, 'unit_state', return_value='active'), self.answer(reply):
+                self.assertIsNone(r.choose())
+        with patch.object(os, 'getuid', return_value=0), patch.object(r, 'menu') as menu, patch.object(
+                r, 'choose', return_value='second'):
+            r.main()
+            self.assertEqual((r.NAME, menu.call_args.args[0]['identity']), ('second', 'second'))
+            r.main('--instance', 'default', 'menu')
+            self.assertEqual(r.NAME, 'default')
+
+    def test_new_instance_wizard(self):
+        r.select('third')
+        dest = self.base / 'third.json'
+        with self.answer('', '', '', 'INSTALL'), patch.object(r, 'available'), patch.object(
+                r.socket, 'create_connection'), patch.object(r, 'unit_state', return_value='inactive'), patch.object(
+                r.shutil, 'disk_usage') as usage, patch.object(sys.stdin, 'isatty', return_value=False):
+            usage.return_value.free = 100 << 30
+            r.wizard(dest)
+        c = json.loads(dest.read_text())
+        self.assertEqual((c['identity'], c['port'], c['queryport'], c['rcon']),
+                         ('third', '28035', '28037', '28036'))
+        r.select('second')
+        with self.assertRaises(ValueError):
+            r.wizard(dest)
+
+    def test_launchers_and_schedules_are_scoped(self):
+        r.select('second')
+        r.launchers()
+        script = (r.SETTINGS.parent / 'commands/StartServer.sh').read_text()
+        self.assertIn('/usr/local/bin/rustctl --instance second start\n', script)
+        with patch.object(r, 'run') as run, patch.object(r, 'opt_in', return_value=True):
+            r.control('schedule', self.configs['second'])
+            run.assert_called_once_with('systemctl', 'enable', '--now', 'rust-offline-backup@second.timer')
+        with patch.object(r, 'run') as run, self.answer('new', 'weekly', '2026-02-01', '03:00', 'UTC', 'map',
+                                                        'SCHEDULE map second'), patch.object(
+                r, 'opt_in', return_value=False), patch.object(
+                r, 'clock', return_value=r.datetime(2026, 1, 30, tzinfo=r.ZoneInfo('UTC'))):
+            r.wipe_menu(self.configs['second'])
+            run.assert_called_once_with('systemctl', 'enable', '--now', 'rust-wipe@second.timer')
+        self.assertFalse((r.CONFIG / 'wipe.json').exists())
+
+    def test_templates(self):
+        folder = ROOT / 'ubuntu'
+        unit = (folder / 'rust-dedicated@.service').read_text()
+        for line in ('User=rust-%i', 'Group=rust-%i', 'ReadWritePaths=/opt/rustserver-instances/%i',
+                     'ExecStart=/usr/local/bin/rustctl --instance %i serve'):
+            self.assertIn(line + '\n', unit)
+        for stem, action in (('rust-offline-backup', 'scheduled'), ('rust-wipe', 'due')):
+            self.assertIn(f'rustctl --instance %i {action}\n', (folder / f'{stem}@.service').read_text())
+            self.assertTrue((folder / f'{stem}@.timer').is_file())
+
+    def test_independent_locks(self):
+        held = (r.DEFAULT_HOME / '.lock').open('a')
+        self.addCleanup(held.close)
+        fcntl.flock(held, fcntl.LOCK_EX)
+        before = self.state('default')
+        with self.as_account():
+            r.main('--instance', 'second', 'backup')
+            self.assertEqual(len(self.snapshots()), 2)
+            with self.assertRaises(SystemExit) as busy:
+                r.main('backup')
+            self.assertEqual(busy.exception.code, 75)
+        self.assertEqual(before, self.state('default'))
+
+    def test_scheduled_and_manual_backups_apply_retention(self):
+        r.select('second')
+        self.keep('3')
+        with self.as_account():
+            for action in ('backup', 'scheduled', 'backup', 'scheduled'):
+                r.main('--instance', 'second', action)
+        self.assertEqual(len(self.snapshots()), 3)
+
+    def test_retention_keeps_everything_by_default(self):
+        r.select('second')
+        for _ in range(6):
+            r.backup('second', prune=True)
+        self.assertEqual(len(self.snapshots()), 7)
+        for bad in ('2', '0', '-1', 'all', '', '3.5'):
+            self.keep(bad)
+            r.backup('second', prune=True)
+        self.assertEqual(len(self.snapshots()), 13)
+        r.SETTINGS.with_name('retention').unlink()
+        r.SETTINGS.with_name('retention').symlink_to(self.steam)
+        r.backup('second', prune=True)
+        self.assertEqual(len(self.snapshots()), 14)
+
+    def test_retention_removes_only_older_verified_snapshots(self):
+        r.select('second')
+        for _ in range(5):
+            r.backup('second')
+        names = self.snapshots()
+        damaged, extra, linked, foreign = names[:4]
+        (r.BACKUPS / damaged / 'second/cfg/server.cfg').write_text('changed')
+        (r.BACKUPS / extra / 'notes.txt').write_text('mine')
+        (r.BACKUPS / linked / 'second/link').symlink_to(self.disk)
+        (r.BACKUPS / foreign / 'second').rename(r.BACKUPS / foreign / 'rustserver')
+        for folder in ('.partial-20250101-000000-00000000', 'my-copy'):
+            (r.BACKUPS / folder).mkdir()
+        future = '20990101-000000-00000000'
+        shutil.copytree(r.BACKUPS / names[-1], r.BACKUPS / future)
+        self.keep('3\n')
+        r.backup('second', prune=True)
+        newest = [n for n in self.snapshots() if n.startswith('2026')][-1]
+        self.assertEqual(self.snapshots(), sorted([damaged, extra, linked, foreign, 'my-copy',
+                                                   names[-1], newest, future]))
+        self.assertTrue((r.BACKUPS / '.partial-20250101-000000-00000000').is_dir())
+        self.assertIn('damaged or unverifiable snapshot ' + damaged, self.output.getvalue())
+
+    def test_newest_survives_a_clock_set_back(self):
+        r.select('second')
+        for name in ('20990101-000000-00000001', '20990101-000000-00000002', '20990101-000000-00000003'):
+            shutil.copytree(r.BACKUPS / self.snapshots()[0], r.BACKUPS / name)
+        self.keep('3')
+        r.backup('second', prune=True)
+        self.assertEqual(sum(n.startswith('2026') for n in self.snapshots()), 1)
+        self.assertEqual(len(self.snapshots()), 3)
+
+    def test_safety_copies_never_prune(self):
+        r.select('second')
+        self.keep('3')
+        for _ in range(4):
+            r.backup('second')
+        c = self.configs['second']
+        (r.GAME / 'server/second/player.blueprints.1.db').write_text('x')
+        r.add_admin(r.GAME / 'server/second/cfg', 'ownerid', '76561198000000001')
+        with patch.object(r, 'apply_retention') as prune:
+            with self.answer('REMOVE 76561198000000001'):
+                r.roles('second', '76561198000000001')
+            with self.answer('WIPE blueprints second'):
+                r.wipe(c, 'blueprints')
+            with self.answer('UPDATE second'):
+                r.update(c)
+            with self.answer('ROLLBACK second'):
+                r.update(c, rollback=True)
+            with self.answer('RESTORE second'):
+                r.restore('second', self.snapshots()[0])
+            prune.assert_not_called()
+        self.assertEqual(len(self.snapshots()), 10)
+
+    def test_retention_setting(self):
+        r.select('second')
+        c = self.configs['second']
+        path = r.SETTINGS.with_name('retention')
+        for replies in (('2',), ('abc',), ('3', 'yes')):
+            with self.answer(*replies), self.assertRaises(ValueError):
+                r.set_retention(c)
+        self.assertFalse(path.exists())
+        with self.answer('3', 'KEEP 3 second'):
+            r.set_retention(c)
+        self.assertEqual((r.retention(), path.stat().st_mode & 0o777), (3, 0o644))
+        with self.answer('off', 'KEEP ALL'):
+            r.set_retention(c)
+        self.assertIsNone(r.retention())
+
+    def test_export_and_import(self):
+        r.select('second')
+        name = self.snapshots()[0]
+        original = r.manifest(r.BACKUPS / name)
+        live = r.manifest(r.GAME)
+        secret = (r.GAME / 'server/second/cfg/server.cfg').read_text().split('"')[1]
+        with self.answer('no'), self.assertRaises(ValueError):
+            r.export_snapshot('second', name, str(self.disk))
+        self.assertEqual(list(self.disk.iterdir()), [])
+        with self.answer('EXPORT second'):
+            r.export_snapshot('second', name, str(self.disk))
+        copy = self.disk / name
+        self.assertEqual(r.manifest(copy), original)
+        self.assertEqual(sorted(p.name for p in copy.iterdir()), ['manifest.json', 'second', 'settings.json'])
+        self.assertEqual(json.loads((copy / 'settings.json').read_text()), self.configs['second'])
+        for path in [copy, *copy.rglob('*')]:
+            self.assertEqual(path.stat().st_mode & 0o777, 0o700 if path.is_dir() else 0o600, path)
+        self.assertIn('private credentials', self.output.getvalue())
+        self.assertNotIn(secret, self.output.getvalue())
+        with self.answer('EXPORT second'), self.assertRaises(ValueError):
+            r.export_snapshot('second', name, str(self.disk))
+        with self.answer('IMPORT second'), self.assertRaises(ValueError):
+            r.import_snapshot('second', str(copy), None)
+        shutil.rmtree(r.BACKUPS)
+        with self.answer('IMPORT second'):
+            r.import_snapshot('second', str(copy), (os.getuid(), os.getgid()))
+        self.assertEqual(r.manifest(r.BACKUPS / name), original)
+        self.assertEqual(r.manifest(r.GAME), live)
+
+    def test_transfer_refusals(self):
+        r.select('second')
+        name = self.snapshots()[0]
+        link = self.base / 'disk-link'
+        link.symlink_to(self.disk)
+        missing = self.disk / 'missing'
+        inside = [r.HOME, r.BACKUPS, r.GAME / 'server', r.DEFAULT_HOME, r.CONFIG, r.INSTANCES]
+        for target in [link, missing, self.steam, Path('relative'), *inside]:
+            with self.assertRaises(ValueError, msg=target):
+                r.export_snapshot('second', name, str(target))
+        with self.assertRaises(ValueError):
+            r.export_snapshot('second', '../' + name, str(self.disk))
+        outside = self.base / 'outside'
+        outside.write_text('not yours')
+        planted = r.BACKUPS / name / 'second/planted'
+        planted.symlink_to(outside)
+        with self.answer('EXPORT second'), self.assertRaises(ValueError):
+            r.export_snapshot('second', name, str(self.disk))
+        self.assertFalse((self.disk / name).exists())
+        self.assertFalse((self.disk / ('.partial-' + name) / 'second/planted').exists())
+        planted.unlink()
+        shutil.rmtree(self.disk / ('.partial-' + name))
+        with self.answer('EXPORT second'):
+            r.export_snapshot('second', name, str(self.disk))
+        copy = self.disk / name
+        shutil.rmtree(r.BACKUPS / name)
+        with self.assertRaises(ValueError):
+            r.import_snapshot('second', str(link / name), None)
+        with self.answer('IMPORT rustserver'):
+            r.select('default')
+            with self.assertRaises(ValueError):
+                r.import_snapshot('rustserver', str(copy), None)
+            self.assertNotIn(name, self.snapshots())
+        r.select('second')
+        for damage in (lambda: (copy / 'extra').write_text('x'),
+                       lambda: os.mkfifo(copy / 'second/pipe'),
+                       lambda: (copy / 'second/link').symlink_to(outside),
+                       lambda: (copy / 'second/cfg/server.cfg').write_text('tampered')):
+            damage()
+            with self.answer('IMPORT second'), self.assertRaises(ValueError):
+                r.import_snapshot('second', str(copy), None)
+            self.assertEqual(self.snapshots(), [])
+            shutil.rmtree(r.BACKUPS / ('.partial-' + name), ignore_errors=True)
+            for extra in (copy / 'extra', copy / 'second/pipe', copy / 'second/link'):
+                extra.unlink(missing_ok=True)
+
+    def test_export_requires_a_stopped_server(self):
+        r.select('second')
+        name = self.snapshots()[0]
+        with self.as_account(), patch.object(os, 'getuid', return_value=0), patch.object(r, 'run') as run:
+            run.return_value.stdout = 'active\n'
+            with self.assertRaises(ValueError):
+                r.main('--instance', 'second', 'export', name, str(self.disk))
+            self.assertEqual(run.call_args.args[-1], 'rust-dedicated@second.service')
+            run.return_value.stdout = 'inactive\n'
+            with patch.object(os, 'fchown'), self.answer('EXPORT second'):
+                r.main('--instance', 'second', 'export', name, str(self.disk))
+        self.assertTrue((self.disk / name / 'manifest.json').is_file())
+        with self.assertRaises(ValueError):
+            r.main('--instance', 'second', 'export', name, str(self.disk))

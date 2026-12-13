@@ -21,7 +21,7 @@ base64 files.tar.gz >>user-data
 printf 'ARCHIVE\nbash /root/trial/tests/vm/guest.sh >/root/test.log 2>&1\n' >>user-data
 genisoimage -quiet -output seed.iso -volid cidata -joliet -rock user-data meta-data
 qemu-img create -q -f qcow2 -F qcow2 -b "$base" disk.img 36G
-timeout 600 qemu-system-x86_64 -enable-kvm -cpu host -m 3072 -smp 2 -display none \
+timeout 900 qemu-system-x86_64 -enable-kvm -cpu host -m 3072 -smp 2 -display none \
   -serial stdio -monitor none -no-reboot -nic user,model=virtio-net-pci \
   -drive file=disk.img,if=virtio,format=qcow2 -cdrom seed.iso | tee console.log
 grep -q '^GUEST PASS' console.log

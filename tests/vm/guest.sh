@@ -86,4 +86,35 @@ printf 'resume\nSCHEDULE map rustserver\n' | rustctl wipes
 printf 'disable\nDISABLE\n' | rustctl wipes
 test ! -e /etc/rust-dedicated/wipe.json
 rustctl stop
+
+# A second instance must leave the first one and its backups untouched.
+default_state() {
+    (cd /opt/rustserver && find . -type f -print0 | sort -z | xargs -0 sha256sum)
+    sha256sum /etc/rust-dedicated/settings.json
+}
+before=$(default_state)
+printf '\n\n\nINSTALL\nn\nn\n' | bash /root/trial/ubuntu-install.sh --instance second
+rustctl instances
+systemctl is-active --quiet rust-dedicated@second
+test "$(systemctl show -p User --value rust-dedicated@second)" = rust-second
+if runuser -u rust-second -- test -r /opt/rustserver/game; then exit 1; fi
+rustctl start
+systemctl is-active --quiet rust-dedicated
+rustctl --instance second stop
+rustctl stop
+before=$(default_state)
+printf '3\nKEEP 3 second\n' | rustctl --instance second retention
+for _ in 1 2 3 4; do rustctl --instance second backup; sleep 1; done
+second=/opt/rustserver-instances/second
+test "$(find "$second/backups" -mindepth 1 -maxdepth 1 -type d | wc -l)" = 3
+name=$(find "$second/backups" -mindepth 1 -maxdepth 1 -type d -printf "%f\n" | sort | tail -n 1)
+mkdir /root/export
+printf 'EXPORT second\n' | rustctl --instance second export "$name" /root/export
+rm -rf -- "${second:?}/backups/${name:?}"
+printf 'IMPORT second\n' | rustctl --instance second import "/root/export/$name"
+rustctl --instance second verify "$name"
+test "$(stat -c %U "$second/backups/$name")" = rust-second
+systemctl start rust-offline-backup@second.service
+test "$(systemctl show -p Result --value rust-offline-backup@second.service)" = success
+test "$before" = "$(default_state)"
 echo 'GUEST PASS'
