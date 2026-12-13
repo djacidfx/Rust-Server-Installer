@@ -1,0 +1,39 @@
+# WildCat Studio Rust Server Installer — Administrator Wiki
+
+> **Active development.** This documentation distinguishes the existing Windows `Setup.bat` from the next-generation Windows/Ubuntu tooling under qualification. A feature described as *planned* is not a promise that it works today. The server does not care about your optimism.
+
+Welcome! This is the operations manual for installing, configuring, securing, updating, backing up, and eventually automating a Rust dedicated server without having to become a part-time archaeologist of forum posts.
+
+## Start here
+
+1. Read [Requirements and preparation](Requirements-and-Preparation).
+2. Follow [Windows installation](Windows-Installation) for the current published batch installer. [Ubuntu installation](Ubuntu-Installation) documents the development track and what to verify before using it.
+3. Review [Server configuration](Server-Configuration), then [Networking and connections](Networking-and-Connections).
+4. Set up [Security and administrators](Security-and-Administrators) and [Backups and recovery](Backups-and-Recovery) **before** making destructive changes.
+5. Read [Wipes and scheduling](Wipes-and-Scheduling) before trusting a schedule with your players' bases.
+6. Keep [Updates and maintenance](Updates-and-Maintenance) and [Troubleshooting](Troubleshooting) handy.
+
+## What ships today?
+
+The default-branch README documents the original Windows `Setup.bat`, which guides SteamCMD installation, server installation, configuration, and generation of `StartServer.bat`, `UpdateServer.bat`, and `WipeServer.bat`. The new cross-platform manager, unattended maintenance, backup automation, and polished handbook are **in development**; do not assume a feature is released because it has an open PR.
+
+## Common questions
+
+**Can I host from home?** Possibly. You need adequate hardware, bandwidth, inbound connectivity, and router/firewall configuration. CGNAT can prevent ordinary port forwarding.
+
+**Does the installer configure my router?** No. Router access is outside the machine and must not be silently modified.
+
+**Can I wipe automatically?** Scheduled wipes are a development objective. The original Windows launcher supports manual destructive wipe choices; review and back up before running it.
+
+**Is this an official Rust product?** No. This is an independent community utility, not endorsed by Facepunch Studios or Valve.
+
+**What does it cost?** The installer is free software under GPLv3. [Support WildCat Studio](https://buymeacoffee.com/wildcatstudio) is optional; donations do not unlock features.
+
+## Getting help
+
+Check [Troubleshooting](Troubleshooting), then [open an issue](https://github.com/djacidfx/Rust-Server-Installer/issues) with OS version, installer version/commit, selected server branch, sanitized logs, and reproducible steps. **Never post RCON passwords, tokens, Steam credentials, or private addresses.**
+
+---
+
+**WildCat Studio** · [Project README](https://github.com/djacidfx/Rust-Server-Installer#readme) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [Support](https://wildcatstudio.us/)  
+*Your server. Your rules. Your responsibility to keep a backup.*
