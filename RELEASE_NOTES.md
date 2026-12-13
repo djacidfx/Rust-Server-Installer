@@ -8,7 +8,8 @@ This preview is for isolated testing and is not a production release. The histor
 - Both platforms manage several isolated servers and offer opt-in backup retention, export and import.
 - Windows adds Oxide/uMod and Carbon installation, custom map links and a read-only network report. Ubuntu does not yet include these.
 - RCON is unavailable with the verified private-file approach. Never supply secrets as startup arguments. Steam query may listen beyond loopback. A Unity TLS certificate validation error occurred in Ubuntu testing. No certificate checks were disabled.
-- Full standard-user Windows installation, Windows PowerShell 5.1 execution, live client join, staging, administration in game, multiple servers, modded servers and custom worlds remain outside the verified results. Older Windows versions have no qualification claim.
+- Verified on Windows 11 with Windows PowerShell 5.1 and a real Rust server, server reachable only from the same computer: installation, choosing a new identity and ports for a second setup, start, save-confirmed stop, restart, backup, verify, restore, update and rollback of the same game build, map and scheduled blueprint resets, the scheduled backup task started by hand, retention, export and import, Oxide/uMod and Carbon with a small test plugin, and a direct map link.
+- Standard-account Windows installation, a live player join, LAN and internet hosting, staging, administration in game, third-party plugins, custom-built maps, two servers running together, starting at a real sign-in, low disk space and interrupted setup remain outside the verified results. Older Windows versions and Windows Server have no qualification claim.
 - A real Ubuntu same-build update and local rollback exercise the transfer mechanism. A protocol-changing upgrade requires separate qualification.
 - The [support page](https://wildcatstudio.us/support/) is optional. The software is free.
 
