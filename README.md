@@ -2,6 +2,10 @@
 
 **A guided dedicated-server setup utility for Rust, maintained by WildCat Studio.**
 
+> [!IMPORTANT]
+> **Active development — not yet release-ready.** The Windows and Ubuntu installers, automated server management, backups, wipe scheduling, and documentation are being actively developed and qualified. Features under development may be incomplete or change. Do not rely on development branches for production servers; use a verified backup and review the latest release notes before installing or upgrading.
+
+
 [![Windows](https://img.shields.io/badge/Windows-Batch%20Installer-0078D4?logo=windows&logoColor=white)](Setup.bat)
 [![Linux](https://img.shields.io/badge/Linux-Planned-555555?logo=linux&logoColor=white)](#project-roadmap)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
