@@ -92,17 +92,17 @@ MENU = (
     ('BACKUPS', 'import', 'Bring an exported backup back into this server'),
     ('BACKUPS', 'retention', 'Choose how many backups to keep'),
     ('BACKUPS', 'resume-pruning', 'Allow old backups to be removed again after a bad stop'),
-    ('UPDATES AND WORLD', 'check', 'Compare the installed build with Steam'),
-    ('UPDATES AND WORLD', 'update', 'Download and switch to the current build. Saves are backed up first'),
-    ('UPDATES AND WORLD', 'rollback', 'Return to the previous installation and its older saves. Destructive'),
-    ('UPDATES AND WORLD', 'wipe', 'Reset the world, learned blueprints or both. Destructive'),
-    ('UPDATES AND WORLD', 'wipes', 'Plan automatic wipes'),
-    ('PLAYERS AND SETTINGS', 'admins', 'List owners and moderators'),
-    ('PLAYERS AND SETTINGS', 'admin', 'Add an owner (full control) or moderator'),
-    ('PLAYERS AND SETTINGS', 'remove', 'Remove an owner or moderator'),
-    ('PLAYERS AND SETTINGS', 'edit', 'Change name, description, player limit or address'),
-    ('PLAYERS AND SETTINGS', 'startup', 'Start the server when the computer starts'),
-    ('PLAYERS AND SETTINGS', 'schedule', 'Back up daily while the server is stopped'),
+    ('UPDATES', 'check', 'Compare the installed build with Steam'),
+    ('UPDATES', 'update', 'Download and switch to the current build. Saves are backed up first'),
+    ('UPDATES', 'rollback', 'Return to the previous installation and its older saves. Destructive'),
+    ('UPDATES', 'wipe', 'Reset the world, learned blueprints or both. Destructive'),
+    ('UPDATES', 'wipes', 'Plan automatic wipes'),
+    ('PLAYERS', 'admins', 'List owners and moderators'),
+    ('PLAYERS', 'admin', 'Add an owner (full control) or moderator'),
+    ('PLAYERS', 'remove', 'Remove an owner or moderator'),
+    ('PLAYERS', 'edit', 'Change name, description, player limit or address'),
+    ('PLAYERS', 'startup', 'Start the server when the computer starts'),
+    ('PLAYERS', 'schedule', 'Back up daily while the server is stopped'),
     ('TOOLS', 'instances', 'Show every server on this computer'),
     ('TOOLS', 'launchers', 'Create the command shortcuts again'),
     ('HELP', 'Help', 'What to do first, and where to read more'),
@@ -231,14 +231,16 @@ def dashboard(c):
 
 
 def show_menu():
-    wide = shutil.get_terminal_size().columns >= 100
-    group = None
-    for number, (section, action, text) in enumerate(MENU, 1):
-        if section != group:
-            group = section
-            print(paint(f'-- {group} --', 'brand'))
-        label = f'[{number:2}] {action}'
-        print(f'{label:<34}{text}' if wide else label)
+    # A compact grid keeps the status summary on screen. ?number shows what an item does.
+    short = {'Help': 'help', 'Open Administrator Handbook': 'handbook', 'Support WildCat Studio': 'support'}
+    columns = max(1, (shutil.get_terminal_size().columns - 10) // 21)
+    groups = {}
+    for number, (group, action, _) in enumerate(MENU, 1):
+        groups.setdefault(group, []).append(f'[{number:2}] {short.get(action, action):<16}')
+    for group, cells in groups.items():
+        for start in range(0, len(cells), columns):
+            title = paint(f'{group:<10}', 'brand') if start == 0 else ' ' * 10
+            print(title + ''.join(cells[start:start + columns]).rstrip())
 
 
 def require(ok, message):
@@ -461,8 +463,8 @@ def welcome():
 
 
 def menu(c):
+    banner()
     while True:
-        banner()
         print(PRODUCT, '|', GAME)
         dashboard(c)
         show_menu()

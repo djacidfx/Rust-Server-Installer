@@ -43,19 +43,19 @@ function Get-MenuItems {
         'BACKUPS|restore|Replace the current world with a backup. Destructive',
         'BACKUPS|export|Copy a backup to another folder or drive',
         'BACKUPS|import|Bring an exported backup back into this server',
-        'UPDATES AND WORLD|check|Compare the installed build with Steam',
-        'UPDATES AND WORLD|update|Download and switch to the current build. Saves are backed up first',
-        'UPDATES AND WORLD|rollback|Return to the previous installation and its older saves. Destructive',
-        'UPDATES AND WORLD|wipe|Reset the world, learned blueprints or both. Destructive',
-        'UPDATES AND WORLD|wipes|Plan automatic wipes',
-        'UPDATES AND WORLD|framework|Switch between vanilla, Oxide/uMod and Carbon',
-        'UPDATES AND WORLD|map|Use a custom map link or return to a procedural map',
-        'PLAYERS AND SETTINGS|admins|List owners and moderators',
-        'PLAYERS AND SETTINGS|admin|Add an owner (full control) or moderator',
-        'PLAYERS AND SETTINGS|remove|Remove an owner or moderator',
-        'PLAYERS AND SETTINGS|edit|Change name, description, players, address and backups kept',
-        'PLAYERS AND SETTINGS|startup|Start the server when you sign in',
-        'PLAYERS AND SETTINGS|schedule|Back up daily while the server is stopped',
+        'UPDATES|check|Compare the installed build with Steam',
+        'UPDATES|update|Download and switch to the current build. Saves are backed up first',
+        'UPDATES|rollback|Return to the previous installation and its older saves. Destructive',
+        'UPDATES|wipe|Reset the world, learned blueprints or both. Destructive',
+        'UPDATES|wipes|Plan automatic wipes',
+        'UPDATES|framework|Switch between vanilla, Oxide/uMod and Carbon',
+        'UPDATES|map|Use a custom map link or return to a procedural map',
+        'PLAYERS|admins|List owners and moderators',
+        'PLAYERS|admin|Add an owner (full control) or moderator',
+        'PLAYERS|remove|Remove an owner or moderator',
+        'PLAYERS|edit|Change name, description, players, address and backups kept',
+        'PLAYERS|startup|Start the server when you sign in',
+        'PLAYERS|schedule|Back up daily while the server is stopped',
         'TOOLS|list|Show every server installed for this account',
         'TOOLS|diagnose|Read-only report of ports, addresses and firewall rules',
         'TOOLS|launchers|Create the double-click launchers again',
@@ -69,21 +69,29 @@ function Get-MenuItems {
     }
 }
 
+# A compact grid keeps the status summary on screen. ?number shows what an item does.
 function Show-Menu($Items,[int]$Width) {
-    $group = ''
-    for ($i=0; $i -lt $Items.Count; $i++) {
-        $item = $Items[$i]
-        if ($item.Group -ne $group) { $group = $item.Group; Write-Ui "-- $group --" 'DarkYellow' }
-        $label = '[{0,2}] {1}' -f ($i+1),$item.Name
-        if ($Width -ge 100) { Write-Host ('{0,-34}{1}' -f $label,$item.Help) }
-        else { Write-Host $label }
+    $short = @{'Help'='help'; 'Open Administrator Handbook'='handbook'; 'Support WildCat Studio'='support'}
+    $columns = [Math]::Max(1,[int][Math]::Floor(($Width - 10) / 18))
+    foreach ($group in @($Items | ForEach-Object Group | Select-Object -Unique)) {
+        $cells = @()
+        for ($i=0; $i -lt $Items.Count; $i++) {
+            if ($Items[$i].Group -ne $group) { continue }
+            $name = if ($short.ContainsKey($Items[$i].Name)) { $short[$Items[$i].Name] } else { $Items[$i].Name }
+            $cells += ('[{0,2}] {1,-13}' -f ($i+1),$name)
+        }
+        for ($start=0; $start -lt $cells.Count; $start += $columns) {
+            $title = if ($start -eq 0) { $group } else { '' }
+            $row = $cells[$start..([Math]::Min($start + $columns,$cells.Count) - 1)] -join ''
+            Write-Host ('{0,-10}{1}' -f $title,$row.TrimEnd())
+        }
     }
 }
 
 function Show-Management([string]$Root,[string]$Manager) {
     $items = @(Get-MenuItems)
+    Show-Banner
     while ($true) {
-        Show-Banner
         Write-Host "$Product | $Root"
         if (Test-Path -LiteralPath $Manager) {
             try { & $Manager dashboard -InstallRoot $Root } catch { Write-Warning 'The status summary could not be read.' }
