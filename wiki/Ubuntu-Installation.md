@@ -28,6 +28,10 @@ Once an Ubuntu release is published, the documented installer should:
 - Clearly distinguish manual wipes from scheduled automation.
 - Offer an offline-readable administrator handbook.
 
+## Modded servers on Ubuntu
+
+Oxide/uMod and Carbon require compatible Linux framework builds and correct server file permissions. The upcoming installer is intended to guide framework selection, but its final CLI and behavior have not been released. For now, use the framework publisher's current Linux instructions and verify framework initialization in the logs before adding plugins. See [modded setup](Modded-Server-Setup), [plugin sources](Plugin-Marketplaces), and [plugin installation](Installing-and-Configuring-Plugins).
+
 ## Headless servers
 
 A headless machine has no graphical browser. Documentation and optional support links must remain accessible as plain paths/URLs. Do not require desktop packages solely to run the server.
