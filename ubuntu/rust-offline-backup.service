@@ -1,0 +1,11 @@
+[Unit]
+Description=Snapshot the managed Rust identity when offline
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rustctl scheduled
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/run /opt/rustserver
+ProtectHome=true
+PrivateTmp=true

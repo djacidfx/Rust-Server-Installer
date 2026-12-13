@@ -1,0 +1,28 @@
+[Unit]
+Description=Rust Dedicated Game Server
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+User=rustserver
+Group=rustserver
+WorkingDirectory=/opt/rustserver/game
+ExecStart=/usr/local/bin/rustctl serve
+Restart=on-failure
+RestartPreventExitStatus=75
+RestartSec=30
+KillSignal=SIGINT
+TimeoutStopSec=300
+SendSIGKILL=no
+LimitNOFILE=100000
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/rustserver
+
+[Install]
+WantedBy=multi-user.target
