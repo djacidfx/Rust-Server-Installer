@@ -1,35 +1,43 @@
-# Try the Ubuntu vanilla installer
+# WildCat Studio · Ubuntu setup
 
-Development build for a disposable Ubuntu Server 24.04 LTS x86-64 VM with systemd, Python 3, sudo, internet access and at least 20 GiB free under /opt. Leave additional space for saves and backups. Allow several minutes for downloads and world generation. This build has no live qualification yet. Ignore the old Windows instructions in the root README.
+Free development preview for one vanilla Rust server. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. A small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
 
-1. Open Terminal in the trusted checkout containing both ubuntu-install.sh and the ubuntu folder.
-2. Run `sudo bash ubuntu-install.sh`. Press Enter for Quick Start. Leave the owner blank unless you know the trusted player's Steam64 ID. Owners have full administrative control.
-3. Review the summary. Type INSTALL only if the account, service, packages and storage changes are acceptable. Read the Steam license in the package prompt. The installer leaves existing installations alone.
-4. The installer checks that Rust owns both UDP sockets and the loopback RCON listener. You can opt into a verified identity snapshot before each future launch. If a backup fails, startup stops. These backups accumulate on disk. Boot startup and firewall changes are optional. For LAN play, press F1 in Rust and enter `client.connect 192.168.1.10:28015` with the VM's actual LAN address and game port. A listening socket alone does not prove a player can join.
-5. For public play allow only the selected game and query UDP ports (defaults 28015 and 28017) through the firewall and router. Keep TCP 28016 local. Never disable the firewall. If LAN works but outside players cannot join, check your router's public address with your ISP. Shared carrier NAT can prevent inbound connections. See the [Facepunch server guide](https://wiki.facepunch.com/rust/Creating-a-server).
+## First launch
 
-## Daily commands
+1. Extract the complete package. Open its folder in Files, right-click inside and choose **Open in Terminal**. On a remote machine, change into the extracted folder using your SSH session.
+2. Run `sudo bash ubuntu-install.sh`. Type your Linux password if asked. Nothing showing while typing a password is normal. Root access installs packages, a locked service account and systemd units. The server runs as **rustserver**.
+3. Press Enter for Install, then Enter for Quick Start. Give the server a name. Leave owner blank unless you have the correct personal Steam64 ID. An owner has full control.
+4. Quick Start binds the game to this computer. For a separate gaming PC choose Advanced and select 0.0.0.0 only on a protected network. Steam query can listen on all interfaces even in local mode. Keep inbound rules closed until needed. RCON remote administration is unavailable. Rust+ is disabled.
+5. Read the preview and type INSTALL to proceed. The installer checks connectivity, enables i386 and adds Ubuntu multiverse if missing. Read the Steam license and decide whether to agree. SteamCMD uses anonymous login to download app 258550. This can take several minutes.
+6. Select initial startup if desired. The first world takes time. Startup checks Rust's own completion message plus both UDP listeners. Confirm a real join separately. Press F1 in the game on the same PC and enter `client.connect 127.0.0.1:28015`. For network play use the server's LAN address and chosen game port.
+7. Automatic backups before launch and startup at boot are optional. UFW rules are offered only with network play and an active firewall. They allow inbound game and query UDP from any source. Decline on untrusted networks. The final voluntary support screen defaults to skip and prints a link on headless systems.
 
-Run `sudo rustctl status`, `sudo rustctl logs` (Ctrl+C to exit), `sudo rustctl stop`, `sudo rustctl start` or `sudo rustctl restart`. Status reports process state. Confirm saves in the game console before stopping. The service sends SIGINT and avoids automatic forced kills on timeout. If stop hangs, inspect the journal and use the game console to save and quit. Never start the binary by hand.
+## Operate the server
 
-With the service stopped, run `sudo rustctl admin ownerid YOUR_STEAM64_ID` or use moderatorid for limited access. Existing roles are preserved. Use `sudo rustctl backup`, record the snapshot ID, then run `sudo rustctl verify ID`. Snapshots cover the identity directory only. They include private credentials, saves, blueprints and admin records. Keep them private. They share the server account and disk, so they cannot protect against disk loss or a compromised account.
+Run `sudo rustctl` to open the menu. Enter returns to the shell. Reopening setup on an installed server opens management. The controller serves one installation in /opt/rustserver. Extra instances and importing other folders are unavailable.
 
-To recover on this same install, stop the service, run `sudo rustctl restore ID`, check the printed destination and type the requested phrase. This verifies the selected snapshot, makes a verified safety copy and stages a second verified copy before changing directories. Old data stays in game/.restore-*/previous. After interruption, leave the server stopped and preserve these directories. The directory switch uses Linux atomic exchange. If interrupted, inspect both the identity and the .restore-*/new or previous directory before resuming. Check disk usage regularly. No automatic pruning.
+| Task | Command and behavior |
+|---|---|
+| Inspect | `sudo rustctl status` shows process and resource information. `sudo rustctl logs` follows filtered output. Ctrl+C returns. |
+| Lifecycle | `sudo rustctl start`, `sudo rustctl stop`, `sudo rustctl restart`. Have players disconnect first. Stop waits up to 150 seconds for a **new** automatic save before sending SIGINT. If it times out, the manager leaves Rust running. Direct systemctl shutdown lacks this save check. |
+| Preferences | Stop first. `sudo rustctl edit` changes the name, description, limit or game address after confirmation. Old settings stay under /etc/rust-dedicated. Identity and terrain stay fixed. |
+| Permissions | Stop first. Use `sudo rustctl admins`, `sudo rustctl admin moderatorid YOUR_STEAM64_ID` or `sudo rustctl remove YOUR_STEAM64_ID`. Substitute ownerid for full control. Removing a role requires confirmation and backup. |
+| Timing | `sudo rustctl startup` controls boot launch. `sudo rustctl schedule` enables or disables daily 04:00 local snapshots. Running servers are skipped. Inspect `sudo journalctl -u rust-offline-backup.service`. No scheduled wipe or update. |
+| Backup | Stop first. Run `sudo rustctl backup`, `sudo rustctl snapshots` and `sudo rustctl verify ID`. Substitute the printed timestamp and suffix. |
+| Updates | Stop first. `sudo rustctl check` compares Steam build IDs. `sudo rustctl update` stages a fresh validated copy for repair or updating. Review the full path, then type the displayed confirmation. Start and verify before allowing players back. |
+| Rollback | Stop first. `sudo rustctl rollback` verifies the previous local installation and backs up current data. This returns saves to the earlier state too. Steam does not provide arbitrary historical versions here. |
+| Restore | Stop first. `sudo rustctl restore ID` verifies the backup, takes a safety snapshot, asks for confirmation and atomically swaps the identity folder. This replaces all saves, admin roles and configuration **within that identity**. |
+| Wipe | Stop first. `sudo rustctl wipe map` resets entities for the configured procedural map, keeping the same terrain. Use blueprints for learned items or both for both categories. Inspect exact files before typing the phrase. Other player databases are retained. |
 
-## Problems and qualification
+## Recovery
 
-- Steam failed? Check /opt/rustserver/install.log privately. After resolving network or disk issues, use `sudo rustctl download` only on a partial first download, then `sudo rustctl start` and `sudo rustctl finish`. A configured server refuses downloads. Other partial installations need manual inspection.
-- Server offline? Check the journal, available memory, port conflicts and /etc/rust-dedicated/settings.json. Keep game/server/IDENTITY/cfg/server.cfg private and unchanged. Local RCON initialization from this file needs a live test. Never post raw logs or snapshots.
-- To retire the service, stop it and run `sudo systemctl disable rust-dedicated.service`. Preserve /opt/rustserver and /etc/rust-dedicated. Remove only firewall rules added for this server.
-- Before acceptance test fresh stable and staging downloads, rejection of existing paths, credential permissions and log privacy, real client join, authenticated local administration, boot, save persistence after stop/restart, crash limits, and a disposable restore. Wipes, scheduled backups, mods and custom maps are outside this build.
+- Download interrupted? Check /opt/rustserver/install.log privately. If the manager and service were installed but there is no identity yet, use `sudo rustctl download`, then start and finish. Never point a new install at partial files. If apt failed before registration, resolve package or license errors first.
+- Server offline? Check logs for Steam initialization, disk space, busy UDP ports and memory. A Unity TLS certificate error was observed during item definition checks. Do not disable verification. Confirm system time and trusted certificates. Startup and Steam connection alone cannot confirm client access.
+- Preserve the entire /opt/rustserver folder and /etc/rust-dedicated in private, separately verified storage. Identity snapshots exclude global settings and binaries. Copies contain private data. No automatic pruning occurs. Previous versions, .retained-* and .restore-* folders consume space. After interruption stop, verify backups and keep all versions until recovery is confirmed.
+- To retire, disable the backup timer and boot startup using the menu, then stop. Preserve all files. Remove only firewall rules you previously authorized.
 
+## Qualification
 
-## Update and rollback
+Run `python3 -B -m unittest discover -s tests -v` and `shellcheck ubuntu-install.sh tests/vm/*.sh` in a source checkout. The [disposable VM test](../tests/vm/README.md) simulates game processes. Separately test a clean real install with Steam consent, stable and staging, LAN join, admin access, save/restart, update and recovery on disposable data. Rust build 27241826 ignored the private server.cfg RCON password at startup. No secret is passed as a process argument. Treat remote administration as disabled.
 
-Use only on a managed vanilla installation with a single identity. Confirm a save and run `sudo rustctl stop`. Run `sudo rustctl update` and review the full directory change before typing the exact phrase. This verifies an identity backup, downloads a fresh server, checks the copied saves and swaps directories without deleting the old version. It needs space for a complete second server plus backups. Run `sudo rustctl start` and test joining before reopening to players.
-
-If the new version fails, stop it and run `sudo rustctl rollback`. It verifies the previous installation, backs up current saves and requires confirmation. Rollback also returns the world to its previous state. Start and check again. Each switch retains additional data under /opt/rustserver, including previous and .retained-* folders. Preserve them after interruptions. Do not prune until separately backed up.
-
-## Local verification
-
-Run `shellcheck ubuntu-install.sh tests/vm/*.sh` and `python3 -B -m unittest discover -s tests -v`. The [VM runner](../tests/vm/README.md) exercises real package installation, systemd and offline maintenance with simulated SteamCMD and Rust. A real SteamCMD installation requires the operator to review and accept the license in an interactive disposable VM. After a real join, save, restart, verify the saved world, then repeat update and rollback on test data. Neither simulated sockets nor a successful process exit qualify a real server.
+[WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)

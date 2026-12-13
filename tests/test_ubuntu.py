@@ -29,6 +29,7 @@ class Vanilla(unittest.TestCase):
 set -eu
 echo "$@" > "$2/args"
 cp /bin/true "$2/RustDedicated"
+cp "$2/RustDedicated" "$2/steamclient.so"
 echo "Success! App '258550' fully installed."
 """)
         self.steam.chmod(0o700)
@@ -185,3 +186,84 @@ echo "Success! App '258550' fully installed."
         self.assertFalse(r.listening(self.c, '4', sockets))
         with self.assertRaises(ValueError):
             r.listening(self.c, '42', sockets.replace('127.0.0.1', '*'))
+
+    def test_support(self):
+        with patch.object(sys.stdin, 'isatty', return_value=True), patch.object(
+                sys.stdout, 'isatty', return_value=True), patch.object(r, 'visit') as visit:
+            with patch('builtins.input', side_effect=['', '3', '1', '2', EOFError]) as ask:
+                r.support_prompt(False)
+                ask.assert_not_called()
+                r.support_prompt(True)
+                r.support_prompt(True)
+                visit.assert_not_called()
+                r.support_prompt(True)
+                visit.assert_called_once_with('https://wildcatstudio.us/support/')
+                r.support_prompt(True)
+                visit.assert_called_with('https://wildcatstudio.us/')
+                r.support_prompt(True)
+                with patch.object(sys.stdin, 'isatty', return_value=False):
+                    r.support_prompt(True)
+                self.assertEqual(ask.call_count, 5)
+            with patch('builtins.input', side_effect=['17', '']):
+                r.menu(self.c)
+                visit.assert_called_with(r.SUPPORT)
+
+    def test_browser(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(r, 'run') as launch, patch.object(
+                os, 'getuid', return_value=1000), patch.object(r.shutil, 'which', return_value='/usr/bin/xdg-open'):
+            r.visit(r.SUPPORT)
+            os.environ.update(DISPLAY=':1', SSH_CONNECTION='remote')
+            r.visit(r.SUPPORT)
+            launch.assert_not_called()
+            del os.environ['SSH_CONNECTION']
+            with patch.object(r.shutil, 'which', return_value=None):
+                r.visit(r.SUPPORT)
+            launch.assert_not_called()
+            launch.side_effect = OSError
+            r.visit(r.SUPPORT)
+            self.assertEqual(launch.call_args.args, ('/usr/bin/xdg-open', 'https://wildcatstudio.us/support/'))
+            with self.assertRaises(ValueError):
+                r.visit(r.SUPPORT + '?x=1')
+
+    def test_wipes(self):
+        self.install()
+        world = self.cfg.parent / 'proceduralmap.3500.1337.291.sav'
+        bp = self.cfg.parent / 'player.blueprints.20.db'
+        other = self.cfg.parent / 'proceduralmap.3500.1338.291.sav'
+        for path in (world, bp, other):
+            path.write_bytes(b'data')
+        with patch('builtins.input', return_value='yes'), self.assertRaises(ValueError):
+            r.wipe(self.c, 'map')
+        self.assertTrue(world.exists())
+        with patch('builtins.input', return_value='WIPE map rustserver'):
+            r.wipe(self.c, 'map')
+        self.assertFalse(world.exists())
+        self.assertTrue(bp.exists())
+        with patch('builtins.input', return_value='WIPE blueprints rustserver'):
+            r.wipe(self.c, 'blueprints')
+        self.assertFalse(bp.exists())
+        self.assertTrue(other.exists())
+        self.assertEqual(len(list(r.BACKUPS.iterdir())), 2)
+
+    def test_remove_role(self):
+        self.install()
+        r.add_admin(self.cfg, 'ownerid', '76561198000000001')
+        r.add_admin(self.cfg, 'moderatorid', '76561198000000002')
+        with patch('builtins.input', return_value='REMOVE 76561198000000002'):
+            r.roles('rustserver', '76561198000000002')
+        self.assertEqual((self.cfg / 'users.cfg').read_text(), 'ownerid 76561198000000001 "" ""\n')
+
+    def test_wait_save_timeout(self):
+        with patch.object(r, 'journal_match', return_value=False), patch.object(r.time, 'sleep'):
+            with self.assertRaises(ValueError):
+                r.wait_for_save()
+
+    def test_interrupt_exchange(self):
+        self.install()
+        r.backup('rustserver')
+        name = next(r.BACKUPS.iterdir()).name
+        (self.cfg / 'marker').write_text('preserve')
+        with patch.object(r, 'exchange', side_effect=OSError), patch('builtins.input', return_value='RESTORE rustserver'):
+            with self.assertRaises(OSError):
+                r.restore('rustserver', name)
+        self.assertEqual((self.cfg / 'marker').read_text(), 'preserve')

@@ -19,7 +19,12 @@ int main(void) {
         if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) || (tcp && listen(fd, 1)))
             return 1;
     }
-    while (!stopping) sleep(1);
+    puts("Server startup complete");
+    while (!stopping) {
+        puts("Saving complete");
+        fflush(stdout);
+        sleep(1);
+    }
     FILE *out = fopen("server/rustserver/example.sav", "w");
     if (!out) return 2;
     fputs("saved", out);

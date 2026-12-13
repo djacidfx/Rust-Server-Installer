@@ -21,6 +21,7 @@ test "$HOME" = /opt/rustserver
 test "$1" = +force_install_dir
 test "$6" = 258550
 cp /usr/local/bin/fake-rust "$2/RustDedicated"
+cp "$2/RustDedicated" "$2/steamclient.so"
 echo "Success! App '258550' fully installed."
 STEAM
 chmod 755 stub/usr/games/steamcmd
@@ -56,4 +57,10 @@ rustctl restart
 rustctl stop
 after=$(find /opt/rustserver/backups -mindepth 1 -maxdepth 1 -type d | wc -l)
 test "$after" -gt "$before"
+systemctl start rust-offline-backup.service
+test "$(systemctl show -p Result --value rust-offline-backup.service)" = success
+printf 'y\n' | rustctl schedule
+systemctl is-active --quiet rust-offline-backup.timer
+printf 'n\ny\n' | rustctl schedule
+if systemctl is-enabled --quiet rust-offline-backup.timer; then exit 1; fi
 echo 'GUEST PASS'

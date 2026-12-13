@@ -11,13 +11,20 @@ if [[ $(uname -m) != x86_64 || ! -d /run/systemd/system ]]; then
   echo "Requires Ubuntu x86-64 with systemd."; exit 1
 fi
 command -v python3 >/dev/null || { echo 'Install python3 with apt first.'; exit 1; }
+if [[ -f /etc/rust-dedicated/settings.json && -x /usr/local/bin/rustctl && -t 0 ]]; then
+  echo "Existing managed server found. Opening management without overwriting files."
+  exec /usr/local/bin/rustctl menu
+fi
 exec 9>/run/rust-dedicated-install.lock
 flock -n 9 || { echo 'Another installation is running.'; exit 1; }
 root=/opt/rustserver
 unit=rust-dedicated.service
 tool=/usr/local/bin/rustctl
-for path in "$root" "/etc/systemd/system/$unit" "$tool" /etc/rust-dedicated; do
+for path in /etc/systemd/system/rust-offline-backup.{service,timer} "$root" "/etc/systemd/system/$unit" "$tool" /etc/rust-dedicated; do
   if [[ -e $path || -L $path ]]; then echo "Preserving $path. See ubuntu/README.md."; exit 1; fi
+done
+for name in rust-offline-backup.timer rust-offline-backup.service; do
+  if systemctl cat "$name" &>/dev/null; then echo "Preserving $name"; exit 1; fi
 done
 if getent passwd rustserver || getent group rustserver || systemctl cat "$unit" &>/dev/null; then
   echo 'Existing service, group or user. Refusing to reuse it.'; exit 1
@@ -46,7 +53,7 @@ systemd-analyze verify "$PWD/ubuntu/$unit"
 useradd --system --user-group --create-home --home-dir "$root" --shell /usr/sbin/nologin rustserver
 chmod 700 "$root"
 install -m 644 "ubuntu/$unit" "/etc/systemd/system/$unit"
+install -m 644 ubuntu/rust-offline-backup.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
 "$tool" download
-"$tool" start
-"$tool" finish
+"$tool" installed
