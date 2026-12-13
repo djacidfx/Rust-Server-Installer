@@ -19,7 +19,7 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 | Action | What to expect |
 |---|---|
 | start, status, logs | Start checks the server's actual executable and UDP listeners. Logs follows recent output until Ctrl+C. If startup times out, check status before retrying. |
-| stop, restart | In the game server console enter `server.save`, wait for `Saving complete`, then enter `quit`. Enter `quit` within 30 seconds of the save. Management reports success only when the log records a new save after your request and the world file was rewritten no more than 30 seconds before exit. An automatic save can satisfy this. It waits five minutes and never forces termination. |
+| stop, restart | The server has its own window, titled with the path of RustDedicated.exe. In that window enter `server.save`, wait for `Saving complete`, then enter `quit`. Enter `quit` within 30 seconds of the save. Management reports success only when the log records a new save after your request and the world file was rewritten no more than 30 seconds before exit. An automatic save can satisfy this, even if something else then ended the server. It waits five minutes and never forces termination. |
 | confirm | Use after a crash, a closed console window, a restart of Windows or a failed stop. Check the world first. Until you confirm, wipes, updates and rollback are blocked and start asks for confirmation, so sign-in startup does not relaunch. Backup and restore stay available. |
 | edit | Stop first. Review the name, description, player limit and bind address. APPLY retains a copy of the previous settings. |
 | admins, admin, remove | Review roles. While stopped, add a limited moderator with `./Manage-RustServer.ps1 admin -Role moderatorid -SteamId YOUR_STEAM64_ID`. Use ownerid only for trusted operators. Removing a role requires confirmation and backup. |
@@ -51,9 +51,13 @@ Choose `edit` to keep the newest 3 to 999 backups, or 0 to keep all (the default
 
 Launchers and scheduled tasks run the copy kept in the server folder. After downloading a newer package, open it, choose Manage and run `upgrade` with the server stopped. Until then the newer package refuses to start or change that server. The old scripts are kept beside the new ones.
 
-## Typed console commands (experimental)
+## Windows firewall question
 
-`./Manage-RustServer.ps1 stop -UseConsole` types `server.save` into the server console, waits for proof of the save, then types `quit`. `restart` accepts the same switch. No password or network connection is used. This has not been verified against a real Windows server. Success is judged by the same save evidence as a manual stop, so if the typing has no effect the command fails and the server keeps running.
+The first time the server runs, Windows may ask whether to let rustdedicated through the firewall. For play on this PC only, choose Cancel. Choose Allow only if you have set up network play and reviewed the firewall rules. Cancel may leave a block rule. Before setting up network play, remove the inbound rules named rustdedicated that show Block.
+
+## Typed console commands
+
+`./Manage-RustServer.ps1 stop -UseConsole` types `server.save` into the server console, waits for proof of the save, then types `quit`. `restart` accepts the same switch. No password or network connection is used. Success is judged by the same save evidence as a manual stop, so if the typing has no effect the command fails and the server keeps running.
 
 ## Troubleshooting and recovery
 

@@ -71,7 +71,7 @@ function Open-Handbook {
 function Get-ManagementFiles([string]$Source) {
     $files = @('Manage-RustServer.ps1','windows/Common.ps1','windows/Interface.ps1',
         'windows/Maintenance.ps1','windows/Lifecycle.ps1','windows/Update.ps1',
-        'windows/ConsoleCommand.ps1','windows/Frameworks.ps1','windows/Diagnostics.ps1')
+        'windows/ConsoleCommand.ps1','windows/ServerLaunch.ps1','windows/Frameworks.ps1','windows/Diagnostics.ps1')
     $book = 'Rust_Server_Administrator_Handbook.html'
     if (Test-Path -LiteralPath (Join-Path $Source $book)) { $files += $book }
     return $files
