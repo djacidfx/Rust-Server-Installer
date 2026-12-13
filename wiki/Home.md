@@ -6,7 +6,7 @@ Welcome! This is the operations manual for installing, configuring, securing, up
 
 ## Start here
 
-1. Read [Requirements and preparation](Requirements-and-Preparation).
+1. **New administrator?** Follow the complete [first-server walkthrough](First-Server-Walkthrough), then review [requirements and preparation](Requirements-and-Preparation).
 2. Follow [Windows installation](Windows-Installation) for the current published batch installer. [Ubuntu installation](Ubuntu-Installation) documents the development track and what to verify before using it.
 3. Review [Server configuration](Server-Configuration), then [Networking and connections](Networking-and-Connections).
 4. Set up [Security and administrators](Security-and-Administrators) and [Backups and recovery](Backups-and-Recovery) **before** making destructive changes.
@@ -18,6 +18,14 @@ Welcome! This is the operations manual for installing, configuring, securing, up
 **Want plugins? Start here:** [Modded server setup](Modded-Server-Setup) walks through framework selection during Windows installation, Ubuntu considerations, verification, and converting an existing vanilla server. Then use [free and paid plugin marketplaces](Plugin-Marketplaces), [plugin installation and configuration](Installing-and-Configuring-Plugins), [permissions and commands](Plugin-Permissions-and-Commands), and [modded server operations](Modded-Server-Operations).
 
 > Free plugins can be excellent. Paid plugins can be excellent. Neither is a substitute for reading the installation instructions, unfortunately.
+
+## Essential reference chapters
+
+- [Community versus Modded server rules](Community-vs-Modded-Servers): choose the correct category before installing gameplay-changing plugins.
+- [Secure RCON](RCON-and-Remote-Administration), [server console commands](Server-Console-Reference), and [networking](Networking-and-Connections).
+- [Custom maps](Custom-Maps-and-Monuments), [server files](Server-Files-and-Identity), and [branding](Server-Branding-and-Discovery).
+- [Performance](Performance-and-Monitoring), [migration](Server-Migration), [hosting choices](Hosting-Options-and-Costs), and [daily operations](Daily-Operations-Checklist).
+- [Community management](Community-Management): moderation, rules, and responsible donations.
 
 ## What ships today?
 
@@ -41,5 +49,5 @@ Check [Troubleshooting](Troubleshooting), then [open an issue](https://github.co
 
 ---
 
-**WildCat Studio** · [Project README](https://github.com/djacidfx/Rust-Server-Installer#readme) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [Support](https://wildcatstudio.us/)  
+**WildCat Studio** · [Project README](https://github.com/djacidfx/Rust-Server-Installer#readme) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [Support](https://wildcatstudio.us/support/)  
 *Your server. Your rules. Your responsibility to keep a backup.*
