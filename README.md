@@ -85,7 +85,7 @@ Use `ownerid` instead of `moderatorid` only for people you fully trust.
 
 - Run several separate servers on one computer, keep a chosen number of backups, and export copies to another disk.
 
-Keep copies on a separate private disk. A local snapshot shares the server's permissions and storage. Read [operations and recovery](docs/OPERATIONS.md) before altering an existing world and [security guidance](SECURITY.md) before sharing access. Ubuntu installs vanilla procedural maps only. Windows mod framework and custom map support is untested on real servers.
+Keep copies on a separate private disk. A local snapshot shares the server's permissions and storage. Read [operations and recovery](docs/OPERATIONS.md) before altering an existing world and [security guidance](SECURITY.md) before sharing access. Ubuntu installs vanilla procedural maps only. Windows mod framework and custom map support has had only limited testing on a real server: Oxide/uMod and Carbon with a small test plugin, and a direct link to a copy of a procedural map.
 
 ## Documentation
 

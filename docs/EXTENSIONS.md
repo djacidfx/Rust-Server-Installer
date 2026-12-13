@@ -2,7 +2,7 @@
 
 Quick Start creates a vanilla procedural server. Choose the size and numeric seed before starting. Use a separate new identity and verified backups for a new world. A map file and a saved world are different. Replacing a map can invalidate existing saves.
 
-On Windows the manager can install Oxide/uMod or Carbon (`framework`) from their official releases and set a custom map link (`map`). See the [Windows guide](../windows/README.md). **Ubuntu supports vanilla procedural servers only, and no platform provides RustEdit.** These Windows features have not been tried against a real server. Do not add a framework by hand to a managed server.
+On Windows the manager can install Oxide/uMod or Carbon (`framework`) from their official releases and set a custom map link (`map`). See the [Windows guide](../windows/README.md). **Ubuntu supports vanilla procedural servers only, and no platform provides RustEdit.** These Windows features have had only limited testing on a real server: Oxide/uMod and Carbon with a small test plugin, and a direct link to a copy of a procedural map. Do not add a framework by hand to a managed server.
 
 - [uMod for Rust](https://umod.org/games/Rust) provides distinct Windows and Linux builds. Match the Rust protocol, branch and OS before qualification.
 - [Carbon installation](https://carbonmod.gg/owners/installing-carbon) uses platform-specific packages that change server files. Updates require compatibility checks and reapplication tests on a copy.
