@@ -1,6 +1,6 @@
 # WildCat Studio · Windows setup
 
-Free development preview. Start on a test PC. Windows 11 Pro x64 has partial native test coverage. Windows 10, Windows Server and full operation as a standard user have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
+Free development preview. Start on a test PC. Windows 11 Pro x64 has been tested with a real Rust server using built-in Windows PowerShell 5.1 and default script settings, from an administrator account and with local play only. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
 
 ## Set up a local server
 

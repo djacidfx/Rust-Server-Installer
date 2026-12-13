@@ -32,7 +32,7 @@ Set up a dedicated server for the multiplayer survival game Rust. The guided ins
 |---|---|
 | Product | Setup and management for **Rust Dedicated Server**, Steam app **258550** |
 | Platforms | Windows 11 x64 and Ubuntu 24.04 LTS x86-64, both under test |
-| Server types | Vanilla on both. Oxide/uMod, Carbon and custom maps on Windows only, not yet proven on a real server |
+| Server types | Vanilla on both. Oxide/uMod, Carbon and custom maps on Windows only |
 | Audience | First-time administrators, hobby communities and experienced self-hosters |
 | Cost | Free software under GPLv3. No paid feature unlocks |
 | Risk | Updates, restores and wipes change world data. **Verify a backup first** |
@@ -46,7 +46,7 @@ Use a complete preview checkout or verification package containing both platform
 | [Ubuntu](ubuntu/README.md) | 24.04 LTS x86-64, Python 3, sudo, systemd | Open Terminal here and run `sudo bash ubuntu-install.sh` | `sudo rustctl` |
 | [Windows](windows/README.md) | Windows 11 x64, local NTFS, ordinary account, 64-bit PowerShell | Double-click the included Setup.bat | OpenServerManager.bat in the server folder |
 
-Ubuntu has real server trial evidence. Windows 11 has partial native coverage. Windows 10 and Windows Server, full Windows setup, player connections and staging remain unqualified. No supported production matrix has been declared.
+Windows 11 has been exercised with a real Rust server from first install through day-to-day maintenance, on one test computer with local play only. Ubuntu has real server trial evidence from an earlier build. Windows 10 and Windows Server, standard (non-administrator) Windows accounts, player connections, internet hosting and staging remain unqualified. No supported production matrix has been declared.
 
 Allow at least 20 GiB free before installing and additional space for each retained backup, update and rollback. Start with a small world and light player load. A 14 GiB VM was used for Ubuntu testing. Actual memory needs vary. Both platforms require internet access, Steam terms review and a substantial download. The setup uses anonymous Steam access. Do not enter personal Steam passwords.
 
