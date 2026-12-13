@@ -23,6 +23,24 @@ function Test-Listening($Process) {
     return ($tcp.Count -le 1 -and $c.GamePort -in $udp -and $c.QueryPort -in $udp)
 }
 
+function Start-ServerWindow([string]$Line) {
+    $shell = (Get-Process -Id $PID).Path
+    $env:WILDCAT_LAUNCH_LINE = $Line
+    try {
+        & $shell -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'ServerLaunch.ps1') -Exe $exe -WorkingDirectory $gameDir
+        Require ($LASTEXITCODE -eq 0) 'The server could not be started.'
+    } finally { $env:WILDCAT_LAUNCH_LINE = $null }
+}
+
+function Wait-ServerProcess {
+    for ($attempt=0; $attempt -lt 20; $attempt++) {
+        $found = Get-ServerProcess
+        if ($found) { return $found }
+        Start-Sleep -Milliseconds 500
+    }
+    throw 'Exited during startup. Inspect server.log privately.'
+}
+
 function Start-Game {
     Require ($null -eq (Get-ServerProcess)) 'Already running.'
     $marker = Get-SessionMarker $InstallRoot
@@ -38,8 +56,9 @@ function Start-Game {
         if ($keep -and -not $unverified) { Remove-OldSnapshots (Join-Path $InstallRoot 'backups') $keep }
     }
     $line = Get-LaunchLine $c $logFile
-    $p = Start-Process -FilePath $exe -WorkingDirectory $gameDir -ArgumentList $line -PassThru
+    Start-ServerWindow $line
     Set-Content -LiteralPath $marker -Value "$($c.Identity) $([datetime]::UtcNow.ToString('o'))" -Encoding ASCII
+    $p = Wait-ServerProcess
     for ($attempt=0; $attempt -lt 180; $attempt++) {
         Start-Sleep -Seconds 5
         Require (-not $p.HasExited) 'Exited during startup. Inspect server.log privately.'
@@ -107,10 +126,11 @@ function Stop-Game([switch]$UseConsole) {
         Require $saved 'No new save confirmed. The server is still running. Use its console.'
         Send-ServerCommand $p 'quit'
     } else {
-        Write-Host 'In the Rust server console enter server.save, wait for Saving complete, then enter quit within 30 seconds.'
+        Write-Host 'In the Rust server window enter server.save, wait for Saving complete, then enter quit within 30 seconds.'
     }
     Require ($p.WaitForExit(300000)) 'Still running. No forced shutdown attempted.'
-    Require ($p.ExitCode -eq 0) 'Abnormal exit. Check the save, then run confirm.'
+    # Rust ends quit by killing its own process, which Windows reports as -1. The save check below still applies.
+    Require ($p.ExitCode -in @(0,-1)) 'Abnormal exit. Check the save, then run confirm.'
     Require (Test-SaveEvidence $offset $since $p.ExitTime.ToUniversalTime()) 'No world save within 30 seconds of exit. Check the world, then run confirm.'
     Remove-Item -LiteralPath $marker
     Write-Host 'Stopped. A new world save is confirmed on disk.'

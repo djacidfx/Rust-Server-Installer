@@ -61,11 +61,8 @@ Write-Host 'Windows portable regression checks passed.'
     function Get-CimInstance { param($Filter) }
     function Start-Sleep { param($Seconds) }
     function Read-Host { param($Prompt) return $answer }
-    function Start-Process {
-        param($FilePath,$WorkingDirectory,$ArgumentList,[switch]$PassThru)
-        Require ($ArgumentList -notmatch 'password') 'Secret on command line.'
-        return $fake
-    }
+    function Start-ServerWindow { param($Line) Require ($Line -notmatch 'password') 'Secret on command line.' }
+    function Wait-ServerProcess { return $fake }
     function Get-NetTCPConnection {
         param($State)
         [pscustomobject]@{LocalAddress=$address; LocalPort=28016; OwningProcess=42}
@@ -134,6 +131,15 @@ Write-Host 'Windows portable regression checks passed.'
         $fake.Clean = $true
         $fake.ExitCode = 2
         Reject { Stop-Game }
+        # Rust's quit reports -1. That is accepted only with a proven save.
+        $fake.ExitCode = -1
+        $fake.OnExit = {}
+        Write-World $world -3600
+        Reject { Stop-Game }
+        $fake.OnExit = $goodSave
+        Stop-Game
+        Require (-not (Test-Path -LiteralPath $marker)) 'Verified quit kept the marker.'
+        Set-Content -LiteralPath $marker -Value 'running'
         $fake.ExitCode = 0
         Require (Test-Path -LiteralPath $marker) 'Failed stops must keep the marker.'
         Reject { Assert-CleanStop $root }
@@ -695,6 +701,23 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     # Hosted runners exit with the last native code; this refusal was expected.
     $global:LASTEXITCODE = 0
     Write-Host 'Console helper target check passed.'
+    # The launch helper passes a quoted line through unchanged.
+    & {
+        . "$PSScriptRoot/../windows/Common.ps1"
+        . "$PSScriptRoot/../windows/Lifecycle.ps1"
+        $dir = Join-Path $PSScriptRoot ('Launch ' + [guid]::NewGuid())
+        New-Item -ItemType Directory -Path $dir | Out-Null
+        try {
+            $exe = $env:ComSpec
+            $gameDir = $dir
+            Start-ServerWindow '/d /c "echo started>"proof file.txt""'
+            for ($i=0; $i -lt 50 -and -not (Test-Path -LiteralPath "$dir/proof file.txt"); $i++) { Start-Sleep -Milliseconds 200 }
+            Require (Test-Path -LiteralPath "$dir/proof file.txt") 'The launch helper did not start the program.'
+            Require (-not $env:WILDCAT_LAUNCH_LINE) 'The launch line was left in the environment.'
+            Start-Sleep -Seconds 1
+        } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
+    }
+    Write-Host 'Server launch helper check passed.'
 }
 
 & {
