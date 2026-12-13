@@ -96,6 +96,7 @@ try {
             Get-SnapshotNames $InstallRoot
         }
         'verify' {
+            if (-not $Snapshot) { Get-SnapshotNames $InstallRoot; $Snapshot = Read-Host 'Backup timestamp' }
             $null = Test-Snapshot (Join-Path $InstallRoot 'backups') $Snapshot
             Write-Host 'Snapshot verified.'
         }

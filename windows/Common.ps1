@@ -440,7 +440,7 @@ function Show-TaskPolicyNotice {
 }
 
 # Raise this whenever the management scripts change, so an older package cannot replace a newer copy.
-$ManagementRevision = 3
+$ManagementRevision = 4
 
 function Get-ManifestEntries($Node,[string]$Prefix) {
     # get_Keys, because a file named Keys would otherwise answer for the property.
