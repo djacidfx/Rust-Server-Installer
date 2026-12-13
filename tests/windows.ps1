@@ -526,6 +526,8 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     # Compiles the helper and checks that it refuses a process that is not the expected server.
     & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File "$PSScriptRoot/../windows/ConsoleCommand.ps1" -ProcessId $PID -Command 'quit' -ExpectedPath 'C:\not-the-server.exe'
     Require ($LASTEXITCODE -eq 6) 'Console helper accepted the wrong process.'
+    # Hosted runners exit with the last native code; this refusal was expected.
+    $global:LASTEXITCODE = 0
     Write-Host 'Console helper target check passed.'
 }
 
