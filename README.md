@@ -2,6 +2,9 @@
 
 **[WildCat Studio](https://wildcatstudio.us/)** · [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
+> [!IMPORTANT]
+> **Active development — not yet release-ready.** The Windows and Ubuntu installers, automated server management, backups, wipe scheduling, and documentation are being actively developed and qualified. Features under development may be incomplete or change. Do not rely on development branches for production servers; use a verified backup and review the latest release notes before installing or upgrading.
+
 [![License GPL v3](https://img.shields.io/badge/license-GPL_v3-blue)](LICENSE)
 [![Development preview](https://img.shields.io/badge/status-development_preview-orange)](RELEASE_NOTES.md)
 [![Windows](https://img.shields.io/badge/Windows-under_test-0078D4)](windows/README.md)
