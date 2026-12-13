@@ -1,4 +1,5 @@
 import contextlib
+import datetime
 import fcntl
 import io
 import itertools
@@ -343,6 +344,25 @@ class Instances(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'server.cfg'):
             r.backup('second', prune=True)
         self.assertEqual(before, self.snapshots())
+        before = self.snapshots()
+        with self.assertRaisesRegex(ValueError, 'server.cfg'):
+            r.wipe(r.read_settings(r.SETTINGS), 'both', approved=True)
+        self.assertEqual(before, self.snapshots())
+        users = cfg.with_name('users.cfg')
+        users.write_text('moderatorid 76561198000000000 "Helper"\n')
+        with patch('builtins.input', return_value='REMOVE 76561198000000000'):
+            with self.assertRaisesRegex(ValueError, 'server.cfg'):
+                r.roles('second', '76561198000000000')
+        self.assertIn('76561198000000000', users.read_text())
+        plan = {'enabled': True, 'time': '05:00', 'scope': 'map', 'restart': True}
+        (r.SETTINGS.parent / 'wipe.json').write_text(json.dumps(plan))
+        active = SimpleNamespace(stdout='active\n')
+        with patch.object(r, 'clock', return_value=datetime.datetime(2026, 1, 1, 5, 0)), \
+                patch.object(r, 'occurrence', return_value=True), patch.object(r, 'save_plan'), \
+                patch.object(r, 'run', return_value=active), patch.object(r, 'control') as control:
+            with self.assertRaisesRegex(ValueError, 'server.cfg'):
+                r.run_due(r.read_settings(r.SETTINGS))
+        control.assert_not_called()
         # Restore takes this safety copy, so a damaged live file can still be repaired.
         self.assertNotIn(r.backup('second'), before)
 
