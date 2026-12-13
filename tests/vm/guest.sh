@@ -16,8 +16,15 @@ CONTROL
 cat >stub/usr/games/steamcmd <<'STEAM'
 #!/bin/bash
 set -eu
-test "$(id -un)" = rustserver
-test "$HOME" = /opt/rustserver
+case "$(id -un):$HOME" in
+    rustserver:/opt/rustserver | rust-second:/opt/rustserver-instances/second) ;;
+    *) exit 1 ;;
+esac
+# Installs write to game; updates stage into a .version-* folder first.
+case "$2" in
+    "$HOME"/game | "$HOME"/.version-*/game) ;;
+    *) exit 1 ;;
+esac
 test "$1" = +force_install_dir
 test "$6" = 258550
 cp /usr/local/bin/fake-rust "$2/RustDedicated"
