@@ -26,6 +26,8 @@ try {
         Set-Content -LiteralPath Install-RustServer.ps1 -Value 'exit 5' -Encoding ASCII
         & $env:ComSpec /d /c Setup.bat
         if ($LASTEXITCODE -ne 1) { throw 'Wizard failure was ignored.' }
+        # Hosted runners exit with the last native code; this refusal was expected.
+        $global:LASTEXITCODE = 0
     } finally { Pop-Location }
 } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
 Write-Host 'Native cmd.exe launcher tests passed with a simulated wizard.'
