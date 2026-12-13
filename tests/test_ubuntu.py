@@ -766,7 +766,8 @@ echo "Success! App '258550' fully installed."
         r.select('second')
         with patch.object(os, 'getuid', return_value=0), patch.object(r, 'run') as run:
             run.return_value.stdout = 'failed\n'
-            with self.assertRaisesRegex(ValueError, 'systemctl reset-failed rust-dedicated@second'):
+            expected = '(?s)rustctl --instance second logs.*pgrep -u rust-second .*reset-failed rust-dedicated@second'
+            with self.assertRaisesRegex(ValueError, expected):
                 r.main('--instance', 'second', 'backup')
 
     def test_missing_handbook_does_not_abort_management(self):

@@ -1374,7 +1374,8 @@ def main(*argv):
         if action == 'scheduled' and state != 'inactive':
             print('Skipped daily backup because server is not offline.')
             return
-        require(state != 'failed', 'The service failed and may not have saved. Read sudo rustctl logs, check the world, '
+        require(state != 'failed', f'The service failed and may not have saved. Read {command()} logs and check the world. '
+                f'Make sure nothing is left running (pgrep -u {ACCOUNT} RustDedicated shows nothing), '
                 f'then run: sudo systemctl reset-failed {UNIT}')
         require(state == 'inactive', 'Stop the service cleanly first.')
     if exporting or importing:
@@ -1401,6 +1402,7 @@ def offline(c, action, args, approved=False):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
+            print('The game or another management operation still holds this installation. Nothing was changed.', file=sys.stderr)
             sys.exit(75)
         if action in ('admins', 'wipe', 'remove', 'admin', 'backup', 'restore', 'verify', 'update', 'rollback'):
             require((HOME / 'configured').is_file(), 'Incomplete installation.')
