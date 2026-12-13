@@ -48,7 +48,7 @@ Write-Host 'Windows portable regression checks passed.'
     $logFile = Join-Path $root 'server.log'
     $world = Join-Path $identityDir 'proceduralmap.3500.1337.291.sav'
     $marker = Get-SessionMarker $root
-    $fake = [pscustomobject]@{Id=42; Handle=1; HasExited=$false; ExitCode=0; Clean=$true; OnExit={}}
+    $fake = [pscustomobject]@{Id=42; Handle=1; HasExited=$false; ExitCode=0; Clean=$true; OnExit={}; ExitTime=[datetime]::Now.AddSeconds(2)}
     $fake | Add-Member ScriptMethod WaitForExit { param($timeout) & $this.OnExit; return $this.Clean }
     function Write-World([string]$Path,[int]$Offset=1) {
         Set-Content -LiteralPath $Path -Value 'world'
@@ -110,7 +110,11 @@ Write-Host 'Windows portable regression checks passed.'
         Reject { Stop-Game }
         $fake.OnExit = { Set-Content -LiteralPath $logFile -Value '' ; Write-World $world }
         Reject { Stop-Game }
+        # A save long before the exit, for example an early autosave, is not enough.
         $fake.OnExit = $goodSave
+        $fake.ExitTime = [datetime]::Now.AddSeconds(120)
+        Reject { Stop-Game }
+        $fake.ExitTime = [datetime]::Now.AddSeconds(2)
         $fake.Clean = $false
         Reject { Stop-Game }
         $fake.Clean = $true
@@ -388,6 +392,28 @@ Write-Host 'Credential generation and account range tests passed.'
     } finally { Remove-Item -LiteralPath $root -Recurse -Force }
 }
 Write-Host 'Management launcher tests passed.'
+
+& {
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing file' }
+    function Get-ServerProcess {}
+    function Read-Host { param($Prompt) return $answer }
+    $root = Join-Path $PSScriptRoot ('Upgrade ' + [guid]::NewGuid())
+    $mgr = Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1'
+    try {
+        Install-Launchers $root $mgr
+        Require (Test-ManagementCurrent $root $mgr) 'Fresh copy reported stale.'
+        Set-Content -LiteralPath "$root/management/windows/Lifecycle.ps1" -Value 'old'
+        Require (-not (Test-ManagementCurrent $root $mgr)) 'Stale copy missed.'
+        $answer = 'no'
+        Reject { Update-Management $root $mgr 'rustserver' }
+        $answer = 'UPGRADE rustserver'
+        Update-Management $root $mgr 'rustserver'
+        Require (Test-ManagementCurrent $root $mgr) 'Upgrade incomplete.'
+        Require (@(Get-ChildItem -LiteralPath $root -Directory -Filter 'management-previous-*').Count -eq 1) 'Old scripts not kept.'
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Management upgrade checks passed.'
 
 if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     # Compiles the helper and checks that it refuses a process that is not the expected server.

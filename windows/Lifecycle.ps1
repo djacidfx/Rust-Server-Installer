@@ -51,7 +51,8 @@ function Open-ServerLog {
 }
 
 # Proof of a save is a new log line and a rewritten world file, both after the stop request.
-function Test-SaveEvidence([long]$Offset,[datetime]$Since) {
+# Autosaves count, so the exit check also limits how old that save may be.
+function Test-SaveEvidence([long]$Offset,[datetime]$Since,[datetime]$ExitedAt=[datetime]::MinValue) {
     $stream = Open-ServerLog
     try {
         Require ($stream.Length -ge $Offset) 'The server log was replaced during shutdown. Save unverified.'
@@ -60,8 +61,10 @@ function Test-SaveEvidence([long]$Offset,[datetime]$Since) {
     } finally { $stream.Dispose() }
     if ($added -cnotmatch '(?m)^Saving complete\r?$') { return $false }
     $world = '^proceduralmap\.' + $c.WorldSize + '\.' + $c.Seed + '\.[0-9]+\.sav\z'
+    $oldest = $Since
+    if ($ExitedAt -ne [datetime]::MinValue -and $ExitedAt.AddSeconds(-30) -gt $oldest) { $oldest = $ExitedAt.AddSeconds(-30) }
     return @(Get-ChildItem -LiteralPath $identityDir -File |
-        Where-Object { $_.Name -cmatch $world -and $_.LastWriteTimeUtc -ge $Since }).Count -gt 0
+        Where-Object { $_.Name -cmatch $world -and $_.LastWriteTimeUtc -ge $oldest }).Count -gt 0
 }
 
 function Send-ServerCommand($Process,[ValidateSet('server.save','quit')][string]$Command) {
@@ -96,11 +99,11 @@ function Stop-Game([switch]$UseConsole) {
         Require $saved 'No new save confirmed. The server is still running. Use its console.'
         Send-ServerCommand $p 'quit'
     } else {
-        Write-Host 'In the Rust server console enter server.save, wait for Saving complete, then enter quit.'
+        Write-Host 'In the Rust server console enter server.save, wait for Saving complete, then enter quit within 30 seconds.'
     }
     Require ($p.WaitForExit(300000)) 'Still running. No forced shutdown attempted.'
     Require ($p.ExitCode -eq 0) 'Abnormal exit. Check the save, then run confirm.'
-    Require (Test-SaveEvidence $offset $since) 'Exited without proof of a new world save. Check the world, then run confirm.'
+    Require (Test-SaveEvidence $offset $since $p.ExitTime.ToUniversalTime()) 'No world save within 30 seconds of exit. Check the world, then run confirm.'
     Remove-Item -LiteralPath $marker
     Write-Host 'Stopped. A new world save is confirmed on disk.'
 }

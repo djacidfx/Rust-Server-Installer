@@ -18,7 +18,7 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 | Action | What to expect |
 |---|---|
 | start, status, logs | Start checks the server's actual executable and UDP listeners. Logs follows recent output until Ctrl+C. If startup times out, check status before retrying. |
-| stop, restart | In the game server console enter `server.save`, wait for `Saving complete`, then enter `quit`. Management reports success only when the log records a new save and the world file was rewritten after the request. It waits five minutes and never forces termination. |
+| stop, restart | In the game server console enter `server.save`, wait for `Saving complete`, then enter `quit`. Enter `quit` within 30 seconds of the save. Management reports success only when the log records a new save after your request and the world file was rewritten no more than 30 seconds before exit. An automatic save can satisfy this. It waits five minutes and never forces termination. |
 | confirm | Use after a crash, a closed console window, a restart of Windows or a failed stop. Check the world first. Until you confirm, wipes, updates and rollback are blocked and start asks for confirmation, so sign-in startup does not relaunch. Backup and restore stay available. |
 | edit | Stop first. Review the name, description, player limit and bind address. APPLY retains a copy of the previous settings. |
 | admins, admin, remove | Review roles. While stopped, add a limited moderator with `./Manage-RustServer.ps1 admin -Role moderatorid -SteamId YOUR_STEAM64_ID`. Use ownerid only for trusted operators. Removing a role requires confirmation and backup. |
@@ -27,6 +27,10 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 | check, update, rollback | Compare Steam build IDs. Stop first for changes. Update also repairs by staging a new validated vanilla server. Keep space for several full copies. Rollback restores the previous version **and its saves**. Start manually and confirm the world before inviting players. |
 | wipe | Choose map, blueprints or both. Review every file. Map resets the world save, retaining terrain and other player databases. Learned items are separate. The tool requires the exact phrase and a verified safety backup. |
 | schedule, startup | Optional per-user Task Scheduler tasks run a daily offline backup at 04:00 or start the server on sign-in. They run only while signed in. A running server blocks offline backup. Choose the option again to remove the matching task. Review Last Run Result in Task Scheduler. Keep the trusted script folder at the same path. |
+
+## Upgrading the management scripts
+
+Launchers and scheduled tasks run the copy kept in the server folder. After downloading a newer package, open it, choose Manage and run `upgrade` with the server stopped. Until then the newer package refuses to start or change that server. The old scripts are kept beside the new ones.
 
 ## Typed console commands (experimental)
 
