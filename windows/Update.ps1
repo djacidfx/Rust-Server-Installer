@@ -27,7 +27,7 @@ function Install-Game([string]$InstallRoot,[string]$gameDir,$Config) {
     Require (-not (Test-Path -LiteralPath (Join-Path $gameDir 'server'))) 'Unexpected existing data.'
 }
 
-function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][string]$Mode) {
+function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][string]$Mode,[string]$Framework) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     Assert-CleanStop $Root
     $live = Join-Path $Root 'game'
@@ -37,8 +37,19 @@ function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][st
     $target = Join-Path $data $identity
     Assert-Private $target
     Require (@(Get-ChildItem -Force -LiteralPath $data).Count -eq 1) 'Only one managed identity is supported.'
-    foreach ($mod in @('carbon','oxide')) {
-        Require (-not (Test-Path -LiteralPath (Join-Path $live $mod))) 'Only vanilla updates are supported.'
+    $release = $null
+    $current = 'none'
+    if ($Mode -eq 'UPDATE') {
+        $current = Get-InstalledFramework $live
+        if (-not $Framework) { $Framework = $current }
+        Require ($Framework -cin @('none','oxide','carbon')) 'Choose none, oxide or carbon.'
+        if ($Framework -ne 'none') {
+            Require ($Config.Branch -eq 'stable') 'Frameworks are supported on the stable build only.'
+            $release = Get-FrameworkRelease $Framework
+            Write-Host "$Framework $($release.Version) from $($release.Url)"
+            Write-Host "SHA-256 $($release.Hash)"
+            Write-Warning 'Plugins run with full access to your Windows account files. Install only plugins you trust. Compatibility with the newest game build is not guaranteed.'
+        }
     }
     if ($Mode -eq 'ROLLBACK') {
         $prior = Join-Path $previous 'game'
@@ -69,6 +80,14 @@ function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][st
         Copy-Item -LiteralPath $data -Destination $copy -Force -Recurse
         Require ((Get-SnapshotManifest $copy | ConvertTo-Json -Depth 100 -Compress) -ceq
             (Get-SnapshotManifest $data | ConvertTo-Json -Depth 100 -Compress)) 'Save verification failed.'
+        if ($release) {
+            # Carry plugins and their data only when the framework stays the same.
+            $plugins = Join-Path $live $FrameworkSources[$Framework].Data
+            if ($Framework -eq $current -and (Test-Path -LiteralPath $plugins)) {
+                Copy-Item -LiteralPath $plugins -Destination (Join-Path $stage $FrameworkSources[$Framework].Data) -Force -Recurse
+            }
+            Install-Framework $stage $work $release
+        }
     }
     Require ((Get-SnapshotManifest $live | ConvertTo-Json -Depth 100 -Compress) -ceq $before) 'Installation changed.'
     Set-Content -LiteralPath (Join-Path $work 'manifest.json') -Value $before -Encoding UTF8

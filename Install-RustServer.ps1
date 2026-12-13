@@ -17,6 +17,7 @@ function AskYes([string]$Message) {
   return (Read-Host "$Message [y/N]") -match '^(y|yes)$'
 }
 . "$PSScriptRoot/windows/Common.ps1"
+. "$PSScriptRoot/windows/Frameworks.ps1"
 . "$PSScriptRoot/windows/Prerequisites.ps1"
 . "$PSScriptRoot/windows/Update.ps1"
 . "$PSScriptRoot/windows/Interface.ps1"

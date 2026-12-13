@@ -28,7 +28,8 @@ function Reset-World($Config,[string]$Live,[string]$Root,[string]$Kind,[switch]$
     $id = $Config.Identity
     Require ($Live -eq (Join-Path $Root "game/server/$id")) 'Wrong identity.'
     $before = Get-SnapshotManifest $Live
-    $map = '^proceduralmap\.' + $Config.WorldSize + '\.' + $Config.Seed + '\.[0-9]+\.sav(\.[0-9]+)?\z'
+    $map = if (Get-MapUrl $Config) { '\.[0-9]+\.sav(\.[0-9]+)?\z' }
+        else { '^proceduralmap\.' + $Config.WorldSize + '\.' + $Config.Seed + '\.[0-9]+\.sav(\.[0-9]+)?\z' }
     $bp = '^player\.blueprints\.[0-9]+\.db(-wal|-shm|-journal)?\z'
     $names = @($before.Keys | Where-Object {
         $before[$_] -is [string] -and (($Kind -ne 'blueprints' -and $_ -cmatch $map) -or
@@ -86,6 +87,29 @@ function Edit-Settings($Current,[string]$File) {
         $answer = Read-Host "$name [$($Current.$name)]"
         if (-not [string]::IsNullOrWhiteSpace($answer)) { $Current.$name = $answer.Trim() }
     }
+    Save-Settings $Current $File
+}
+
+function Set-CustomMap($Current,[string]$File,[string]$WorkFolder) {
+    Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+    Write-Host "Current map: $(if ($Current.MapUrl) { $Current.MapUrl } else { 'procedural' })"
+    $url = (Read-Host 'Direct https .map link, the word procedural, or Enter to cancel').Trim()
+    if (-not $url) { return }
+    if ($url -eq 'procedural') { $Current.MapUrl = '' }
+    else {
+        Assert-MapUrl $url
+        $expected = (Read-Host 'Expected SHA-256 from the map author, or Enter to skip').Trim().ToLowerInvariant()
+        $digest = Get-MapDigest $url $WorkFolder
+        Require (-not $expected -or $expected -ceq $digest) 'The map does not match the expected digest.'
+        Write-Host "Map downloaded. SHA-256 $digest"
+        Write-Warning 'Players download this link too, so keep it online and unchanged. Maps built for the RustEdit extension need it, and this installer does not provide it.'
+        $Current.MapUrl = $url
+    }
+    Write-Warning 'A different map starts a new world. Take a backup first.'
+    Save-Settings $Current $File
+}
+
+function Save-Settings($Current,[string]$File) {
     Assert-Settings $Current
     Write-Host "Name $($Current.Hostname), description $($Current.Description), players $($Current.MaxPlayers), address $($Current.Bind), backups kept $($Current.BackupKeep) (0 keeps all)"
     Require ((Read-Host 'Type APPLY to save') -ceq 'APPLY') 'Cancelled.'
@@ -141,7 +165,8 @@ function Test-WipeDay($Plan,[datetime]$Day) {
 function Assert-WipePlan($Plan,$Config) {
     Require ($Plan.Identity -ceq $Config.Identity -and $Plan.Seed -eq $Config.Seed -and
         $Plan.WorldSize -eq $Config.WorldSize -and $Plan.Branch -ceq $Config.Branch -and
-        $Plan.Root -ceq $Config.InstallRoot -and $Plan.Zone -ceq [TimeZoneInfo]::Local.Id -and
+        $Plan.Root -ceq $Config.InstallRoot -and
+        $(if ($Plan.PSObject.Properties['Map']) { [string]$Plan.Map } else { '' }) -ceq (Get-MapUrl $Config) -and $Plan.Zone -ceq [TimeZoneInfo]::Local.Id -and
         $Plan.Scope -cin @('map','blueprints','both') -and $Plan.Enabled -is [bool] -and
         $Plan.Days -is [ValueType] -and "$($Plan.Days)" -cmatch '\A[0-9]{1,3}\z' -and
         $Plan.Days -le 365 -and $Plan.Time -cmatch '\A([01][0-9]|2[0-3]):[0-5][0-9]\z') 'Schedule mismatch. Check world, time zone and settings.'
@@ -235,7 +260,7 @@ function Set-WipeSchedule($Config,[string]$Manager) {
         $plan = [pscustomobject]@{First=(Read-Host 'First date YYYY-MM-DD sets weekday or day of month')
             Time=(Read-Host 'Local time HH:MM'); Scope=(Read-Host 'map, blueprints or both'); Days=$days
             Last=''; Enabled=$false; Zone=$zone.Id; Identity=$Config.Identity; WorldSize=$Config.WorldSize
-            Seed=$Config.Seed; Root=$root; Branch=$Config.Branch}
+            Seed=$Config.Seed; Root=$root; Branch=$Config.Branch; Map=(Get-MapUrl $Config)}
         $first = [datetime]::ParseExact($plan.First,'yyyy-MM-dd',[cultureinfo]::InvariantCulture)
         Require ($first -ge $now.Date -and $first -le $now.Date.AddDays(365)) 'Choose a date in the next year.'
     } elseif ($choice -notin @('next','resume') -or -not $plan) { return }

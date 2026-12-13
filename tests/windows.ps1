@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . "$PSScriptRoot/../windows/Common.ps1"
+. "$PSScriptRoot/../windows/Frameworks.ps1"
 foreach ($name in @('Install-RustServer.ps1','Manage-RustServer.ps1')) {
     $null = [scriptblock]::Create((Get-Content -LiteralPath "$PSScriptRoot/../$name" -Raw))
 }
@@ -470,6 +471,82 @@ Write-Host 'Management launcher tests passed.'
     } finally { Remove-Item -LiteralPath $base -Recurse -Force }
 }
 Write-Host 'Isolation, retention, export and import checks passed.'
+
+# Custom map settings reach the launch line only after strict validation.
+$c.Branch = 'stable'
+$mapped = $c.Clone()
+$mapped.MapUrl = 'https://maps.example.test/files/island.map?dl=1'
+$line = Get-LaunchLine $mapped 'log.txt'
+Require ($line.Contains('"+server.levelurl" "https://maps.example.test/files/island.map?dl=1"') -and -not $line.Contains('server.seed')) 'Custom map arguments'
+Require ((Get-LaunchLine $c 'log.txt').Contains('"+server.seed" "1337"')) 'Procedural arguments'
+foreach ($url in @('http://a.test/x.map','https://a.test/x.zip','https://a.test/x.map" "+rcon.password','https://user@a.test/x.map','file:///x.map','https://a.test/x map.map')) {
+    $mapped.MapUrl = $url
+    Reject { Assert-Settings $mapped }
+}
+
+& {
+    . "$PSScriptRoot/../windows/Update.ps1"
+    function Get-ServerProcess {}
+    function Assert-Private { param($Path) Require (Test-Path -LiteralPath $Path) 'Missing private file.' }
+    function Read-Host { param($Prompt) return $answer }
+    function Install-Game($Root,$Stage,$Config) { Set-Content -LiteralPath "$Stage/RustDedicated.exe" -Value 'new' }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $root = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())
+    function New-Zip([string]$Path,[string[]]$Names) {
+        $zip = [IO.Compression.ZipFile]::Open($Path,'Create')
+        try {
+            foreach ($name in $Names) {
+                $writer = [IO.StreamWriter]::new($zip.CreateEntry($name).Open())
+                $writer.Write('payload'); $writer.Dispose()
+            }
+        } finally { $zip.Dispose() }
+    }
+    function Get-FrameworkRelease([string]$Name) {
+        return [pscustomobject]@{Name=$Name; Version='1'; Url="https://example.test/$Name"; Hash=$hash; Published=''}
+    }
+    function Save-Download([string]$Url,[string]$Path) { Copy-Item -LiteralPath $package -Destination $Path }
+    try {
+        $live = "$root/game"
+        New-Item -ItemType Directory -Path "$live/server/rustserver","$root/out" | Out-Null
+        Set-Content -LiteralPath "$live/server/rustserver/world.sav" -Value 'world'
+        Set-Content -LiteralPath "$live/RustDedicated.exe" -Value 'old'
+        $good = "$root/oxide.zip"
+        New-Zip $good @('RustDedicated_Data/Managed/Oxide.Rust.dll')
+        foreach ($bad in @('../escape.txt','/abs.txt','C:/x.txt','a/../../b','server/rustserver/world.sav','RustDedicated.exe','installer-framework.json','carbon /x')) {
+            $file = "$root/bad.zip"
+            New-Zip $file @('RustDedicated_Data/Managed/Oxide.Rust.dll',$bad)
+            Reject { Expand-Framework $file "$root/out" 'RustDedicated_Data/Managed/Oxide.Rust.dll' }
+            Remove-Item -LiteralPath $file
+        }
+        Require (@(Get-ChildItem -LiteralPath "$root/out" -Recurse).Count -eq 0) 'A rejected archive was extracted.'
+        Reject { Expand-Framework $good "$root/out" 'carbon/managed/' }
+        $package = $good
+        $answer = 'UPDATE rustserver'
+        $hash = '0' * 64
+        Reject { Switch-Game $root $c UPDATE oxide 3>$null }
+        Require ((Get-Content "$live/RustDedicated.exe") -eq 'old') 'Bad download changed the server.'
+        $hash = (Get-FileHash -LiteralPath $good).Hash
+        $staging = $c.Clone(); $staging.Branch = 'staging'
+        Reject { Switch-Game $root $staging UPDATE oxide }
+        Switch-Game $root $c UPDATE oxide 3>$null
+        Require ((Get-InstalledFramework $live) -ceq 'oxide') 'Framework not recorded.'
+        Require (Test-Path -LiteralPath "$live/RustDedicated_Data/Managed/Oxide.Rust.dll") 'Framework missing.'
+        Require ((Get-Content "$live/server/rustserver/world.sav") -eq 'world') 'World lost.'
+        New-Item -ItemType Directory -Path "$live/oxide/plugins" | Out-Null
+        Set-Content -LiteralPath "$live/oxide/plugins/Mine.cs" -Value 'plugin'
+        Switch-Game $root $c UPDATE 3>$null
+        Require ((Get-InstalledFramework $live) -ceq 'oxide' -and (Test-Path -LiteralPath "$live/oxide/plugins/Mine.cs")) 'Update lost framework or plugins.'
+        Switch-Game $root $c UPDATE none
+        Require ((Get-InstalledFramework $live) -ceq 'none') 'Framework not removed.'
+        $answer = 'ROLLBACK rustserver'
+        Switch-Game $root $c ROLLBACK
+        Require (Test-Path -LiteralPath "$live/oxide/plugins/Mine.cs") 'Rollback lost plugins.'
+        Remove-Item -LiteralPath "$live/installer-framework.json"
+        $answer = 'UPDATE rustserver'
+        Reject { Switch-Game $root $c UPDATE }
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Framework integrity, extraction, update and map checks passed.'
 
 if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     # Compiles the helper and checks that it refuses a process that is not the expected server.
