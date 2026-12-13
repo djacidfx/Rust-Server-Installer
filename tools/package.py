@@ -36,6 +36,9 @@ def build(output, ubuntu, windows):
             if not git('ls-tree', sha, '--', name).startswith((b'100644 blob ', b'100755 blob ')):
                 raise ValueError('Expected a tracked regular file: ' + name)
             files[name] = git('show', sha + ':' + name)
+            if name.endswith('.bat'):
+                # cmd can miss labels in LF files, and the package carries raw repository bytes.
+                files[name] = files[name].replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
     for name, blob in files.items():
         if name.endswith('.md'):
             for target in re.findall(r'\]\(([^)]+)\)', blob.decode()):

@@ -1,5 +1,6 @@
 @echo off
 setlocal DisableDelayedExpansion
+set "PSModulePath="
 echo WildCat Studio - Rust Server Installer
 echo Free development preview. Use an ordinary Windows account.
 echo Existing batch installations are never imported or changed automatically.
@@ -18,9 +19,11 @@ exit /b 0
 :incomplete
 echo This launcher needs the complete Windows installer folder.
 echo Read README.md at https://github.com/djacidfx/Rust-Server-Installer
+pause
 exit /b 2
 :failed
 echo Setup stopped. Read windows\README.md for troubleshooting.
 echo If Windows says a script is not digitally signed, unblock the downloaded ZIP in its Properties and extract it again.
 echo If scripts are restricted, contact your administrator. Keep security protections enabled.
+pause
 exit /b 1

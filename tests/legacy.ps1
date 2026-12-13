@@ -10,6 +10,7 @@ if ($source -notmatch 'DisableDelayedExpansion' -or
 }
 $launcher = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'Setup.bat') -Raw
 if (-not $launcher.Contains("Where-Object { `$_.ExecutionPolicy -ne 'Undefined' }).Count")) { throw 'Setup must only act on the untouched default.' }
+if ([regex]::Matches($launcher,'(?m)^pause\r?$').Count -ne 2) { throw 'Failures must stay on screen.' }
 if ($launcher -match 'Bypass|Unrestricted|Set-ExecutionPolicy') { throw 'Setup weakens script policy.' }
 Write-Host 'Legacy launcher static checks passed.'
 if ([Environment]::OSVersion.Platform -ne 'Win32NT') { return }
@@ -19,15 +20,15 @@ try {
     Copy-Item -LiteralPath $bat -Destination $dir
     Push-Location -LiteralPath $dir
     try {
-        & $env:ComSpec /d /c 'Setup.bat "invalid&argument"'
+        & $env:ComSpec /d /c 'Setup.bat "invalid&argument" <nul'
         if ($LASTEXITCODE -ne 2) { throw 'Incomplete folder must fail closed.' }
         New-Item -Type Directory -Path windows | Out-Null
         New-Item -Type File -Path windows/Common.ps1,Manage-RustServer.ps1 | Out-Null
         Set-Content -LiteralPath Install-RustServer.ps1 -Value 'if ($args.Count) { exit 3 }; exit 0' -Encoding ASCII
-        & $env:ComSpec /d /c 'Setup.bat "invalid&argument"'
+        & $env:ComSpec /d /c 'Setup.bat "invalid&argument" <nul'
         if ($LASTEXITCODE -ne 0) { throw 'Quoted or argument-free wizard launch failed.' }
         Set-Content -LiteralPath Install-RustServer.ps1 -Value 'exit 5' -Encoding ASCII
-        & $env:ComSpec /d /c Setup.bat
+        & $env:ComSpec /d /c 'Setup.bat <nul'
         if ($LASTEXITCODE -ne 1) { throw 'Wizard failure was ignored.' }
         # Hosted runners exit with the last native code; this refusal was expected.
         $global:LASTEXITCODE = 0
