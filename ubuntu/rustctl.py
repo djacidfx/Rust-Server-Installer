@@ -108,11 +108,24 @@ def download(c):
     require(not os.path.lexists(GAME / 'server'), 'Unexpected existing server data.')
     cfg = GAME / 'server' / c['identity'] / 'cfg'
     cfg.mkdir(parents=True)
-    with (cfg / 'server.cfg').open('x') as out:
-        out.write(f'rcon.password "{secrets.token_hex(32)}"\n')
+    write_credentials(cfg / 'server.cfg')
     if c['owner']:
         add_admin(cfg, 'ownerid', c['owner'])
     (HOME / 'configured').touch(exist_ok=False)
+
+
+def write_credentials(path):
+    value = secrets.token_hex(32)
+    with path.open('x') as out:
+        print('rcon.password', json.dumps(value), file=out)
+
+
+def check_credentials(path):
+    require(path.is_file() and not path.is_symlink() and not path.stat().st_mode & 0o077,
+            'Expected a private server.cfg.')
+    key, _, value = path.read_text().partition(' ')
+    require(key == 'rcon.password' and re.fullmatch(r'"[0-9a-f]{64}"\n', value),
+            'Check protected server.cfg.')
 
 
 def add_admin(cfg, role, steam):
@@ -136,8 +149,7 @@ def add_admin(cfg, role, steam):
 def serve(c, lock):
     require((HOME / 'configured').is_file(), 'Incomplete installation.')
     cfg = GAME / 'server' / c['identity'] / 'cfg' / 'server.cfg'
-    require(re.fullmatch(r'rcon.password "[0-9a-f]{64}"\n', cfg.read_text())
-            and not cfg.stat().st_mode & 0o077, 'Check protected server.cfg.')
+    check_credentials(cfg)
     args = ['./RustDedicated', '-batchmode', '-nographics', '-logfile', '-',
             '+server.level', 'Procedural Map', '+rcon.ip', '127.0.0.1',
             '+rcon.port', c['rcon'], '+rcon.web', '1']
@@ -198,6 +210,7 @@ def verify(identity, name):
 def restore(identity, name):
     src, expected = verify(identity, name)
     live = GAME / 'server' / identity
+    check_credentials(src / 'cfg' / 'server.cfg')
     backup(identity)
     print(f'Replace all files in {live} with snapshot {name}, including credentials and admins.')
     require(input('Type RESTORE ' + identity + ' to continue: ') == 'RESTORE ' + identity, 'Cancelled.')

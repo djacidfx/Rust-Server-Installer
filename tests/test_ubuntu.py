@@ -49,6 +49,21 @@ echo "Success! App '258550' fully installed."
             r.wizard(dest)
         self.assertFalse(dest.exists())
 
+    def test_credentials(self):
+        first, second = r.HOME / 'first', r.HOME / 'second'
+        for path in (first, second):
+            r.write_credentials(path)
+            r.check_credentials(path)
+        self.assertTrue(first.read_bytes() != second.read_bytes())
+        with self.assertRaises(FileExistsError):
+            r.write_credentials(first)
+        second.chmod(0o644)
+        with self.assertRaises(ValueError):
+            r.check_credentials(second)
+        first.write_text('')
+        with self.assertRaises(ValueError):
+            r.check_credentials(first)
+
     def test_install(self):
         self.c['branch'] = 'staging'
         self.install()
