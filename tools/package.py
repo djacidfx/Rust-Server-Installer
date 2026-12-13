@@ -1,5 +1,6 @@
 """Build a deterministic private verification ZIP from explicit source commits."""
 import hashlib
+import posixpath
 from pathlib import Path
 import re
 import subprocess
@@ -17,7 +18,7 @@ def build(output, ubuntu, windows):
         (legacy, ['README.md', 'LICENSE', 'Setup.bat', 'CONTRIBUTING.md', 'SECURITY.md',
                   'THIRD_PARTY.md', 'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/MIGRATION.md',
                   'docs/OPERATIONS.md', 'docs/EXTENSIONS.md']),
-        (ubuntu, ['ubuntu-install.sh', 'ubuntu/README.md', 'ubuntu/rustctl.py',
+        (ubuntu, ['ubuntu-install.sh', 'ubuntu/README.md', 'tests/vm/README.md', 'ubuntu/rustctl.py',
                   'ubuntu/rust-dedicated.service', 'ubuntu/rust-offline-backup.service',
                   'ubuntu/rust-offline-backup.timer']),
         (windows, ['Install-RustServer.ps1', 'Manage-RustServer.ps1', 'windows/README.md',
@@ -32,6 +33,14 @@ def build(output, ubuntu, windows):
             if not git('ls-tree', sha, '--', name).startswith((b'100644 blob ', b'100755 blob ')):
                 raise ValueError('Expected a tracked regular file: ' + name)
             files[name] = git('show', sha + ':' + name)
+    for name, blob in files.items():
+        if name.endswith('.md'):
+            for target in re.findall(r'\]\(([^)]+)\)', blob.decode()):
+                if target.startswith(('https://', '#')):
+                    continue
+                local = posixpath.normpath(posixpath.join(posixpath.dirname(name), target.split('#')[0]))
+                if local not in files:
+                    raise ValueError(f'Missing documentation link in {name}: {target}')
     files['SOURCES.txt'] = f'Documentation and launcher {legacy}\nUbuntu {ubuntu}\nWindows {windows}\n'.encode()
     files['MANIFEST.sha256'] = ''.join(f'{hashlib.sha256(blob).hexdigest()}  {name}\n'
                                        for name, blob in sorted(files.items())).encode()
