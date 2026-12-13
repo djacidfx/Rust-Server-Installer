@@ -119,3 +119,35 @@ function Save-Snapshot([string]$Source,[string]$Destination) {
     Set-Content -LiteralPath (Join-Path $partial 'manifest.json') -Value $before -Encoding UTF8
     [IO.Directory]::Move($partial,$Destination)
 }
+
+function Restore-Snapshot([string]$Live,[string]$Folder,[string]$Name,[string]$Identity) {
+    Require ($Name -cmatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z') 'Use the timestamp shown by backup.'
+    $snapshot = Join-Path $Folder $Name
+    $data = Join-Path $snapshot 'data'
+    $manifest = Join-Path $snapshot 'manifest.json'
+    foreach ($path in @($Folder,$snapshot,$manifest,$data)) { Assert-Private $path }
+    $expected = (Get-Content -Raw -LiteralPath $manifest).Trim()
+    Require ((Get-SnapshotManifest $data | ConvertTo-Json -Depth 100 -Compress) -ceq $expected) 'Damaged snapshot.'
+    $savedConfig = Join-Path $data 'cfg/server.cfg'
+    Assert-Private $savedConfig
+    Require ((Get-Content -Raw -LiteralPath $savedConfig) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Invalid snapshot configuration.'
+    $safety = Join-Path $Folder (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
+    Save-Snapshot $Live $safety
+    Write-Host "Safety snapshot $safety. Replace all files under $Live including admins and credentials with $Name."
+    Require ((Read-Host "Type RESTORE $Identity") -ceq "RESTORE $Identity") 'Cancelled.'
+    $work = Join-Path $Folder ([guid]::NewGuid().ToString())
+    New-Item -ItemType Directory -Path $work | Out-Null
+    $stage = Join-Path $work 'staged'
+    $old = Join-Path $work 'previous'
+    Copy-Item -LiteralPath $data -Destination $stage -Recurse -Force
+    Require ((Get-SnapshotManifest $stage | ConvertTo-Json -Depth 100 -Compress) -ceq $expected) 'Staging failed.'
+    Require ($null -eq (Get-ServerProcess)) 'Server running.'
+    [IO.Directory]::Move($Live,$old)
+    try {
+        [IO.Directory]::Move($stage,$Live)
+    } catch {
+        [IO.Directory]::Move($old,$Live)
+        throw
+    }
+    Write-Host "Restored. Previous data retained at $old"
+}
