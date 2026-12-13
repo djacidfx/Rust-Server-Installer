@@ -830,7 +830,7 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
             try {
                 Start-Sleep -Seconds 1
                 Require (@(Get-OpenLaunchers).Count -ge 1) 'Open launcher window not found.'
-            } finally { Stop-Process -Id $window.Id -Force }
+            } finally { & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $window.Id | Out-Null }
         } finally { Remove-Item -LiteralPath $root -Recurse -Force }
         $global:LASTEXITCODE = 0
     }
