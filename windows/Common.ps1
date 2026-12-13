@@ -392,3 +392,30 @@ function New-LocalConfig([string]$File) {
         $stream.Write($content,0,$content.Length)
     } finally { $stream.Dispose() }
 }
+
+# Scheduled tasks start without a launcher. The Process scope is ignored: it is what our own launcher set.
+function Get-PolicyArgument {
+    $chosen = @(Get-ExecutionPolicy -List | Where-Object { "$($_.Scope)" -ne 'Process' -and "$($_.ExecutionPolicy)" -ne 'Undefined' })
+    if ($chosen.Count) { return '' }
+    return '-ExecutionPolicy RemoteSigned '
+}
+
+# Accept either form, so a later policy change never strands an existing task.
+function Get-KnownTaskArguments([string]$Tail) {
+    "-NoProfile -NonInteractive $Tail"
+    "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned $Tail"
+}
+
+# A scheduled task keeps the setting it was created with. Stop if a refusing policy was chosen since.
+function Assert-TaskPolicy([string[]]$CommandLine = [Environment]::GetCommandLineArgs()) {
+    if ($env:PSExecutionPolicyPreference -ne 'RemoteSigned' -or $CommandLine -notcontains '-NonInteractive') { return }
+    $chosen = @(Get-ExecutionPolicy -List | Where-Object { "$($_.Scope)" -ne 'Process' -and "$($_.ExecutionPolicy)" -ne 'Undefined' })
+    if (-not $chosen.Count) { return }
+    Require ("$($chosen[0].ExecutionPolicy)" -notin @('Restricted','AllSigned')) 'A script policy now refuses these scripts. Remove this scheduled task.'
+}
+
+function Show-TaskPolicyWarning([string]$Arguments) {
+    if ((Get-PolicyArgument) -and $Arguments -cnotmatch '-ExecutionPolicy ') {
+        Write-Warning 'Windows will refuse to run this scheduled task. Remove it and create it again.'
+    }
+}

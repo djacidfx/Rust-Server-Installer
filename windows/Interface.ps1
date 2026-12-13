@@ -99,16 +99,51 @@ function Update-Management([string]$Root,[string]$Manager,[string]$Identity) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     Write-Host 'Replaces the management scripts that launchers and scheduled tasks run. The old copy is kept.'
     Require ((Read-Host "Type UPGRADE $Identity") -ceq "UPGRADE $Identity") 'Cancelled.'
+    Require (-not @(Get-OpenLaunchers).Count) 'Close every server management window first, including any waiting for a key press.'
     $tools = Join-Path $Root 'management'
     $previous = Join-Path $Root ('management-previous-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
     [IO.Directory]::Move($tools,$previous)
-    try { Install-Launchers $Root $Manager }
+    $moved = @()
+    $absent = @((Get-LauncherActions).Keys | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Root "$_.bat")) })
+    try {
+        # Launchers change between versions, so keep the old ones beside the old scripts.
+        foreach ($name in (Get-LauncherActions).Keys) {
+            $path = Join-Path $Root "$name.bat"
+            if (Test-Path -LiteralPath $path) {
+                Assert-Private $path
+                [IO.File]::Move($path,(Join-Path $previous "$name.bat"))
+                $moved += $name
+            }
+        }
+        Install-Launchers $Root $Manager
+    }
     catch {
+        foreach ($name in @($moved) + @($absent)) {
+            $path = Join-Path $Root "$name.bat"
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+        }
+        foreach ($name in $moved) { [IO.File]::Move((Join-Path $previous "$name.bat"),(Join-Path $Root "$name.bat")) }
         if (Test-Path -LiteralPath $tools) { [IO.Directory]::Move($tools,"$previous-incomplete") }
         [IO.Directory]::Move($previous,$tools)
         throw
     }
     Write-Host "Upgraded. Previous scripts are in $previous"
+}
+
+function Get-LauncherActions {
+    @{StartServer='start'; StopServer='stop'; RestartServer='restart'; UpdateServer='update'
+        WipeServer='wipe'; BackupServer='backup'; RestoreServer='restore'; ConfigureServer='edit'; OpenServerManager='menu'}
+}
+
+# Exit code 0 only when nobody has set a policy at any scope, which on Windows 11 means scripts are refused.
+function Get-PolicyProbe {
+    "`$ErrorActionPreference='Stop'; exit @(Get-ExecutionPolicy -List | Where-Object { `$_.ExecutionPolicy -ne 'Undefined' }).Count"
+}
+
+# cmd reads a batch file as it runs it, so replacing one under an open window can repeat its action.
+function Get-OpenLaunchers {
+    $names = (Get-LauncherActions).Keys -join '|'
+    @(Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object { $_.CommandLine -match "\b($names)\.bat" })
 }
 
 function Install-Launchers([string]$Root,[string]$Manager) {
@@ -125,14 +160,15 @@ function Install-Launchers([string]$Root,[string]$Manager) {
         Assert-Private $dest
         Require ((Get-FileHash -LiteralPath $src).Hash -eq (Get-FileHash -LiteralPath $dest).Hash) "Preserving different file $dest"
     }
-    $actions = @{StartServer='start'; StopServer='stop'; RestartServer='restart'; UpdateServer='update'
-        WipeServer='wipe'; BackupServer='backup'; RestoreServer='restore'; ConfigureServer='edit'; OpenServerManager='menu'}
+    $actions = Get-LauncherActions
     foreach ($entry in $actions.GetEnumerator()) {
         $path = Join-Path $Root ($entry.Key + '.bat')
-        $lines = @('@echo off','setlocal DisableDelayedExpansion',
+        $lines = @('@echo off','setlocal DisableDelayedExpansion','set "PSModulePath="',
             'set "ps=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"',
             'if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set "ps=%ProgramFiles%\PowerShell\7\pwsh.exe"',
-            ('"%ps%" -NoProfile -File "%~dp0management\Manage-RustServer.ps1" ' + $entry.Value + ' -InstallRoot "%~dp0."'),
+            'set "policy="',
+            ('"%ps%" -NoProfile -NonInteractive -Command "' + (Get-PolicyProbe) + '" >nul 2>nul && set "policy=-ExecutionPolicy RemoteSigned"'),
+            ('"%ps%" -NoProfile %policy% -File "%~dp0management\Manage-RustServer.ps1" ' + $entry.Value + ' -InstallRoot "%~dp0."'),
             'set "result=%errorlevel%"','pause','exit /b %result%')
         $content = ($lines -join "`r`n") + "`r`n"
         if (-not (Test-Path -LiteralPath $path)) {

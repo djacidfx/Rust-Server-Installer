@@ -380,8 +380,10 @@ Write-Host 'Credential generation and account range tests passed.'
     $mgr = Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1'
     try {
         Install-Launchers $root $mgr
+        Require ([IO.File]::ReadAllText((Join-Path $root 'StopServer.bat')).Contains('"%ps%" -NoProfile %policy% -File')) 'Launcher ignores the policy check.'
         $batch = @(Get-ChildItem -LiteralPath $root -Filter '*.bat')
         Require ($batch.Count -eq 9) 'Missing launchers'
+        Require ([IO.File]::ReadAllText((Join-Path $root 'StopServer.bat')).Contains('set "PSModulePath="')) 'Inherited module path kept.'
         foreach ($file in $batch) {
             $text = [IO.File]::ReadAllText($file.FullName)
             Require ($text.Contains('"%~dp0management\Manage-RustServer.ps1"') -and
@@ -628,14 +630,32 @@ Write-Host 'Custom map wipe scope checks passed.'
     try {
         Install-Launchers $root $mgr
         Require (Test-ManagementCurrent $root $mgr) 'Fresh copy reported stale.'
+        if ([Environment]::OSVersion.Platform -ne 'Win32NT') { function Get-OpenLaunchers {} }
         Set-Content -LiteralPath "$root/management/windows/Lifecycle.ps1" -Value 'old'
         Require (-not (Test-ManagementCurrent $root $mgr)) 'Stale copy missed.'
         $answer = 'no'
         Reject { Update-Management $root $mgr 'rustserver' }
         $answer = 'UPGRADE rustserver'
+        [IO.File]::WriteAllText("$root/StartServer.bat",'launcher from an older version')
         Update-Management $root $mgr 'rustserver'
         Require (Test-ManagementCurrent $root $mgr) 'Upgrade incomplete.'
+        Require ([IO.File]::ReadAllText("$root/StartServer.bat").Contains(' start -InstallRoot')) 'Old launcher not replaced.'
+        $kept = @(Get-ChildItem -LiteralPath $root -Recurse -Filter 'StartServer.bat' | Where-Object { $_.Directory.Name -like 'management-previous-*' })
+        Require ($kept.Count -eq 1) 'Old launcher not kept.'
         Require (@(Get-ChildItem -LiteralPath $root -Directory -Filter 'management-previous-*').Count -eq 1) 'Old scripts not kept.'
+        # A late failure puts back exactly what was there, and an open launcher window blocks the upgrade.
+        [IO.File]::WriteAllText("$root/StartServer.bat",'older launcher')
+        Remove-Item -LiteralPath "$root/StopServer.bat"
+        Set-Content -LiteralPath "$root/management/windows/Lifecycle.ps1" -Value 'old'
+        $real = ${function:Install-Launchers}
+        function Install-Launchers($Root,$Manager) { & $real $Root $Manager; throw 'late failure' }
+        Start-Sleep -Milliseconds 5
+        Reject { Update-Management $root $mgr 'rustserver' }
+        Require ([IO.File]::ReadAllText("$root/StartServer.bat") -ceq 'older launcher') 'Launcher not restored.'
+        Require (-not (Test-Path -LiteralPath "$root/StopServer.bat")) 'New launcher left behind.'
+        Require (-not (Test-ManagementCurrent $root $mgr)) 'Old scripts not restored.'
+        function Get-OpenLaunchers { 'window' }
+        Reject { Update-Management $root $mgr 'rustserver' }
     } finally { Remove-Item -LiteralPath $root -Recurse -Force }
 }
 Write-Host 'Management upgrade checks passed.'
@@ -702,7 +722,11 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
         function Get-ScheduledTask {}
         function New-ScheduledTaskTrigger([switch]$Daily,$At) { return 'daily' }
         function New-ScheduledTaskPrincipal($UserId,$LogonType,$RunLevel) { Require ($RunLevel -eq 'Limited') 'Task elevation'; return 'limited' }
+        function Get-PolicyArgument { '-ExecutionPolicy RemoteSigned ' }
         function New-ScheduledTaskAction($Execute,$Argument) {
+            Require ($Argument.StartsWith('-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ')) 'Task lost the script setting'
+            $state.Execute = $Execute
+            $state.Argument = $Argument
             Require ($Argument.Contains(' due -InstallRoot "') -and $Argument.Contains($root)) 'Bad task action'
             return 'due'
         }
@@ -710,6 +734,7 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
         function Register-ScheduledTask($TaskName,$Action,$Principal,$Trigger,$Settings) {
             Require ($Action -eq 'due' -and $Principal -eq 'limited' -and $Settings -eq 'IgnoreNew') 'Bad task'
             $state.Registered = $true
+            $state.Name = $TaskName
         }
         function Read-Host($Prompt) { return $answers.Dequeue() }
         $root = Join-Path $PSScriptRoot ('Schedule ' + [guid]::NewGuid())
@@ -733,7 +758,81 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
             $answers.Enqueue('PAUSE')
             Set-WipeSchedule $conf $manager
             Require (-not (Get-Content -LiteralPath $plan -Raw | ConvertFrom-Json).Enabled) 'Plan remained active'
+            function Get-ScheduledTask { [pscustomobject]@{TaskName=$state.Name; State='Ready'
+                Actions=@([pscustomobject]@{Execute=$state.Execute; Arguments=$state.Argument})} }
+            foreach ($arguments in @($state.Argument,$state.Argument.Replace('-ExecutionPolicy RemoteSigned ',''))) {
+                $state.Argument = $arguments
+                $answers.Enqueue('')
+                Set-WipeSchedule $conf $manager
+            }
+            $state.Argument = '-File something-else.ps1'
+            Reject { Set-WipeSchedule $conf $manager }
         } finally { Remove-Item -LiteralPath $root -Recurse -Force }
     }
     Write-Host 'Simulated scheduler registration passed.'
+}
+
+& {
+    . "$PSScriptRoot/../windows/Common.ps1"
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    $policy = @{}
+    function Get-ExecutionPolicy { param([switch]$List)
+        foreach ($scope in 'MachinePolicy','UserPolicy','Process','CurrentUser','LocalMachine') {
+            $value = if ($policy.ContainsKey($scope)) { $policy[$scope] } else { 'Undefined' }
+            [pscustomobject]@{Scope=$scope; ExecutionPolicy=$value}
+        }
+    }
+    $probe = (Get-PolicyProbe) -replace '; exit ','; '
+    Require ((Get-PolicyArgument) -ceq '-ExecutionPolicy RemoteSigned ') 'Default policy not accommodated.'
+    Require ((Invoke-Expression $probe) -eq 0) 'Launcher check missed the default.'
+    foreach ($scope in 'MachinePolicy','UserPolicy','CurrentUser','LocalMachine') {
+        foreach ($value in 'Restricted','AllSigned','RemoteSigned') {
+            $policy.Clear(); $policy[$scope] = $value
+            Require ((Get-PolicyArgument) -ceq '') "Overrode $scope $value"
+            Require ((Invoke-Expression $probe) -ne 0) "Launcher would override $scope $value"
+        }
+    }
+    $policy.Clear(); $policy.Process = 'RemoteSigned'
+    Require ((Get-PolicyArgument) -ceq '-ExecutionPolicy RemoteSigned ') 'Own launcher hid the default from tasks.'
+    Require ((Invoke-Expression $probe) -ne 0) 'Launcher would override the calling session.'
+    $known = @(Get-KnownTaskArguments '-File "a.ps1" due')
+    $saved = $env:PSExecutionPolicyPreference
+    try {
+        $env:PSExecutionPolicyPreference = 'RemoteSigned'
+        $task = @('powershell','-NoProfile','-NonInteractive')
+        $policy.Clear(); Assert-TaskPolicy $task
+        foreach ($value in 'Restricted','AllSigned') {
+            $policy.Clear(); $policy.LocalMachine = $value
+            Reject { Assert-TaskPolicy $task }
+            Assert-TaskPolicy @('powershell','-NoProfile')
+            $policy.CurrentUser = 'RemoteSigned'; Assert-TaskPolicy $task
+        }
+    } finally { $env:PSExecutionPolicyPreference = $saved }
+    Require ($known.Count -eq 2 -and $known -ccontains '-NoProfile -NonInteractive -File "a.ps1" due') 'Existing tasks stranded.'
+    if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+        # The real command the launchers run, under whatever this host has configured.
+        Remove-Item Function:Get-ExecutionPolicy
+        $configured = @(Get-ExecutionPolicy -List | Where-Object { $_.ExecutionPolicy -ne 'Undefined' }).Count
+        & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command (Get-PolicyProbe)
+        Require ($LASTEXITCODE -eq $configured) 'Native policy check disagrees with the host.'
+        # Force the default branch in a real launcher and confirm the manager receives the setting.
+        $root = Join-Path $PSScriptRoot ('Policy ' + [guid]::NewGuid())
+        New-Item -ItemType Directory -Path $root | Out-Null
+        function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing file.' }
+        try {
+            Install-Launchers $root (Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1')
+            $start = Join-Path $root 'StartServer.bat'
+            [IO.File]::WriteAllText($start,[IO.File]::ReadAllText($start).Replace((Get-PolicyProbe),'exit 0'),[Text.Encoding]::ASCII)
+            Set-Content -LiteralPath "$root/management/Manage-RustServer.ps1" -Encoding ASCII -Value 'if ($env:PSExecutionPolicyPreference -ne "RemoteSigned") { exit 1 }'
+            & $env:ComSpec /d /c "`"$start`" <nul" | Out-Null
+            Require ($LASTEXITCODE -eq 0) 'Launcher did not pass the setting on.'
+            $window = Start-Process -FilePath $env:ComSpec -ArgumentList '/d /c "ping -n 30 127.0.0.1 >nul & rem StartServer.bat"' -PassThru -WindowStyle Hidden
+            try {
+                Start-Sleep -Seconds 1
+                Require (@(Get-OpenLaunchers).Count -ge 1) 'Open launcher window not found.'
+            } finally { & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $window.Id | Out-Null }
+        } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+        $global:LASTEXITCODE = 0
+    }
+    Write-Host 'Default execution policy tests passed.'
 }
