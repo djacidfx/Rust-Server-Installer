@@ -1181,6 +1181,8 @@ def run_due(c):
     print('Scheduled wipe attempt', plan, flush=True)
     state = run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT, capture_output=True, text=True).stdout.strip()
     require(state in ('active', 'inactive'), 'Inspect the service before retrying manually.')
+    # The wipe would be refused, so say so while the server is still running.
+    check_credentials(GAME / 'server' / c['identity'] / 'cfg/server.cfg')
     if state == 'active':
         control('stop', c)
     run('systemctl', 'is-enabled', '--quiet', WIPE_UNIT + '.timer')
