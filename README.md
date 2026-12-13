@@ -76,6 +76,12 @@ WildCat Studio keeps the installer free. If it saves you time, you can [buy the 
 
 ---
 
+## 🧩 Modded Rust servers: plugins, frameworks, and guides
+
+Want to run a modded server? The [modded server setup guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Modded-Server-Setup) covers choosing Oxide/uMod or Carbon during installation, checking framework compatibility, and verifying the first plugin. Browse [free and paid plugin sources](https://github.com/djacidfx/Rust-Server-Installer/wiki/Plugin-Marketplaces), follow the [plugin installation walkthrough](https://github.com/djacidfx/Rust-Server-Installer/wiki/Installing-and-Configuring-Plugins), and learn [permissions and commands](https://github.com/djacidfx/Rust-Server-Installer/wiki/Plugin-Permissions-and-Commands).
+
+**Important:** Framework compatibility and installer automation are version-dependent. The original Windows installer has framework selection; the modern Windows/Ubuntu wizard remains under development. A paid plugin is not an immunity charm against Rust updates.
+
 ## 📚 Administrator Wiki
 
 **New to hosting a Rust server?** Start with the [complete Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki) for guided Windows and Ubuntu documentation, server configuration, networking, administrator permissions, backups, wipes, maintenance, and troubleshooting. The Wiki includes a navigation sidebar and footer, with clear labels for functionality that is still under active development.
