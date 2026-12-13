@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','upgrade')]
     [string]$Action = 'menu',
     [string]$Scope,
     [string]$Role,
@@ -62,10 +62,14 @@ if ($Action -eq 'logs') {
 $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
 try {
     Require ((Get-Content -Raw -LiteralPath $secret) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Check private server.cfg.'
+    if ($Action -notin @('upgrade','status','snapshots','verify','admins','check','list')) {
+        Require (Test-ManagementCurrent $InstallRoot $PSCommandPath) 'The installed management scripts differ from this package. Run upgrade first.'
+    }
     if ($Action -in @('start','restart')) {
-        Assert-Isolated $c @(Get-Installations (Split-Path $InstallRoot))
+        Assert-StartIsolated $c @(Get-Installations (Split-Path $InstallRoot))
     }
     switch ($Action) {
+        'upgrade' { Update-Management $InstallRoot $PSCommandPath $c.Identity }
         'list' { Show-Installations @(Get-Installations (Split-Path $InstallRoot)) }
         'export' {
             if (-not $Snapshot) { Get-SnapshotNames $InstallRoot; $Snapshot = Read-Host 'Backup timestamp' }
@@ -121,7 +125,9 @@ try {
         'backup' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
             New-IdentityBackup $InstallRoot $identityDir
-            Remove-OldSnapshots (Join-Path $InstallRoot 'backups') $c.BackupKeep
+            if (-not (Test-Path -LiteralPath (Get-SessionMarker $InstallRoot))) {
+                Remove-OldSnapshots (Join-Path $InstallRoot 'backups') $c.BackupKeep
+            }
         }
         'admin' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
