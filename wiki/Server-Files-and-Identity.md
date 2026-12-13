@@ -24,6 +24,10 @@ RustServer/
 
 Your actual installation may differ by OS, Rust version, framework, and hosting provider. Inspect it before running scripts.
 
+## Rust+ identity and player pairing
+
+The `companion.id` file is important Rust+ server identity state. Preserve it in backups, do not publish it, and do not reuse it on multiple live servers. Also preserve related player pairing/token state. See [Rust+ companion](Rust-Plus-and-Companion) and [Facepunch's server files guide](https://wiki.facepunch.com/rust/Getting-Started_w-Server).
+
 ## Critical concepts
 
 **Server identity:** The `server/<identity>/` namespace. Changing the identity can make the server appear to have started fresh even when old saves still exist under the previous identity.
