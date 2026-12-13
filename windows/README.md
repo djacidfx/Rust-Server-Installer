@@ -1,0 +1,18 @@
+# Windows vanilla trial
+
+Use a disposable Windows 11 x64 VM, a standard user, local NTFS storage, 20 GB or more free, internet and PowerShell 5.1 or later. This draft needs Windows qualification. Do not run Setup.bat or use existing live data.
+
+1. In File Explorer, open the trusted checkout, right-click in the folder and choose Open in Terminal. Use PowerShell without administrator privileges. If policy blocks scripts, ask your administrator to review them.
+2. Run `./Install-RustServer.ps1`. Press Enter for defaults. Stable is recommended. Staging is for testing. The optional owner has full control, so use only your own verified Steam64 ID. Check the summary before saying yes.
+3. Files go under LocalAppData in WildCatRustServer. The installer refuses existing folders, including partial installs. An optional -InstallRoot must be a fresh direct child of LocalAppData. Supply the same path to the manager. Keep install.log and all server data private.
+4. Run `./Manage-RustServer.ps1 start`. World generation can take minutes. When the ports are ready, press F1 in Rust on this PC and type `client.connect 127.0.0.1:28015`. Substitute your game port.
+5. Replace start with status or logs to inspect progress. Press Ctrl+C to stop following logs. For stop and restart, follow the prompt to save and quit in the server console. The manager waits up to five minutes and never force-kills. If there is no usable console, keep the VM isolated and record the failure.
+6. After stopping, use backup to create a SHA-256 checked copy of the identity under backups. It contains private RCON settings and player data. Keep the entire installation private. Automated recovery and updates are unavailable.
+
+For LAN access, have the PC administrator create a Windows Defender Firewall inbound port rule for UDP game and query only (defaults 28015 and 28017) on the Private profile. Keep RCON TCP 28016 local. Never disable the firewall. A timeout can leave Rust running. Check status and inspect server.log privately before retrying.
+
+## Windows acceptance checklist
+
+Run tests/windows.ps1 under Windows PowerShell 5.1 and PowerShell 7. In a clean VM verify runtime requirements, non-elevated NTFS ACL inheritance and access denial for a second user, folder names with spaces, existing folders and junctions, interrupted downloads and reruns. Check real Valve self-update and both branches, local RCON authentication from server.cfg, no secret in process listings or logs, game join, UDP rules, manual save/quit timing and persisted state after restart. Confirm concurrent manager invocations cannot overlap, backup file hashes match, and unrelated Rust processes are left alone. No Windows results have been established by Linux tests.
+
+The pinned archive hash in Common.ps1 is an observed hash of Valve's HTTPS bootstrap download, not a publisher signature. If it changes, stop and review the new package before changing the pin. No Steam or Rust binaries are included.

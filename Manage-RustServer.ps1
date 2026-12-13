@@ -1,74 +1,104 @@
 #Requires -Version 5.1
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory=$true,Position=0)]
-  [ValidateSet('start','stop','status','backup','update','logs')]
-  [string]$Action,
-  [string]$InstallRoot = "$env:ProgramData\WildCatRustServer"
+    [Parameter(Mandatory=$true,Position=0)]
+    [ValidateSet('start','stop','restart','status','backup','update','logs')]
+    [string]$Action,
+    [string]$InstallRoot = "$env:LOCALAPPDATA\WildCatRustServer"
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
+. "$PSScriptRoot/windows/Common.ps1"
+Assert-Root $InstallRoot
+Assert-Private $InstallRoot
 $cfgPath = Join-Path $InstallRoot 'server-config.json'
-if (-not (Test-Path -LiteralPath $cfgPath)) { throw "No installation found at $InstallRoot" }
+Assert-Private $cfgPath
 $c = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
-$gameDir=Join-Path $InstallRoot 'game'
-$exe=Join-Path $gameDir 'RustDedicated.exe'
-$secret=Join-Path $InstallRoot 'rcon-secret.txt'
-$pidFile=Join-Path $InstallRoot 'rust-server.pid'
-$logFile=Join-Path $InstallRoot 'server.log'
+Assert-Settings $c
+Require ($c.InstallRoot -eq $InstallRoot) 'Configuration belongs to another folder.'
+$gameDir = Join-Path $InstallRoot 'game'
+$exe = Join-Path $gameDir 'RustDedicated.exe'
+$server = Join-Path $gameDir 'server'
+$identityDir = Join-Path $server $c.Identity
+$cfg = Join-Path $identityDir 'cfg'
+$secret = Join-Path $cfg 'server.cfg'
+$logFile = Join-Path $InstallRoot 'server.log'
+foreach ($path in @($gameDir,$exe,$server,$identityDir,$cfg,$secret)) { Assert-Private $path }
+
 function Get-ServerProcess {
-  if (-not (Test-Path -LiteralPath $pidFile)) { return $null }
-  $serverPid = 0
-  if (-not [int]::TryParse((Get-Content -LiteralPath $pidFile -Raw).Trim(),[ref]$serverPid)) { return $null }
-  $p=Get-Process -Id $serverPid -ErrorAction SilentlyContinue
-  if ($null -eq $p -or $p.ProcessName -ne 'RustDedicated') { return $null }
-  return $p
+    $matchesHere = @(Get-CimInstance Win32_Process -Filter "Name='RustDedicated.exe'" | Where-Object {
+        Require (-not [string]::IsNullOrEmpty($_.ExecutablePath)) 'Cannot verify a running server. Check Task Manager.'
+        $_.ExecutablePath -eq $exe
+    })
+    Require ($matchesHere.Count -le 1) 'Multiple servers detected in this folder.'
+    if ($matchesHere.Count) {
+        $process = Get-Process -Id $matchesHere[0].ProcessId
+        Require ($process.Path -eq $exe) 'Process changed. Try again.'
+        return $process
+    }
 }
-switch ($Action) {
-  'status' {
-    $p=Get-ServerProcess
-    if ($p) { Write-Host "Running PID $($p.Id)" } else { Write-Host 'Not running' }
-  }
-  'logs' {
-    if (Test-Path -LiteralPath $logFile) { Get-Content -LiteralPath $logFile -Tail 100 -Wait } else { Write-Host 'No log file yet.' }
-  }
-  'start' {
-    if (Get-ServerProcess) { throw 'Server already running.' }
-    if (-not (Test-Path -LiteralPath $exe)) { throw 'RustDedicated.exe is missing.' }
-    if (-not (Test-Path -LiteralPath $secret)) { throw 'RCON credential is missing.' }
-    $password=(Get-Content -LiteralPath $secret -Raw).Trim()
-    $args=@('-batchmode','-nographics','-logfile', $logFile,
-      '+server.port',[string]$c.GamePort,'+server.queryport',[string]$c.QueryPort,
-      '+server.level','Procedural Map','+server.seed',[string]$c.Seed,
-      '+server.worldsize',[string]$c.WorldSize,'+server.maxplayers',[string]$c.MaxPlayers,
-      '+server.hostname',[string]$c.Hostname,'+server.identity',[string]$c.Identity,
-      '+rcon.ip','127.0.0.1','+rcon.port',[string]$c.RconPort,
-      '+rcon.password',$password,'+rcon.web','1')
-    # Note: RCON password is passed in process arguments; do not allow untrusted local users.
-    $p=Start-Process -FilePath $exe -WorkingDirectory $gameDir -ArgumentList $args -PassThru
-    Set-Content -LiteralPath $pidFile -Value $p.Id -Encoding ASCII
-    Start-Sleep -Seconds 5
-    if ($p.HasExited) { throw "Server exited early ($($p.ExitCode)); inspect $logFile" }
-    Write-Host "Started PID $($p.Id). Startup and world generation can take several minutes."
-  }
-  'stop' {
-    $p=Get-ServerProcess
-    if (-not $p) { Write-Host 'Already stopped.'; break }
-    Write-Warning 'Graceful RCON save/quit is not yet implemented. Do not use forced stop for a production server.'
-    throw 'Safe stop is not yet implemented. Use the server console to save and quit.'
-  }
-  'backup' {
-    if (Get-ServerProcess) { throw 'Stop the server gracefully before backing up.' }
-    $source=Join-Path $gameDir 'server'
-    if (-not (Test-Path -LiteralPath $source)) { throw 'No server data directory found.' }
-    $dest=Join-Path $InstallRoot ('backups\'+(Get-Date -Format 'yyyyMMdd-HHmmss'))
-    New-Item -ItemType Directory -Force -Path $dest | Out-Null
-    Copy-Item -LiteralPath $source -Destination $dest -Recurse -Force
-    Copy-Item -LiteralPath $cfgPath -Destination $dest
-    Write-Host "Backup created at $dest. Verify it before relying on it."
-  }
-  'update' {
-    if (Get-ServerProcess) { throw 'Stop the server gracefully before updating.' }
-    throw 'Automated update requires verified backup/rollback and is not yet implemented.'
-  }
+
+function Test-Listening($Process) {
+    $tcp = @(Get-NetTCPConnection -State Listen | Where-Object {
+        $_.OwningProcess -eq $Process.Id -and $_.LocalPort -eq $c.RconPort
+    })
+    foreach ($listener in $tcp) {
+        Require ($listener.LocalAddress -eq '127.0.0.1') 'Unexpected RCON address. Shut down at the console.'
+    }
+    $udp = @(Get-NetUDPEndpoint | Where-Object { $_.OwningProcess -eq $Process.Id } |
+        Select-Object -ExpandProperty LocalPort)
+    return ($tcp.Count -eq 1 -and $c.GamePort -in $udp -and $c.QueryPort -in $udp)
 }
+
+function Start-Game {
+    Require ($null -eq (Get-ServerProcess)) 'Already running.'
+    $line = Get-LaunchLine $c $logFile
+    $p = Start-Process -FilePath $exe -WorkingDirectory $gameDir -ArgumentList $line -PassThru
+    for ($attempt=0; $attempt -lt 180; $attempt++) {
+        Start-Sleep -Seconds 5
+        Require (-not $p.HasExited) 'Exited during startup. Inspect server.log privately.'
+        if (Test-Listening $p) {
+            Write-Host "Listening. Try client.connect 127.0.0.1:$($c.GamePort) from Rust on this PC."
+            return
+        }
+    }
+    throw 'Startup unconfirmed. Check status and logs. The process may still be running.'
+}
+
+function Stop-Game {
+    $p = Get-ServerProcess
+    if (-not $p) { Write-Host 'Already stopped.'; return }
+    Write-Host 'In the Rust server console enter server.save, wait for confirmation, then enter quit.'
+    Require ($p.WaitForExit(300000)) 'Still running. No forced shutdown attempted.'
+    Require ($p.ExitCode -eq 0) 'Abnormal exit. Check the save before restarting.'
+}
+
+if ($Action -eq 'logs') {
+    Assert-Private $logFile
+    Get-Content -LiteralPath $logFile -Tail 100 -Wait
+    return
+}
+$lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
+try {
+    Require ((Get-Content -Raw -LiteralPath $secret) -cmatch '\Arcon.password "[a-f0-9]{64}"\r?\n\z') 'Check private server.cfg.'
+    switch ($Action) {
+        'status' {
+            $p = Get-ServerProcess
+            if ($p) { Write-Host "Running PID $($p.Id), ports ready = $(Test-Listening $p)" }
+            else { Write-Host 'Stopped' }
+        }
+        'start' { Start-Game }
+        'stop' { Stop-Game }
+        'restart' { Stop-Game; Start-Game }
+        'backup' {
+            Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            $folder = Join-Path $InstallRoot 'backups'
+            if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
+            Assert-Private $folder
+            $dest = Join-Path $folder (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
+            Save-Snapshot $identityDir $dest
+            Write-Host "Verified private identity backup in $dest"
+        }
+        'update' { throw 'Updates disabled pending verified rollback.' }
+    }
+} finally { $lock.Dispose() }
