@@ -1,0 +1,17 @@
+name: Ubuntu vanilla
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          bash -n ubuntu-install.sh
+          shellcheck ubuntu-install.sh
+          python3 -B -m unittest discover -s tests -v
+          sed "s|/usr/local/bin/rustctl|$PWD/ubuntu/rustctl.py|" ubuntu/rust-dedicated.service > "$RUNNER_TEMP/rust-dedicated.service"
+          systemd-analyze verify "$RUNNER_TEMP/rust-dedicated.service"
