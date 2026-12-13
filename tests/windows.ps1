@@ -51,7 +51,7 @@ Write-Host 'Windows portable regression checks passed.'
     $logFile = Join-Path $root 'server.log'
     $world = Join-Path $identityDir 'proceduralmap.3500.1337.291.sav'
     $marker = Get-SessionMarker $root
-    $fake = [pscustomobject]@{Id=42; Handle=1; HasExited=$false; ExitCode=0; Clean=$true; OnExit={}}
+    $fake = [pscustomobject]@{Id=42; Handle=1; HasExited=$false; ExitCode=0; Clean=$true; OnExit={}; ExitTime=[datetime]::Now.AddSeconds(2)}
     $fake | Add-Member ScriptMethod WaitForExit { param($timeout) & $this.OnExit; return $this.Clean }
     function Write-World([string]$Path,[int]$Offset=1) {
         Set-Content -LiteralPath $Path -Value 'world'
@@ -98,6 +98,17 @@ Write-Host 'Windows portable regression checks passed.'
         Reject { Start-Game }
         $fake.HasExited = $false
 
+        # A cancelled start after an unverified run leaves every backup alone.
+        & {
+            $made = [Collections.Generic.List[string]]::new()
+            function New-IdentityBackup { param($Root,$Source) $made.Add('backup') }
+            $c.BackupBeforeStart = $true
+            $answer = 'no'
+            Reject { Start-Game 3>$null }
+            Require ($made.Count -eq 0) 'Backed up before the start was approved.'
+            $c.BackupBeforeStart = $false
+        }
+
         function Get-ServerProcess { return $fake }
         # A clean exit code alone proves nothing, and neither do records from before the request.
         Write-World $world -3600
@@ -113,7 +124,11 @@ Write-Host 'Windows portable regression checks passed.'
         Reject { Stop-Game }
         $fake.OnExit = { Set-Content -LiteralPath $logFile -Value '' ; Write-World $world }
         Reject { Stop-Game }
+        # A save long before the exit, for example an early autosave, is not enough.
         $fake.OnExit = $goodSave
+        $fake.ExitTime = [datetime]::Now.AddSeconds(120)
+        Reject { Stop-Game }
+        $fake.ExitTime = [datetime]::Now.AddSeconds(2)
         $fake.Clean = $false
         Reject { Stop-Game }
         $fake.Clean = $true
@@ -412,6 +427,16 @@ Write-Host 'Management launcher tests passed.'
         $two = New-Fixture 'Two' 'rustserver2' 28025
         $all = @(Get-Installations $base)
         Require ($all.Count -eq 2) 'Wrong inventory.'
+        foreach ($odd in @('{}','[]','5','null','')) {
+            Set-Content -LiteralPath "$base/unrelated-app/server-config.json" -Value $odd
+            Require (@(Get-Installations $base).Count -eq 2) "Unrelated settings file broke the inventory: $odd"
+        }
+        $same = @{InstallRoot="$base/Copy"; Identity='rustserver'; GamePort=28015; RconPort=28016; QueryPort=28017}
+        $live = @()
+        function Get-CimInstance { param($ClassName,$Filter) foreach ($path in $live) { [pscustomobject]@{ExecutablePath=$path} } }
+        Assert-StartIsolated $same $all 3>$null
+        $live = @(Join-Path $one 'game\RustDedicated.exe')
+        Reject { Assert-StartIsolated $same $all 3>$null }
         $next = Get-FreeDefaults $all
         Require ($next.Identity -ceq 'rustserver3' -and $next.GamePort -eq '28035') 'Wrong free defaults.'
         Require ((Get-FreeDefaults @()).GamePort -eq '28015') 'Wrong first default.'
@@ -459,12 +484,16 @@ Write-Host 'Management launcher tests passed.'
         Reject { Export-Snapshot $one 'rustserver' $names[5] "$one/backups" }
         Export-Snapshot $one 'rustserver' $names[5] $away 3>$null
         $export = Join-Path $away "rustserver-$($names[5])"
-        Reject { Import-Snapshot $one 'rustserver' $export }
         Reject { Import-Snapshot $two 'rustserver2' $export }
         Remove-Item -LiteralPath "$backups/$($names[5])" -Recurse -Force
+        Start-Sleep -Milliseconds 5
         Import-Snapshot $one 'rustserver' $export
-        $null = Test-Snapshot $backups $names[5]
-        Remove-Item -LiteralPath "$backups/$($names[5])" -Recurse -Force
+        $imported = @(Get-ChildItem -LiteralPath $backups -Directory | Where-Object Name -Match '^[0-9]{8}-' | Sort-Object Name | ForEach-Object Name)[-1]
+        Require ($imported -cgt $names[5]) 'Import not named by import time.'
+        $null = Test-Snapshot $backups $imported
+        Remove-OldSnapshots $backups 3 3>$null
+        Require (Test-Path -LiteralPath "$backups/$imported") 'Retention removed the import.'
+        Remove-Item -LiteralPath "$backups/$imported" -Recurse -Force
         Add-Content -LiteralPath "$export/data/cfg/server.cfg" -Value 'tampered'
         Reject { Import-Snapshot $one 'rustserver' $export }
         Require ((Get-Tree $two) -ceq $untouched) 'Unselected server changed.'
@@ -534,8 +563,10 @@ foreach ($url in @('http://a.test/x.map','https://a.test/x.zip','https://a.test/
         Require ((Get-Content "$live/server/rustserver/world.sav") -eq 'world') 'World lost.'
         New-Item -ItemType Directory -Path "$live/oxide/plugins" | Out-Null
         Set-Content -LiteralPath "$live/oxide/plugins/Mine.cs" -Value 'plugin'
+        Set-Content -LiteralPath "$live/RustDedicated_Data/Managed/Oxide.Ext.Mine.dll" -Value 'extension'
         Switch-Game $root $c UPDATE 3>$null
         Require ((Get-InstalledFramework $live) -ceq 'oxide' -and (Test-Path -LiteralPath "$live/oxide/plugins/Mine.cs")) 'Update lost framework or plugins.'
+        Require (Test-Path -LiteralPath "$live/RustDedicated_Data/Managed/Oxide.Ext.Mine.dll") 'Update lost an added extension.'
         Switch-Game $root $c UPDATE none
         Require ((Get-InstalledFramework $live) -ceq 'none') 'Framework not removed.'
         $answer = 'ROLLBACK rustserver'
@@ -565,6 +596,49 @@ Write-Host 'Framework integrity, extraction, update and map checks passed.'
     Require ($report -match 'used by process 7' -and $report -match 'Query UDP 28017: free' -and $report -match 'Block it') 'Stopped report'
 }
 Write-Host 'Network report checks passed.'
+
+& {
+    . "$PSScriptRoot/../windows/Maintenance.ps1"
+    function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing path' }
+    function Read-Host { param($Prompt) return 'WIPE map rustserver' }
+    function Get-ServerProcess {}
+    $root = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())
+    $live = Join-Path $root 'game/server/rustserver'
+    $conf = $c.Clone()
+    $conf.MapUrl = 'https://maps.example.test/files/island.map'
+    try {
+        New-Item -ItemType Directory -Path "$live/cfg" | Out-Null
+        foreach ($name in @('island.291.sav','island.291.sav.1','other.291.sav','proceduralmap.3500.1337.291.sav')) {
+            Set-Content -LiteralPath "$live/$name" -Value 'world'
+        }
+        Reset-World $conf $live $root 'map' *>$null
+        Require (-not (Test-Path -LiteralPath "$live/island.291.sav") -and -not (Test-Path -LiteralPath "$live/island.291.sav.1")) 'Current map save kept.'
+        Require ((Test-Path -LiteralPath "$live/other.291.sav") -and (Test-Path -LiteralPath "$live/proceduralmap.3500.1337.291.sav")) 'Wiped another world.'
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Custom map wipe scope checks passed.'
+
+& {
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing file' }
+    function Get-ServerProcess {}
+    function Read-Host { param($Prompt) return $answer }
+    $root = Join-Path $PSScriptRoot ('Upgrade ' + [guid]::NewGuid())
+    $mgr = Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1'
+    try {
+        Install-Launchers $root $mgr
+        Require (Test-ManagementCurrent $root $mgr) 'Fresh copy reported stale.'
+        Set-Content -LiteralPath "$root/management/windows/Lifecycle.ps1" -Value 'old'
+        Require (-not (Test-ManagementCurrent $root $mgr)) 'Stale copy missed.'
+        $answer = 'no'
+        Reject { Update-Management $root $mgr 'rustserver' }
+        $answer = 'UPGRADE rustserver'
+        Update-Management $root $mgr 'rustserver'
+        Require (Test-ManagementCurrent $root $mgr) 'Upgrade incomplete.'
+        Require (@(Get-ChildItem -LiteralPath $root -Directory -Filter 'management-previous-*').Count -eq 1) 'Old scripts not kept.'
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Management upgrade checks passed.'
 
 if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     # Compiles the helper and checks that it refuses a process that is not the expected server.

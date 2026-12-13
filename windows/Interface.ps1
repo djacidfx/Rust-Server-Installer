@@ -29,7 +29,7 @@ function Show-Support([bool]$Success,[bool]$Interactive) {
 
 function Show-Management([string]$Root,[string]$Manager) {
     $options = @('start','stop','restart','status','logs','backup','snapshots','verify','restore',
-                 'update','rollback','admins','admin','remove','wipe','check','Support WildCat Studio','Help','schedule','startup','edit','launchers','Open Administrator Handbook','wipes','confirm','list','export','import','framework','map','diagnose')
+                 'update','rollback','admins','admin','remove','wipe','check','Support WildCat Studio','Help','schedule','startup','edit','launchers','Open Administrator Handbook','wipes','confirm','list','export','import','framework','map','diagnose','upgrade')
     while ($true) {
         Write-Host "$Product | $Root"
         for ($i=0; $i -lt $options.Count; $i++) {
@@ -68,6 +68,49 @@ function Open-Handbook {
     }
 }
 
+function Get-ManagementFiles([string]$Source) {
+    $files = @('Manage-RustServer.ps1','windows/Common.ps1','windows/Interface.ps1',
+        'windows/Maintenance.ps1','windows/Lifecycle.ps1','windows/Update.ps1',
+        'windows/ConsoleCommand.ps1','windows/Frameworks.ps1','windows/Diagnostics.ps1')
+    $book = 'Rust_Server_Administrator_Handbook.html'
+    if (Test-Path -LiteralPath (Join-Path $Source $book)) { $files += $book }
+    return $files
+}
+
+# False when this package is newer or different from the copy the launchers and tasks run.
+function Test-ManagementCurrent([string]$Root,[string]$Manager) {
+    $source = Split-Path $Manager
+    $tools = Join-Path $Root 'management'
+    if (-not (Test-Path -LiteralPath $tools) -or
+        [IO.Path]::GetFullPath($source) -eq [IO.Path]::GetFullPath($tools)) { return $true }
+    foreach ($file in Get-ManagementFiles $source) {
+        $installed = Join-Path $tools $file
+        if (-not (Test-Path -LiteralPath $installed) -or
+            (Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath (Join-Path $source $file)).Hash) { return $false }
+    }
+    return $true
+}
+
+function Update-Management([string]$Root,[string]$Manager,[string]$Identity) {
+    if (Test-ManagementCurrent $Root $Manager) {
+        Write-Host 'Nothing to upgrade. Run this from the newer installer package.'
+        return
+    }
+    Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+    Write-Host 'Replaces the management scripts that launchers and scheduled tasks run. The old copy is kept.'
+    Require ((Read-Host "Type UPGRADE $Identity") -ceq "UPGRADE $Identity") 'Cancelled.'
+    $tools = Join-Path $Root 'management'
+    $previous = Join-Path $Root ('management-previous-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    [IO.Directory]::Move($tools,$previous)
+    try { Install-Launchers $Root $Manager }
+    catch {
+        if (Test-Path -LiteralPath $tools) { [IO.Directory]::Move($tools,"$previous-incomplete") }
+        [IO.Directory]::Move($previous,$tools)
+        throw
+    }
+    Write-Host "Upgraded. Previous scripts are in $previous"
+}
+
 function Install-Launchers([string]$Root,[string]$Manager) {
     $source = Split-Path $Manager
     $tools = Join-Path $Root 'management'
@@ -75,12 +118,7 @@ function Install-Launchers([string]$Root,[string]$Manager) {
         if (-not (Test-Path -LiteralPath $dir)) { [IO.Directory]::CreateDirectory($dir) | Out-Null }
         Assert-Private $dir
     }
-    $files = @('Manage-RustServer.ps1','windows/Common.ps1','windows/Interface.ps1',
-        'windows/Maintenance.ps1','windows/Lifecycle.ps1','windows/Update.ps1',
-        'windows/ConsoleCommand.ps1','windows/Frameworks.ps1','windows/Diagnostics.ps1')
-    $book = 'Rust_Server_Administrator_Handbook.html'
-    if (Test-Path -LiteralPath (Join-Path $source $book)) { $files += $book }
-    foreach ($file in $files) {
+    foreach ($file in Get-ManagementFiles $source) {
         $src = Join-Path $source $file
         $dest = Join-Path $tools $file
         if (-not (Test-Path -LiteralPath $dest)) { [IO.File]::Copy($src,$dest,$false) }

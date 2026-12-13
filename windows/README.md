@@ -18,7 +18,7 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 | Action | What to expect |
 |---|---|
 | start, status, logs | Start checks the server's actual executable and UDP listeners. Logs follows recent output until Ctrl+C. If startup times out, check status before retrying. |
-| stop, restart | In the game server console enter `server.save`, wait for `Saving complete`, then enter `quit`. Management reports success only when the log records a new save and the world file was rewritten after the request. It waits five minutes and never forces termination. |
+| stop, restart | In the game server console enter `server.save`, wait for `Saving complete`, then enter `quit`. Enter `quit` within 30 seconds of the save. Management reports success only when the log records a new save after your request and the world file was rewritten no more than 30 seconds before exit. An automatic save can satisfy this. It waits five minutes and never forces termination. |
 | confirm | Use after a crash, a closed console window, a restart of Windows or a failed stop. Check the world first. Until you confirm, wipes, updates and rollback are blocked and start asks for confirmation, so sign-in startup does not relaunch. Backup and restore stay available. |
 | edit | Stop first. Review the name, description, player limit and bind address. APPLY retains a copy of the previous settings. |
 | admins, admin, remove | Review roles. While stopped, add a limited moderator with `./Manage-RustServer.ps1 admin -Role moderatorid -SteamId YOUR_STEAM64_ID`. Use ownerid only for trusted operators. Removing a role requires confirmation and backup. |
@@ -45,6 +45,10 @@ Each server is its own folder directly under LocalAppData, with separate setting
 ## Retention and off-machine copies
 
 Choose `edit` to keep the newest 3 to 999 backups, or 0 to keep all (the default). Old copies are removed only after a new explicit, scheduled or pre-start backup. Damaged and unfinished copies are never removed. `export -Snapshot TIMESTAMP -Destination FOLDER` writes a verified copy, for example to an external disk. `import -Destination EXPORTED_FOLDER` brings it back for `restore`. Exports contain private credentials.
+
+## Upgrading the management scripts
+
+Launchers and scheduled tasks run the copy kept in the server folder. After downloading a newer package, open it, choose Manage and run `upgrade` with the server stopped. Until then the newer package refuses to start or change that server. The old scripts are kept beside the new ones.
 
 ## Typed console commands (experimental)
 
