@@ -25,6 +25,7 @@ function Test-Listening($Process) {
 
 function Start-Game {
     Require ($null -eq (Get-ServerProcess)) 'Already running.'
+    if ($c.BackupBeforeStart -eq $true) { New-IdentityBackup $InstallRoot $identityDir }
     $line = Get-LaunchLine $c $logFile
     $p = Start-Process -FilePath $exe -WorkingDirectory $gameDir -ArgumentList $line -PassThru
     for ($attempt=0; $attempt -lt 180; $attempt++) {

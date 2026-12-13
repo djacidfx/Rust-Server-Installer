@@ -48,6 +48,7 @@ $config = [ordered]@{
   WorldSize=[int]$world; MaxPlayers=[int]$players; GamePort=[int]$gamePort
   QueryPort=[int]$queryPort; RconPort=[int]$rconPort; Branch=$branch
 }
+$config.BackupBeforeStart = AskYes 'Verify a local backup before each managed start? Copies accumulate until manually archived.'
 Assert-Settings $config
 $owner = (Read-Host 'Owner Steam64 ID (optional)').Trim()
 Require ($owner -cmatch '\A(7656119[0-9]{10})?\z') 'Invalid Steam64 ID.'
@@ -82,9 +83,7 @@ Assert-Private $cfg
 $secretPath = Join-Path $cfg 'server.cfg'
 Set-Content -LiteralPath $secretPath -Value ('rcon.password "' + $password + '"') -Encoding ASCII
 Assert-Private $secretPath
-if ($owner) {
-  Set-Content -LiteralPath (Join-Path $cfg 'users.cfg') -Value ('ownerid ' + $owner + ' "" ""') -Encoding ASCII
-}
+if ($owner) { Add-ServerAdmin $cfg 'ownerid' $owner }
 $configPath = Join-Path $InstallRoot 'server-config.json'
 $config | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
 Write-Host 'Installed. Start with .\Manage-RustServer.ps1 start in this window.'

@@ -2,8 +2,10 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory=$true,Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin')]
     [string]$Action,
+    [string]$Role,
+    [string]$SteamId,
     [string]$Snapshot,
     [string]$InstallRoot = "$env:LOCALAPPDATA\WildCatRustServer"
 )
@@ -50,12 +52,11 @@ try {
         'restart' { Stop-Game; Start-Game }
         'backup' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
-            $folder = Join-Path $InstallRoot 'backups'
-            if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
-            Assert-Private $folder
-            $dest = Join-Path $folder (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
-            Save-Snapshot $identityDir $dest
-            Write-Host "Verified private identity backup in $dest"
+            New-IdentityBackup $InstallRoot $identityDir
+        }
+        'admin' {
+            Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Add-ServerAdmin $cfg $Role $SteamId
         }
         'restore' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'

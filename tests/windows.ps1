@@ -8,7 +8,7 @@ function Reject([scriptblock]$Check) {
     try { & $Check } catch { return }
     throw 'Expected rejection.'
 }
-$c = @{Identity='rustserver'; Hostname='São Paulo!'; GamePort=28015; QueryPort=28017;
+$c = @{BackupBeforeStart=$false; Identity='rustserver'; Hostname='São Paulo!'; GamePort=28015; QueryPort=28017;
     RconPort=28016; Seed=1337; WorldSize=3500; MaxPlayers=50; Branch='stable'}
 $line = Get-LaunchLine $c 'C:\Test Path\log.txt'
 Require ($line.Contains('"São Paulo!"') -and $line.Contains('"C:\Test Path\log.txt"') -and
@@ -62,6 +62,12 @@ Write-Host 'Windows portable regression checks passed.'
     }
     $address = '127.0.0.1'
     Start-Game
+    $InstallRoot = 'mock'
+    $identityDir = 'mock'
+    function New-IdentityBackup { param($Root,$Source) throw 'Storage full' }
+    $c.BackupBeforeStart = $true
+    Reject { Start-Game }
+    $c.BackupBeforeStart = $false
     $address = '0.0.0.0'
     Reject { Start-Game }
     $fake.HasExited = $true
@@ -153,3 +159,20 @@ Write-Host 'Simulated Windows update and rollback checks passed.'
     Reject { Assert-RuntimeInstaller "$PSScriptRoot/windows.ps1" }
 }
 Write-Host 'Simulated runtime detection, refusal and corrupt package checks passed.'
+
+& {
+    function Assert-Private { param($Path) Require (Test-Path -LiteralPath $Path) 'Missing file.' }
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    try {
+        New-Item -Type Directory -Path "$tmp/cfg" | Out-Null
+        Add-ServerAdmin "$tmp/cfg" 'ownerid' '76561198000000001'
+        Add-ServerAdmin "$tmp/cfg" 'moderatorid' '76561198000000002'
+        Add-ServerAdmin "$tmp/cfg" 'moderatorid' '76561198000000002'
+        Reject { Add-ServerAdmin "$tmp/cfg" 'ownerid' '76561198000000002' }
+        Reject { Add-ServerAdmin "$tmp/cfg" 'ownerid' 'invalid' }
+        Require (@(Get-Content "$tmp/cfg/users.cfg").Count -eq 2) 'Admin records lost or duplicated.'
+        New-IdentityBackup $tmp "$tmp/cfg"
+        Require (@(Get-ChildItem "$tmp/backups").Count -eq 1) 'Automatic snapshot missing.'
+    } finally { Remove-Item -LiteralPath $tmp -Recurse -Force }
+}
+Write-Host 'Admin and backup checks passed.'

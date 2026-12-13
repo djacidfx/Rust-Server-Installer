@@ -151,3 +151,37 @@ function Restore-Snapshot([string]$Live,[string]$Folder,[string]$Name,[string]$I
     }
     Write-Host "Restored. Previous data retained at $old"
 }
+
+function Add-ServerAdmin([string]$Directory,[string]$Role,[string]$SteamId) {
+    Require ($Role -cin @('ownerid','moderatorid')) 'Choose ownerid or moderatorid.'
+    Require ($SteamId -cmatch '\A7656119[0-9]{10}\z') 'Invalid Steam64 ID.'
+    $users = Join-Path $Directory 'users.cfg'
+    $exists = Test-Path -LiteralPath $users
+    $text = ''
+    $encoding = [Text.UTF8Encoding]::new($false,$true)
+    if ($exists) {
+        Assert-Private $users
+        $text = $encoding.GetString([IO.File]::ReadAllBytes($users))
+        foreach ($line in ($text.TrimStart([char]0xfeff) -split '\r?\n')) {
+            if ($line -match ('^\s*(ownerid|moderatorid)\s+"?' + $SteamId + '"?(\s|$)')) {
+                Require ($Matches[1] -eq $Role) 'Already assigned another role.'
+                return
+            }
+        }
+        if ($text.Length -and -not $text.EndsWith("`n")) { $text += "`r`n" }
+    }
+    $temp = Join-Path $Directory ([guid]::NewGuid().ToString())
+    $text += $Role + ' ' + $SteamId + ' "" ""' + "`r`n"
+    [IO.File]::WriteAllText($temp,$text,$encoding)
+    if ($exists) { [IO.File]::Replace($temp,$users,($temp + '.previous')) }
+    else { [IO.File]::Move($temp,$users) }
+}
+
+function New-IdentityBackup([string]$Root,[string]$Source) {
+    $folder = Join-Path $Root 'backups'
+    if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
+    Assert-Private $folder
+    $dest = Join-Path $folder (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
+    Save-Snapshot $Source $dest
+    Write-Host "Verified private identity backup in $dest"
+}
