@@ -279,7 +279,7 @@ def menu(c):
     choices = ['start', 'stop', 'restart', 'status', 'logs', 'backup', 'snapshots', 'verify',
                'restore', 'update', 'rollback', 'admins', 'admin', 'remove', 'wipe', 'startup',
                'Support WildCat Studio', 'Help', 'schedule', 'check', 'edit', 'launchers', 'Open Administrator Handbook', 'wipes',
-               'retention', 'export', 'import', 'instances']
+               'retention', 'export', 'import', 'instances', 'resume-pruning']
     while True:
         print(PRODUCT, c['hostname'], c['identity'], GAME, '| instance', NAME)
         for i, item in enumerate(choices, 1):
@@ -529,8 +529,11 @@ def serve(c, lock):
     conflicts(c)
     cfg = GAME / 'server' / c['identity'] / 'cfg' / 'server.cfg'
     check_credentials(cfg)
-    if SETTINGS.with_name('backup-before-start').exists():
-        backup(c['identity'], prune=True)
+    binary = GAME / 'RustDedicated'
+    require(binary.is_file() and not binary.is_symlink() and os.access(binary, os.X_OK),
+            'Missing executable RustDedicated.')
+    clean = ended_cleanly()
+    newest = backup(c['identity']) if SETTINGS.with_name('backup-before-start').exists() else None
     args = ['./RustDedicated', '-batchmode', '-nographics', '-logfile', '-',
             '+server.ip', c['ip'], '+app.port', '1-', '+server.saveinterval', '60',
             '+server.description', c['description'], '+server.level', 'Procedural Map', '+rcon.ip', '127.0.0.1',
@@ -540,6 +543,15 @@ def serve(c, lock):
     os.environ['LD_LIBRARY_PATH'] = str(GAME)
     os.environ['SSL_CERT_FILE'] = '/etc/ssl/certs/ca-certificates.crt'
     os.set_inheritable(lock.fileno(), True)
+    record_launch()
+    # Pruning comes last, so a launch refused above never removes anything.
+    if newest:
+        try:
+            available(c)
+        except (OSError, ValueError):
+            print('Retention skipped, nothing removed: a game port is already in use.')
+        else:
+            apply_retention(c['identity'], newest, clean)
     os.execv(args[0], args)
 
 
@@ -584,6 +596,7 @@ def backup(identity, prune=False):
     print('Verified local snapshot', name)
     if prune:
         apply_retention(identity, name)
+    return name
 
 
 def verify(identity, name):
@@ -606,14 +619,47 @@ def retention():
     return int(value)
 
 
-def apply_retention(identity, newest):
-    """Run only after `newest` verified. Anything doubtful is kept."""
+# Written at each launch and removed only by a stop with a confirmed save, or by the operator.
+def unclean_marker():
+    return HOME / 'unclean-run'
+
+
+def ended_cleanly():
+    return not os.path.lexists(unclean_marker())
+
+
+def record_launch():
+    fd = os.open(unclean_marker(), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    directory = os.open(HOME, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def pruning_paused():
+    return ('the last run did not end with a confirmed save. Check the world, then complete a normal run '
+            f'ended by {command()} stop, or run {command()} resume-pruning.')
+
+
+def apply_retention(identity, newest, clean=None):
+    """Run only after `newest` verified. Anything doubtful is kept.
+
+    `clean` describes the run before this backup; by default the marker is read now.
+    """
     try:
         keep = retention()
     except (OSError, ValueError) as error:
         print('Retention skipped, nothing removed:', error)
         return
     if keep is None:
+        return
+    if not (ended_cleanly() if clean is None else clean):
+        print('Retention skipped, nothing removed:', pruning_paused())
         return
     kept = 1
     for item in sorted(BACKUPS.iterdir(), key=lambda p: p.name, reverse=True):
@@ -649,6 +695,8 @@ def set_retention(c):
         current = 'invalid, nothing is removed'
     print('Snapshot retention:', current)
     print('Applies after manual, daily and before-launch backups. Damaged or incomplete copies are never removed.')
+    if not ended_cleanly():
+        print('Pruning is paused:', pruning_paused())
     value = input(f'Newest verified snapshots to keep ({KEEP_MINIMUM} or more), off, or Enter to cancel: ').strip()
     if not value:
         return
@@ -1144,6 +1192,41 @@ def run_due(c):
     print('Scheduled maintenance finished.')
 
 
+def invocation():
+    return run('systemctl', 'show', UNIT, '-p', 'InvocationID', '--value',
+               capture_output=True, text=True).stdout.strip()
+
+
+def stop_server():
+    """Stop, and record a clean end only when one run saved and then exited successfully."""
+    saved = None
+    if subprocess.run(['systemctl', 'is-active', '--quiet', UNIT]).returncode == 0:
+        saved = invocation()
+        wait_for_save()
+        if invocation() != saved:
+            saved = None
+    run('systemctl', 'stop', UNIT)
+    if saved:
+        result = run('systemctl', 'show', UNIT, '-p', 'ActiveState,Result',
+                     capture_output=True, text=True).stdout.split()
+        if sorted(result) == ['ActiveState=inactive', 'Result=success']:
+            unclean_marker().unlink(missing_ok=True)
+
+
+def resume_pruning(c):
+    if ended_cleanly():
+        print('Pruning is not paused.')
+        return
+    require(run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT,
+                capture_output=True, text=True).stdout.strip() in ('inactive', 'failed'),
+            'Stop the server first.')
+    print('The last run did not end with a confirmed save. Verify the world and your snapshots first.')
+    print('With retention on, later backups will permanently delete older verified snapshots.')
+    phrase = f"RESUME PRUNING {c['identity']}"
+    require(input(f'Type {phrase} to confirm: ') == phrase, 'Cancelled.')
+    unclean_marker().unlink(missing_ok=True)
+
+
 def control(action, c):
     if action == 'wipes':
         wipe_menu(c)
@@ -1162,6 +1245,8 @@ def control(action, c):
         edit_settings(c)
     elif action == 'retention':
         set_retention(c)
+    elif action == 'resume-pruning':
+        resume_pruning(c)
     elif action == 'startup':
         if opt_in('Enable startup at boot?'):
             run('systemctl', 'enable', UNIT)
@@ -1212,9 +1297,7 @@ def control(action, c):
             print('Direct commands for this server start with:', command())
     else:
         if action in ('stop', 'restart'):
-            if subprocess.run(['systemctl', 'is-active', '--quiet', UNIT]).returncode == 0:
-                wait_for_save()
-            run('systemctl', 'stop', UNIT)
+            stop_server()
         if action in ('start', 'restart'):
             conflicts(c)
             available(c)
@@ -1254,7 +1337,7 @@ def main(*argv):
     c = read_settings(SETTINGS)
     if not args and action == 'support':
         return visit(SUPPORT)
-    if action in ('start', 'stop', 'restart', 'status', 'logs', 'finish', 'startup', 'installed', 'edit', 'schedule', 'launchers', 'wipes', 'due', 'retention') and not args:
+    if action in ('start', 'stop', 'restart', 'status', 'logs', 'finish', 'startup', 'installed', 'edit', 'schedule', 'launchers', 'wipes', 'due', 'retention', 'resume-pruning') and not args:
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         if action in ('logs', 'status'):
             return control(action, c)
@@ -1345,7 +1428,7 @@ def offline(c, action, args, approved=False):
             add_admin(GAME / 'server' / identity / 'cfg', *args)
         else:
             sys.exit('Usage: rustctl [--instance NAME] instances|start|stop|restart|status|logs|update|rollback|'
-                     'backup|retention|verify ID|restore ID|export ID DIRECTORY|import FOLDER|admin ROLE ID')
+                     'backup|retention|resume-pruning|verify ID|restore ID|export ID DIRECTORY|import FOLDER|admin ROLE ID')
 
 
 if __name__ == '__main__':

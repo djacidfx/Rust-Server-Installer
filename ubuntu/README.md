@@ -37,6 +37,8 @@ Every snapshot is kept unless you choose otherwise. `sudo rustctl retention` acc
 
 - Pruning runs only after a new backup has verified, and only for a manual backup, the daily timer or the before-launch backup. Restore, wipe, update, rollback and role removal make safety copies without removing anything.
 - Only folders named like a snapshot ID that pass verification are counted or removed. Damaged, incomplete, renamed or unexpected folders are kept and reported, and you decide what to do with them.
+- Nothing is pruned after a run that did not end cleanly. Every launch marks the run as unfinished, and only `rustctl stop` or `restart` (including a scheduled wipe's stop) clears it, after a new save is confirmed and the service exits successfully. A crash, automatic restart, host reboot, power loss or plain `systemctl stop` leaves it in place, so before-launch, manual and daily backups keep every snapshot and say why. They still use disk space.
+- To resume sooner, check the world and snapshots, stop the server, run `sudo rustctl resume-pruning` and type `RESUME PRUNING IDENTITY`.
 - The snapshot just made is never removed. Older safety copies and imported snapshots are ordinary snapshots and age out by the date in their name. Restore an imported snapshot before making further backups.
 - Each pruning pass rereads every snapshot, so a large history slows backups and launches.
 

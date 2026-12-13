@@ -768,3 +768,110 @@ echo "Success! App '258550' fully installed."
         self.assertTrue((self.disk / name / 'manifest.json').is_file())
         with self.assertRaises(ValueError):
             r.main('--instance', 'second', 'export', name, str(self.disk))
+
+    def crashed_history(self):
+        """Five snapshots, retention of three and before-launch backups on the second instance."""
+        r.select('second')
+        for _ in range(4):
+            r.backup('second')
+        self.keep('3')
+        r.SETTINGS.with_name('backup-before-start').touch()
+        return self.snapshots()
+
+    def launch(self, c=None):
+        with patch.object(os, 'execv') as execv, patch.object(r, 'available'), (r.HOME / '.lock').open('a') as lock:
+            r.serve(c or self.configs['second'], lock)
+            execv.assert_called_once()
+
+    def stop(self, active=True, invocations=('a', 'a'), shown='Result=success\nActiveState=inactive', save=None):
+        ids = iter(invocations)
+
+        def run(*args, **kwargs):
+            out = next(ids) if 'InvocationID' in args else shown
+            return SimpleNamespace(stdout=out + '\n')
+
+        with patch.object(r, 'run', side_effect=run), patch.object(r, 'wait_for_save', side_effect=save), patch.object(
+                r.subprocess, 'run', return_value=SimpleNamespace(returncode=0 if active else 3)):
+            r.control('stop', self.configs['second'])
+
+    def test_crash_restarts_never_prune(self):
+        original = self.crashed_history()
+        r.record_launch()
+        for _ in range(5):
+            self.launch()
+        with self.as_account():
+            r.main('--instance', 'second', 'backup')
+            r.main('--instance', 'second', 'scheduled')
+        self.assertEqual(self.snapshots()[:5], original)
+        self.assertEqual(len(self.snapshots()), 12)
+        self.assertIn('did not end with a confirmed save', self.output.getvalue())
+        self.assertIn('sudo rustctl --instance second resume-pruning', self.output.getvalue())
+
+    def test_first_launch_after_a_clean_stop_prunes_but_the_next_does_not(self):
+        self.crashed_history()
+        self.launch()
+        self.assertEqual(len(self.snapshots()), 3)
+        self.assertFalse(r.ended_cleanly())
+        self.launch()
+        self.assertEqual(len(self.snapshots()), 4)
+        self.stop()
+        self.assertTrue(r.ended_cleanly())
+        self.launch()
+        self.assertEqual(len(self.snapshots()), 3)
+
+    def test_only_a_confirmed_successful_stop_clears_the_marker(self):
+        self.crashed_history()
+        r.record_launch()
+        for case in (dict(active=False), dict(invocations=('a', 'b')),
+                     dict(shown='Result=exit-code\nActiveState=failed'),
+                     dict(shown='Result=timeout\nActiveState=inactive'),
+                     dict(shown='Result=success\nActiveState=deactivating')):
+            self.stop(**case)
+            self.assertFalse(r.ended_cleanly(), case)
+        for error in (ValueError('No new save'), KeyboardInterrupt()):
+            with self.assertRaises(type(error)):
+                self.stop(save=error)
+            self.assertFalse(r.ended_cleanly())
+        self.stop()
+        self.assertTrue(r.ended_cleanly())
+
+    def test_resume_pruning_is_typed_and_needs_a_stopped_server(self):
+        self.crashed_history()
+        r.record_launch()
+        c = self.configs['second']
+        with patch.object(r, 'run') as run:
+            run.return_value.stdout = 'active\n'
+            with self.assertRaises(ValueError):
+                r.control('resume-pruning', c)
+            run.return_value.stdout = 'failed\n'
+            with self.answer('yes'), self.assertRaises(ValueError):
+                r.control('resume-pruning', c)
+            self.assertFalse(r.ended_cleanly())
+            with self.answer('RESUME PRUNING second'):
+                r.control('resume-pruning', c)
+        self.assertTrue(r.ended_cleanly())
+        r.backup('second', prune=True)
+        self.assertEqual(len(self.snapshots()), 3)
+
+    def test_refused_or_doomed_launch_prunes_nothing(self):
+        original = self.crashed_history()
+        c = self.configs['second']
+        with patch.object(os, 'execv') as execv:
+            with self.assertRaises(ValueError):
+                r.serve(dict(c, port='28015'), None)
+            binary = r.GAME / 'RustDedicated'
+            binary.chmod(0o600)
+            with self.assertRaises(ValueError):
+                r.serve(c, None)
+            binary.chmod(0o700)
+            cfg = r.GAME / 'server/second/cfg/server.cfg'
+            cfg.chmod(0o644)
+            with self.assertRaises(ValueError):
+                r.serve(c, None)
+            cfg.chmod(0o600)
+            execv.assert_not_called()
+            self.assertEqual(self.snapshots(), original)
+            with patch.object(r, 'available', side_effect=OSError), (r.HOME / '.lock').open('a') as lock:
+                r.serve(c, lock)
+        self.assertEqual(self.snapshots()[:5], original)
+        self.assertEqual(len(self.snapshots()), 6)

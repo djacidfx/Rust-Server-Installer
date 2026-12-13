@@ -101,7 +101,9 @@ if runuser -u rust-second -- test -r /opt/rustserver/game; then exit 1; fi
 rustctl start
 systemctl is-active --quiet rust-dedicated
 rustctl --instance second stop
+test ! -e /opt/rustserver-instances/second/unclean-run
 rustctl stop
+test ! -e /opt/rustserver/unclean-run
 before=$(default_state)
 printf '3\nKEEP 3 second\n' | rustctl --instance second retention
 for _ in 1 2 3 4; do rustctl --instance second backup; sleep 1; done
