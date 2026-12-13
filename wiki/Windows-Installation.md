@@ -22,6 +22,10 @@ The default branch contains the original Windows `Setup.bat`. A modernized Windo
 12. Open Rust, press **F1**, and connect locally with `client.connect localhost:28015` **only if** you kept game port 28015.
 13. For external players, follow [Networking & connections](Networking-and-Connections).
 
+## Want a modded server?
+
+At the framework-selection step, choose Oxide/uMod or Carbon only after verifying current Rust compatibility and the framework's official download instructions. **Confirm the framework loads successfully before installing plugins.** Follow the complete [modded server installation guide](Modded-Server-Setup), [plugin sources](Plugin-Marketplaces), and [plugin installation](Installing-and-Configuring-Plugins). The original script's framework download endpoints are not guaranteed to remain current.
+
 ## Generated launchers
 
 | File | Current purpose | Caution |
