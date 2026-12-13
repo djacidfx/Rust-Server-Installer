@@ -335,6 +335,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class Instances(unittest.TestCase):
+    def test_backup_refuses_an_edited_server_cfg(self):
+        r.select('second')
+        cfg = r.GAME / 'server/second/cfg/server.cfg'
+        cfg.write_text(cfg.read_text() + 'server.maxplayers 10\n')
+        before = self.snapshots()
+        with self.assertRaisesRegex(ValueError, 'server.cfg'):
+            r.backup('second', prune=True)
+        self.assertEqual(before, self.snapshots())
+        # Restore takes this safety copy, so a damaged live file can still be repaired.
+        self.assertNotIn(r.backup('second'), before)
+
     """The original installation and one named instance side by side in a temporary tree."""
 
     def setUp(self):

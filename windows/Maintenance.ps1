@@ -139,8 +139,9 @@ function Set-Maintenance([string]$Root,[string]$Script,[string]$Operation) {
     $existing = @(Get-ScheduledTask | Where-Object { $_.TaskName -eq $task })
     if ($existing.Count) {
         Require ($existing.Count -eq 1 -and $existing[0].Actions.Count -eq 1 -and
-            $existing[0].Actions[0].Execute -eq $program -and $existing[0].Actions[0].Arguments -cin @(Get-KnownTaskArguments $tail)) 'A different task already uses that name.'
+            $existing[0].Actions[0].Execute -in @(Get-KnownTaskPrograms) -and $existing[0].Actions[0].Arguments -cin @(Get-KnownTaskArguments $tail)) 'A different task already uses that name.'
         Show-TaskPolicyWarning $existing[0].Actions[0].Arguments
+        Show-TaskProgramWarning $existing[0].Actions[0].Execute
         if ((Read-Host "Type REMOVE to unregister $task") -ceq 'REMOVE') {
             Unregister-ScheduledTask -InputObject $existing[0] -Confirm:$false
         }
@@ -154,6 +155,7 @@ function Set-Maintenance([string]$Root,[string]$Script,[string]$Operation) {
         $trigger = New-ScheduledTaskTrigger -AtLogOn -User $identity.Name
     }
     Write-Host "Keep your trusted installer folder in place. Task $task"
+    Show-TaskPolicyNotice
     if ((Read-Host 'Type ENABLE to register this task') -cne 'ENABLE') { return }
     $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
     $action = New-ScheduledTaskAction -Execute $program -Argument $arguments
@@ -238,8 +240,9 @@ function Set-WipeSchedule($Config,[string]$Manager) {
     $existing = @(Get-ScheduledTask | Where-Object { $_.TaskName -eq $name })
     if ($existing.Count) {
         Require ($existing.Count -eq 1 -and $existing[0].Actions.Count -eq 1 -and
-            $existing[0].Actions[0].Execute -eq $program -and $existing[0].Actions[0].Arguments -cin @(Get-KnownTaskArguments $tail)) 'Different task. Review Task Scheduler.'
+            $existing[0].Actions[0].Execute -in @(Get-KnownTaskPrograms) -and $existing[0].Actions[0].Arguments -cin @(Get-KnownTaskArguments $tail)) 'Different task. Review Task Scheduler.'
         Show-TaskPolicyWarning $existing[0].Actions[0].Arguments
+        Show-TaskProgramWarning $existing[0].Actions[0].Execute
         Write-Host "Daily check task $($existing[0].State)"
     }
     $choice = Read-Host 'new, pause, resume, disable, history, next or Enter to cancel'
@@ -284,6 +287,7 @@ function Set-WipeSchedule($Config,[string]$Manager) {
     Write-Host "Next eligible time $day $($zone.Id) | $root | $($plan.Scope) | interval $($plan.Days) days (0 means monthly)"
     if ($choice -eq 'next') { return }
     $phrase = "SCHEDULE $($plan.Scope) $($plan.Identity)"
+    if (-not $existing.Count) { Show-TaskPolicyNotice }
     if ((Read-Host "Type $phrase to approve recurring wipes") -cne $phrase) { return }
     if (-not $existing.Count) {
         $trigger = New-ScheduledTaskTrigger -Daily -At ($now.Date.Add($time))

@@ -56,7 +56,7 @@ function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][st
         Assert-Private $previous
         Assert-Private $prior
         $expected = (Get-Content -Raw -LiteralPath (Join-Path $previous 'manifest.json')).Trim()
-        Require ((Get-SnapshotManifest $prior | ConvertTo-Json -Depth 100 -Compress) -ceq $expected) 'Damaged previous installation.'
+        Require (Test-ManifestMatch $expected (Get-SnapshotManifest $prior)) 'Damaged previous installation.'
     }
     Write-Host "$Mode replaces the entire $live directory. Rollback also returns saves to their earlier state."
     Require ((Read-Host "Type $Mode $identity") -ceq "$Mode $identity") 'Cancelled.'
@@ -72,7 +72,7 @@ function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][st
     New-Item -ItemType Directory -Path $work | Out-Null
     if ($Mode -eq 'ROLLBACK') {
         Copy-Item -LiteralPath $prior -Destination $stage -Force -Recurse
-        Require ((Get-SnapshotManifest $stage | ConvertTo-Json -Depth 100 -Compress) -ceq $expected) 'Rollback staging failed.'
+        Require (Test-ManifestMatch $expected (Get-SnapshotManifest $stage)) 'Rollback staging failed.'
     } else {
         New-Item -ItemType Directory -Path $stage | Out-Null
         Install-Game $Root $stage $Config

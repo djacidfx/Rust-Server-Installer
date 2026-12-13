@@ -496,6 +496,15 @@ Write-Host 'Management launcher tests passed.'
         Remove-OldSnapshots $backups 3 3>$null
         Require (Test-Path -LiteralPath "$backups/$imported") 'Retention removed the import.'
         Remove-Item -LiteralPath "$backups/$imported" -Recurse -Force
+        # The other PowerShell edition may have written the same manifest in another order and with escapes.
+        $stored = Get-Content -Raw -LiteralPath "$export/manifest.json" | ConvertFrom-Json
+        $reordered = [ordered]@{}
+        foreach ($property in @($stored.PSObject.Properties | Sort-Object Name -Descending)) { $reordered[$property.Name] = $property.Value }
+        Set-Content -LiteralPath "$export/manifest.json" -Encoding UTF8 -Value (
+            ($reordered | ConvertTo-Json -Depth 100).Replace('"cfg"','"c\u0066g"'))
+        Start-Sleep -Milliseconds 5
+        Import-Snapshot $one 'rustserver' $export
+        Remove-Item -LiteralPath (Join-Path $backups @(Get-ChildItem -LiteralPath $backups -Directory | Where-Object Name -Match '^[0-9]{8}-' | Sort-Object Name | ForEach-Object Name)[-1]) -Recurse -Force
         Add-Content -LiteralPath "$export/data/cfg/server.cfg" -Value 'tampered'
         Reject { Import-Snapshot $one 'rustserver' $export }
         Require ((Get-Tree $two) -ceq $untouched) 'Unselected server changed.'
@@ -765,6 +774,15 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
                 $answers.Enqueue('')
                 Set-WipeSchedule $conf $manager
             }
+            $state.Argument = $arguments
+            foreach ($program in @(Get-KnownTaskPrograms)) {
+                $state.Execute = $program
+                $answers.Enqueue('')
+                Set-WipeSchedule $conf $manager
+            }
+            $state.Execute = Join-Path $root 'other.exe'
+            Reject { Set-WipeSchedule $conf $manager }
+            $state.Execute = (Get-Process -Id $PID).Path
             $state.Argument = '-File something-else.ps1'
             Reject { Set-WipeSchedule $conf $manager }
         } finally { Remove-Item -LiteralPath $root -Recurse -Force }
@@ -782,19 +800,25 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
             [pscustomobject]@{Scope=$scope; ExecutionPolicy=$value}
         }
     }
-    $probe = (Get-PolicyProbe) -replace '; exit ','; '
+    $probe = [scriptblock]::Create(((Get-PolicyProbe) -replace '\bexit\b','return'))
     Require ((Get-PolicyArgument) -ceq '-ExecutionPolicy RemoteSigned ') 'Default policy not accommodated.'
-    Require ((Invoke-Expression $probe) -eq 0) 'Launcher check missed the default.'
+    Require ((& $probe) -eq 0) 'Launcher check missed the default.'
     foreach ($scope in 'MachinePolicy','UserPolicy','CurrentUser','LocalMachine') {
         foreach ($value in 'Restricted','AllSigned','RemoteSigned') {
             $policy.Clear(); $policy[$scope] = $value
             Require ((Get-PolicyArgument) -ceq '') "Overrode $scope $value"
-            Require ((Invoke-Expression $probe) -ne 0) "Launcher would override $scope $value"
+            $expected = if ($value -eq 'RemoteSigned') { 1 } else { 3 }
+            Require ((& $probe) -eq $expected) "Launcher misread $scope $value"
         }
     }
     $policy.Clear(); $policy.Process = 'RemoteSigned'
     Require ((Get-PolicyArgument) -ceq '-ExecutionPolicy RemoteSigned ') 'Own launcher hid the default from tasks.'
-    Require ((Invoke-Expression $probe) -ne 0) 'Launcher would override the calling session.'
+    Require ((& $probe) -ne 0) 'Launcher would override the calling session.'
+    Require (@(Get-KnownTaskPrograms) -contains (Get-Process -Id $PID).Path) 'Current PowerShell not accepted.'
+    if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+        Require (@(Get-KnownTaskPrograms | Where-Object { $_ -like '*WindowsPowerShell*powershell.exe' }).Count -ge 1 -and
+            @(Get-KnownTaskPrograms | Where-Object { $_ -like '*PowerShell\7\pwsh.exe' }).Count -ge 1) 'A PowerShell edition is missing.'
+    }
     $known = @(Get-KnownTaskArguments '-File "a.ps1" due')
     $saved = $env:PSExecutionPolicyPreference
     try {
@@ -812,9 +836,10 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
         # The real command the launchers run, under whatever this host has configured.
         Remove-Item Function:Get-ExecutionPolicy
-        $configured = @(Get-ExecutionPolicy -List | Where-Object { $_.ExecutionPolicy -ne 'Undefined' }).Count
+        $chosen = @(Get-ExecutionPolicy -List | Where-Object { $_.ExecutionPolicy -ne 'Undefined' })
+        $expected = if (-not $chosen.Count) { 0 } elseif ($chosen[0].ExecutionPolicy -in @('Restricted','AllSigned')) { 3 } else { 1 }
         & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -Command (Get-PolicyProbe)
-        Require ($LASTEXITCODE -eq $configured) 'Native policy check disagrees with the host.'
+        Require ($LASTEXITCODE -eq $expected) 'Native policy check disagrees with the host.'
         # Force the default branch in a real launcher and confirm the manager receives the setting.
         $root = Join-Path $PSScriptRoot ('Policy ' + [guid]::NewGuid())
         New-Item -ItemType Directory -Path $root | Out-Null
@@ -824,15 +849,61 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
             $start = Join-Path $root 'StartServer.bat'
             [IO.File]::WriteAllText($start,[IO.File]::ReadAllText($start).Replace((Get-PolicyProbe),'exit 0'),[Text.Encoding]::ASCII)
             Set-Content -LiteralPath "$root/management/Manage-RustServer.ps1" -Encoding ASCII -Value 'if ($env:PSExecutionPolicyPreference -ne "RemoteSigned") { exit 1 }'
-            & $env:ComSpec /d /c "`"$start`" <nul" | Out-Null
+            $said = (& $env:ComSpec /d /c "`"$start`" <nul" | Out-String)
             Require ($LASTEXITCODE -eq 0) 'Launcher did not pass the setting on.'
+            Require ($said.Contains('allowed for this window only')) 'The setting was applied silently.'
+            $blocked = [IO.File]::ReadAllText($start).Replace('-Command "exit 0"','-Command "exit 3"')
+            [IO.File]::WriteAllText($start,$blocked,[Text.Encoding]::ASCII)
+            $said = (& $env:ComSpec /d /c "`"$start`" <nul" | Out-String)
+            Require ($LASTEXITCODE -ne 0 -and $said.Contains('blocks these scripts')) 'A blocking setting was not explained.'
             $window = Start-Process -FilePath $env:ComSpec -ArgumentList '/d /c "ping -n 30 127.0.0.1 >nul & rem StartServer.bat"' -PassThru -WindowStyle Hidden
             try {
                 Start-Sleep -Seconds 1
                 Require (@(Get-OpenLaunchers).Count -ge 1) 'Open launcher window not found.'
             } finally { & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $window.Id | Out-Null }
         } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+        # The real Setup.bat beside a stand-in installer: announce, pause, then pass the setting on.
+        $root = Join-Path $PSScriptRoot ('Setup ' + [guid]::NewGuid())
+        New-Item -ItemType Directory -Path "$root/windows" | Out-Null
+        try {
+            $setup = Join-Path $root 'Setup.bat'
+            $text = [IO.File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot) 'Setup.bat'))
+            foreach ($name in 'windows/Common.ps1','Manage-RustServer.ps1') { Set-Content -LiteralPath "$root/$name" -Value '' }
+            Set-Content -LiteralPath "$root/Install-RustServer.ps1" -Encoding ASCII -Value '"policy=$env:PSExecutionPolicyPreference"'
+            foreach ($case in @(@(0,'allowed for this window only'),@(3,'blocks the installer'))) {
+                [IO.File]::WriteAllText($setup,$text.Replace((Get-PolicyProbe),"exit $($case[0])"),[Text.Encoding]::ASCII)
+                $said = (& $env:ComSpec /d /c "`"$setup`" <nul" | Out-String)
+                Require ($said.Contains($case[1])) "Setup did not explain case $($case[0])."
+                Require ($said.Contains('policy=RemoteSigned') -eq ($case[0] -eq 0)) "Setup applied the wrong setting in case $($case[0])."
+            }
+        } finally { Remove-Item -LiteralPath $root -Recurse -Force }
         $global:LASTEXITCODE = 0
     }
     Write-Host 'Default execution policy tests passed.'
+}
+
+& {
+    . "$PSScriptRoot/../windows/Common.ps1"
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    $manifest = [ordered]@{ 'b.txt'='22'; 'A.txt'='11'; cfg=[ordered]@{ 'x & y.cfg'='33' }; empty=[ordered]@{} }
+    $stored = '{"empty":{},"cfg":{"x \u0026 y.cfg":"33"},"A.txt":"11","b.txt":"22"}'
+    Require (Test-ManifestMatch $stored $manifest) 'Order or escaping changed the result.'
+    foreach ($bad in @($stored.Replace('"11"','"12"'),$stored.Replace('"empty":{},',''),$stored.Replace('"b.txt":"22"','"b.txt":"22","c":"1"'))) {
+        Require (-not (Test-ManifestMatch $bad $manifest)) "Difference missed: $bad"
+    }
+    Require (Test-ManifestMatch '{"Keys":"1"}' ([ordered]@{Keys='1'})) 'A single entry or a file named Keys broke the comparison.'
+    $setup = Join-Path (Split-Path $PSScriptRoot) 'Setup.bat'
+    Require ([IO.File]::ReadAllText($setup).Contains((Get-PolicyProbe))) 'Setup and launchers check the policy differently.'
+    $root = Join-Path $PSScriptRoot ('Revision ' + [guid]::NewGuid())
+    New-Item -ItemType Directory -Path "$root/management/windows" -Force | Out-Null
+    function Test-ManagementCurrent { $false }
+    function Get-ServerProcess {}
+    try {
+        Set-Content -LiteralPath "$root/management/windows/Common.ps1" -Value ('$ManagementRevision = ' + ($ManagementRevision + 1))
+        $message = ''
+        try { Update-Management $root (Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1') 'rustserver' }
+        catch { $message = $_.Exception.Message }
+        Require ($message.Contains('newer than this package')) 'Downgrade allowed.'
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+    Write-Host 'Manifest and revision tests passed.'
 }

@@ -12,7 +12,12 @@ set "ps=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set "ps=%ProgramFiles%\PowerShell\7\pwsh.exe"
 REM A new PC refuses scripts until a policy is chosen. Allow them for this window only, and never override a chosen policy.
 set "policy="
-"%ps%" -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; exit @(Get-ExecutionPolicy -List | Where-Object { $_.ExecutionPolicy -ne 'Undefined' }).Count" >nul 2>nul && set "policy=-ExecutionPolicy RemoteSigned"
+"%ps%" -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $c=@(Get-ExecutionPolicy -List | Where-Object { $_.ExecutionPolicy -ne 'Undefined' }); if (-not $c.Count) { exit 0 }; if ($c[0].ExecutionPolicy -in @('Restricted','AllSigned')) { exit 3 }; exit 1" >nul 2>nul
+set "check=%errorlevel%"
+if "%check%"=="0" set "policy=-ExecutionPolicy RemoteSigned"
+if "%check%"=="0" echo Windows has no script setting yet, so it would refuse the installer. Its own scripts will be allowed for this window only. Nothing on your PC is changed. To cancel, close this window.
+if "%check%"=="0" pause
+if "%check%"=="3" echo A script setting on this PC blocks the installer, and it is left in charge. See "Scripts are blocked" in windows\README.md, or ask your administrator.
 "%ps%" -NoProfile %policy% -File "%~dp0Install-RustServer.ps1"
 if errorlevel 1 goto failed
 pause
