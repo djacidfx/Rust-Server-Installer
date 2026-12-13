@@ -853,6 +853,21 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
                 Require (@(Get-OpenLaunchers).Count -ge 1) 'Open launcher window not found.'
             } finally { & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $window.Id | Out-Null }
         } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+        # The real Setup.bat beside a stand-in installer: announce, pause, then pass the setting on.
+        $root = Join-Path $PSScriptRoot ('Setup ' + [guid]::NewGuid())
+        New-Item -ItemType Directory -Path "$root/windows" | Out-Null
+        try {
+            $setup = Join-Path $root 'Setup.bat'
+            $text = [IO.File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot) 'Setup.bat'))
+            foreach ($name in 'windows/Common.ps1','Manage-RustServer.ps1') { Set-Content -LiteralPath "$root/$name" -Value '' }
+            Set-Content -LiteralPath "$root/Install-RustServer.ps1" -Encoding ASCII -Value '"policy=$env:PSExecutionPolicyPreference"'
+            foreach ($case in @(@(0,'allowed for this window only'),@(3,'blocks the installer'))) {
+                [IO.File]::WriteAllText($setup,$text.Replace((Get-PolicyProbe),"exit $($case[0])"),[Text.Encoding]::ASCII)
+                $said = (& $env:ComSpec /d /c "`"$setup`" <nul" | Out-String)
+                Require ($said.Contains($case[1])) "Setup did not explain case $($case[0])."
+                Require ($said.Contains('policy=RemoteSigned') -eq ($case[0] -eq 0)) "Setup applied the wrong setting in case $($case[0])."
+            }
+        } finally { Remove-Item -LiteralPath $root -Recurse -Force }
         $global:LASTEXITCODE = 0
     }
     Write-Host 'Default execution policy tests passed.'
