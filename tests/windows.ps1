@@ -295,6 +295,23 @@ Write-Host 'Admin and backup checks passed.'
         Reject { Install-Game $tmp $target $c }
         $header = 'MZ'
         Install-Game $tmp $target $c
+        # One retry after exit code 7, never more.
+        $script:codes = @()
+        function Invoke-Steam([string]$Program,[string[]]$Arguments,[string]$Log) {
+            Set-Content -LiteralPath $Log -Value $message
+            $script:calls++
+            return $script:codes[$script:calls - 1]
+        }
+        $script:calls = 0; $script:codes = @(7,0)
+        Install-Game $tmp $target $c
+        Require ($script:calls -eq 2) 'First-run retry missing.'
+        $script:calls = 0; $script:codes = @(7,7)
+        Reject { Install-Game $tmp $target $c }
+        Require ($script:calls -eq 2) 'Retried more than once.'
+        $script:calls = 0; $script:codes = @(5)
+        Reject { Install-Game $tmp $target $c }
+        Require ($script:calls -eq 1) 'Retried an unrelated failure.'
+        $script:calls = 0; $script:codes = @(0,0)
         $c.Branch = 'staging'
         Install-Game $tmp $target $c
     } finally { Remove-Item -LiteralPath $tmp -Recurse -Force }
