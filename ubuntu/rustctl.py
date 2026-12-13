@@ -145,30 +145,33 @@ def quip():
         print(paint('  ' + secrets.choice(QUIPS), 'quiet'), flush=True)
 
 
-def steam_progress(text):
-    """The last percentage SteamCMD itself reported, or None."""
-    found = [(stage.strip(), int(value)) for stage, value in
-             re.findall(r'Update state \(0x[0-9a-fA-F]+\) ([a-z ]+), progress: ([0-9]{1,3})', text) if int(value) <= 100]
-    return found[-1] if found else None
+def download_status(folder, seconds):
+    """What is really on disk so far, or None when it cannot be read."""
+    total = 0
+    try:
+        for parent, _, names in os.walk(folder, onerror=None):
+            for name in names:
+                with contextlib.suppress(OSError):
+                    total += os.lstat(os.path.join(parent, name)).st_size
+        if not os.path.isdir(folder):
+            return None
+    except OSError:
+        return None
+    return f'{total / 1024**3:.1f} GB on disk, {int(seconds) // 60} min {int(seconds) % 60:02} s elapsed'
 
 
 @contextlib.contextmanager
-def download_progress(log):
-    # Reads the log SteamCMD is already writing, so the download itself is unchanged.
+def download_progress(folder):
+    # Watches the folder SteamCMD is filling, so the download itself is unchanged.
     done = threading.Event()
 
     def watch():
-        shown = None
-        while not done.wait(2):
-            try:
-                with log.open('rb') as stream:
-                    stream.seek(max(0, stream.seek(0, os.SEEK_END) - 4096))
-                    latest = steam_progress(stream.read().decode('utf-8', 'replace'))
-            except OSError:
-                continue
-            if latest and latest != shown:
-                shown = latest
-                print(f'\r[INFO] SteamCMD {latest[0]} {latest[1]}%      ', end='', flush=True)
+        started, shown = time.monotonic(), False
+        while not done.wait(3):
+            status = download_status(folder, time.monotonic() - started)
+            if status:
+                shown = True
+                print(f'\r[INFO] SteamCMD is working: {status}   ', end='', flush=True)
         if shown:
             print()
 
@@ -667,7 +670,7 @@ def fetch(c, target):
     quip()
     log = HOME / 'install.log'
     require(not log.is_symlink(), 'Unexpected installer log link.')
-    with log.open('w') as out, download_progress(log):
+    with log.open('w') as out, download_progress(target):
         run(STEAM, '+force_install_dir', str(target), '+login', 'anonymous',
             '+app_update', '258550', *beta, 'validate', '+quit',
             stdout=out, stderr=subprocess.STDOUT, timeout=7200)

@@ -56,10 +56,41 @@ function Show-Quip {
     Write-Ui ('  ' + ($lines | Get-Random)) 'DarkGray'
 }
 
-# SteamCMD reports its own percentage. Nothing is shown until it does.
-function Get-SteamPercent([string]$Line) {
-    if ($Line -match 'Update state \(0x[0-9a-fA-F]+\) ([a-z ]+), progress: ([0-9]{1,3})(\.[0-9]+)?') {
-        $percent = [int]$Matches[2]
-        if ($percent -le 100) { return [pscustomobject]@{Stage=$Matches[1].Trim(); Percent=$percent} }
-    }
+# SteamCMD holds its piped output until it exits, so a long download is reported from the disk instead.
+function Get-DownloadStatus([string]$Folder,[timespan]$Elapsed) {
+    $bytes = [long]0
+    try {
+        foreach ($file in [IO.Directory]::EnumerateFiles($Folder,'*',[IO.SearchOption]::AllDirectories)) {
+            try { $bytes += ([IO.FileInfo]::new($file)).Length } catch {}
+        }
+    } catch { return $null }
+    return ('{0:0.0} GB on disk, {1:0} min {2:00} s elapsed' -f ($bytes/1GB),[Math]::Floor($Elapsed.TotalMinutes),$Elapsed.Seconds)
+}
+
+# Runs beside the download and only reads. Returns nothing when output is plain or redirected.
+function Start-DownloadReport([string]$Folder) {
+    if (Test-UiPlain) { return }
+    $report = [powershell]::Create()
+    [void]$report.AddScript({
+        param($Ui,$Folder,$Measure)
+        $status = [scriptblock]::Create($Measure)
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while ($true) {
+            Start-Sleep -Seconds 3
+            $text = & $status $Folder $clock.Elapsed
+            if ($text) { $Ui.WriteProgress(1,[Management.Automation.ProgressRecord]::new(1,'SteamCMD is working',$text)) }
+        }
+    }).AddArgument($Host.UI).AddArgument($Folder).AddArgument(${function:Get-DownloadStatus}.ToString())
+    [void]$report.BeginInvoke()
+    return $report
+}
+
+function Stop-DownloadReport($Report) {
+    if (-not $Report) { return }
+    try {
+        $Report.Stop()
+        $record = [Management.Automation.ProgressRecord]::new(1,'SteamCMD is working','done')
+        $record.RecordType = 'Completed'
+        $Host.UI.WriteProgress(1,$record)
+    } catch {} finally { $Report.Dispose() }
 }

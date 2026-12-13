@@ -407,17 +407,16 @@ Write-Host 'Support, menu and targeted wipe tests passed.'
         Require (-not ([IO.File]::ReadAllText("$PSScriptRoot/../$file") -cmatch '[^\x00-\x7F]')) "$file must stay ASCII for Windows PowerShell 5.1."
     }
 
-    Require ($null -eq (Get-SteamPercent 'Loading Steam API...OK')) 'Progress invented.'
-    Require ($null -eq (Get-SteamPercent ' Update state (0x61) downloading, progress: 912.00 (1 / 1)')) 'Impossible percentage accepted.'
-    $progress = Get-SteamPercent ' Update state (0x61) downloading, progress: 45.23 (123 / 456)'
-    Require ($progress.Percent -eq 45 -and $progress.Stage -ceq 'downloading') 'Progress not read.'
     . "$PSScriptRoot/../windows/Update.ps1"
     $folder = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
     try {
-        New-Item -ItemType Directory -Path $folder | Out-Null
-        Set-Content -LiteralPath "$folder/steam.ps1" -Value "' Update state (0x61) downloading, progress: 50.00 (1 / 2)'; 'last line'; exit 7"
+        New-Item -ItemType Directory -Path "$folder/game" | Out-Null
+        [IO.File]::WriteAllBytes("$folder/game/data.bin",[byte[]]::new(1024))
+        Require ((Get-DownloadStatus "$folder/game" ([timespan]::FromSeconds(65))) -cmatch '\A0[.,]0 GB on disk, 1 min 05 s elapsed\z') 'Wrong download status.'
+        Require ($null -eq (Get-DownloadStatus "$folder/missing" ([timespan]::Zero))) 'Status invented for a missing folder.'
+        Set-Content -LiteralPath "$folder/steam.ps1" -Value "'first line'; 'last line'; exit 7"
         $code = Invoke-Steam "$folder/steam.ps1" @() "$folder/install.log"
-        Require ($code -eq 7) 'Exit code lost while reading progress.'
+        Require ($code -eq 7) 'Exit code lost.'
         $log = @(Get-Content -LiteralPath "$folder/install.log")
         Require ($log.Count -eq 2 -and $log[1] -ceq 'last line') 'Download log changed.'
     } finally { Remove-Item -LiteralPath $folder -Recurse -Force }
