@@ -1,5 +1,7 @@
 function Invoke-Steam([string]$Program,[string[]]$Arguments,[string]$Log) {
-    $report = Start-DownloadReport (Join-Path (Split-Path $Log) 'game')
+    # Watch the folder SteamCMD was told to fill. An update downloads beside the live game.
+    $folder = $Arguments[[Array]::IndexOf($Arguments,'+force_install_dir') + 1]
+    $report = Start-DownloadReport $folder
     try {
         & $Program @Arguments | Out-File -LiteralPath $Log
         return $LASTEXITCODE

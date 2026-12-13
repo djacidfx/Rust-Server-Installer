@@ -415,7 +415,10 @@ Write-Host 'Support, menu and targeted wipe tests passed.'
         Require ((Get-DownloadStatus "$folder/game" ([timespan]::FromSeconds(65))) -cmatch '\A0[.,]0 GB on disk, 1 min 05 s elapsed\z') 'Wrong download status.'
         Require ($null -eq (Get-DownloadStatus "$folder/missing" ([timespan]::Zero))) 'Status invented for a missing folder.'
         Set-Content -LiteralPath "$folder/steam.ps1" -Value "'first line'; 'last line'; exit 7"
-        $code = Invoke-Steam "$folder/steam.ps1" @() "$folder/install.log"
+        function Start-DownloadReport($Folder) { $script:watched = $Folder }
+        function Stop-DownloadReport($Report) {}
+        $code = Invoke-Steam "$folder/steam.ps1" @('+force_install_dir',"$folder/staging",'+quit') "$folder/install.log"
+        Require ($script:watched -ceq "$folder/staging") 'The report watches the wrong folder.'
         Require ($code -eq 7) 'Exit code lost.'
         $log = @(Get-Content -LiteralPath "$folder/install.log")
         Require ($log.Count -eq 2 -and $log[1] -ceq 'last line') 'Download log changed.'
