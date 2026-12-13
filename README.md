@@ -13,7 +13,7 @@
 [![Issues](https://img.shields.io/github/issues/djacidfx/Rust-Server-Installer)](https://github.com/djacidfx/Rust-Server-Installer/issues)
 [![Stars](https://img.shields.io/github/stars/djacidfx/Rust-Server-Installer?style=flat)](https://github.com/djacidfx/Rust-Server-Installer/stargazers)
 
-**[Website](https://wildcatstudio.us/)** · **[Download](https://github.com/djacidfx/Rust-Server-Installer/releases)** · **[Report an issue](https://github.com/djacidfx/Rust-Server-Installer/issues)** · **[Support WildCat Studio](https://buymeacoffee.com/wildcatstudio)**
+**[📚 Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki)** · **[Website](https://wildcatstudio.us/)** · **[Download](https://github.com/djacidfx/Rust-Server-Installer/releases)** · **[Report an issue](https://github.com/djacidfx/Rust-Server-Installer/issues)** · **[Support WildCat Studio](https://buymeacoffee.com/wildcatstudio)**
 
 ---
 
@@ -75,6 +75,12 @@ Follow the [issue tracker](https://github.com/djacidfx/Rust-Server-Installer/iss
 WildCat Studio keeps the installer free. If it saves you time, you can [buy the developer a coffee](https://buymeacoffee.com/wildcatstudio). If it doesn't, [file a useful bug report](https://github.com/djacidfx/Rust-Server-Installer/issues). Both help; only one contains caffeine.
 
 ---
+
+## 📚 Administrator Wiki
+
+**New to hosting a Rust server?** Start with the [complete Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki) for guided Windows and Ubuntu documentation, server configuration, networking, administrator permissions, backups, wipes, maintenance, and troubleshooting. The Wiki includes a navigation sidebar and footer, with clear labels for functionality that is still under active development.
+
+> **A quick warning from your future self:** Read the [backup and recovery guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Backups-and-Recovery) before touching the [wipe guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Wipes-and-Scheduling). Your players will appreciate not losing three weeks of progress because someone clicked the exciting button.
 
 ## Overview
 
