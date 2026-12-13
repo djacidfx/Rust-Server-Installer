@@ -7,7 +7,7 @@
 - Use a computer you control, with administrative access when dependencies or services require it.
 - Ensure a stable internet connection to download SteamCMD and Rust Dedicated Server (Steam app **258550**).
 - Allow generous free disk space for downloads, worlds, logs, plugins, and **separate backups**.
-- Plan memory and CPU capacity for your target player count, map size, and mods. The README calls **8 GB RAM a starting budget for a small server**, not a guaranteed requirement.
+- Plan memory and CPU capacity for your target player count, map size, and mods. Facepunch's [official Rust server requirements](https://wiki.facepunch.com/rust/Creating-a-server) currently specify **12 GB free RAM** and **15 GB free disk**, with SSD/NVMe highly preferred. Large maps and modded servers need additional headroom; 12 GB free RAM is not a total-system-RAM recommendation.
 - Choose an installation directory that does not contain irreplaceable data.
 - Decide whether your server will be local-only, LAN, or public internet-facing.
 - Choose a server identity, hostname, world size/seed, player limit, and ports.
