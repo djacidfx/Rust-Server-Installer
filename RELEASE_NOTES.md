@@ -11,3 +11,5 @@ No production release or new version tag has been approved. The historical stand
 - The [support page](https://wildcatstudio.us/support/) is optional. The software is free.
 
 Before release require passing repository checks, independent acceptance on the exact integrated head, fresh platform and client walkthroughs, restore drills, provenance review and explicit owner approval.
+
+The complete folder now includes an offline HTML handbook and nine direct management commands per installed server. Ubuntu can coordinate shutdown and optional restart for approved scheduled resets. Windows scheduled resets require a stopped server and a signed-in account. Validate recovery with disposable files before enabling either schedule.

@@ -15,12 +15,12 @@ def git(*args):
 def build(output, ubuntu, windows):
     legacy = git('rev-parse', 'HEAD').decode().strip()
     sources = [
-        (legacy, ['README.md', 'LICENSE', 'Setup.bat', 'CONTRIBUTING.md', 'SECURITY.md',
+        (legacy, ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'Setup.bat', 'CONTRIBUTING.md', 'SECURITY.md',
                   'THIRD_PARTY.md', 'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/MIGRATION.md',
                   'docs/OPERATIONS.md', 'docs/EXTENSIONS.md']),
         (ubuntu, ['ubuntu-install.sh', 'ubuntu/README.md', 'tests/vm/README.md', 'ubuntu/rustctl.py',
                   'ubuntu/rust-dedicated.service', 'ubuntu/rust-offline-backup.service',
-                  'ubuntu/rust-offline-backup.timer']),
+                  'ubuntu/rust-offline-backup.timer', 'ubuntu/rust-wipe.timer', 'ubuntu/rust-wipe.service']),
         (windows, ['Install-RustServer.ps1', 'Manage-RustServer.ps1', 'windows/README.md',
                    'windows/Common.ps1', 'windows/Prerequisites.ps1', 'windows/Update.ps1',
                    'windows/Lifecycle.ps1', 'windows/Maintenance.ps1', 'windows/Interface.ps1'])

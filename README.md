@@ -1,5 +1,7 @@
 # Rust Server Installer
 
+**[Open the offline Administrator Handbook](Rust_Server_Administrator_Handbook.html)** · [Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki) · Save the HTML file and open it in a browser.
+
 **[WildCat Studio](https://wildcatstudio.us/)** · [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
 > [!IMPORTANT]
@@ -9,6 +11,13 @@
 [![Development preview](https://img.shields.io/badge/status-development_preview-orange)](RELEASE_NOTES.md)
 [![Windows](https://img.shields.io/badge/Windows-under_test-0078D4)](windows/README.md)
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-under_test-E95420)](ubuntu/README.md)
+
+## 📚 Administrator Wiki
+
+**New to hosting a Rust server?** Start with the [complete Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki) for guided Windows and Ubuntu documentation, server configuration, networking, administrator permissions, backups, wipes, maintenance, and troubleshooting. The Wiki includes a navigation sidebar and footer, with clear labels for functionality that is still under active development.
+
+> **A quick warning from your future self:** Read the [backup and recovery guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Backups-and-Recovery) before touching the [wipe guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Wipes-and-Scheduling). Your players will appreciate not losing three weeks of progress because someone clicked the exciting button.
+
 
 Set up a dedicated server for the multiplayer survival game Rust. The guided installer downloads the server through SteamCMD, helps you choose a world and gives you a menu for day-to-day administration.
 
