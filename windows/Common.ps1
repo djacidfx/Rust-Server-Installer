@@ -295,8 +295,9 @@ function Import-Snapshot([string]$Root,[string]$Identity,[string]$Source) {
         (Test-Path -LiteralPath $Source -PathType Container)) 'Choose an exported backup folder.'
     $item = Get-Item -LiteralPath $Source -Force
     Require (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'The source cannot be a link.'
-    Require ($item.Name -cmatch ('\A' + [regex]::Escape($Identity) + '-([0-9]{8}-[0-9]{6}-[0-9]{3})\z')) 'That export belongs to another server or was renamed.'
-    $name = $Matches[1]
+    Require ($item.Name -cmatch ('\A' + [regex]::Escape($Identity) + '-[0-9]{8}-[0-9]{6}-[0-9]{3}\z')) 'That export belongs to another server or was renamed.'
+    # Named by import time so retention does not treat a recovered copy as the oldest.
+    $name = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
     $data = Join-Path $item.FullName 'data'
     $expected = (Get-Content -Raw -LiteralPath (Join-Path $item.FullName 'manifest.json')).Trim()
     Require ((Get-SnapshotManifest $data | ConvertTo-Json -Depth 100 -Compress) -ceq $expected) 'Damaged export.'
@@ -323,7 +324,7 @@ function Get-Installations([string]$Base) {
             Require (-not $managed) "Cannot read the settings in $($dir.FullName). Repair them first."
             continue
         }
-        $names = @($data.PSObject.Properties.Name)
+        $names = if ($data -is [pscustomobject]) { @($data.PSObject.Properties | ForEach-Object Name) } else { @() }
         if (@('InstallRoot','Identity','GamePort','QueryPort','RconPort' | Where-Object { $_ -notin $names }).Count) {
             Require (-not $managed) "Incomplete settings in $($dir.FullName). Repair them first."
             continue
@@ -344,6 +345,18 @@ function Assert-Isolated($Config,[object[]]$Installations) {
         foreach ($port in @($other.GamePort,$other.QueryPort,$other.RconPort)) {
             Require ($port -notin $mine) "Port $port is reserved by $($other.Root)"
         }
+    }
+}
+
+# Older setups gave every folder the same defaults, so starting refuses only a live clash.
+function Assert-StartIsolated($Config,[object[]]$Installations) {
+    $mine = @([int]$Config.GamePort,[int]$Config.QueryPort,[int]$Config.RconPort)
+    $running = @(Get-CimInstance Win32_Process -Filter "Name='RustDedicated.exe'" | ForEach-Object ExecutablePath)
+    foreach ($other in $Installations) {
+        if (-not $other -or $other.Root -eq $Config.InstallRoot) { continue }
+        if (-not @(@($other.GamePort,$other.QueryPort,$other.RconPort) | Where-Object { $_ -in $mine }).Count) { continue }
+        Require ((Join-Path $other.Root 'game\RustDedicated.exe') -notin $running) "Stop the server in $($other.Root) first. It uses the same ports."
+        Write-Warning "The server in $($other.Root) uses the same ports. Only one of them can run at a time."
     }
 }
 

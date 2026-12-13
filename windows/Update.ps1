@@ -87,6 +87,17 @@ function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][st
                 Copy-Item -LiteralPath $plugins -Destination (Join-Path $stage $FrameworkSources[$Framework].Data) -Force -Recurse
             }
             Install-Framework $stage $work $release
+            # Extensions the administrator added sit beside the framework's own files.
+            $managed = 'RustDedicated_Data/Managed'
+            $current_dir = Join-Path $live $managed
+            if ($Framework -eq 'oxide' -and $current -eq 'oxide' -and (Test-Path -LiteralPath $current_dir)) {
+                foreach ($extension in Get-ChildItem -LiteralPath $current_dir -Filter 'Oxide.Ext.*.dll' -File) {
+                    $target_file = Join-Path (Join-Path $stage $managed) $extension.Name
+                    if (Test-Path -LiteralPath $target_file) { continue }
+                    Copy-Item -LiteralPath $extension.FullName -Destination $target_file
+                    Write-Warning "Carried your extension $($extension.Name). Check that it supports the new build."
+                }
+            }
         }
     }
     Require ((Get-SnapshotManifest $live | ConvertTo-Json -Depth 100 -Compress) -ceq $before) 'Installation changed.'

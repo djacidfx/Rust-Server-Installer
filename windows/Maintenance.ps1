@@ -28,7 +28,12 @@ function Reset-World($Config,[string]$Live,[string]$Root,[string]$Kind,[switch]$
     $id = $Config.Identity
     Require ($Live -eq (Join-Path $Root "game/server/$id")) 'Wrong identity.'
     $before = Get-SnapshotManifest $Live
-    $map = if (Get-MapUrl $Config) { '\.[0-9]+\.sav(\.[0-9]+)?\z' }
+    # Only saves named after the current map. Saves from other worlds stay.
+    $url = Get-MapUrl $Config
+    $map = if ($url) {
+        $level = [Uri]::UnescapeDataString([IO.Path]::GetFileNameWithoutExtension(([Uri]$url).AbsolutePath))
+        '(?i)^' + [regex]::Escape($level) + '(\.[0-9]+)+\.sav(\.[0-9]+)?\z'
+    }
         else { '^proceduralmap\.' + $Config.WorldSize + '\.' + $Config.Seed + '\.[0-9]+\.sav(\.[0-9]+)?\z' }
     $bp = '^player\.blueprints\.[0-9]+\.db(-wal|-shm|-journal)?\z'
     $names = @($before.Keys | Where-Object {
