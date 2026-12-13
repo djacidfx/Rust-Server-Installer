@@ -69,6 +69,7 @@ try {
     if ($Action -notin @('upgrade','status','snapshots','verify','admins','check','list','diagnose')) {
         Require (Test-ManagementCurrent $InstallRoot $PSCommandPath) 'The installed management scripts differ from this package. Run upgrade first.'
     }
+    if ($Action -in @('start','backup','due')) { Assert-TaskPolicy }
     if ($Action -in @('start','restart')) {
         Assert-StartIsolated $c @(Get-Installations (Split-Path $InstallRoot))
     }

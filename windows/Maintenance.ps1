@@ -140,6 +140,7 @@ function Set-Maintenance([string]$Root,[string]$Script,[string]$Operation) {
     if ($existing.Count) {
         Require ($existing.Count -eq 1 -and $existing[0].Actions.Count -eq 1 -and
             $existing[0].Actions[0].Execute -eq $program -and $existing[0].Actions[0].Arguments -cin @(Get-KnownTaskArguments $tail)) 'A different task already uses that name.'
+        Show-TaskPolicyWarning $existing[0].Actions[0].Arguments
         if ((Read-Host "Type REMOVE to unregister $task") -ceq 'REMOVE') {
             Unregister-ScheduledTask -InputObject $existing[0] -Confirm:$false
         }
@@ -238,6 +239,7 @@ function Set-WipeSchedule($Config,[string]$Manager) {
     if ($existing.Count) {
         Require ($existing.Count -eq 1 -and $existing[0].Actions.Count -eq 1 -and
             $existing[0].Actions[0].Execute -eq $program -and $existing[0].Actions[0].Arguments -cin @(Get-KnownTaskArguments $tail)) 'Different task. Review Task Scheduler.'
+        Show-TaskPolicyWarning $existing[0].Actions[0].Arguments
         Write-Host "Daily check task $($existing[0].State)"
     }
     $choice = Read-Host 'new, pause, resume, disable, history, next or Enter to cancel'
