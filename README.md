@@ -44,7 +44,7 @@ Use a complete preview checkout or verification package containing both platform
 | Platform | Requirements for testing | Install | Manage |
 |---|---|---|---|
 | [Ubuntu](ubuntu/README.md) | 24.04 LTS x86-64, Python 3, sudo, systemd | Open Terminal here and run `sudo bash ubuntu-install.sh` | `sudo rustctl` |
-| [Windows](windows/README.md) | Windows 11 x64, local NTFS, ordinary account, 64-bit PowerShell | Double-click the included Setup.bat | `./Manage-RustServer.ps1` |
+| [Windows](windows/README.md) | Windows 11 x64, local NTFS, ordinary account, 64-bit PowerShell | Double-click the included Setup.bat | OpenServerManager.bat in the server folder |
 
 Ubuntu has real server trial evidence. Windows 11 has partial native coverage. Windows 10 and Windows Server, full Windows setup, player connections and staging remain unqualified. No supported production matrix has been declared.
 

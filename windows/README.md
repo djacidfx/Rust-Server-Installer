@@ -57,7 +57,7 @@ Launchers and scheduled tasks run the copy kept in the server folder. After down
 
 ## Troubleshooting and recovery
 
-Keep settings, private credentials, backups and logs off public sites. Back up the entire private folder separately. No automatic deletion occurs. If a directory switch is interrupted, leave the server stopped. If game is missing, have an administrator verify previous/game against previous/manifest.json before moving it back. For interrupted restore or wipe, preserve the previous subfolder in the operation directory and verify the safety backup before recovery. Never delete original data on a failed install.
+Keep settings, private credentials, backups and logs off public sites. Back up the entire private folder separately. Nothing is deleted automatically unless you turn on backup retention; restore and update safety copies then count toward the number kept. Do not edit `server.cfg`: it must keep only the line setup generated, or every management action stops until you remove the addition. If a directory switch is interrupted, leave the server stopped. If game is missing, have an administrator verify previous/game against previous/manifest.json before moving it back. For interrupted restore or wipe, preserve the previous subfolder in the operation directory and verify the safety backup before recovery. Never delete original data on a failed install.
 
 For a failed download, check internet and free space, preserve the partial folder and choose another fresh name. Archive changes require a maintainer to review the official distribution and refresh its pin. The Microsoft installer is checked against a pinned digest and Windows Authenticode. Valve's bootstrap ZIP has a reviewed digest and a single fixed output. Neither is bundled.
 
@@ -72,3 +72,15 @@ From the source checkout run tests/windows.ps1 in both PowerShell versions. The 
 In your installed private folder use StartServer.bat or OpenServerManager.bat. StopServer, RestartServer, BackupServer, RestoreServer, ConfigureServer, UpdateServer and WipeServer also have .bat launchers. They read the current installation settings through the local management copy. Choose launchers to regenerate missing files. Preserve the original installer package for repair. Open Administrator Handbook uses the local HTML file in a complete package.
 
 Use **wipes** only on disposable test data. Select new, weekly, biweekly, monthly or a day interval, then enter the first date, local 24-hour time and scope. Confirm the exact phrase. Windows checks daily under your signed-in account. The game must already be stopped. A missing monthly day or missed time is skipped. A repeated hour cannot repeat a recorded attempt. No automatic restart occurs. Check next, history and Task Scheduler. Pause keeps the daily check dormant. Resume reauthorizes it. Disable before changing the plan, moving time zones or retiring the server. A time-zone change blocks execution. Stop and verify a separate backup before manual recovery.
+
+## Scripts are blocked
+
+Windows decides whether PowerShell scripts may run. A new PC has no setting, and Windows then refuses them. In that case the launchers say so and allow the installer's own scripts for their window only; nothing is saved.
+
+If you see "A script setting on this PC blocks these scripts", someone chose `Restricted` or `AllSigned`, and the installer will not override it.
+
+1. On a work or school PC, ask your administrator. Do not work around their setting.
+2. On your own PC, open **PowerShell 7** if it is installed, otherwise **Windows PowerShell**, and run `Get-ExecutionPolicy -List` to see which line sets it. The installer uses PowerShell 7 when present, and the two keep separate settings.
+3. If you chose it yourself and want to allow scripts written on your PC and unblocked downloads for your account only, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` and answer the prompt. This is a lasting change to your account; `Set-ExecutionPolicy -Scope CurrentUser Undefined` undoes it.
+
+"Not digitally signed" means Windows still marks the files as downloaded. Right-click the ZIP, choose Properties, tick **Unblock**, and extract it again.

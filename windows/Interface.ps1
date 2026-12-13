@@ -96,6 +96,11 @@ function Update-Management([string]$Root,[string]$Manager,[string]$Identity) {
         Write-Host 'Nothing to upgrade. Run this from the newer installer package.'
         return
     }
+    $installed = Join-Path $Root 'management/windows/Common.ps1'
+    if ((Test-Path -LiteralPath $installed) -and
+        [IO.File]::ReadAllText($installed) -match '(?m)^\$ManagementRevision = (\d+)') {
+        Require ([int]$Matches[1] -le $ManagementRevision) 'The installed management scripts are newer than this package. Use the newer package.'
+    }
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     Write-Host 'Replaces the management scripts that launchers and scheduled tasks run. The old copy is kept.'
     Require ((Read-Host "Type UPGRADE $Identity") -ceq "UPGRADE $Identity") 'Cancelled.'
@@ -135,9 +140,9 @@ function Get-LauncherActions {
         WipeServer='wipe'; BackupServer='backup'; RestoreServer='restore'; ConfigureServer='edit'; OpenServerManager='menu'}
 }
 
-# Exit code 0 only when nobody has set a policy at any scope, which on Windows 11 means scripts are refused.
+# Exit 0: nobody has set a policy, so Windows 11 refuses scripts. Exit 3: a chosen policy blocks them. Exit 1: neither.
 function Get-PolicyProbe {
-    "`$ErrorActionPreference='Stop'; exit @(Get-ExecutionPolicy -List | Where-Object { `$_.ExecutionPolicy -ne 'Undefined' }).Count"
+    "`$ErrorActionPreference='Stop'; `$c=@(Get-ExecutionPolicy -List | Where-Object { `$_.ExecutionPolicy -ne 'Undefined' }); if (-not `$c.Count) { exit 0 }; if (`$c[0].ExecutionPolicy -in @('Restricted','AllSigned')) { exit 3 }; exit 1"
 }
 
 # cmd reads a batch file as it runs it, so replacing one under an open window can repeat its action.
@@ -167,7 +172,11 @@ function Install-Launchers([string]$Root,[string]$Manager) {
             'set "ps=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"',
             'if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set "ps=%ProgramFiles%\PowerShell\7\pwsh.exe"',
             'set "policy="',
-            ('"%ps%" -NoProfile -NonInteractive -Command "' + (Get-PolicyProbe) + '" >nul 2>nul && set "policy=-ExecutionPolicy RemoteSigned"'),
+            ('"%ps%" -NoProfile -NonInteractive -Command "' + (Get-PolicyProbe) + '" >nul 2>nul'),
+            'set "check=%errorlevel%"',
+            'if "%check%"=="0" set "policy=-ExecutionPolicy RemoteSigned"',
+            'if "%check%"=="0" echo Windows has no script setting yet. These installer scripts are allowed for this window only. Nothing on your PC is changed.',
+            'if "%check%"=="3" echo A script setting on this PC blocks these scripts, and it is left in charge. See Scripts are blocked in windows\README.md of the installer folder, or ask your administrator.',
             ('"%ps%" -NoProfile %policy% -File "%~dp0management\Manage-RustServer.ps1" ' + $entry.Value + ' -InstallRoot "%~dp0."'),
             'set "result=%errorlevel%"','pause','exit /b %result%')
         $content = ($lines -join "`r`n") + "`r`n"

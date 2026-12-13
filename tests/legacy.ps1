@@ -9,7 +9,9 @@ if ($source -notmatch 'DisableDelayedExpansion' -or
     throw 'Expected a fixed, quoted launcher target.'
 }
 $launcher = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot) 'Setup.bat') -Raw
-if (-not $launcher.Contains("Where-Object { `$_.ExecutionPolicy -ne 'Undefined' }).Count")) { throw 'Setup must only act on the untouched default.' }
+if (-not $launcher.Contains('if (-not $c.Count) { exit 0 }') -or
+    $launcher -notmatch '(?m)^if "%check%"=="0" set "policy=-ExecutionPolicy RemoteSigned"\r?$') { throw 'Setup must only act on the untouched default.' }
+if ($launcher -notmatch '(?m)^if "%check%"=="0" pause\r?$') { throw 'Setup must not change the policy silently.' }
 if ([regex]::Matches($launcher,'(?m)^pause\r?$').Count -ne 3) { throw 'Messages must stay on screen.' }
 if ($launcher -match 'Bypass|Unrestricted|Set-ExecutionPolicy') { throw 'Setup weakens script policy.' }
 Write-Host 'Legacy launcher static checks passed.'
