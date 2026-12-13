@@ -29,11 +29,11 @@ function Show-Support([bool]$Success,[bool]$Interactive) {
 
 function Show-Management([string]$Root,[string]$Manager) {
     $options = @('start','stop','restart','status','logs','backup','snapshots','verify','restore',
-                 'update','rollback','admins','admin','remove','wipe','check','Support WildCat Studio','Help','schedule','startup','edit')
+                 'update','rollback','admins','admin','remove','wipe','check','Support WildCat Studio','Help','schedule','startup','edit','launchers','Open Administrator Handbook','wipes')
     while ($true) {
         Write-Host "$Product | $Root"
-        for ($i=0; $i -lt $options.Count; $i+=3) {
-            Write-Host ('[{0}] {1}   [{2}] {3}   [{4}] {5}' -f ($i+1),$options[$i],($i+2),$options[$i+1],($i+3),$options[$i+2])
+        for ($i=0; $i -lt $options.Count; $i++) {
+            Write-Host "[$($i+1)] $($options[$i])"
         }
         $pick = Read-Host 'Number or Enter to exit'
         if ([string]::IsNullOrWhiteSpace($pick)) { return }
@@ -42,6 +42,7 @@ function Show-Management([string]$Root,[string]$Manager) {
         $params = @{InstallRoot=$Root; Action=$op}
         try {
             if ($op -eq 'Support WildCat Studio') { Open-StudioPage; continue }
+            if ($op -eq 'Open Administrator Handbook') { Open-Handbook; continue }
             if ($op -eq 'Help') {
                 Write-Host 'Stop before maintenance. See windows/README.md. Check your backups regularly.'
                 continue
@@ -56,4 +57,54 @@ function Show-Management([string]$Root,[string]$Manager) {
             & $Manager @params
         } catch { Write-Warning $_.Exception.Message }
     }
+}
+
+function Open-Handbook {
+    $book = Join-Path (Split-Path $PSScriptRoot) 'Rust_Server_Administrator_Handbook.html'
+    Require (Test-Path -LiteralPath $book -PathType Leaf) 'Open the handbook in the complete installer package.'
+    Write-Host "Open this file in a browser on your computer: $book"
+    if ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+        Start-Process -FilePath $book
+    }
+}
+
+function Install-Launchers([string]$Root,[string]$Manager) {
+    $source = Split-Path $Manager
+    $tools = Join-Path $Root 'management'
+    foreach ($dir in @($tools,(Join-Path $tools 'windows'))) {
+        if (-not (Test-Path -LiteralPath $dir)) { [IO.Directory]::CreateDirectory($dir) | Out-Null }
+        Assert-Private $dir
+    }
+    $files = @('Manage-RustServer.ps1','windows/Common.ps1','windows/Interface.ps1',
+        'windows/Maintenance.ps1','windows/Lifecycle.ps1','windows/Update.ps1')
+    $book = 'Rust_Server_Administrator_Handbook.html'
+    if (Test-Path -LiteralPath (Join-Path $source $book)) { $files += $book }
+    foreach ($file in $files) {
+        $src = Join-Path $source $file
+        $dest = Join-Path $tools $file
+        if (-not (Test-Path -LiteralPath $dest)) { [IO.File]::Copy($src,$dest,$false) }
+        Assert-Private $dest
+        Require ((Get-FileHash -LiteralPath $src).Hash -eq (Get-FileHash -LiteralPath $dest).Hash) "Preserving different file $dest"
+    }
+    $actions = @{StartServer='start'; StopServer='stop'; RestartServer='restart'; UpdateServer='update'
+        WipeServer='wipe'; BackupServer='backup'; RestoreServer='restore'; ConfigureServer='edit'; OpenServerManager='menu'}
+    foreach ($entry in $actions.GetEnumerator()) {
+        $path = Join-Path $Root ($entry.Key + '.bat')
+        $lines = @('@echo off','setlocal DisableDelayedExpansion',
+            'set "ps=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"',
+            'if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set "ps=%ProgramFiles%\PowerShell\7\pwsh.exe"',
+            ('"%ps%" -NoProfile -File "%~dp0management\Manage-RustServer.ps1" ' + $entry.Value + ' -InstallRoot "%~dp0."'),
+            'set "result=%errorlevel%"','pause','exit /b %result%')
+        $content = ($lines -join "`r`n") + "`r`n"
+        if (-not (Test-Path -LiteralPath $path)) {
+            $stream = [IO.File]::Open($path,'CreateNew','Write','None')
+            try {
+                $bytes = [Text.Encoding]::ASCII.GetBytes($content)
+                $stream.Write($bytes,0,$bytes.Length)
+            } finally { $stream.Dispose() }
+        }
+        Assert-Private $path
+        Require ([IO.File]::ReadAllText($path) -ceq $content) "Preserving different launcher $path"
+    }
+    Write-Host "Management launchers ready in $Root"
 }

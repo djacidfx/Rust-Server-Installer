@@ -274,3 +274,126 @@ Write-Host 'Support, menu and targeted wipe tests passed.'
     } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
 }
 Write-Host 'Credential generation and account range tests passed.'
+
+& {
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing file' }
+    $root = Join-Path $PSScriptRoot ('Test server ' + [guid]::NewGuid())
+    $mgr = Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1'
+    try {
+        Install-Launchers $root $mgr
+        $batch = @(Get-ChildItem -LiteralPath $root -Filter '*.bat')
+        Require ($batch.Count -eq 9) 'Missing launchers'
+        foreach ($file in $batch) {
+            $text = [IO.File]::ReadAllText($file.FullName)
+            Require ($text.Contains('"%~dp0management\Manage-RustServer.ps1"') -and
+                $text.Contains('-InstallRoot "%~dp0."') -and $text -notmatch 'password|%\*|Bypass') 'Invalid launcher'
+        }
+        $start = Join-Path $root 'StartServer.bat'
+        Remove-Item -LiteralPath $start
+        Install-Launchers $root (Join-Path $root 'management/Manage-RustServer.ps1')
+        Require ([IO.File]::ReadAllText($start).Contains(' start -InstallRoot')) 'Missing repaired start'
+        if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+            Push-Location -LiteralPath $root
+            try {
+                Set-Content -LiteralPath 'management/Manage-RustServer.ps1' -Encoding ASCII -Value 'param($Action,$InstallRoot) if ($Action -ne "start" -or $args.Count -or [IO.Path]::GetFullPath($InstallRoot) -ne $PWD.Path) {exit 1}'
+                & $env:ComSpec /d /c 'StartServer.bat ignored <nul'
+                Require ($LASTEXITCODE -eq 0) 'Native start wrapper dispatch failed'
+                [IO.File]::Copy($mgr,(Join-Path $root 'management/Manage-RustServer.ps1'),$true)
+            } finally { Pop-Location }
+        }
+        [IO.File]::WriteAllText($start,'custom')
+        Reject { Install-Launchers $root $mgr }
+        Require ([IO.File]::ReadAllText($start) -eq 'custom') 'Unexpected overwrite'
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Management launcher tests passed.'
+
+& {
+    . "$PSScriptRoot/../windows/Maintenance.ps1"
+    function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing test path' }
+    function Get-ServerProcess { if ($running) { return 123 } }
+    function Read-Host { throw 'Unexpected prompt' }
+    $running = $false
+    $root = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())
+    $conf = $c.Clone()
+    $conf.InstallRoot = $root
+    $live = Join-Path $root 'game/server/rustserver'
+    $file = Join-Path $root 'wipe.json'
+    $plan = [pscustomobject]@{First='2026-01-31'; Days=0; Last=''; Enabled=$true; Time='04:05'
+        Zone=[TimeZoneInfo]::Local.Id; Scope='map'; Identity=$conf.Identity; Seed=$conf.Seed
+        Root=$root; Branch=$conf.Branch; WorldSize=$conf.WorldSize}
+    $now = [datetime]::new(2026,3,31,4,5,0)
+    try {
+        New-Item -ItemType Directory -Path "$live/cfg" | Out-Null
+        $map = "$live/proceduralmap.3500.1337.291.sav"
+        Set-Content -LiteralPath $map -Value 'keep'
+        Require (-not (Test-WipeDay $plan ([datetime]::new(2026,2,28)))) 'Short month'
+        foreach ($interval in @(7,14,29)) {
+            $plan.Days = $interval
+            Require (Test-WipeDay $plan ([datetime]::new(2026,1,31).AddDays($interval))) 'Recurrence'
+        }
+        $plan.Days = 0
+        $plan.Scope = 'all'
+        Reject { Assert-WipePlan $plan $conf }
+        $plan.Scope = 'map'
+        Save-WipePlan $plan $file
+        Invoke-DueWipe $conf $live ($now.AddMinutes(1))
+        Require (Test-Path -LiteralPath $map) 'Missed wipe replayed'
+        Invoke-DueWipe $conf $live $now
+        Require (-not (Test-Path -LiteralPath $map)) 'Scheduled reset failed'
+        Set-Content -LiteralPath $map -Value 'keep'
+        Invoke-DueWipe $conf $live $now
+        Require (Test-Path -LiteralPath $map) 'Repeated wipe'
+        $running = $true
+        Reject { Invoke-DueWipe $conf $live ($now.AddMonths(2)) }
+        $running = $false
+        function New-IdentityBackup { throw 'Backup failed' }
+        Reject { Invoke-DueWipe $conf $live ($now.AddMonths(4)) }
+        Require (Test-Path -LiteralPath $map) 'Backup or running guard failed'
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Offline schedule and failure checks passed.'
+
+if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+    & {
+        . "$PSScriptRoot/../windows/Maintenance.ps1"
+        function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing test path' }
+        function Get-ScheduledTask {}
+        function New-ScheduledTaskTrigger([switch]$Daily,$At) { return 'daily' }
+        function New-ScheduledTaskPrincipal($UserId,$LogonType,$RunLevel) { Require ($RunLevel -eq 'Limited') 'Task elevation'; return 'limited' }
+        function New-ScheduledTaskAction($Execute,$Argument) {
+            Require ($Argument.Contains(' due -InstallRoot "') -and $Argument.Contains($root)) 'Bad task action'
+            return 'due'
+        }
+        function New-ScheduledTaskSettingsSet($MultipleInstances,$ExecutionTimeLimit) { return $MultipleInstances }
+        function Register-ScheduledTask($TaskName,$Action,$Principal,$Trigger,$Settings) {
+            Require ($Action -eq 'due' -and $Principal -eq 'limited' -and $Settings -eq 'IgnoreNew') 'Bad task'
+            $state.Registered = $true
+        }
+        function Read-Host($Prompt) { return $answers.Dequeue() }
+        $root = Join-Path $PSScriptRoot ('Schedule ' + [guid]::NewGuid())
+        $conf = $c.Clone()
+        $conf.InstallRoot = $root
+        $state = @{Registered=$false}
+        $answers = [Collections.Queue]::new()
+        $manager = Join-Path $root 'management/Manage-RustServer.ps1'
+        $plan = Join-Path $root 'wipe.json'
+        try {
+            New-Item -ItemType Directory -Path $root | Out-Null
+            foreach ($confirmation in @('cancel','SCHEDULE map rustserver')) {
+                foreach ($item in @('new','biweekly',(Get-Date).AddDays(1).ToString('yyyy-MM-dd'),'04:15','map',$confirmation)) {
+                    $answers.Enqueue($item)
+                }
+                Set-WipeSchedule $conf $manager
+                Require ($state.Registered -eq ($confirmation -ne 'cancel')) 'Unexpected registration'
+            }
+            Require ((Get-Content -LiteralPath $plan -Raw | ConvertFrom-Json).Enabled) 'Plan inactive'
+            $answers.Enqueue('pause')
+            $answers.Enqueue('PAUSE')
+            Set-WipeSchedule $conf $manager
+            Require (-not (Get-Content -LiteralPath $plan -Raw | ConvertFrom-Json).Enabled) 'Plan remained active'
+        } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+    }
+    Write-Host 'Simulated scheduler registration passed.'
+}

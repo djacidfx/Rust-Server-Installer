@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due')]
     [string]$Action = 'menu',
     [string]$Scope,
     [string]$Role,
@@ -15,6 +15,7 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Common.ps1"
 . "$PSScriptRoot/windows/Interface.ps1"
 . "$PSScriptRoot/windows/Maintenance.ps1"
+if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
 Assert-Root $InstallRoot
 Assert-Private $InstallRoot
 $cfgPath = Join-Path $InstallRoot 'server-config.json'
@@ -36,6 +37,14 @@ foreach ($path in @($gameDir,$exe,$server,$identityDir,$cfg,$secret)) { Assert-P
 . "$PSScriptRoot/windows/Lifecycle.ps1"
 . "$PSScriptRoot/windows/Update.ps1"
 
+function Get-SnapshotNames([string]$Root) {
+    $folder = Join-Path $Root 'backups'
+    if (-not (Test-Path -LiteralPath $folder)) { Write-Host 'No backups yet.'; return }
+    Assert-Private $folder
+    Get-ChildItem -Directory -LiteralPath $folder | Where-Object Name -Match '^[0-9]{8}-[0-9]{6}-[0-9]{3}$' |
+        Sort-Object Name -Descending | Select-Object -ExpandProperty Name
+}
+
 if ($Action -eq 'menu') {
     Show-Management $InstallRoot $PSCommandPath
     return
@@ -51,16 +60,15 @@ $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','
 try {
     Require ((Get-Content -Raw -LiteralPath $secret) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Check private server.cfg.'
     switch ($Action) {
+        'due' { Invoke-DueWipe $c $identityDir (Get-Date) }
+        'wipes' { Set-WipeSchedule $c (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') }
+        'launchers' { Install-Launchers $InstallRoot $PSCommandPath }
         'edit' { Edit-Settings $c $cfgPath }
-        'schedule' { Set-Maintenance $InstallRoot $PSCommandPath 'backup' }
-        'startup' { Set-Maintenance $InstallRoot $PSCommandPath 'start' }
+        'schedule' { Set-Maintenance $InstallRoot (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') 'backup' }
+        'startup' { Set-Maintenance $InstallRoot (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') 'start' }
         'check' { Show-Build $c.Branch $gameDir (Join-Path $InstallRoot 'steamcmd') }
         'snapshots' {
-            $folder = Join-Path $InstallRoot 'backups'
-            if (-not (Test-Path -LiteralPath $folder)) { Write-Host 'No backups yet.'; break }
-            Assert-Private $folder
-            Get-ChildItem -Directory -LiteralPath $folder | Where-Object Name -Match '^[0-9]{8}-[0-9]{6}-[0-9]{3}$' |
-                Sort-Object Name -Descending | Select-Object -ExpandProperty Name
+            Get-SnapshotNames $InstallRoot
         }
         'verify' {
             $null = Test-Snapshot (Join-Path $InstallRoot 'backups') $Snapshot
@@ -68,6 +76,8 @@ try {
         }
         'wipe' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Write-Host "$($c.Hostname) | $($c.Identity) | $InstallRoot"
+            if (-not $Scope) { $Scope = Read-Host 'Reset map, blueprints or both' }
             Reset-World $c $identityDir $InstallRoot $Scope
         }
         'admins' { Get-Roles $cfg }
@@ -77,6 +87,7 @@ try {
             Get-Roles $cfg $SteamId
         }
         'status' {
+            Show-TaskStatus $InstallRoot
             Write-Host "$($c.Hostname) | $($c.Identity) | $gameDir | UDP $($c.GamePort), $($c.QueryPort)"
             Write-Host "Free disk $([math]::Floor([IO.DriveInfo]::new([IO.Path]::GetPathRoot($InstallRoot)).AvailableFreeSpace/1GB)) GiB"
 
@@ -97,6 +108,11 @@ try {
         }
         'restore' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Write-Host "$($c.Hostname) | $($c.Identity) | $InstallRoot"
+            if (-not $Snapshot) {
+                Get-SnapshotNames $InstallRoot
+                $Snapshot = Read-Host 'Backup timestamp'
+            }
             Restore-Snapshot $identityDir (Join-Path $InstallRoot 'backups') $Snapshot $c.Identity
         }
         'update' { Switch-Game $InstallRoot $c 'UPDATE' }

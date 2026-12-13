@@ -25,10 +25,11 @@ Write-Host 'Free software. Allow several GiB for the download and extra space fo
 Require ([Environment]::OSVersion.Platform -eq 'Win32NT' -and [Environment]::Is64BitProcess -and
     $env:PROCESSOR_ARCHITECTURE -eq 'AMD64') 'Use 64-bit PowerShell on Windows x64.'
 $manager = Join-Path $PSScriptRoot 'Manage-RustServer.ps1'
-$choice = Ask '1 Install, 2 Manage, 3 Help, 4 Exit' '1'
+$choice = Ask '1 Install, 2 Manage, 3 Help, 4 Exit, 5 Open Administrator Handbook' '1'
+if ($choice -eq '5') { Open-Handbook; return }
 if ($choice -eq '4') { return }
 if ($choice -eq '3') { Write-Host 'Read windows/README.md. Use a regular PowerShell window and LocalAppData.'; return }
-Require ($choice -in @('1','2')) 'Choose an option from 1 to 4.'
+Require ($choice -in @('1','2')) 'Choose an option from 1 to 5.'
 if (-not $PSBoundParameters.ContainsKey('InstallRoot')) {
     $folder = Ask 'Folder under your private LocalAppData directory' 'WildCatRustServer'
     Require ($folder -cmatch '\A[\w][\w -]{0,49}\z') 'Enter only a folder name.'
@@ -120,8 +121,16 @@ Assert-Private $secretPath
 if ($owner) { Add-ServerAdmin $cfg 'ownerid' $owner }
 $configPath = Join-Path $InstallRoot 'server-config.json'
 $config | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
-Write-Host 'Installed. Start with .\Manage-RustServer.ps1 start in this window.'
-Write-Host "For LAN play allow only game UDP $gamePort and query UDP $queryPort in Windows Firewall."
-Write-Host 'RCON disabled. See windows/README.md for verification and troubleshooting.'
-if ($launch) { & $manager start -InstallRoot $InstallRoot }
+& $manager launchers -InstallRoot $InstallRoot
+$manager = Join-Path $InstallRoot 'management/Manage-RustServer.ps1'
+Write-Host 'Manual start is the default. Sign-in startup does not restart after crashes.'
+if (AskYes 'Configure startup when you sign in') { & $manager startup -InstallRoot $InstallRoot }
+if (AskYes 'Configure daily 04:00 backups while signed in and server stopped') { & $manager schedule -InstallRoot $InstallRoot }
+if (AskYes 'Would you like to configure automatic server wipes?') { & $manager wipes -InstallRoot $InstallRoot }
+& $manager status -InstallRoot $InstallRoot
+Write-Host "Owner added: $([bool]$owner). Backup before launch: $($config.BackupBeforeStart). Check wipes for plan details."
+Write-Host "Use StartServer.bat or OpenServerManager.bat in $InstallRoot."
+Write-Host "For LAN play check bind settings, game UDP $gamePort and query UDP $queryPort in Windows Firewall."
+Write-Host "RCON disabled. On this PC use Rust F1 then client.connect 127.0.0.1:$gamePort"
+if ($launch -or (AskYes 'Start now')) { & $manager start -InstallRoot $InstallRoot }
 Show-Support $true ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected)

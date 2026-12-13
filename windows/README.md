@@ -38,3 +38,9 @@ For a failed download, check internet and free space, preserve the partial folde
 From the source checkout run tests/windows.ps1 in both PowerShell versions. The tests use temporary files and simulated server operations. In an isolated standard-user Windows session confirm paths with spaces, restricted folders, Unicode, a second user's access denial, UAC cancellation, actual Steam installation, real server lifecycle and console save, local join, persistence after restore, update and rollback, scheduled execution and interrupted recovery. Keep firewall changes off the qualification PC unless authorized.
 
 [WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)
+
+## Direct launchers and recurring resets
+
+In your installed private folder use StartServer.bat or OpenServerManager.bat. StopServer, RestartServer, BackupServer, RestoreServer, ConfigureServer, UpdateServer and WipeServer also have .bat launchers. They read the current installation settings through the local management copy. Choose launchers to regenerate missing files. Preserve the original installer package for repair. Open Administrator Handbook uses the local HTML file in a complete package.
+
+Use **wipes** only on disposable test data. Select new, weekly, biweekly, monthly or a day interval, then enter the first date, local 24-hour time and scope. Confirm the exact phrase. Windows checks daily under your signed-in account. The game must already be stopped. A missing monthly day or missed time is skipped. A repeated hour cannot repeat a recorded attempt. No automatic restart occurs. Check next, history and Task Scheduler. Pause keeps the daily check dormant. Resume reauthorizes it. Disable before changing the plan, moving time zones or retiring the server. A time-zone change blocks execution. Stop and verify a separate backup before manual recovery.
