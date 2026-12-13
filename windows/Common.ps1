@@ -392,3 +392,16 @@ function New-LocalConfig([string]$File) {
         $stream.Write($content,0,$content.Length)
     } finally { $stream.Dispose() }
 }
+
+# Scheduled tasks start without a launcher. The Process scope is ignored: it is what our own launcher set.
+function Get-PolicyArgument {
+    $chosen = @(Get-ExecutionPolicy -List | Where-Object { "$($_.Scope)" -ne 'Process' -and "$($_.ExecutionPolicy)" -ne 'Undefined' })
+    if ($chosen.Count) { return '' }
+    return '-ExecutionPolicy RemoteSigned '
+}
+
+# Accept either form, so a later policy change never strands an existing task.
+function Get-KnownTaskArguments([string]$Tail) {
+    "-NoProfile -NonInteractive $Tail"
+    "-NoProfile -NonInteractive -ExecutionPolicy RemoteSigned $Tail"
+}

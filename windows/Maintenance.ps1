@@ -134,11 +134,12 @@ function Set-Maintenance([string]$Root,[string]$Script,[string]$Operation) {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $task = 'WildCat Rust ' + $identity.User.Value + ' ' + [IO.Path]::GetFileName($Root) + ' ' + $Operation
     $program = (Get-Process -Id $PID).Path
-    $arguments = '-NoProfile -NonInteractive -File "' + $Script + '" ' + $Operation + ' -InstallRoot "' + $Root + '"'
+    $tail = '-File "' + $Script + '" ' + $Operation + ' -InstallRoot "' + $Root + '"'
+    $arguments = '-NoProfile -NonInteractive ' + (Get-PolicyArgument) + $tail
     $existing = @(Get-ScheduledTask | Where-Object { $_.TaskName -eq $task })
     if ($existing.Count) {
         Require ($existing.Count -eq 1 -and $existing[0].Actions.Count -eq 1 -and
-            $existing[0].Actions[0].Execute -eq $program -and $existing[0].Actions[0].Arguments -ceq $arguments) 'A different task already uses that name.'
+            $existing[0].Actions[0].Execute -eq $program -and $existing[0].Actions[0].Arguments -cin @(Get-KnownTaskArguments $tail)) 'A different task already uses that name.'
         if ((Read-Host "Type REMOVE to unregister $task") -ceq 'REMOVE') {
             Unregister-ScheduledTask -InputObject $existing[0] -Confirm:$false
         }
@@ -231,11 +232,12 @@ function Set-WipeSchedule($Config,[string]$Manager) {
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent()
     $name = 'WildCat Rust ' + $sid.User.Value + ' ' + [IO.Path]::GetFileName($root) + ' due'
     $program = (Get-Process -Id $PID).Path
-    $arguments = '-NoProfile -NonInteractive -File "' + $Manager + '" due -InstallRoot "' + $root + '"'
+    $tail = '-File "' + $Manager + '" due -InstallRoot "' + $root + '"'
+    $arguments = '-NoProfile -NonInteractive ' + (Get-PolicyArgument) + $tail
     $existing = @(Get-ScheduledTask | Where-Object { $_.TaskName -eq $name })
     if ($existing.Count) {
         Require ($existing.Count -eq 1 -and $existing[0].Actions.Count -eq 1 -and
-            $existing[0].Actions[0].Execute -eq $program -and $existing[0].Actions[0].Arguments -ceq $arguments) 'Different task. Review Task Scheduler.'
+            $existing[0].Actions[0].Execute -eq $program -and $existing[0].Actions[0].Arguments -cin @(Get-KnownTaskArguments $tail)) 'Different task. Review Task Scheduler.'
         Write-Host "Daily check task $($existing[0].State)"
     }
     $choice = Read-Host 'new, pause, resume, disable, history, next or Enter to cancel'
