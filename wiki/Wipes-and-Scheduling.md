@@ -22,6 +22,10 @@ The original Windows installer generates `WipeServer.bat` with manual wipe choic
 8. Restart, verify world generation and admin access, and confirm player connections.
 9. Log what was removed and where the backup lives.
 
+## In-game wipe timer versus actual wipe execution
+
+Facepunch's [wipe timer](https://wiki.facepunch.com/rust/server-wipe-timer) tracks the announced wipe date and drives some in-game event timing. **It does not itself safely stop the server, create backups, delete the intended world files, or restart the server.** See [tags and wipe timer](Server-Tags-and-Wipe-Timer) for `PrintWipe` verification. Actual automated deletion remains a separate, opt-in manager feature under development.
+
 ## Scheduling design (in development)
 
 The requested manager is intended to support no automatic wipes, weekly, biweekly, monthly, and custom schedules; map-only, blueprint-only, and combined wipes; selected time zone; advance notifications where supported; backup-before-wipe; and post-wipe restart.
