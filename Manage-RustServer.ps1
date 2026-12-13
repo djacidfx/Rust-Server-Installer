@@ -1,9 +1,10 @@
 #Requires -Version 5.1
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory=$true,Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin')]
-    [string]$Action,
+    [Parameter(Position=0)]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup')]
+    [string]$Action = 'menu',
+    [string]$Scope,
     [string]$Role,
     [string]$SteamId,
     [string]$Snapshot,
@@ -12,11 +13,15 @@ param(
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Common.ps1"
+. "$PSScriptRoot/windows/Interface.ps1"
+. "$PSScriptRoot/windows/Maintenance.ps1"
 Assert-Root $InstallRoot
 Assert-Private $InstallRoot
 $cfgPath = Join-Path $InstallRoot 'server-config.json'
 Assert-Private $cfgPath
 $c = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
+if (-not $c.PSObject.Properties['Bind']) { $c | Add-Member NoteProperty Bind '127.0.0.1' }
+if (-not $c.PSObject.Properties['Description']) { $c | Add-Member NoteProperty Description 'Welcome' }
 Assert-Settings $c
 Require ($c.InstallRoot -eq $InstallRoot) 'Configuration belongs to another folder.'
 $gameDir = Join-Path $InstallRoot 'game'
@@ -31,6 +36,10 @@ foreach ($path in @($gameDir,$exe,$server,$identityDir,$cfg,$secret)) { Assert-P
 . "$PSScriptRoot/windows/Lifecycle.ps1"
 . "$PSScriptRoot/windows/Update.ps1"
 
+if ($Action -eq 'menu') {
+    Show-Management $InstallRoot $PSCommandPath
+    return
+}
 if ($Action -eq 'logs') {
     Assert-Private $logFile
     Get-Content -LiteralPath $logFile -Tail 100 -Wait | ForEach-Object {
@@ -42,9 +51,37 @@ $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','
 try {
     Require ((Get-Content -Raw -LiteralPath $secret) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Check private server.cfg.'
     switch ($Action) {
+        'edit' { Edit-Settings $c $cfgPath }
+        'schedule' { Set-Maintenance $InstallRoot $PSCommandPath 'backup' }
+        'startup' { Set-Maintenance $InstallRoot $PSCommandPath 'start' }
+        'check' { Show-Build $c.Branch $gameDir (Join-Path $InstallRoot 'steamcmd') }
+        'snapshots' {
+            $folder = Join-Path $InstallRoot 'backups'
+            if (-not (Test-Path -LiteralPath $folder)) { Write-Host 'No backups yet.'; break }
+            Assert-Private $folder
+            Get-ChildItem -Directory -LiteralPath $folder | Where-Object Name -Match '^[0-9]{8}-[0-9]{6}-[0-9]{3}$' |
+                Sort-Object Name -Descending | Select-Object -ExpandProperty Name
+        }
+        'verify' {
+            $null = Test-Snapshot (Join-Path $InstallRoot 'backups') $Snapshot
+            Write-Host 'Snapshot verified.'
+        }
+        'wipe' {
+            Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Reset-World $c $identityDir $InstallRoot $Scope
+        }
+        'admins' { Get-Roles $cfg }
+        'remove' {
+            Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Require (Test-Steam64 $SteamId) 'Invalid Steam64 ID.'
+            Get-Roles $cfg $SteamId
+        }
         'status' {
+            Write-Host "$($c.Hostname) | $($c.Identity) | $gameDir | UDP $($c.GamePort), $($c.QueryPort)"
+            Write-Host "Free disk $([math]::Floor([IO.DriveInfo]::new([IO.Path]::GetPathRoot($InstallRoot)).AvailableFreeSpace/1GB)) GiB"
+
             $p = Get-ServerProcess
-            if ($p) { Write-Host "Running PID $($p.Id), ports ready = $(Test-Listening $p)" }
+            if ($p) { Write-Host "Started $($p.StartTime) | RAM $([math]::Floor($p.WorkingSet64/1MB)) MiB | CPU seconds $($p.CPU) | Running PID $($p.Id), ports ready = $(Test-Listening $p)" }
             else { Write-Host 'Stopped' }
         }
         'start' { Start-Game }

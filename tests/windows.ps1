@@ -8,7 +8,7 @@ function Reject([scriptblock]$Check) {
     try { & $Check } catch { return }
     throw 'Expected rejection.'
 }
-$c = @{BackupBeforeStart=$false; Identity='rustserver'; Hostname=('S' + [char]0xe3 + 'o Paulo!'); GamePort=28015; QueryPort=28017;
+$c = @{Bind='127.0.0.1'; Description='Welcome'; BackupBeforeStart=$false; Identity='rustserver'; Hostname=('S' + [char]0xe3 + 'o Paulo!'); GamePort=28015; QueryPort=28017;
     RconPort=28016; Seed=1337; WorldSize=3500; MaxPlayers=50; Branch='stable'}
 $line = Get-LaunchLine $c 'C:\Test Path\log.txt'
 Require ($line.Contains('"' + $c.Hostname + '"') -and $line.Contains('"C:\Test Path\log.txt"') -and
@@ -20,7 +20,7 @@ foreach ($bad in @(@{QueryPort=28015},@{Identity='CON'},@{Identity='..'},@{Seed=
     foreach ($key in $bad.Keys) { $copy[$key] = $bad[$key] }
     Reject { Assert-Settings $copy }
 }
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+$tmp = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())
 New-Item -Type Directory -Path $tmp | Out-Null
 try {
     $src = Join-Path $tmp 'identity'
@@ -87,7 +87,7 @@ Write-Host 'Simulated Windows lifecycle checks passed.'
     function Assert-Private { param($Path) Require (Test-Path -LiteralPath $Path) 'Missing file.' }
     function Get-ServerProcess {}
     function Read-Host { param($Prompt) return $answer }
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    $tmp = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())
     $live = Join-Path $tmp 'server'
     $name = '20200101-000000-000'
     try {
@@ -119,7 +119,7 @@ Write-Host 'Local snapshot recovery tests passed with mocked Windows ACL and pro
         if ($offline) { throw 'Offline' }
         Set-Content -LiteralPath "$Stage/RustDedicated.exe" -Value 'new'
     }
-    $root = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    $root = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())
     $live = Join-Path $root 'game'
     $save = "$live/server/rustserver/world.sav"
     try {
@@ -162,7 +162,7 @@ Write-Host 'Simulated runtime detection, refusal and corrupt package checks pass
 
 & {
     function Assert-Private { param($Path) Require (Test-Path -LiteralPath $Path) 'Missing file.' }
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    $tmp = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())
     try {
         New-Item -Type Directory -Path "$tmp/cfg" | Out-Null
         Add-ServerAdmin "$tmp/cfg" 'ownerid' '76561198000000001'
@@ -187,7 +187,7 @@ Write-Host 'Admin and backup checks passed.'
         Set-Content -LiteralPath "$target/RustDedicated.exe" -Value $header -Encoding ASCII
         return $result
     }
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    $tmp = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())
     $target = Join-Path $tmp 'test path'
     try {
         New-Item -Type Directory -Path "$tmp/steamcmd",$target | Out-Null
@@ -207,3 +207,70 @@ Write-Host 'Admin and backup checks passed.'
     } finally { Remove-Item -LiteralPath $tmp -Recurse -Force }
 }
 Write-Host 'Simulated SteamCMD stable, staging, failure and executable checks passed.'
+
+& {
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    $calls = [Collections.Generic.List[string]]::new()
+    function Read-Host { param($Prompt) $responses.Dequeue() }
+    function Open-StudioPage { param([switch]$Website) $calls.Add($(if ($Website) { $StudioSite } else { $SupportSite })) }
+    $responses = [Collections.Queue]::new()
+    foreach ($entry in @('','3','1','2','17','')) { $responses.Enqueue($entry) }
+    Show-Support $false $true
+    Show-Support $true $false
+    Require ($responses.Count -eq 6) 'Prompt shown without successful interactive setup.'
+    Show-Support $true $true
+    Show-Support $true $true
+    Require ($calls.Count -eq 0) 'Default skip opened a page.'
+    Show-Support $true $true
+    Show-Support $true $true
+    Show-Management 'Example' 'unused'
+    Require (($calls -join ',') -ceq 'https://wildcatstudio.us/support/,https://wildcatstudio.us/,https://wildcatstudio.us/support/') 'Wrong destination.'
+}
+& {
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    function Start-Process { param($FilePath,$ErrorAction) throw 'Browser unavailable' }
+    $fallback = Open-StudioPage 6>&1 | Out-String
+    Require ($fallback.Contains('https://wildcatstudio.us/support/')) 'Browser fallback missing.'
+}
+& {
+    . "$PSScriptRoot/../windows/Maintenance.ps1"
+    function Assert-Private { param($Path) Require (Test-Path -LiteralPath $Path) 'Missing path.' }
+    function Get-ServerProcess {}
+    function Read-Host { param($Prompt) return $answer }
+    $root = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())
+    $live = Join-Path $root 'game/server/rustserver'
+    try {
+        New-Item -ItemType Directory -Path "$live/cfg" | Out-Null
+        $map = "$live/proceduralmap.3500.1337.291.sav"
+        $bp = "$live/player.blueprints.20.db"
+        $other = "$live/player.states.291.db"
+        foreach ($path in @($map,$bp,$other)) { Set-Content -LiteralPath $path -Value 'keep' }
+        $answer = 'yes'
+        Reject { Reset-World $c $live $root 'map' }
+        Require (Test-Path -LiteralPath $map) 'Cancelled wipe changed saves.'
+        $answer = 'WIPE map rustserver'
+        Reset-World $c $live $root 'map'
+        Require (-not (Test-Path -LiteralPath $map)) 'Map remained.'
+        Require (Test-Path -LiteralPath $bp) 'Blueprints lost.'
+        $answer = 'WIPE blueprints rustserver'
+        Reset-World $c $live $root 'blueprints'
+        Require (-not (Test-Path -LiteralPath $bp)) 'Blueprint wipe failed.'
+        Require (Test-Path -LiteralPath $other) 'Unrelated data lost.'
+    } finally { Remove-Item -LiteralPath $root -Force -Recurse }
+}
+Write-Host 'Support, menu and targeted wipe tests passed.'
+
+& {
+    $dir = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())
+    New-Item -ItemType Directory -Path $dir | Out-Null
+    try {
+        New-LocalConfig "$dir/a.cfg"
+        New-LocalConfig "$dir/b.cfg"
+        Reject { New-LocalConfig "$dir/a.cfg" }
+        $first = Get-Content -LiteralPath "$dir/a.cfg" -Raw
+        $second = Get-Content -LiteralPath "$dir/b.cfg" -Raw
+        Require ($first -cne $second -and $first -cmatch '[a-f0-9]{64}') 'Credential uniqueness failed.'
+        Require (-not (Test-Steam64 '76561190000000000')) 'Steam account range failed.'
+    } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
+}
+Write-Host 'Credential generation and account range tests passed.'

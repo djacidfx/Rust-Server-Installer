@@ -20,7 +20,7 @@ function Test-Listening($Process) {
     }
     $udp = @(Get-NetUDPEndpoint | Where-Object { $_.OwningProcess -eq $Process.Id } |
         Select-Object -ExpandProperty LocalPort)
-    return ($tcp.Count -eq 1 -and $c.GamePort -in $udp -and $c.QueryPort -in $udp)
+    return ($tcp.Count -le 1 -and $c.GamePort -in $udp -and $c.QueryPort -in $udp)
 }
 
 function Start-Game {

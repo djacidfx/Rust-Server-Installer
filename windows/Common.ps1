@@ -2,6 +2,10 @@ function Require([bool]$Condition,[string]$Message) {
     if (-not $Condition) { throw $Message }
 }
 
+function Test-Steam64([string]$Value) {
+    return $Value -cmatch '\A[0-9]{17}\z' -and [long]$Value -ge 76561197960265729 -and [long]$Value -le 76561202255233023
+}
+
 function ValidPort([string]$Value) {
     return $Value -cmatch '\A[1-9][0-9]{3,4}\z' -and [int]$Value -ge 1024 -and [int]$Value -le 65535
 }
@@ -13,6 +17,8 @@ function Assert-Settings($Config) {
     Require ($Config.Identity -cmatch '\A[A-Za-z0-9][A-Za-z0-9_-]{0,31}\z' -and
         $Config.Identity -notmatch '^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$') 'Invalid identity.'
     Require ($Config.Hostname -cmatch '\A[\w][\w .,!()-]{0,79}\z') 'Invalid server name.'
+    Require ($Config.Description -is [string] -and $Config.Description -cmatch '\A[\w][\w .,!()-]{0,119}\z') 'Use a short description without quotes or commands.'
+    Require ($Config.Bind -is [string] -and $Config.Bind -in @('127.0.0.1','0.0.0.0')) 'Invalid game address.'
     Require ($Config.Branch -cin @('stable','staging')) 'Invalid branch.'
     foreach ($item in @(
         @{Value=$Config.Seed; Min=1; Max=2147483647}
@@ -34,7 +40,7 @@ function Assert-Root([string]$Path) {
     $base = [Environment]::GetFolderPath('LocalApplicationData')
     Require ($Path -match '\A[A-Z]:\\[\w .()\\-]+\z' -and
         [IO.Path]::GetDirectoryName($Path) -eq $base -and
-        [IO.Path]::GetFileName($Path) -match '\A[A-Za-z0-9][\w -]{0,49}\z' -and
+        [IO.Path]::GetFileName($Path) -match '\A[\w][\w -]{0,49}\z' -and
         -not $Path.EndsWith(' ')) 'Choose a new folder directly inside LocalAppData.'
     Require ([IO.Path]::GetFileName($Path) -notmatch '^(CON|NUL|PRN|AUX|COM[0-9]|LPT[0-9])$') 'Reserved folder name.'
     $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Path))
@@ -82,7 +88,8 @@ function Get-LaunchLine($Config,[string]$Log) {
     Assert-Settings $Config
     Require ($Log -notmatch '["\r\n]') 'Invalid log path.'
     $parts = @('-batchmode','-nographics','-logfile',$Log,
-        '+server.port',$Config.GamePort,'+server.queryport',$Config.QueryPort,
+        '+server.ip',$Config.Bind,'+app.port','1-','+server.saveinterval','60',
+        '+server.description',$Config.Description,'+server.port',$Config.GamePort,'+server.queryport',$Config.QueryPort,
         '+server.level','Procedural Map','+server.seed',$Config.Seed,
         '+server.worldsize',$Config.WorldSize,'+server.maxplayers',$Config.MaxPlayers,
         '+server.hostname',$Config.Hostname,'+server.identity',$Config.Identity,
@@ -106,7 +113,11 @@ function Get-SnapshotManifest([string]$Directory) {
 }
 
 function Save-Snapshot([string]$Source,[string]$Destination) {
+    $size = 0L
     $before = Get-SnapshotManifest $Source | ConvertTo-Json -Depth 100 -Compress
+    foreach ($file in Get-ChildItem -LiteralPath $Source -Recurse -File -Force) { $size += $file.Length }
+    $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Destination))
+    Require ($drive.AvailableFreeSpace -gt ($size + 1GB)) 'Insufficient space for a verified backup.'
     $partial = "$Destination.partial"
     Require (-not (Test-Path -LiteralPath $Destination)) 'Snapshot already exists.'
     New-Item -ItemType Directory -Path $partial | Out-Null
@@ -120,7 +131,7 @@ function Save-Snapshot([string]$Source,[string]$Destination) {
     [IO.Directory]::Move($partial,$Destination)
 }
 
-function Restore-Snapshot([string]$Live,[string]$Folder,[string]$Name,[string]$Identity) {
+function Test-Snapshot([string]$Folder,[string]$Name) {
     Require ($Name -cmatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z') 'Use the timestamp shown by backup.'
     $snapshot = Join-Path $Folder $Name
     $data = Join-Path $snapshot 'data'
@@ -131,6 +142,12 @@ function Restore-Snapshot([string]$Live,[string]$Folder,[string]$Name,[string]$I
     $savedConfig = Join-Path $data 'cfg/server.cfg'
     Assert-Private $savedConfig
     Require ((Get-Content -Raw -LiteralPath $savedConfig) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Invalid snapshot configuration.'
+    return $expected
+}
+
+function Restore-Snapshot([string]$Live,[string]$Folder,[string]$Name,[string]$Identity) {
+    $expected = Test-Snapshot $Folder $Name
+    $data = Join-Path (Join-Path $Folder $Name) 'data'
     $safety = Join-Path $Folder (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
     Save-Snapshot $Live $safety
     Write-Host "Safety snapshot $safety. Replace all files under $Live including admins and credentials with $Name."
@@ -149,12 +166,17 @@ function Restore-Snapshot([string]$Live,[string]$Folder,[string]$Name,[string]$I
         [IO.Directory]::Move($old,$Live)
         throw
     }
+    if ((Get-SnapshotManifest $Live | ConvertTo-Json -Depth 100 -Compress) -cne $expected) {
+        [IO.Directory]::Move($Live,$stage)
+        [IO.Directory]::Move($old,$Live)
+        throw 'Restoration could not be verified. Original data restored.'
+    }
     Write-Host "Restored. Previous data retained at $old"
 }
 
 function Add-ServerAdmin([string]$Directory,[string]$Role,[string]$SteamId) {
     Require ($Role -cin @('ownerid','moderatorid')) 'Choose ownerid or moderatorid.'
-    Require ($SteamId -cmatch '\A7656119[0-9]{10}\z') 'Invalid Steam64 ID.'
+    Require (Test-Steam64 $SteamId) 'Invalid Steam64 ID.'
     $users = Join-Path $Directory 'users.cfg'
     $exists = Test-Path -LiteralPath $users
     $text = ''
@@ -184,4 +206,16 @@ function New-IdentityBackup([string]$Root,[string]$Source) {
     $dest = Join-Path $folder (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
     Save-Snapshot $Source $dest
     Write-Host "Verified private identity backup in $dest"
+}
+
+function New-LocalConfig([string]$File) {
+    $bytes = New-Object byte[] 32
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    $password = [BitConverter]::ToString($bytes).Replace('-','').ToLowerInvariant()
+    $stream = [IO.File]::Open($File,'CreateNew','Write','None')
+    try {
+        $content = [Text.Encoding]::ASCII.GetBytes('rcon.password "' + $password + '"' + [Environment]::NewLine)
+        $stream.Write($content,0,$content.Length)
+    } finally { $stream.Dispose() }
 }
