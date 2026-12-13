@@ -18,7 +18,7 @@ class Vanilla(unittest.TestCase):
         self.c = {key: field[1] for key, field in r.FIELDS.items()}
         self.steam = home / 'steam'
         paths = patch.multiple(r, HOME=home, GAME=home / 'game', STEAM=str(self.steam),
-                               BACKUPS=home / 'backups')
+                               BACKUPS=home / 'backups', SETTINGS=home / 'settings.json')
         paths.start()
         self.addCleanup(paths.stop)
         self.cfg = home / 'game/server/rustserver/cfg'
@@ -68,6 +68,19 @@ echo "Success! App '258550' fully installed."
         first.write_text('')
         with self.assertRaises(ValueError):
             r.check_credentials(first)
+
+    def test_prestart_backup(self):
+        self.install()
+        (r.HOME / 'backup-before-start').touch()
+        with patch.object(os, 'execv') as launch, (r.HOME / 'lock').open('w') as lock:
+            r.serve(self.c, lock)
+            launch.assert_called_once()
+        name = next(r.BACKUPS.iterdir()).name
+        r.verify('rustserver', name)
+        with patch.object(os, 'execv') as launch, patch.object(r, 'backup', side_effect=OSError):
+            with self.assertRaises(OSError):
+                r.serve(self.c, None)
+            launch.assert_not_called()
 
     def test_install(self):
         self.c['branch'] = 'staging'

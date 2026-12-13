@@ -50,5 +50,10 @@ rustctl start
 rustctl stop
 printf 'ROLLBACK rustserver\n' | rustctl rollback
 rustctl start
+printf 'y\nn\nn\n' | rustctl finish
+before=$(find /opt/rustserver/backups -mindepth 1 -maxdepth 1 -type d | wc -l)
+rustctl restart
 rustctl stop
+after=$(find /opt/rustserver/backups -mindepth 1 -maxdepth 1 -type d | wc -l)
+test "$after" -gt "$before"
 echo 'GUEST PASS'

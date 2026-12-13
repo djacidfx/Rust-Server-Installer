@@ -155,6 +155,8 @@ def serve(c, lock):
     require((HOME / 'configured').is_file(), 'Incomplete installation.')
     cfg = GAME / 'server' / c['identity'] / 'cfg' / 'server.cfg'
     check_credentials(cfg)
+    if SETTINGS.with_name('backup-before-start').exists():
+        backup(c['identity'])
     args = ['./RustDedicated', '-batchmode', '-nographics', '-logfile', '-',
             '+server.level', 'Procedural Map', '+rcon.ip', '127.0.0.1',
             '+rcon.port', c['rcon'], '+rcon.web', '1']
@@ -318,6 +320,8 @@ def control(action, c):
         run('systemctl', '--no-pager', '--lines=0', 'status', UNIT)
     elif action == 'finish':
         ready(c)
+        if opt_in('Back up before each future launch? Copies accumulate on disk'):
+            SETTINGS.with_name('backup-before-start').touch()
         if opt_in('Start automatically at boot?'):
             run('systemctl', 'enable', UNIT)
         if shutil.which('ufw') and 'Status: active' in run(
@@ -395,4 +399,4 @@ if __name__ == '__main__':
     try:
         main(*sys.argv[1:])
     except (ValueError, OSError, subprocess.SubprocessError, EOFError, KeyError) as error:
-        sys.exit(f'Stopped: {error}. See ubuntu/README.md.')
+        sys.exit(f'Stopped: {error} See ubuntu/README.md.')
