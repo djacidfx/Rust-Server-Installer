@@ -346,6 +346,9 @@ Write-Host 'Simulated SteamCMD stable, staging, failure and executable checks pa
     Show-Support $true $true
     Show-Management 'Example' 'unused'
     Require (($calls -join ',') -ceq 'https://wildcatstudio.us/support/,https://wildcatstudio.us/,https://wildcatstudio.us/support/') 'Wrong destination.'
+    # At the end of redirected input Read-Host returns nothing at all; the menu must just leave.
+    function Read-Host { param($Prompt) }
+    Show-Management 'Example' 'unused'
 }
 & {
     . "$PSScriptRoot/../windows/Interface.ps1"

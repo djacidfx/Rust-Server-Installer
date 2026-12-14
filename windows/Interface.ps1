@@ -168,7 +168,8 @@ function Show-Management([string]$Root,[string]$Manager) {
         }
         $visible = @(Get-MenuSelection $items $view $filter)
         if ($filter -and -not $visible.Count) { Write-Info "Nothing matches '$filter'."; $filter = ''; $visible = @(Get-MenuSelection $items $view '') }
-        $pick = (Read-MenuChoice $items $visible $view ($preference.arrows -eq 'on')).Trim()
+        # At the end of redirected input there is nothing to read: leave the menu.
+        $pick = ([string](Read-MenuChoice $items $visible $view ($preference.arrows -eq 'on'))).Trim()
         $filter = ''
         if ($pick -eq '' -or $pick -in @('0','q')) { return }
         if ($pick -eq 'a') { $view = 'all'; continue }
