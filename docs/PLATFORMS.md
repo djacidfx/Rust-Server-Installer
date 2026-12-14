@@ -1,6 +1,6 @@
 # Platforms, features and known limitations
 
-Version 2.0.0-rc.1, the [published pre-release](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1). Changes on `main` after it are not covered here; see the [release notes](../RELEASE_NOTES.md). "Tested" means it was run with a real Rust server in a test virtual machine, on the computer itself. It does not mean that a player has joined. Automated tests with stand-in programs are not counted as tested.
+Version 2.0.0-rc.1, the [published pre-release](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1). Everything above [Coming in 2.0.0](#coming-in-200) is about rc.1 only. "Tested" means it was run with a real Rust server in a test virtual machine, on the computer itself. It does not mean that a player has joined. Automated tests with stand-in programs are not counted as tested.
 
 ## Platforms
 
@@ -56,6 +56,8 @@ Linux Rust servers, Ubuntu included, run Oxide/uMod and Carbon. "Not automated" 
 
 ## Known limitations
 
+These are limits of 2.0.0-rc.1. Several are removed in 2.0.0, described below.
+
 - Remote console is unavailable: Rust did not accept a password from the private configuration file, and the installer never puts a password on the command line.
 - The server's query port may listen on all network interfaces even when the game address is this computer only. Keep your firewall on.
 - Windows server stop needs the server's own console window (or `-UseConsole`), and Windows tasks run only while you are signed in.
@@ -64,3 +66,34 @@ Linux Rust servers, Ubuntu included, run Oxide/uMod and Carbon. "Not automated" 
 - There is no uninstall command. The platform guides give the manual steps.
 - Existing batch installations are not imported. See [Migration](MIGRATION.md).
 - Downloads by the installer are checked against recorded SHA-256 values where the publisher offers no signature; Carbon’s own self-updates in rc.1 are not checked.
+
+## Coming in 2.0.0
+
+None of this is in 2.0.0-rc.1 or any other download. It is built on `main` and covered by automated tests. No 2.0.0 release candidate has been qualified on a real system yet; some parts have been tried on development builds, which does not count. The current state is in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66).
+
+| Feature | Windows | Ubuntu |
+|---|---|---|
+| Save and quit on shutdown, reboot and `systemctl stop` | No change from rc.1 | New |
+| Crash restart | New, opt in, at most three times in ten minutes | As rc.1 |
+| Restart of a frozen server | Opt in with crash restart, after about five minutes | Opt in with history, after about fifteen minutes, at most three times a day |
+| Settings editor, presets, saved configurations, map rotation | New | New |
+| Oxide/uMod, Carbon, custom maps | Plugin files carried across changes | New |
+| Plugin list, disable and enable; plugin files in backups | New | New |
+| Players, announcements, kick, ban, console | New; typed into the server window | New; local console, root only |
+| Player and FPS history, webhook notifications | New | New |
+| Automatic updates | New; waits for an empty server unless you allow otherwise | New; waits for an empty server or warns with a countdown |
+| Server Doctor, support report, uninstall, rename, clone, archive | New | New |
+| Network report | As rc.1 | New |
+| Guided recovery of interrupted work | Wipe, update and rollback | Restore |
+| Remote console (RCON) | Not offered | Not offered |
+
+Things to know:
+
+- On Ubuntu, saving on shutdown is not guaranteed. A shutdown or `systemctl stop` with no confirmed save within 150 seconds ends the game without saving, and a game still starting is ended without a save. A manual `rustctl stop` with no confirmed save leaves the server running.
+- On Windows the only way into a running server is its own console window. A reply that cannot be read back is reported as `sent, not confirmed`.
+- On Windows, automatic updates, crash restart, history and notices of unexpected stops need you to stay signed in.
+- On Windows, restarting the PC or signing out while an automatic update is still starting the server may leave it stopped, and it is then not started at your next sign-in.
+- Upgrade with `upgrade` (Windows, once for each server, because it updates only the folder it runs on) or `sudo bash ubuntu-install.sh --upgrade` (Ubuntu). No optional feature is turned on by upgrading.
+- Deferred work, including RCON for consideration in 2.1.0, is listed in the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65).
+
+Details: [Windows guide](../windows/README.md) and [Ubuntu guide](../ubuntu/README.md).

@@ -2,13 +2,48 @@
 
 [Product page](https://wildcatstudio.us/rust-server-installer/) · [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/) · [2.0.0-rc.1 download](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1)
 
-## Unreleased (on `main`, not in any download)
+## Unreleased (coming in 2.0.0, not in any download)
 
-Mostly covered by automated tests only. Do not expect these from the 2.0.0-rc.1 archives.
+None of this is in the 2.0.0-rc.1 archives. It is covered by automated tests; no 2.0.0 release candidate has been qualified on a real system yet.
 
-- Both platforms: uninstall, rename, clone, archive, Server Doctor and support report.
-- Windows: crash restart with limits; plugin listing, disable and enable; plugin files carried across framework changes and included in backups; Carbon self-update switched off.
-- Ubuntu: Oxide/uMod, Carbon, custom maps and plugin management; local server console and player moderation; save and quit on shutdown and reboot; settings editor, presets, saved maps and rotation; network report.
+### New on both platforms
+
+- Settings editor with preview, history, undo and repair; presets; saved configurations; saved maps, random seeds and map rotation at wipes.
+- Who is online, announcements, kick, ban, unban and one-line console commands.
+- Player and server FPS history, without names or Steam IDs.
+- Opt-in automatic updates that back up first and go back to the previous version if the new one does not start.
+- Opt-in notifications to an https webhook that accepts Discord-style messages.
+- Opt-in restart of a server that has stopped answering.
+- Server Doctor, support report, uninstall, rename, clone and archive.
+- Plugin listing, disable and enable, and plugin files in backups.
+
+### New on Windows
+
+- Opt-in crash restart, at most three times in ten minutes.
+- Guided recovery when a wipe, update or rollback was interrupted.
+
+### New on Ubuntu
+
+- Oxide/uMod, Carbon, custom maps, copying plugins between frameworks, and a network report.
+- A local server console that only root can use.
+- `stop`, shutdown, reboot and `systemctl stop` ask the game to save and then quit. If no save is confirmed within 150 seconds, a manual `rustctl stop` leaves the server running; on shutdown or `systemctl stop` the game is signalled and ends without saving. A game that is still starting is then ended without a save.
+- `restore undo` for a restore that was cut off.
+
+### Fixed since 2.0.0-rc.1
+
+- Ubuntu: a reboot, shutdown or `systemctl stop` now asks a running game to save before it ends. The limits are listed above.
+- Windows: changing the framework carries plugins, settings and data, and `update` and `framework` carry `HarmonyMods` and `HarmonyConfig`.
+- Windows: Carbon's own updater is switched off.
+
+### Upgrading from 2.0.0-rc.1
+
+Stop every server. On Windows, run `upgrade` from the newer package once for each server, because it updates only the server folder it runs on. On Ubuntu, run `sudo bash ubuntu-install.sh --upgrade`. Upgrading turns no optional feature on.
+
+### Known limitations
+
+- Windows: restarting the PC or signing out while an automatic update is still starting the server may leave it stopped.
+- Windows: players, moderation, history and the automatic update's save and quit work by typing into the server window. Replies that cannot be read back are reported as `sent, not confirmed`.
+- Remote console (RCON) is not offered; it is planned for consideration in 2.1.0. See the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65).
 
 ## 2.0.0-rc.1 (release candidate)
 

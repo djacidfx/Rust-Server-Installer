@@ -1,6 +1,6 @@
 # WildCat Studio · Ubuntu setup
 
-> **This guide follows the development version.** The published 2.0.0-rc.1 download does not have frameworks, plugins, custom maps, the server console, settings and presets, `doctor`, `uninstall` and other server care, the network report, saving on reboot, player history, automatic updates or notifications. Use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md) and the [online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+> **This guide describes what is coming in 2.0.0, which is not released.** The published 2.0.0-rc.1 download does not have frameworks, plugins, custom maps, the server console, settings and presets, `doctor`, `uninstall` and other server care, the network report, saving on reboot, `restore undo`, player history, the check for a server that stops answering, automatic updates or notifications. For rc.1 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md) and the [online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
 
 Free software, release candidate, for Rust servers, vanilla by default. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. A small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
 
@@ -35,8 +35,8 @@ Run `sudo rustctl` to open the menu. Enter returns to the shell. Reopening setup
 | Task | Command and behavior |
 |---|---|
 | Inspect | `sudo rustctl status` shows state, players, resources, backups and warnings. `sudo rustctl logs` follows filtered output. Ctrl+C returns to the shell. |
-| Lifecycle | `sudo rustctl start`, `sudo rustctl stop`, `sudo rustctl restart`. Have players disconnect first. Stop asks the game to save, waits for it to confirm, then has it quit. Without a confirmed save the server is left running. A server without the console, for example before the service files were upgraded, is stopped by waiting up to 150 seconds for a **new** automatic save and then sending SIGINT. A plain `systemctl stop` or a reboot also asks the game to save and quit; if no save is confirmed within 150 seconds the game is signalled and ends without one. This needs the current service files (`sudo bash ubuntu-install.sh --upgrade`). |
-| Console | While the server runs: `sudo rustctl players`, `kick ID [REASON]`, `ban ID [REASON]`, `unban ID`, `say MESSAGE` and `console COMMAND`. Changes ask you to confirm and are reported as sent, not confirmed. The console is local and only root can use it. Player IP addresses are left out of the service log. These are new and have not yet been tested on a real system through these commands. |
+| Lifecycle | `sudo rustctl start`, `sudo rustctl stop`, `sudo rustctl restart`. Have players disconnect first. Stop asks the game to save, waits for it to confirm, then has it quit. Without a confirmed save the server is left running. A server without the console, for example before the service files were upgraded, is stopped by waiting up to 150 seconds for a **new** automatic save and then sending SIGINT. A plain `systemctl stop` or a reboot also asks the game to save and quit; if no save is confirmed within 150 seconds the game is signalled and ends without one. A game that is still starting is then ended without a save. This needs the current service files (`sudo bash ubuntu-install.sh --upgrade`). |
+| Console | While the server runs: `sudo rustctl players`, `kick ID [REASON]`, `ban ID [REASON]`, `unban ID`, `say MESSAGE` and `console COMMAND`. `say`, `kick`, `ban` and `unban` ask first and are reported as sent, not confirmed; `console` runs what you type, but refuses commands that would end the server and `rcon.` commands. The console is local and only root can use it. Player IP addresses are left out of the service log. These are new and have not yet been qualified on a real system. |
 | Settings | `sudo rustctl config`, `sudo rustctl presets` and `sudo rustctl map`. Stop the server to save a change. `sudo rustctl edit` remains as a short form for the name, description, limit and game address. See **Settings, presets and maps**. |
 | Permissions | Stop first. Use `sudo rustctl admins`, `sudo rustctl admin moderatorid YOUR_STEAM64_ID` or `sudo rustctl remove YOUR_STEAM64_ID`. Substitute ownerid for full control. Removing a role requires confirmation and backup. |
 | Timing | `sudo rustctl startup` controls boot launch. `sudo rustctl schedule` enables or disables daily 04:00 local snapshots. Running servers are skipped. Inspect `sudo journalctl -u rust-offline-backup.service`. Use `sudo rustctl wipes` for separately approved recurring resets. Updates are manual unless you turn on **Automatic updates**. |
@@ -59,7 +59,7 @@ These three only read. Add `--instance NAME` for an added server.
 
 ## Settings, presets and maps
 
-These are new and have not yet been tested on a real system. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. A different map seed, size or link starts a new world: you type `NEW WORLD IDENTITY`, a checked backup is made first and earlier saves are kept.
+These are new and have not yet been qualified on a real system. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. A different map seed, size or link starts a new world: you type `NEW WORLD IDENTITY`, a checked backup is made first and earlier saves are kept.
 
 `sudo rustctl config` opens the editor: server name, description, website and header image links, player limit, game mode, PvE, map seed and size, who can join, and ports. It explains each one and refuses values that are not allowed. Ports used by another server are refused. The save folder name and stable or staging build cannot be changed. Game mode, PvE, website and header image are passed to the game only once you choose them; `-` returns them to the game's default. Whether the game accepts them has not been confirmed on a real server.
 
@@ -92,7 +92,7 @@ Saving a map link records its SHA-256. Before a rotation wipe removes anything, 
 
 ## Manage whole servers
 
-The commands in this section and in **Uninstall** are new and have not yet been tested on a real system. Make your own copy of anything you cannot afford to lose.
+The commands in this section and in **Uninstall** are new and have not yet been qualified on a real system. Make your own copy of anything you cannot afford to lose.
 
 Each asks you to type a confirmation and makes a checked backup before changing a world. With more than one server, say which one with `--instance NAME`; the first server is named `default`. If one is interrupted, run the same command again to finish it. Until then other changes to that server are refused, while status and stop keep working.
 
@@ -104,7 +104,7 @@ Each asks you to type a confirmation and makes a checked backup before changing 
 
 ## Plugin frameworks, plugins and custom maps
 
-These are new and have not yet been tested on a real system. Stop the server first. Each change makes a checked backup and asks you to type a confirmation.
+These are new and have not yet been qualified on a real system. Stop the server first. Each change makes a checked backup and asks you to type a confirmation.
 
 **Plugins are programs.** They run with full access to everything the server account can reach: the world, player data, the admin list and backups. Install only plugins you trust.
 
@@ -121,7 +121,7 @@ These are new and have not yet been tested on a real system. Stop the server fir
 
 ### Plugins
 
-Put a plugin's `.cs` file in /opt/rustserver/game/oxide/plugins or /opt/rustserver/game/carbon/plugins (for an added server, under /opt/rustserver-instances/NAME), owned by the server account: `sudo install -o rustserver -g rustserver -m 600 Name.cs /opt/rustserver/game/oxide/plugins/`.
+Put a plugin's `.cs` or `.cszip` file in /opt/rustserver/game/oxide/plugins or /opt/rustserver/game/carbon/plugins (for an added server, under /opt/rustserver-instances/NAME), owned by the server account: `sudo install -o rustserver -g rustserver -m 600 Name.cs /opt/rustserver/game/oxide/plugins/`.
 
 | Command | What it does |
 |---|---|
@@ -138,7 +138,7 @@ Backups, export, archive and copies include the oxide and carbon plugins, settin
 
 ## History, automatic updates and notifications
 
-These are new and **have not been tested on a real system**: the timers, the service hooks, the health check, the update and rollback, and delivery to a real webhook are covered only by simulated tests. All of them are off until you turn them on. All are in the menu. Add `--instance NAME` for an added server.
+These are new and **have not yet been qualified on a real system** with a release candidate. Treat the timers, the service hooks, the health check, the automatic update and rollback, and delivery to a webhook as unproven. All of them are off until you turn them on. All are in the menu. Add `--instance NAME` for an added server.
 
 ### Player and FPS history
 
@@ -162,7 +162,7 @@ With recording on, a server that answered before and then misses three checks in
 
 `sudo rustctl notify set` asks for an https webhook address at a hidden prompt, for example one from Discord. `notify test` sends a test message and `notify off` deletes the address. The message is `{"content": "..."}`, the form Discord accepts; other services may need a different form.
 
-Messages are sent for: a server that stopped unexpectedly, a reached restart limit, a server that stopped answering, an automatic update done or failed, a failed daily, before-start or maintenance backup, and a finished scheduled wipe, and a scheduled wipe skipped because the next rotation map could not be checked (after three tries a minute apart; the next chance is the next scheduled wipe). Manual commands you run yourself send nothing. A message carries the instance name, the server name and what happened. A message that cannot be sent never changes what the server or a maintenance task does.
+Messages are sent for: a server that stopped unexpectedly, a reached restart limit, a server that stopped answering, an automatic update done or failed, a failed daily, before-start or maintenance backup, a finished scheduled wipe, and a scheduled wipe skipped because the next rotation map could not be checked (after three tries a minute apart; the next chance is the next scheduled wipe). Noticing a server that stopped answering needs history recording on. Manual commands you run yourself send nothing. A message carries the instance name, the server name and what happened. A message that cannot be sent never changes what the server or a maintenance task does.
 
 The address is a password for posting to your channel. It is kept in a file only root can read, is never shown, and is not in backups, exports, copies or support reports. Uninstall deletes it. A rename keeps history, schedule and notifications; a copy made with `clone` starts with all of them off.
 

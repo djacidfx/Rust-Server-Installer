@@ -50,7 +50,7 @@ Download the archive for your platform, check it against `SHA256SUMS`, and extra
 | [Ubuntu](ubuntu/README.md) | 24.04 LTS x86-64, Python 3, sudo, systemd | Open Terminal here and run `sudo bash ubuntu-install.sh` | `sudo rustctl` |
 | [Windows](windows/README.md) | Windows 11 x64, local NTFS, ordinary account, 64-bit PowerShell | Double-click the included Setup.bat | OpenServerManager.bat in the server folder |
 
-The manager shows a dashboard and a grouped menu. `appearance` chooses enhanced, classic or plain screens. Exactly what has and has not been tested is listed in [platforms and known limitations](docs/PLATFORMS.md). The platform guides linked above follow the development version; the guides for the download you are using are [Windows 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md) and [Ubuntu 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md).
+The manager shows a dashboard and a grouped menu. `appearance` chooses enhanced, classic or plain screens. Exactly what has and has not been tested is listed in [platforms and known limitations](docs/PLATFORMS.md). The platform guides linked above describe what is coming in 2.0.0; the guides for the download you are using are [Windows 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md) and [Ubuntu 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md).
 
 Allow at least 20 GiB free before installing and additional space for each retained backup, update and rollback. Start with a small world and light player load. A 14 GiB VM was used for Ubuntu testing. Actual memory needs vary. Both platforms require internet access, Steam terms review and a substantial download. The setup uses anonymous Steam access. Do not enter personal Steam passwords.
 
@@ -66,23 +66,32 @@ Facepunch [currently lists](https://wiki.facepunch.com/rust/Creating-a-server) 1
 - **Windows: switching or removing a framework leaves plugins behind.** `framework` does not carry plugins, settings or data to the new installation, and its confirmation does not say so. The old copy stays in `previous` only until a later update or switch sets it aside, and `cleanup` then deletes it. Copy `game\oxide` or `game\carbon` (and `game\HarmonyMods` and `game\HarmonyConfig`, if you use them) somewhere safe first. `HarmonyMods` and `HarmonyConfig` are not carried by `update` either.
 - **Windows: Carbon updates itself.** Carbon's own updater is left switched on, so a server start can replace Carbon's files with downloads that no checksum has checked.
 
-All three are changed in the development version, which is not released.
+All three are addressed for 2.0.0, which is not released yet. The [release notes](RELEASE_NOTES.md) give the limits.
 
 ## Modding on Ubuntu and Linux
 
-Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. What differs is the automation: **2.0.0-rc.1 does not install or manage them on Ubuntu.** That automation exists in the development version and has not been released or qualified. If you add a framework by hand to a server that rc.1 manages, the manager then refuses to update or roll back that server. On a server you manage yourself, follow the framework publisher's Linux instructions.
+Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. What differs is the automation: **2.0.0-rc.1 does not install or manage them on Ubuntu.** That automation is coming in 2.0.0; it is not released and has not been qualified. If you add a framework by hand to a server that rc.1 manages, the manager then refuses to update or roll back that server. On a server you manage yourself, follow the framework publisher's Linux instructions.
 
-## Released now, and coming next
+## Released now, and coming in 2.0.0
 
-**Released in 2.0.0-rc.1:** everything described on this page and in the handbook: guided install, the manager, verified backups and restore, updates and rollback, wipes and schedules, several servers, and on Windows Oxide/uMod, Carbon, custom map links and a network report.
+**Released in 2.0.0-rc.1, the download above:** guided install, the manager, verified backups and restore, updates and rollback, wipes and schedules, several servers, and on Windows Oxide/uMod, Carbon, custom map links and a network report.
 
-**Built on `main`, not in any download yet, and mostly untested on real servers:**
+**Coming in 2.0.0. Built, but not in rc.1 or any other download, and not yet qualified on a release candidate:**
 
-- Both platforms: uninstall, rename, clone, archive, Server Doctor and a support report.
-- Windows: crash restart with limits, and plugin management with plugin files in backups.
-- Ubuntu: Oxide/uMod, Carbon, custom maps and plugin management; a local server console with player moderation; saving on shutdown; a settings editor with presets and map rotation; a network report.
+| Area | Windows | Ubuntu |
+|---|---|---|
+| Settings editor, presets, saved configurations, saved maps and map rotation | Yes | Yes |
+| Who is online, announcements, kick, ban, unban and one-line console commands | Yes | Yes |
+| Player and server FPS history, automatic updates, webhook notifications | Yes | Yes |
+| Restart of a server that stops answering (opt in) | Yes, with crash restart | Yes, with history |
+| Plugin management, plugin files in backups | Yes | Yes |
+| Server Doctor, support report, uninstall, rename, clone, archive | Yes | Yes |
+| Oxide/uMod, Carbon, custom maps, network report | Already in rc.1 | New |
+| Crash restart with limits | New | Already in rc.1 |
+| Asks the game to save on shutdown and reboot (not guaranteed) | Not included | New |
+| Guided recovery of interrupted work | Wipe, update and rollback | Restore |
 
-**Planned, not available:** the Windows settings editor and map rotation (in review), player and performance history, notifications and automatic updates. Progress is tracked in [issue #50](https://github.com/djacidfx/Rust-Server-Installer/issues/50). No dates are promised.
+The [platform guides](docs/PLATFORMS.md#coming-in-200) say how each works. Remote console (RCON) is not offered; a safe design is planned for consideration in 2.1.0. Other deferred work is listed in the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65), and progress toward 2.0.0 in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66). No dates are promised.
 
 ## Connect to your server
 

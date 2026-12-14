@@ -4,7 +4,7 @@ Quick Start creates a vanilla procedural server. Choose the size and numeric see
 
 **In the published 2.0.0-rc.1:** on Windows the manager can install Oxide/uMod or Carbon (`framework`) from their official releases and set a custom map link (`map`). See the [Windows guide](../windows/README.md). **On Ubuntu this version sets up vanilla procedural servers only, and no platform provides RustEdit.** These Windows features have had only limited testing on a real server: Oxide/uMod and Carbon with a small test plugin, and a direct link to a copy of a procedural map. Do not add a framework by hand to a managed server.
 
-**Linux support and installer automation are different things.** Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. The installer's Ubuntu automation for frameworks, plugins and custom maps is built on `main`, is not in any release and has not been tested on a real server.
+**Linux support and installer automation are different things.** Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. The installer's Ubuntu automation for frameworks, plugins and custom maps is coming in 2.0.0: it is not in 2.0.0-rc.1 or any other release, and has not been qualified on a release candidate. See the [Ubuntu guide](../ubuntu/README.md).
 
 **Before using `framework` in 2.0.0-rc.1,** copy your `game\oxide` or `game\carbon` folder somewhere safe: switching or removing a framework does not carry plugins, settings or data. See [known issues](PLATFORMS.md#known-issues-in-200-rc1). The [online handbook](https://wildcatstudio.us/rust-server-installer/handbook/) has the walkthrough.
 
