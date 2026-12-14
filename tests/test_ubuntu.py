@@ -1611,6 +1611,12 @@ echo "Success! App '258550' fully installed."
                             (config / 'settings.json').read_bytes())
         return result
 
+    def only(self, folder, pattern='[0-9]*-[0-9]*-*'):
+        # Directory order is not fixed, so never take "the first" entry.
+        found = list(folder.glob(pattern))
+        self.assertEqual(len(found), 1, found)
+        return found[0]
+
     def kept(self):
         found = list(r.KEPT.iterdir())
         self.assertEqual(len(found), 1)
@@ -1637,7 +1643,7 @@ echo "Success! App '258550' fully installed."
         self.assertEqual((kept / 'earlier-worlds/wipe-abcd1234/old.sav').read_text(), 'earlier')
         self.assertEqual((kept / 'other-files/notes.txt').read_text(), 'mine')
         self.assertFalse((kept / 'other-files/link').exists())
-        name = next((kept / 'backups').iterdir()).name
+        name = self.only(kept / 'backups').name
         self.assertEqual(r.manifest(kept / 'backups' / name / 'second'), world['second'])
         self.assertTrue((kept / 'config/settings/settings.json').is_file())
         self.assertEqual(kept.stat().st_mode & 0o777, 0o700)
@@ -1733,8 +1739,9 @@ echo "Success! App '258550' fully installed."
     def test_a_failed_backup_stops_the_uninstall(self):
         r.select('second')
         before = self.snapshot_of('second')
-        with self.answer('UNINSTALL second'), patch.object(r, 'checked_copy', side_effect=OSError('disk full')), \
-                self.assertRaises(ValueError):
+        # Pressing Enter at the "no backup" question leaves everything as it was.
+        with self.answer('UNINSTALL second', ''), patch.object(r, 'checked_copy', side_effect=OSError('disk full')), \
+                self.assertRaisesRegex(ValueError, 'Cancelled'):
             r.uninstall()
         self.assertEqual((self.snapshot_of('second')['second'][0], r.journals()), (before['second'][0], []))
         self.assertIn('rust-second', self.accounts)
@@ -1746,7 +1753,7 @@ echo "Success! App '258550' fully installed."
         with self.answer('UNINSTALL second', str(self.base / 'missing'), str(r.KEPT), str(self.usb), 'DELETE DATA'):
             r.uninstall()
         kept = self.kept()
-        copy = next(self.usb.iterdir())
+        copy = self.only(self.usb)
         self.assertEqual(r.manifest(copy / 'second'), world)
         with self.answer(str(self.base), 'DELETE DATA second'):
             r.offer_to_delete(kept, 'second', None)
@@ -1759,7 +1766,7 @@ echo "Success! App '258550' fully installed."
         with self.answer('UNINSTALL second', ''):
             r.uninstall()
         kept = self.kept()
-        name = next((kept / 'backups').iterdir()).name
+        name = self.only(kept / 'backups').name
         (kept / 'backups' / name / 'second/world.sav').write_text('damaged')
         with self.answer(str(self.usb), 'DELETE DATA second'), self.assertRaises(ValueError):
             r.offer_to_delete(kept, 'second', name)
@@ -1773,7 +1780,7 @@ echo "Success! App '258550' fully installed."
         with self.answer('UNINSTALL second', str(self.usb), 'DELETE DATA second'):
             r.uninstall()
         self.assertEqual(list(r.KEPT.iterdir()), [])
-        copy = next(self.usb.iterdir())
+        copy = self.only(self.usb, '*-addons')
         self.assertEqual((copy / 'oxide/plugins/Kit.cs').read_text(), 'plugin')
 
     def test_data_without_a_checked_copy_is_not_deleted(self):
@@ -1968,6 +1975,188 @@ echo "Success! App '258550' fully installed."
             self.assertEqual(r.journals(), [])
         self.assertEqual((r.layout('second')['GAME'] / 'server/second/world.sav').read_text(), 'world of second')
 
+    # Follow-ups from review.
+    def failed_clone(self, name='third'):
+        """A copy of `second` with its world that stops during the download."""
+        steam = Path(r.STEAM)
+        working = steam.read_text()
+        steam.write_text('#!/bin/sh\nexit 1\n')
+        r.select('second')
+        with self.answer('y', '', f'CLONE {name}'), self.assertRaises(ValueError):
+            r.clone(name)
+        steam.write_text(working)
+        return r.pending(name)
+
+    def test_an_unfinished_copy_protects_its_source_and_its_snapshot(self):
+        entry = self.failed_clone()
+        r.select('second')
+        with self.assertRaisesRegex(ValueError, 'clone third .*--instance third uninstall'):
+            r.uninstall()
+        with self.assertRaisesRegex(ValueError, 'still needs it'):
+            r.rename('pvp')
+        r.SETTINGS.with_name('retention').write_text('3')
+        for _ in range(5):
+            r.time.sleep(1.01)
+            r.backup('second', prune=True)
+        self.assertTrue((r.BACKUPS / entry['snapshot']).is_dir())
+        self.assertEqual(len(list(r.BACKUPS.iterdir())), 4)
+        r.select('default')
+        with self.answer('CLONE third'):
+            r.manage('clone', ('third',), False)
+        r.select('second')
+        self.assertFalse(r.pin_path('second', entry['snapshot']).exists())
+        self.assertEqual((r.layout('third')['GAME'] / 'server/third/world.sav').read_text(), 'world of second')
+
+    def test_removing_a_partial_copy_releases_the_source(self):
+        entry = self.failed_clone()
+        r.select('third')
+        with self.answer('UNINSTALL third', ''):
+            r.uninstall()
+        self.assertFalse(r.pin_path('second', entry['snapshot']).exists())
+        r.require_not_being_copied('second')
+
+    def test_a_resumed_copy_never_replaces_newer_world_data(self):
+        with patch.object(r, 'launchers', side_effect=OSError('power cut')):
+            r.select('second')
+            with self.answer('y', '', 'CLONE third'), self.assertRaises(OSError):
+                r.clone('third')
+        live = r.layout('third')['GAME'] / 'server/third'
+        (live / 'world.sav').write_text('played since')
+        r.select('default')
+        with self.answer('CLONE third'):
+            r.manage('clone', ('third',), False)
+        self.assertEqual((live / 'world.sav').read_text(), 'played since')
+        # Even if the note still says to copy, data beyond a fresh download is left alone.
+        r.select('third')
+        r.backup('third')
+        entry = dict(op='clone', name='third', source='second', world=True, from_identity='second',
+                     settings=r.read_settings(r.SETTINGS), snapshot=None)
+        r.select('second')
+        entry['snapshot'] = r.backup('second')
+        r.select('third')
+        r.copy_world(entry, entry['settings'])
+        self.assertEqual((live / 'world.sav').read_text(), 'played since')
+        self.assertEqual(list(r.GAME.glob('.clone-*')), [])
+        self.assertIn('was kept', self.output.getvalue())
+
+    def cross_disk(self):
+        """Renames out of the settings or service folders behave as they would onto another disk."""
+        real = os.rename
+        sources = (str(r.CONFIG), str(r.SYSTEMD))
+
+        def rename(source, destination, **kwargs):
+            if not kwargs and str(source).startswith(sources) and str(destination).startswith(str(r.KEPT)):
+                raise OSError(r.errno.EXDEV, 'cross-device')
+            return real(source, destination, **kwargs)
+
+        return patch.object(r.os, 'rename', rename)
+
+    def test_the_first_server_uninstall_resumes_across_disks(self):
+        r.select('second')
+        with self.answer('UNINSTALL second', ''):
+            r.uninstall()
+        shutil.rmtree(r.KEPT)
+        r.select('default')
+        (r.CONFIG / 'interface.json').write_text('{}')
+        real_copy, real_rmtree = shutil.copytree, shutil.rmtree
+
+        def half_copy(source, destination, *args, **kwargs):
+            if Path(source).name == 'templates':
+                Path(destination).mkdir()
+                (Path(destination) / 'half').write_text('x')
+                raise OSError('power cut')
+            return real_copy(source, destination, *args, **kwargs)
+
+        def half_remove(path, *args, **kwargs):
+            if Path(path) == r.CONFIG / 'templates':
+                next(Path(path).glob('rust-wipe@.timer')).unlink()
+                raise OSError('power cut')
+            return real_rmtree(path, *args, **kwargs)
+
+        with self.cross_disk():
+            for broken in (patch.object(r.shutil, 'copytree', half_copy),
+                           patch.object(r.shutil, 'rmtree', half_remove)):
+                with broken, self.answer('UNINSTALL default'), self.assertRaises(OSError):
+                    r.uninstall()
+                self.assertEqual(r.pending('default')['op'], 'uninstall')
+                self.assertTrue(r.TOOL.exists())
+            with self.answer('UNINSTALL default', ''):
+                r.uninstall()
+        kept = self.kept()
+        self.assertEqual(sorted(p.name for p in (kept / 'config/templates').iterdir()), sorted(r.TEMPLATES))
+        self.assertTrue((kept / 'config/settings.json').is_file())
+        self.assertFalse(r.CONFIG.exists() or r.TOOL.exists())
+        self.assertEqual(r.journals(), [])
+
+    def test_no_note_outlives_the_removed_manager(self):
+        r.select('second')
+        with self.answer('UNINSTALL second', ''):
+            r.uninstall()
+        r.select('default')
+        real_forget = r.forget
+        seen = []
+
+        def forget(name):
+            seen.append(r.TOOL.exists())
+            real_forget(name)
+
+        with patch.object(r, 'forget', forget), self.answer('UNINSTALL default', ''):
+            r.uninstall()
+        self.assertEqual((seen, r.TOOL.exists(), r.journals()), ([True], False, []))
+
+    def test_a_damaged_server_can_still_be_uninstalled_with_its_world(self):
+        def no_space():
+            return patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=1 << 20))
+
+        def damaged_config():
+            (r.GAME / 'server/second/cfg/server.cfg').unlink()
+            return contextlib.nullcontext()
+
+        def damaged_settings():
+            r.SETTINGS.write_text('{')
+            return contextlib.nullcontext()
+
+        for number, damage in enumerate((no_space, damaged_config, damaged_settings)):
+            r.select('second')
+            self.accounts['rust-second'] = str(r.HOME)
+            if not r.HOME.exists():
+                self.install('second', self.configs['second'])
+            r.backup('second')
+            world = (r.GAME / 'server/second/world.sav').read_text()
+            with damage():
+                with self.answer('UNINSTALL second', 'no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+                    r.uninstall()
+                self.assertTrue((r.GAME / 'server/second/world.sav').is_file())
+                self.assertEqual((r.journals(), list(r.BACKUPS.glob('.partial-*'))), ([], []))
+                with self.answer('UNINSTALL second', 'NO BACKUP second') as asked:
+                    r.uninstall()
+                self.assertEqual(asked.call_count, 2)  # No delete step is offered.
+            kept = self.kept()
+            self.assertEqual((kept / 'world/second/world.sav').read_text(), world)
+            self.assertFalse(r.layout('second')['HOME'].exists())
+            shutil.rmtree(r.KEPT)
+
+    def test_a_missing_settings_file_does_not_strand_a_server(self):
+        r.select('second')
+        r.SETTINGS.unlink()
+        with patch.object(r, 'uninstall') as remove:
+            r.manage('uninstall', (), True)
+        remove.assert_called_once()
+
+    def test_one_damaged_note_concerns_only_its_own_server(self):
+        r.STATE.mkdir(mode=0o700)
+        for bad in ('{', '[]', '{"op": "rename"}', '{"op": "x", "name": "second"}'):
+            (r.STATE / 'pending-second.json').write_text(bad)
+            r.select('default')
+            r.refuse_unfinished('start')
+            r.select('second')
+            for action in ('status', 'stop', 'doctor'):
+                r.refuse_unfinished(action)
+            with self.assertRaisesRegex(ValueError, 'sudo rm .*pending-second.json'):
+                r.refuse_unfinished('start')
+            with self.assertRaisesRegex(ValueError, 'cannot be read'):
+                r.uninstall()
+
     # Archive.
     def test_archive_exports_a_checked_copy_then_offers_uninstall(self):
         r.select('second')
@@ -1977,7 +2166,7 @@ echo "Success! App '258550' fully installed."
         self.assertEqual(list(self.usb.iterdir()), [])
         with self.answer('ARCHIVE second', ''):
             r.archive(str(self.usb))
-        copy = next(self.usb.iterdir())
+        copy = self.only(self.usb)
         self.assertEqual(r.manifest(copy / 'second'), world)
         self.assertEqual(json.loads((copy / 'settings.json').read_text()), self.configs['second'])
         self.assertIn('rust-second', self.accounts)
@@ -2092,7 +2281,7 @@ echo "Success! App '258550' fully installed."
         os.environ.update(SUDO_USER='realperson', SUDO_UID='1000')
         self.firewall = 'Status: active\n203.0.113.9 ALLOW\n'
         r.support_report(str(self.usb))
-        path = next(self.usb.iterdir())
+        path = self.only(self.usb, 'rust-support-report-*.txt')
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         text = path.read_text()
         for secret in (self.password('second', 'second'), self.OWNER, 'Private Name', 'Real Person', 'realperson',

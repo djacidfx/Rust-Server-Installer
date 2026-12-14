@@ -46,6 +46,26 @@ Run `sudo rustctl` to open the menu. Enter returns to the shell. Reopening setup
 | Cleanup | Stop first. Every update and rollback keeps an earlier copy of the installation. `sudo rustctl cleanup` lists the `.retained-*` copies with their sizes and, after you type `CLEANUP IDENTITY`, deletes them permanently, together with `.version-*` folders left by an unfinished update. `previous`, which rollback uses, and your backups are kept; nothing is deleted if `previous` is missing. |
 | Wipe | Stop first. `sudo rustctl wipe map` resets entities for the configured procedural map, keeping the same terrain. Use blueprints for learned items or both for both categories. Inspect exact files before typing the phrase. Other player databases are retained. |
 
+## Check a server and ask for help
+
+These three only read. Add `--instance NAME` for an added server.
+
+- `sudo rustctl doctor` lists PASS, WARN and FAIL lines and says what to do next.
+- `sudo rustctl network` shows who can connect and what a firewall or router needs. It contacts no outside service.
+- `sudo rustctl support-report` writes a text file to share when asking for help, in the current folder or one you name. It is built from a fixed list of facts and leaves out passwords, Steam IDs, user names, public addresses and logs. Read it before you share it.
+
+## Manage whole servers
+
+The commands in this section and in **Uninstall** are new and have not yet been tested on a real system. Make your own copy of anything you cannot afford to lose.
+
+Each asks you to type a confirmation and makes a checked backup before changing a world. With more than one server, say which one with `--instance NAME`; the first server is named `default`. If one is interrupted, run the same command again to finish it. Until then other changes to that server are refused, while status and stop keep working.
+
+| Task | Command and behavior |
+|---|---|
+| Rename | Stop first. `sudo rustctl --instance NAME rename NEW`. The world, backups, ports and save folder name stay the same. The folder, account, service and command shortcuts take the new name. The first server cannot be renamed. |
+| Copy | `sudo rustctl --instance NAME clone NEW`. Makes a new server with its own account, download, password and ports from these settings. It asks whether to copy the world too, which needs the source stopped. The source is not changed, and it cannot be renamed or uninstalled until the copy is finished or removed. |
+| Archive | Stop first. `sudo rustctl archive /media/you/disk` saves a checked copy of the world, admin list and settings, then offers to uninstall. Plugin and mod folders are not included. The copy contains private data. |
+
 ## Snapshot retention
 
 Every snapshot is kept unless you choose otherwise. `sudo rustctl retention` accepts the number of newest verified snapshots to keep, from 3 to 9999, or `off`. Confirm with `KEEP N IDENTITY`.
@@ -71,7 +91,7 @@ Extract the newer package, stop every server (`sudo rustctl stop`, and `--instan
 
 ## Several servers on one host
 
-Install the first server, then from the complete package run `sudo bash ubuntu-install.sh --instance NAME`. Names use 1-24 lowercase letters, digits or inner hyphens and start with a letter. `default`, `rustserver` and Windows device names such as `con` or `com1` are reserved.
+Install the first server, then either copy it with `clone` (see **Manage whole servers**) or, from the complete package, run `sudo bash ubuntu-install.sh --instance NAME`. Names use 1-24 lowercase letters, digits or inner hyphens and start with a letter. `default`, `rustserver` and Windows device names such as `con` or `com1` are reserved.
 
 | Item | First server | Instance NAME |
 |---|---|---|
@@ -85,7 +105,7 @@ Install the first server, then from the complete package run `sudo bash ubuntu-i
 - A save folder name or any of the three port numbers used by one instance is refused for every other, even while it is stopped. Setup proposes the instance name and the next free block of ports.
 - `sudo rustctl instances` lists name, save folder, path and state. `sudo rustctl` asks which server to manage once there is more than one. Direct commands act on the first server unless you start them with `sudo rustctl --instance NAME`.
 - Adding an instance updates the shared rustctl manager from the package and retains the previous copy in /etc/rust-dedicated. Use a package at least as new as the one already installed.
-- If an added instance stops during download, run `sudo rustctl --instance NAME download`, then `start` and `finish` the same way. If it stopped before the account existed, review the files it lists before rerunning. There is no automated removal. To retire an instance, disable its schedules and startup, stop it and preserve its folders; its name, save folder and ports stay reserved.
+- If an added instance stops during download, run `sudo rustctl --instance NAME download`, then `start` and `finish` the same way. If it stopped before the account existed, review the files it lists before rerunning. To remove an instance, use `sudo rustctl --instance NAME uninstall`.
 
 ## Recovery
 
@@ -93,23 +113,22 @@ Install the first server, then from the complete package run `sudo bash ubuntu-i
 - Server offline? Check logs for Steam initialization, disk space, busy UDP ports and memory. A Unity TLS certificate error was observed during item definition checks. Do not disable verification. Confirm system time and trusted certificates. Startup and Steam connection alone cannot confirm client access.
 - Preserve the entire /opt/rustserver folder and /etc/rust-dedicated in private, separately verified storage. Identity snapshots exclude binaries. A copy of the non-secret settings file sits beside the identity folder in each snapshot. Copies contain private data. Nothing is pruned unless you enable retention. Previous versions, .retained-*, .restore-* and .wipe-* folders consume space; `sudo rustctl cleanup` removes only the .retained-* and .version-* copies. Every wipe, including a scheduled one, leaves a full identity copy in a .wipe-* folder under the game folder; retention does not remove it. Review and delete old .restore-* and .wipe-* folders yourself after checking the server and a separate backup. Do not delete anything under `previous`: rollback checks that folder and refuses if it changed. After interruption stop, verify backups and keep all versions until recovery is confirmed.
 - Rust crashed repeatedly or a stop timed out? The service shows as failed, and backup, restore and update refuse to run. Read `sudo rustctl logs` and check the world first. A stop that timed out can leave the game running: `pgrep -u rustserver RustDedicated` must show nothing. Then run `sudo systemctl reset-failed rust-dedicated`. For an added instance use `sudo rustctl --instance NAME logs`, the account `rust-NAME` and the unit `rust-dedicated@NAME`.
-- To retire, disable the backup timer and boot startup using the menu, then stop. Preserve all files. Remove only firewall rules you previously authorized.
+- To remove a server, see **Uninstall**.
 
 ## Uninstall
 
-There is no uninstall command. These steps remove the first server and everything it saved, so export the backups you want first.
+Stop the server, then run `sudo rustctl uninstall`, adding `--instance NAME` for an added server. Remove added servers before the first one, because they use its manager.
 
-1. In `sudo rustctl`, turn off `schedule`, `wipes` and boot `startup`, then `stop`.
-2. Run `sudo systemctl disable --now rust-dedicated.service rust-offline-backup.timer rust-wipe.timer`.
-3. Delete `/etc/systemd/system/rust-dedicated.service`, `rust-offline-backup.service`, `rust-offline-backup.timer`, `rust-wipe.service` and `rust-wipe.timer`, then run `sudo systemctl daemon-reload`.
-4. Delete `/opt/rustserver`, `/etc/rust-dedicated` and `/usr/local/bin/rustctl`, and remove the account with `sudo userdel rustserver`.
-
-If you added servers with `--instance`, remove each one first: turn off its schedules and startup in `sudo rustctl --instance NAME`, stop it, run `sudo systemctl disable --now rust-dedicated@NAME.service rust-offline-backup@NAME.timer rust-wipe@NAME.timer`, delete `/opt/rustserver-instances/NAME` and remove the account with `sudo userdel rust-NAME`. When the last one is gone, also delete `/opt/rustserver-instances` and the template files `rust-dedicated@.service`, `rust-offline-backup@.service`, `rust-offline-backup@.timer`, `rust-wipe@.service` and `rust-wipe@.timer` from `/etc/systemd/system`, then run `sudo systemctl daemon-reload`. Remove only firewall rules you added. SteamCMD and the installed libraries are ordinary apt packages.
+- After you type `UNINSTALL NAME`, a checked backup is made. The services, timers, server account and game program are removed. Removing the first server also removes the rustctl command and /etc/rust-dedicated.
+- The world, player data, admin list, backups, settings and anything else you added are moved to a folder under /opt/rustserver-kept. The screen names it, and its READ-ME.txt explains how to get the world back. The other servers are not touched.
+- Deleting that data is a separate, optional step. Press Enter to keep it. To delete it, first give a folder, such as a USB disk, for one last checked copy of the latest world, then type `DELETE DATA NAME`. Older backups and earlier worlds are not in that copy.
+- If a checked backup cannot be made, for example because the disk is full or files are damaged, nothing happens unless you type `NO BACKUP NAME`. The world files are then moved as they are, and no delete step is offered.
+- SteamCMD, system packages and firewall rules stay. Remove only firewall rules you added.
 
 ## Commands and maintenance
 
 Use /etc/rust-dedicated/commands/StartServer.sh to launch, or OpenServerManager.sh for the menu. StopServer, RestartServer, UpdateServer, WipeServer, BackupServer, RestoreServer and ConfigureServer also have .sh wrappers. Each invokes the same installed manager through sudo. Use `sudo rustctl launchers` to recreate missing commands. Open Administrator Handbook requires the complete package.
 
-Wipes are off by default. In **wipes**, choose new, then weekly, biweekly, monthly or a day interval. The first date sets the weekday or day of month. Enter a time, zone (such as Europe/London or UTC; an unknown name is asked again) and scope. Review the next occurrence and approve the exact recurring action. A single systemd timer checks each minute. Missing dates, missed minutes and repeated times never trigger catch-up. Warn players yourself. The job records its attempt before stopping, requires a fresh save for a running game, verifies a backup before reset and optionally restarts a previously running game. A failure may leave the game stopped. Check history, status and snapshots before intervening. Pause before offline maintenance, resume to reapprove, or disable to remove the plan. Disable the wipe timer through this menu before retirement.
+Wipes are off by default. In **wipes**, choose new, then weekly, biweekly, monthly or a day interval. The first date sets the weekday or day of month. Enter a time, zone (such as Europe/London or UTC; an unknown name is asked again) and scope. Review the next occurrence and approve the exact recurring action. A single systemd timer checks each minute. Missing dates, missed minutes and repeated times never trigger catch-up. Warn players yourself. The job records its attempt before stopping, requires a fresh save for a running game, verifies a backup before reset and optionally restarts a previously running game. A failure may leave the game stopped. Check history, status and snapshots before intervening. Pause before offline maintenance, resume to reapprove, or disable to remove the plan.
 
 [WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)

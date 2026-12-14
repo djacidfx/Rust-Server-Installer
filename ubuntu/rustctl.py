@@ -6,6 +6,7 @@ import ctypes
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, available_timezones
 import contextlib
+import errno
 import fcntl
 import grp
 import hashlib
@@ -1391,6 +1392,9 @@ def apply_retention(identity, newest, clean=None):
         if not re.fullmatch(SNAPSHOT, item.name):
             print('Retention kept unrecognized or incomplete entry', item)
             continue
+        if os.path.lexists(SETTINGS.with_name('keep-' + item.name)):
+            print('Retention kept a snapshot that an unfinished copy needs', item.name)
+            continue
         try:
             require(not item.is_symlink() and set(os.listdir(item)) <= SNAPSHOT_FILES | {identity},
                     'Unexpected contents.')
@@ -2061,11 +2065,20 @@ def completion(c):
 def journals():
     if not os.path.isdir(STATE):
         return []
+    needed = dict(uninstall=('identity', 'kept'), rename=('new', 'enabled'),
+                  clone=('source', 'settings', 'from_identity', 'snapshot', 'world'))
     found = []
     for path in sorted(STATE.glob('pending-*.json')):
-        entry = json.loads(small_text(path))
-        require(isinstance(entry, dict) and entry.get('op') in ('uninstall', 'rename', 'clone')
-                and path.name == f'pending-{entry.get("name")}.json', f'Unreadable unfinished-operation note {path}.')
+        name = path.name[len('pending-'):-len('.json')]
+        if name != 'default' and not instance_name(name):
+            continue
+        try:
+            entry = json.loads(small_text(path))
+            require(entry['name'] == name and all(key in entry for key in needed[entry['op']]), 'Incomplete.')
+            require(all(entry[key] == 'default' or instance_name(entry[key]) for key in ('new', 'source')
+                        if key in entry), 'Unexpected name.')
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            entry = dict(op='unreadable', name=name)
         found.append(entry)
     return found
 
@@ -2079,18 +2092,41 @@ def resume_command(entry):
         return f'sudo rustctl --instance {entry["name"]} uninstall'
     if entry['op'] == 'rename':
         return f'sudo rustctl --instance {entry["name"]} rename {entry["new"]}'
-    return f'sudo rustctl --instance {entry["source"]} clone {entry["name"]}'
+    if entry['op'] == 'clone':
+        return f'sudo rustctl --instance {entry["source"]} clone {entry["name"]}'
+    return (f'the note about it cannot be read. Check the server, then remove the note: '
+            f'sudo rm {STATE}/pending-{entry["name"]}.json')
+
+
+def unfinished(entry):
+    what = 'operation' if entry['op'] == 'unreadable' else entry['op']
+    return f'An earlier {what} of this server did not finish. Finish it first: {resume_command(entry)}'
 
 
 def refuse_unfinished(action):
-    # Looking is always allowed. Changing a half-moved server is not.
-    if action in ('', 'menu', 'instances', 'status', 'logs', 'doctor', 'network', 'support-report', 'about', 'help',
-                  'handbook', 'appearance', 'support', 'clone', 'rename'):
+    # Looking and stopping are always allowed. Changing a half-moved server is not.
+    if action in ('', 'menu', 'instances', 'status', 'logs', 'stop', 'doctor', 'network', 'support-report', 'about',
+                  'help', 'handbook', 'appearance', 'support', 'clone', 'rename'):
         return
     entry = pending(NAME)
     if entry and not (action == 'uninstall' and entry['op'] in ('uninstall', 'clone')):
-        raise ValueError(f'An earlier {entry["op"]} of this server did not finish. Finish it first: '
-                         f'{resume_command(entry)}')
+        raise ValueError(unfinished(entry))
+
+
+def require_not_being_copied(name):
+    entry = next((e for e in journals() if e['op'] == 'clone' and e['source'] == name), None)
+    require(not entry, entry and f'A copy of {name} to {entry["name"]} did not finish and still needs it. Finish it: '
+            f'{resume_command(entry)}  Or remove it: sudo rustctl --instance {entry["name"]} uninstall')
+
+
+def pin_path(source, snapshot):
+    # In the settings folder, which the server account can read when it prunes old snapshots.
+    return layout(source)['SETTINGS'].with_name('keep-' + snapshot)
+
+
+def unpin(entry):
+    if entry.get('op') == 'clone' and entry.get('snapshot') and re.fullmatch(SNAPSHOT, entry['snapshot']):
+        pin_path(entry['source'], entry['snapshot']).unlink(missing_ok=True)
 
 
 def sync_directory(path):
@@ -2260,8 +2296,11 @@ def final_backup(identity):
         return None
 
     def work():
+        def unreadable(error):
+            raise error
+
         # server.cfg alone holds only the generated password, which setup can make again.
-        data = [name for _, _, files in os.walk(live) for name in files if name != 'server.cfg']
+        data = [name for _, _, files in os.walk(live, onerror=unreadable) for name in files if name != 'server.cfg']
         return backup(identity) if data else None
 
     return as_account(work)
@@ -2364,11 +2403,37 @@ def disable_units():
                 f'Could not turn off {unit}. Nothing further was changed.')
 
 
+def remove_path(path):
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+
+
 def move_aside(source, destination):
-    if os.path.lexists(source):
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        require(not os.path.lexists(destination), f'{destination} already exists.')
-        shutil.move(source, destination)
+    """Move a settings or service file, also to another disk. Safe to repeat after any interruption.
+
+    `destination` only ever appears complete, so once it exists what is left at `source` is a remainder.
+    """
+    if not os.path.lexists(source):
+        return
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if not os.path.lexists(destination):
+        try:
+            os.rename(source, destination)
+            return
+        except OSError as error:
+            if error.errno != errno.EXDEV:
+                raise
+        partial = destination.with_name(destination.name + '.partial')
+        remove_path(partial)
+        if source.is_dir() and not source.is_symlink():
+            shutil.copytree(source, partial, symlinks=True)
+        else:
+            shutil.copy2(source, partial, follow_symlinks=False)
+        os.rename(partial, destination)
+        os.sync()
+    remove_path(source)
 
 
 def others():
@@ -2384,24 +2449,55 @@ def require_removable():
             + ', '.join(others()))
 
 
+def partial_backups():
+    try:
+        with folder(BACKUPS.name) as fd:
+            return {name for name in os.listdir(fd) if name.startswith('.partial-')}
+    except OSError:
+        return set()
+
+
+def backup_or_explain(identity):
+    """(snapshot name, False), or (None, True) after the owner accepts going on without one."""
+    if identity:
+        before = partial_backups()
+        try:
+            return final_backup(identity), False
+        except (OSError, ValueError, KeyError) as error:
+            print(f'\nA checked backup cannot be made: {error}')
+            # The unfinished copy just made only takes up space.
+            for name in partial_backups() - before:
+                shutil.rmtree(BACKUPS / name, ignore_errors=True)
+    elif not os.path.isdir(HOME):
+        return None, False
+    else:
+        print('\nThe settings are damaged, so a checked backup cannot be made.')
+    print('You can still uninstall. The world files are not copied, changed or deleted: they are moved, as they are,')
+    print(f'to {KEPT}, and there will be no step to delete them.')
+    confirm(f'NO BACKUP {NAME}')
+    return None, True
+
+
 def uninstall():
     entry = pending(NAME)
-    require(not entry or entry['op'] != 'rename', entry and f'Finish the rename first: {resume_command(entry)}')
+    require(not entry or entry['op'] in ('uninstall', 'clone'), entry and unfinished(entry))
+    require_not_being_copied(NAME)
     resuming = bool(entry) and entry['op'] == 'uninstall'
     if resuming:
         kept, identity = Path(entry['kept']), entry['identity']
-        require(kept.parent == KEPT and valid('identity', identity), 'Unreadable unfinished-operation note.')
+        require(kept.parent == KEPT and (not identity or valid('identity', identity)),
+                'Unreadable unfinished-operation note.')
     else:
         # A copy that never finished has its settings in the note if they were not written yet.
-        c = read_settings(SETTINGS) if SETTINGS.is_file() or not entry else entry['settings']
-        identity = c['identity']
-        require(valid('identity', identity), 'Invalid installation settings.')
+        c = known(lambda: read_settings(SETTINGS)) or (entry and entry['settings'])
+        identity = c['identity'] if c else ''
+        require(not identity or valid('identity', identity), 'Invalid installation settings.')
         kept = KEPT / f'{NAME}-{time.strftime("%Y%m%d-%H%M%S")}-{secrets.token_hex(4)}'
     require_removable()
     require_stopped()
     require_plain_server_folder()
     screen('UNINSTALL A SERVER', danger=True, art=WARNING_BOARD)
-    print(f'Server {NAME} (save folder {identity}).')
+    print(f'Server {NAME} (save folder {identity or "unknown, the settings are damaged"}).')
     print(f'Removed: its services and timers, its account {ACCOUNT}, and the game program in {HOME}.')
     if NAME == 'default':
         print(f'This is the only server, so the rustctl command and {CONFIG} are removed too.')
@@ -2419,15 +2515,25 @@ def uninstall():
                         f'{HOME} and {KEPT} are on different disks, so the world cannot be moved safely. '
                         'Use archive to copy it elsewhere. Nothing was changed.')
             if not resuming:
-                entry = dict(op='uninstall', name=NAME, identity=identity, kept=str(kept),
-                             snapshot=final_backup(identity))
+                snapshot, unverified = backup_or_explain(identity)
+                clone_note = entry
+                entry = dict(op='uninstall', name=NAME, identity=identity, kept=str(kept), snapshot=snapshot,
+                             unverified=unverified)
                 note(entry)
+                if clone_note:
+                    unpin(clone_note)
             remove_server(kept, identity)
         forget(NAME)
+        # Removed only after the note is gone, so no note can ever ask for a command that no longer exists.
+        if NAME == 'default':
+            TOOL.unlink(missing_ok=True)
     print(f'Server {NAME} is uninstalled.')
     print(f'Still on this computer: {kept}')
     print('Also left: SteamCMD, system packages, and any firewall rules you allowed '
           '(see them with: sudo ufw status numbered).')
+    if entry.get('unverified'):
+        print(f'No checked backup was made. Copy {kept} somewhere safe before doing anything else with it.')
+        return
     offer_to_delete(kept, identity, entry['snapshot'])
 
 
@@ -2446,13 +2552,13 @@ def remove_server(kept, identity):
             move_aside(SYSTEMD / unit, kept / 'config/units' / unit)
     run('systemctl', 'daemon-reload')
     write_file(kept / 'READ-ME.txt', (
-        f'Kept by uninstalling Rust server "{NAME}" (save folder name {identity}).\n\n'
+        f'Kept by uninstalling Rust server "{NAME}" (save folder name {identity or "unknown"}).\n\n'
         'world/          the world, player data, admin list and server.cfg. PRIVATE.\n'
         'backups/        checked backups. PRIVATE.\n'
         'earlier-worlds/ older copies left by updates, restores and wipes.\n'
         'addons/, other-files/  anything else that was in the server folder.\n'
         'config/         the old settings and service files.\n\n'
-        f'To get the world back: install a server with the save folder name "{identity}" (Advanced settings),\n'
+        f'To get the world back: install a server with the save folder name "{identity or "unknown"}" (Advanced settings),\n'
         'stop it, then run rustctl import on a folder inside backups/, followed by rustctl restore.\n').encode(), 0o600)
     if os.path.lexists(HOME):
         require_plain_server_folder()
@@ -2465,9 +2571,9 @@ def remove_server(kept, identity):
         if os.path.isdir(CONFIG):
             require(not CONFIG.is_symlink(), 'Unexpected configuration link.')
             for item in sorted(CONFIG.iterdir()):
-                move_aside(item, kept / 'config' / item.name)
+                # 'units' is where the service files went.
+                move_aside(item, kept / 'config' / ('units-from-settings' if item.name == 'units' else item.name))
             CONFIG.rmdir()
-        TOOL.unlink(missing_ok=True)
     else:
         move_aside(SETTINGS.parent, kept / 'config/settings')
 
@@ -2566,9 +2672,9 @@ def retarget_links(old):
 
 def rename(new):
     entry = pending(NAME) or pending(new)
-    require(not entry or (entry['op'] == 'rename' and entry['new'] == new),
-            entry and f'Finish the earlier operation first: {resume_command(entry)}')
+    require(not entry or (entry['op'] == 'rename' and entry['new'] == new), entry and unfinished(entry))
     old = entry['name'] if entry else NAME
+    require_not_being_copied(old)
     require(old != 'default', 'The first server keeps its name, because the installer and the other servers rely '
             'on it. Only servers added with --instance can be renamed. To change what players see, use edit.')
     source, target = layout(old), layout(new)
@@ -2668,7 +2774,7 @@ def free_ports(identity):
 
 def clone(new):
     entry = pending(new)
-    require(not entry or entry['op'] == 'clone', entry and f'Finish the earlier operation first: {resume_command(entry)}')
+    require(not entry or entry['op'] == 'clone', entry and unfinished(entry))
     source = entry['source'] if entry else NAME
     select(source)
     require(not pending(source), f'Finish the unfinished operation on {source} first.')
@@ -2709,6 +2815,9 @@ def clone(new):
                 require(snapshot, f'{source} has no world to copy yet. Run the command again and answer No.')
             entry = dict(op='clone', name=new, source=source, settings=settings, world=with_world,
                          snapshot=snapshot, from_identity=original['identity'])
+            if snapshot:
+                # Retention on the source keeps this snapshot until the copy is finished or removed.
+                write_file(pin_path(source, snapshot), b'', 0o644)
             note(entry)
         select(new)
         create_server(settings, templates)
@@ -2720,7 +2829,10 @@ def clone(new):
                 as_account(lambda: download(settings))
             if entry['world']:
                 copy_world(entry, settings)
+                # A later resume has nothing left to copy.
+                note(dict(entry, world=False))
         launchers()
+        unpin(entry)
         forget(new)
     print(f'Server {new} is ready. Start it with: sudo rustctl --instance {new} start')
 
@@ -2777,15 +2889,23 @@ def copy_world(entry, settings):
 
     def swap():
         live, copy = GAME / 'server' / name, GAME / stage / 'identity'
+        # A fresh download holds only these. Anything else is newer than the copy and must not be replaced.
+        if any(path.relative_to(live).as_posix() not in ('cfg/server.cfg', 'cfg/users.cfg')
+               for path in live.rglob('*') if path.is_symlink() or not path.is_dir()):
+            shutil.rmtree(GAME / stage)
+            return False
         check_credentials(live / 'cfg/server.cfg')
         (copy / 'cfg').mkdir(exist_ok=True)
         shutil.copyfile(live / 'cfg/server.cfg', copy / 'cfg/server.cfg')
         check_credentials(copy / 'cfg/server.cfg')
         exchange(live, copy)
         shutil.rmtree(GAME / stage)
+        return True
 
-    as_account(swap)
-    print('World copied and checked. If the new server downloaded a newer game version, Rust may start a new map.')
+    if as_account(swap):
+        print('World copied and checked. If the new server downloaded a newer game version, Rust may start a new map.')
+    else:
+        print('The new server already has world data of its own, so it was kept and nothing was copied over it.')
 
 
 def archive(destination):
@@ -2822,7 +2942,8 @@ def manage(action, args, explicit):
     require(explicit or entry or len(registered()) < 2,
             f'Say which server: sudo rustctl --instance NAME {action}. Names: {", ".join(registered())}. '
             'The first server is named default.')
-    require(entry or pending(NAME) or SETTINGS.is_file(), f'No instance named {NAME}. Run sudo rustctl instances.')
+    require(entry or pending(NAME) or SETTINGS.is_file() or (action == 'uninstall' and os.path.isdir(HOME)),
+            f'No instance named {NAME}. Run sudo rustctl instances.')
     if action == 'uninstall':
         return uninstall()
     return {'rename': rename, 'clone': clone, 'archive': archive}[action](*args)
@@ -2959,8 +3080,7 @@ def checks():
     running = state in ('Starting', 'Ready', 'Stopping')
     entry = known(lambda: pending(NAME))
     if entry:
-        add('Unfinished operation', lambda: ('FAIL', f'An earlier {entry["op"]} did not finish.',
-                                             f'Run: {resume_command(entry)}'))
+        add('Unfinished operation', lambda: ('FAIL', unfinished(entry), 'Do that before changing this server.'))
     add('Settings', lambda: ('PASS', 'The saved settings are valid.', '') if c else
         ('FAIL', f'{SETTINGS} is missing or invalid.', 'Restore it from the settings.json inside a backup.'))
 
