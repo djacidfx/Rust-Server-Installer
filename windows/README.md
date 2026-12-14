@@ -40,7 +40,7 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 | start, status, logs | Start checks the server's actual executable and UDP listeners. From the menu, logs shows the last 100 lines, optionally filtered by a word. Run `./Manage-RustServer.ps1 logs` to follow the log until Ctrl+C. The last five earlier logs are kept as `server-DATE-TIME.log`. If startup times out, check status before retrying. |
 | stop, restart | The server has its own window, titled with the path of RustDedicated.exe. In that window enter `server.save`, wait for `Saving complete`, then enter `quit`. Enter `quit` within 30 seconds of the save. Management reports success only when the log records a new save after your request and the world file was rewritten no more than 30 seconds before exit. An automatic save can satisfy this, even if something else then ended the server. It waits five minutes and never forces termination. |
 | confirm | Use after a crash, a closed console window, a restart of Windows or a failed stop. Check the world first. Until you confirm, wipes, updates and rollback are blocked and start asks for confirmation, so sign-in startup does not relaunch. Backup and restore stay available. |
-| config | Stop first. The settings editor, also opened by `edit` and ConfigureServer.bat. See Settings, presets and maps below. |
+| config, presets, map | Settings, ready-made choices, saved maps and rotation. See Settings, presets and maps below. |
 | admins, admin, remove | Review roles. While stopped, add a limited moderator with `./Manage-RustServer.ps1 admin -Role moderatorid -SteamId YOUR_STEAM64_ID`. Use ownerid only for trusted operators. Removing a role requires confirmation and backup. |
 | backup, snapshots, verify | A stopped server can create a SHA-256 verified identity snapshot. Copy the timestamp from snapshots. Check with `./Manage-RustServer.ps1 verify -Snapshot TIMESTAMP`. Backups include private files. |
 | restore | While stopped, select a timestamp. This verifies the snapshot, makes a safety copy, asks for confirmation, then replaces the whole identity including permissions in users.cfg. Global setup settings are separate. |
@@ -51,19 +51,40 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 
 ## Settings, presets and maps
 
-These commands are new and have not yet been qualified on a real system. You do not need to edit any file.
+These are new and have not yet been qualified on a real system. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. Stop the server to save one. A different map seed, size or link starts a new world: you type `NEW WORLD` and your save folder name, a verified backup is made first and earlier saves are kept.
 
-| Command | What to expect |
+`config` opens the editor: server name, description, website and header image links, player limit, game mode, PvE, map seed and size, who can join, ports, and backup settings. It explains each one and refuses values that are not allowed. `edit` and ConfigureServer.bat open the same editor. Ports used by another server are refused. The save folder name and stable or staging build cannot be changed. Game mode, PvE, website and header image are passed to the game only once you choose them; `-` returns them to the game's default. Whether the game accepts them has not been confirmed on a real server.
+
+Run these as `./Manage-RustServer.ps1 COMMAND`. The menu opens `config`, `presets` and `map`.
+
+| Command | What it does |
 |---|---|
-| config | Lists name, description, players, who can join, world size, seed, backups kept, backup before start and both ports. Choose a number to see what it means, what is allowed and the suggested default; type `default` to return one setting to it. Nothing is written until `s`, which shows old and new values and asks for `APPLY`. |
-| history | Inside `config`, `h` lists what the settings were before each change. `1` undoes the last one, with the same preview. If the settings file is ever damaged, open ConfigureServer.bat: it offers the recorded and backed-up settings and keeps the damaged file. |
-| presets | Friends (10 players, world 3000), Community (50, 3500) and Large (100, 4500) change only players and world size. They are starting points, not tested performance claims. You can also save the current settings under a name and apply them later. Ports are never part of either. |
-| seeds | Save the current seed and size, or another, under a name, and use it again. |
-| maps | Lists the worlds that have a save in this server folder, marks the one that starts now, and sets the map rotation. |
+| `config show` | Lists the current settings. |
+| `config set NAME VALUE` | Changes one, for example `config set maxplayers 20`. Names: hostname, description, website, headerimage, maxplayers, gamemode, pve, seed, worldsize, ip, port, queryport, rcon, backupkeep, backupbeforestart. |
+| `config reset NAME` | Returns one to the default. Ports have no single default. |
+| `config history` | Lists recorded changes, newest first. |
+| `config restore ID` | Brings back the settings from before that change. |
+| `config repair` | If the settings file is damaged or missing, restores the newest usable copy from the history or a backup, after showing every setting, and keeps the damaged file. From a backup you say which build it is. ConfigureServer.bat offers the same. |
+| `config save NAME` | Keeps name, description, player limit, map and game settings under a name that any server of your Windows account can use. Ports and address are not included. |
+| `config load NAME`, `config saved`, `config delete NAME` | Applies, lists or removes saved configurations. |
+| `presets` or `presets NAME` | `small` (10 players, size 2500), `medium` (25, 3000), `standard` (50, 3500), `large` (100, 4250), `normal-rules`, `peaceful` (PvE), `softcore` and `hardcore`. |
 
-A different seed, world size or custom map link is a new world. It asks for `NEW WORLD` and your save folder name, makes a verified backup first and leaves the old save in the server folder. A saved wipe plan stops matching after such a change, so disable it and create it again with `wipes`.
+Presets are starting points, not performance promises. Under 12 GiB of memory, sizes above 3000 or more than 25 players bring a warning.
 
-With a rotation set, each map wipe, manual or scheduled, moves to the next world in the list and keeps a matching wipe plan valid. The wipe lists every save it removes, including an earlier save of the next world so that it starts fresh, and makes a verified backup first. A blueprint wipe does not rotate. A custom map in the rotation is downloaded and compared before anything is removed; if the link fails or the file changed, nothing is wiped.
+### Saved maps and rotation
+
+`map` shows the current map, saved maps and the worlds that have saves, and offers a numbered menu. `maps` and `seeds` do the same. Names are lowercase letters, digits and hyphens.
+
+| Command | What it does |
+|---|---|
+| `map list` | Shows the same without the menu. |
+| `map save NAME` | Saves the current map. `map save NAME SEED SIZE` or `map save NAME LINK` saves another one. |
+| `map use NAME` | Switches to a saved map. |
+| `map random [SIZE]` | Switches to a new random seed. |
+| `map rotation NAME NAME ...` | Each wipe of the map, by hand or scheduled, then moves to the next one and round again. `map rotation off` stops this. |
+| `map forget NAME` | Removes a saved name. World saves and backups stay. |
+
+A rotation changes nothing until a wipe, and a blueprint-only wipe keeps the map. The wipe removes saves of the map you leave and of the map you enter, after a verified backup, so the next map starts fresh. A custom map in the rotation is downloaded and compared first; if the link fails or the file changed, nothing is wiped. A custom map file named `proceduralmap` is refused, because its saves could not be told from procedural worlds. An approved wipe schedule follows the rotation. Changing the map any other way means setting up the schedule again.
 
 The password for the remote console is not part of any of this and is never stored with settings.
 
@@ -83,7 +104,7 @@ The manager switches Carbon's own self-update off in `carbon/config.json` before
 
 Backups, `export`, `archive` and `clone` include these files, and each backup says what it holds. Carbon's own program folders are left out. `restore` offers everything or, with `RESTORE WORLD`, the world and settings only. An `oxide` or `carbon` folder the backup does not hold is left as it is; Harmony mods and extensions added since are set aside. Replaced files are kept beside the safety backup. Plugin files made with one framework are not restored while the other is installed, or over a framework added by hand. If a restore is cut off, the next command says where the earlier files are and waits until you have dealt with them. A link inside a plugin folder makes a backup stop with an error, so remove links before relying on backups or backup before each start.
 
-Choose `map` for a direct https link to a `.map` file, or `procedural` to return. Either is a new world, previewed and backed up as above. The link is downloaded once to check it, optionally against the author's SHA-256. The game and players download it again, so keep it online and unchanged. The RustEdit extension is not provided.
+`map LINK` takes a direct https link to a `.map` file, and `map procedural` returns; both are also in the `map` menu. Either is a new world, previewed and backed up as above. The link is downloaded once to check it, optionally against the author's SHA-256. The game and players download it again, so keep it online and unchanged. The RustEdit extension is not provided.
 
 ## Other management commands
 

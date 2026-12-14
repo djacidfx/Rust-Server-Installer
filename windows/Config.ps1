@@ -1,39 +1,69 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 WildCat Studio
-# Settings editor with preview and history, presets, saved configurations, seeds, maps and wipe rotation.
+# Settings editor, history, presets, saved configurations, saved maps and map rotation.
+# Command names, setting names, preset values and typed phrases match the Ubuntu manager.
 # Only server settings are stored here. The RCON password stays in server.cfg and is never read or copied.
 
-# Key, label, what it means, what is allowed. Numbers in the editor follow this order.
+# Group, name typed at the command line, stored property, label, explanation. The editor numbers follow this order.
 $SettingRows = @(
-    'Hostname|Server name|The name players see in the server list.|Letters, numbers, spaces and . , ! ( ) - up to 80 characters'
-    'Description|Description|A short welcome line shown with the server.|Letters, numbers, spaces and . , ! ( ) - up to 120 characters'
-    'MaxPlayers|Maximum players|How many can be connected at once. More players need more memory and processor.|A number from 1 to 500'
-    'Bind|Who can join|This PC only is safe for trying things out. Network lets other computers connect.|1 for this PC only, 2 for the network'
-    'WorldSize|World size|How big the procedural map is. Changing it starts a new world.|A number from 1000 to 6000'
-    'Seed|World seed|The number that decides the terrain. Changing it starts a new world.|A number from 1 to 2147483647'
-    'BackupKeep|Backups kept|Older backups are deleted after a new one once there are more than this.|0 to keep all, or 3 to 999'
-    'BackupBeforeStart|Backup before start|Makes a verified backup every time the server is started by the manager.|y or n'
-    'GamePort|Game port|The UDP port players connect to.|A number from 1024 to 65535'
-    'QueryPort|Server list port|The UDP port the server list asks.|A number from 1024 to 65535'
+    'What players see|hostname|Hostname|Server name|Shown in the server list. Letters, digits, spaces and . , ! ( ) -'
+    'What players see|description|Description|Description|Shown when a player looks at your server.'
+    'What players see|website|Website|Website link|An https address shown with your server.'
+    'What players see|headerimage|HeaderImage|Header image link|An https link to a .png or .jpg picture.'
+    'Players and rules|maxplayers|MaxPlayers|Player limit|From 1 to 500. More players need more memory.'
+    'Players and rules|gamemode|GameMode|Game mode|vanilla, softcore or hardcore.'
+    'Players and rules|pve|Pve|PvE|true stops players from hurting each other. false is normal Rust.'
+    'World|seed|Seed|Map seed|From 1 to 2147483647. A different number is a different map.'
+    'World|worldsize|WorldSize|Map size|From 1000 to 6000. Bigger maps need more memory and disk space.'
+    'Network|ip|Bind|Who can join|127.0.0.1 is this computer only. 0.0.0.0 allows other computers.'
+    'Network|port|GamePort|Game port (UDP)|From 1024 to 65535. Firewall and router rules must match.'
+    'Network|queryport|QueryPort|Server list port (UDP)|From 1024 to 65535. Firewall and router rules must match.'
+    'Network|rcon|RconPort|Reserved local port|Kept for local administration. It is not opened to anyone.'
+    'Backups|backupkeep|BackupKeep|Backups kept|0 keeps all, or 3 to 999. Older ones go after a new backup.'
+    'Backups|backupbeforestart|BackupBeforeStart|Backup before start|true makes a verified backup at every managed start.'
 )
-# A custom map link is changed with the map command, but it is previewed, recorded and saved like the rest.
-$SettingKeys = @($SettingRows | ForEach-Object { ($_ -split '\|')[0] }) + 'MapUrl'
-# A named configuration can be applied later without taking over ports.
-$NamedKeys = @($SettingKeys | Where-Object { $_ -notin @('GamePort','QueryPort') })
+# What a saved configuration holds: nothing that ties it to one server or its network.
+$PortableKeys = @('Hostname','Description','MaxPlayers','Seed','WorldSize','MapUrl') + @($GameOptions.get_Keys())
+$RestorableKeys = $PortableKeys + @('Bind','GamePort','QueryPort','RconPort','BackupKeep','BackupBeforeStart')
+# $null returns a game setting to the game's own default.
+$Presets = [ordered]@{
+    'small' = @('A few friends on a compact map', @{MaxPlayers=10; WorldSize=2500})
+    'medium' = @('Up to 25 players', @{MaxPlayers=25; WorldSize=3000})
+    'standard' = @('Up to 50 players, the usual starting point', @{MaxPlayers=50; WorldSize=3500})
+    'large' = @('Up to 100 players on a big map. Needs much more memory', @{MaxPlayers=100; WorldSize=4250})
+    'normal-rules' = @('Ordinary Rust rules', @{GameMode=$null; Pve=$null})
+    'peaceful' = @('Players cannot hurt each other (PvE)', @{Pve='true'})
+    'softcore' = @('Softcore game mode, gentler on death', @{GameMode='softcore'})
+    'hardcore' = @('Hardcore game mode, fewer helps', @{GameMode='hardcore'})
+}
 
 function Get-SettingFields {
     foreach ($row in $SettingRows) {
         $part = $row -split '\|'
-        [pscustomobject]@{Key=$part[0]; Label=$part[1]; Help=$part[2]; Allowed=$part[3]}
+        [pscustomobject]@{Group=$part[0]; Name=$part[1]; Key=$part[2]; Label=$part[3]; Help=$part[4]}
     }
 }
 
 function Get-SettingLabel([string]$Key) {
-    if ($Key -eq 'MapUrl') { return 'World map' }
+    if ($Key -eq 'MapUrl') { return 'Custom map' }
     return @(Get-SettingFields | Where-Object Key -EQ $Key)[0].Label
 }
 
-# A copy that can be changed freely, with every editable setting present.
+# A setting's value, or $null when it is left to the default.
+function Get-Setting($Config,[string]$Key) {
+    $value = if ($Config -is [Collections.IDictionary]) { $Config[$Key] }
+        elseif ($Config.PSObject.Properties[$Key]) { $Config.$Key }
+    if ($null -eq $value -or "$value" -eq '') { return $null }
+    return $value
+}
+
+function Set-Setting($Config,[string]$Key,$Value) {
+    if ($null -eq $Value -and $GameOptions.Contains($Key)) { $Config.PSObject.Properties.Remove($Key); return }
+    if ($null -eq $Value) { $Value = '' }
+    $Config | Add-Member NoteProperty $Key $Value -Force
+}
+
+# A copy that can be changed freely, with every optional setting present.
 function Copy-Settings($Config) {
     $copy = $Config | ConvertTo-Json -Depth 20 | ConvertFrom-Json
     foreach ($entry in @(@('MapUrl',''),@('BackupKeep',0),@('BackupBeforeStart',$false))) {
@@ -43,24 +73,28 @@ function Copy-Settings($Config) {
 }
 
 function Format-Setting([string]$Key,$Value) {
-    if ($Key -eq 'Bind') { if ($Value -eq '0.0.0.0') { return 'network' }; return 'this PC only' }
+    if ($null -eq $Value -or "$Value" -eq '') {
+        if ($Key -eq 'MapUrl') { return 'none' }
+        return 'game default'
+    }
     if ($Key -eq 'BackupKeep' -and "$Value" -eq '0') { return 'all' }
-    if ($Key -eq 'BackupBeforeStart') { if ($Value -eq $true) { return 'yes' }; return 'no' }
-    if ($Key -eq 'MapUrl' -and -not $Value) { return 'procedural' }
+    if ($Key -eq 'BackupBeforeStart') { if ($Value -eq $true) { return 'true' }; return 'false' }
     return "$Value"
 }
 
 function Format-World($Config) {
     if (Get-MapUrl $Config) { return "custom map $(Get-MapUrl $Config)" }
-    return "seed $($Config.Seed), size $($Config.WorldSize)"
+    return "procedural, seed $($Config.Seed), size $($Config.WorldSize)"
 }
 
 function Get-SettingChanges($Old,$New) {
     $before = Copy-Settings $Old
     $after = Copy-Settings $New
-    foreach ($key in $SettingKeys) {
-        if ("$($before.$key)" -cne "$($after.$key)") {
-            [pscustomobject]@{Key=$key; Label=(Get-SettingLabel $key); Old=(Format-Setting $key $before.$key); New=(Format-Setting $key $after.$key)}
+    foreach ($key in $RestorableKeys) {
+        $was = Get-Setting $before $key
+        $now = Get-Setting $after $key
+        if ("$was" -cne "$now") {
+            [pscustomobject]@{Key=$key; Label=(Get-SettingLabel $key); Old=(Format-Setting $key $was); New=(Format-Setting $key $now)}
         }
     }
 }
@@ -73,12 +107,22 @@ function Test-WorldChange($Old,$New) {
     return (-not $now -and ("$($Old.Seed)" -ne "$($New.Seed)" -or "$($Old.WorldSize)" -ne "$($New.WorldSize)"))
 }
 
-# Saves are named after the map they belong to.
+function Get-MapStem([string]$Url) {
+    return [Uri]::UnescapeDataString([IO.Path]::GetFileNameWithoutExtension(([Uri]$Url).AbsolutePath))
+}
+
+# A custom map saved under the procedural name would share, and lose, procedural worlds' saves on a wipe.
+function Assert-OwnSaveName([string]$Url) {
+    if (-not $Url) { return }
+    Require ((Get-MapStem $Url) -notmatch '\Aproceduralmap(\.[0-9]+)*\z') 'A custom map file cannot be named proceduralmap, because its saves would be mistaken for procedural worlds. Use a link with another file name, or map procedural.'
+}
+
+# Names of the world save files of the map these settings describe.
 function Get-WorldSavePattern($Config) {
     $url = Get-MapUrl $Config
     if ($url) {
-        $level = [Uri]::UnescapeDataString([IO.Path]::GetFileNameWithoutExtension(([Uri]$url).AbsolutePath))
-        return '(?i)^' + [regex]::Escape($level) + '(\.[0-9]+)+\.sav(\.[0-9]+)?\z'
+        Assert-OwnSaveName $url
+        return '(?i)^' + [regex]::Escape((Get-MapStem $url)) + '(\.[0-9]+)+\.sav(\.[0-9]+)?\z'
     }
     return '^proceduralmap\.' + $Config.WorldSize + '\.' + $Config.Seed + '\.[0-9]+\.sav(\.[0-9]+)?\z'
 }
@@ -106,528 +150,656 @@ function Write-StoreFile([string]$File,$Value) {
     } else { [IO.File]::Move($temp,$File) }
 }
 
-# Every settings change keeps what was there before it.
-function Add-ConfigHistory([string]$Root,$Old,[string]$Change) {
+# Written before the settings are, so no applied change is ever missing from the history.
+function Add-ConfigHistory([string]$Root,$Before,$After,[string]$Reason) {
     $folder = Get-StoreFolder $Root 'config-history'
     $file = Join-Path $folder ((Get-TimeStamp) + '.json')
     while (Test-Path -LiteralPath $file) { Start-Sleep -Milliseconds 2; $file = Join-Path $folder ((Get-TimeStamp) + '.json') }
-    Write-StoreFile $file ([ordered]@{Saved=(Get-Date -Format 'yyyy-MM-dd HH:mm'); Change=$Change; Settings=$Old})
-    Require ((Read-StoreFile $file).Settings.Identity -ceq $Old.Identity) 'The earlier settings could not be kept. Nothing was changed.'
+    Write-StoreFile $file ([ordered]@{format=1; time=(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'); reason=$Reason; before=$Before; after=$After})
+    Require ((Read-StoreFile $file).before.Identity -ceq $Before.Identity) 'The earlier settings could not be kept. Nothing was changed.'
 }
 
-# Newest first. A damaged entry is left in place and skipped.
+# Newest first. Anything unreadable is left alone and not listed.
 function Get-ConfigHistory([string]$Root) {
     $folder = Join-Path $Root 'config-history'
     if (-not (Test-Path -LiteralPath $folder)) { return }
     foreach ($file in Get-ChildItem -LiteralPath $folder -File | Where-Object Name -CMatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\.json\z' | Sort-Object Name -Descending) {
         try {
             $entry = Read-StoreFile $file.FullName
-            $null = $entry.Settings.Identity
-            [pscustomobject]@{Saved=[string]$entry.Saved; Change=[string]$entry.Change; Settings=$entry.Settings}
-        } catch { Write-Warning "An earlier configuration cannot be read and was skipped: $($file.Name)" }
+            $null = $entry.before.Identity
+            $null = $entry.after.Identity
+            [pscustomobject]@{Id=$file.BaseName; Time=[string]$entry.time; Reason=[string]$entry.reason; Before=$entry.before; After=$entry.after}
+        } catch { Write-Warning "A recorded change cannot be read and was skipped: $($file.Name)" }
     }
 }
 
-# The one way settings are changed: stopped server, preview, confirmation, history, then an atomic swap.
-function Publish-Settings([string]$Root,[string]$File,$Old,$New) {
-    Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
-    $changes = @(Get-SettingChanges $Old $New)
-    if (-not $changes.Count) { Write-Host 'Nothing would change.'; return }
-    Assert-Settings $New
-    $ports = @($changes | Where-Object { $_.Key -in @('GamePort','QueryPort') })
-    if ($ports.Count) {
-        Assert-Isolated $New @(Get-Installations (Split-Path $Root))
-        $busy = @(Get-NetUDPEndpoint | ForEach-Object LocalPort)
-        foreach ($port in $ports) { Require ([int]$port.New -notin $busy) "UDP port $($port.New) is busy. Close what uses it or pick another." }
+function Show-ConfigHistory([string]$Root) {
+    $entries = @(Get-ConfigHistory $Root)
+    if (-not $entries.Count) { Write-Host 'No recorded changes yet.'; return }
+    foreach ($entry in @($entries | Select-Object -First 30)) {
+        Write-Host "$($entry.Id)  $($entry.Time)  $($entry.Reason)"
+        foreach ($change in @(Get-SettingChanges $entry.Before $entry.After)) { Write-Host "  $($change.Label): $($change.Old) -> $($change.New)" }
     }
-    $world = Test-WorldChange $Old $New
-    if ($world) { Assert-CleanStop $Root }
-    Write-Host 'Preview of the changes:'
-    foreach ($change in $changes) { Write-Host "  $($change.Label): $($change.Old) -> $($change.New)" }
-    Write-Host 'They take effect the next time the server starts.'
-    if (@($changes | Where-Object { $_.Key -eq 'Bind' -and $_.New -eq 'network' }).Count) {
-        Write-Warning 'Other computers will be able to reach the game. Review your firewall rules first.'
-    }
-    if ($ports.Count) { Write-Warning 'Firewall rules and the join address that name the old port need changing too.' }
-    if (@($changes | Where-Object Key -EQ 'BackupKeep').Count -and "$($New.BackupKeep)" -ne '0') {
-        Write-Warning "After the next backup, only the newest $($New.BackupKeep) are kept."
-    }
-    $phrase = 'APPLY'
-    if ($world) {
-        Write-Warning "This changes the world: $(Format-World $Old) -> $(Format-World $New). Players will not see the current world."
-        Write-Host 'A verified backup is made first. The current world save stays in the server folder.'
-        if (Test-Path -LiteralPath (Join-Path $Root 'wipe.json')) {
-            Write-Warning 'The saved wipe plan is for the current world and stops working. Use wipes to disable it and create it again.'
-        }
-        $phrase = "NEW WORLD $($Old.Identity)"
-    }
-    Require ("$(Read-Host "Type $phrase to apply")" -ceq $phrase) 'Cancelled. Nothing was changed.'
-    if ($world) { New-IdentityBackup $Root (Join-Path $Root "game/server/$($Old.Identity)") }
-    Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
-    Add-ConfigHistory $Root $Old (@($changes | ForEach-Object Label) -join ', ')
-    Write-StoreFile $File $New
-    Write-Host 'Settings applied. To go back, open config and choose h for history.'
-}
-
-# Returns the value to store. Throws a plain explanation for anything else.
-function ConvertTo-SettingValue($Field,[string]$Text) {
-    $wrong = "That is not allowed here. Use: $($Field.Allowed)."
-    switch ($Field.Key) {
-        { $_ -in @('Hostname','Description') } {
-            $limit = if ($Field.Key -eq 'Hostname') { 79 } else { 119 }
-            Require ($Text -cmatch ('\A[\w][\w .,!()-]{0,' + $limit + '}\z')) $wrong
-            return $Text
-        }
-        'Bind' {
-            Require ($Text -in @('1','2')) $wrong
-            if ($Text -eq '2') { return '0.0.0.0' }
-            return '127.0.0.1'
-        }
-        'BackupBeforeStart' {
-            Require ($Text -in @('y','yes','n','no')) $wrong
-            return ($Text -in @('y','yes'))
-        }
-        'BackupKeep' {
-            Require ($Text -cmatch '\A(0|[3-9]|[1-9][0-9]{1,2})\z') $wrong
-            return [int]$Text
-        }
-        default {
-            $range = @{MaxPlayers=@(1,500); WorldSize=@(1000,6000); Seed=@(1,2147483647); GamePort=@(1024,65535); QueryPort=@(1024,65535)}[$Field.Key]
-            Require ($Text -cmatch '\A[1-9][0-9]{0,9}\z' -and [long]$Text -ge $range[0] -and [long]$Text -le $range[1]) $wrong
-            return [int]$Text
-        }
-    }
+    if ($entries.Count -gt 30) { Write-Host "$($entries.Count - 30) older changes are kept in $(Join-Path $Root 'config-history')." }
 }
 
 function Get-MemoryBytes {
     try { return [long](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory } catch { return 0L }
 }
 
-function Get-SettingDefaults([string]$Root) {
+function Show-MemoryWarning($Config) {
     $memory = Get-MemoryBytes
-    if (-not $memory) { $memory = 8GB }
-    $suggested = Get-RecommendedSettings $memory
-    # Another server with damaged settings must not stop this one being edited.
-    $others = @()
-    try { $others = @(Get-Installations (Split-Path $Root) $Root) } catch { Write-Warning $_.Exception.Message }
-    $free = Get-FreeDefaults $others
-    return @{Hostname='My Rust Server'; Description='Welcome to our Rust server'; MaxPlayers=$suggested.MaxPlayers; Bind='1'
-        WorldSize=$suggested.WorldSize; Seed='1337'; BackupKeep='0'; BackupBeforeStart='n'; GamePort=$free.GamePort; QueryPort=$free.QueryPort}
+    if ($memory -and $memory -lt 12GB -and ([int]$Config.WorldSize -gt 3000 -or [int]$Config.MaxPlayers -gt 25)) {
+        Write-Warning ('This computer has {0:0.0} GiB of memory, which may be too little for this map size or player limit.' -f ($memory/1GB))
+    }
 }
 
-# Asks until the answer is allowed. Enter keeps the value.
-function Read-SettingChange($Draft,$Field,[string]$Default) {
-    Write-Host "$($Field.Label): $($Field.Help)"
-    Write-Host "Allowed: $($Field.Allowed). Suggested default: $Default."
+# Keeps a wipe plan that was valid before a change valid after it.
+function Update-WipePlan([string]$Root,$Old,$New) {
+    $file = Join-Path $Root 'wipe.json'
+    if (-not (Test-Path -LiteralPath $file)) { return }
+    if ("$($Old.Seed)" -eq "$($New.Seed)" -and "$($Old.WorldSize)" -eq "$($New.WorldSize)" -and (Get-MapUrl $Old) -ceq (Get-MapUrl $New)) { return }
+    try { $plan = Read-StoreFile $file; Assert-WipePlan $plan $Old } catch { return }
+    $plan.Seed = $New.Seed
+    $plan.WorldSize = $New.WorldSize
+    $plan | Add-Member NoteProperty Map (Get-MapUrl $New) -Force
+    Save-WipePlan $plan $file
+}
+
+# The one way settings are changed: stopped server, preview, typed phrase, history, then an atomic swap.
+function Publish-Settings([string]$Root,[string]$File,$Old,$New,[string]$Reason) {
+    $changes = @(Get-SettingChanges $Old $New)
+    if (-not $changes.Count) { Write-Host 'Nothing to change.'; return }
+    Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+    Assert-Settings $New
+    Assert-OwnSaveName (Get-MapUrl $New)
+    $ports = @($changes | Where-Object { $_.Key -in @('GamePort','QueryPort','RconPort') })
+    if ($ports.Count) {
+        Assert-Isolated $New @(Get-Installations (Split-Path $Root))
+        $busy = @(Get-NetUDPEndpoint | ForEach-Object LocalPort)
+        foreach ($port in @($ports | Where-Object Key -NE 'RconPort')) {
+            Require ([int]$port.New -notin $busy) "UDP port $($port.New) is busy. Close what uses it or pick another."
+        }
+    }
+    $world = Test-WorldChange $Old $New
+    if ($world) { Assert-CleanStop $Root }
+    Write-Host 'Changes:'
+    foreach ($change in $changes) { Write-Host "  $($change.Label): $($change.Old) -> $($change.New)" }
+    Write-Host 'They take effect the next time the server starts.'
+    Show-MemoryWarning $New
+    if (@($changes | Where-Object { $_.Key -in @('Bind','GamePort','QueryPort','RconPort') }).Count) {
+        Write-Host 'The network settings change. Check firewall and router rules with network.'
+    }
+    if (@($changes | Where-Object Key -EQ 'BackupKeep').Count -and "$($New.BackupKeep)" -ne '0') {
+        Write-Warning "After the next backup, only the newest $($New.BackupKeep) are kept."
+    }
+    $phrase = "APPLY $($Old.Identity)"
+    if ($world) {
+        Write-Host 'A different map or size starts a new world. The current saves are kept and a checked backup is made first.'
+        $phrase = "NEW WORLD $($Old.Identity)"
+    }
+    Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled. Nothing was changed.'
+    Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+    if ($world) { New-IdentityBackup $Root (Join-Path $Root "game/server/$($Old.Identity)") }
+    Add-ConfigHistory $Root $Old $New $Reason
+    Write-StoreFile $File $New
+    # A custom map server can change its unused seed or size. The approval still covers the same world.
+    if (-not $world) { Update-WipePlan $Root $Old $New }
+    elseif (Test-Path -LiteralPath (Join-Path $Root 'wipe.json')) { Write-Warning 'The wipe schedule was approved for the old map. Set it up again with wipes.' }
+    Write-Host 'Saved. To undo: config history, then config restore ID.'
+}
+
+# Returns the value to store. Throws a plain explanation for anything else.
+function ConvertTo-SettingValue($Field,[string]$Text) {
+    $wrong = "Not a valid value for $($Field.Label.ToLowerInvariant()): $($Field.Help)"
+    switch ($Field.Key) {
+        { $_ -in @('Hostname','Description') } {
+            $limit = if ($Field.Key -eq 'Hostname') { 79 } else { 119 }
+            Require ($Text -cmatch ('\A[\w][\w .,!()-]{0,' + $limit + '}\z')) $wrong
+            return $Text
+        }
+        { $GameOptions.Contains($_) } {
+            Require (Test-GameOption $Field.Key $Text) $wrong
+            return $Text
+        }
+        'Bind' {
+            Require ($Text -in @('127.0.0.1','0.0.0.0')) $wrong
+            return $Text
+        }
+        'BackupBeforeStart' {
+            Require ($Text -in @('true','false','yes','no','y','n')) $wrong
+            return ($Text -in @('true','yes','y'))
+        }
+        'BackupKeep' {
+            Require ($Text -cmatch '\A(0|[3-9]|[1-9][0-9]{1,2})\z') $wrong
+            return [int]$Text
+        }
+        default {
+            $range = @{MaxPlayers=@(1,500); WorldSize=@(1000,6000); Seed=@(1,2147483647); GamePort=@(1024,65535)
+                QueryPort=@(1024,65535); RconPort=@(1024,65535)}[$Field.Key]
+            Require ($Text -cmatch '\A[1-9][0-9]{0,9}\z' -and [long]$Text -ge $range[0] -and [long]$Text -le $range[1]) $wrong
+            return [int]$Text
+        }
+    }
+}
+
+function Get-SettingDefault([string]$Key) {
+    return @{Hostname='My Rust Server'; Description='Welcome to our Rust server'; MaxPlayers='50'; Bind='127.0.0.1'
+        WorldSize='3500'; Seed='1337'; BackupKeep='0'; BackupBeforeStart='false'}[$Key]
+}
+
+# One setting changed on a copy. $null as the text means the default.
+function Get-ChangedSettings($Config,[string]$Name,$Text) {
+    $fields = @(Get-SettingFields)
+    $found = @($fields | Where-Object Name -EQ $Name)
+    Require ($found.Count -eq 1) "Settings that can be changed: $(@($fields | ForEach-Object Name) -join ', ')"
+    $field = $found[0]
+    $new = Copy-Settings $Config
+    if ($null -eq $Text) {
+        if ($GameOptions.Contains($field.Key)) { Set-Setting $new $field.Key $null; return $new }
+        $Text = Get-SettingDefault $field.Key
+        Require ($null -ne $Text) 'A port has no single default. Type the number you want.'
+    }
+    Set-Setting $new $field.Key (ConvertTo-SettingValue $field $Text)
+    return $new
+}
+
+function Show-Config($Config,$Changed) {
+    if (-not $Changed) { $Changed = $Config }
+    $fields = @(Get-SettingFields)
+    $group = ''
+    for ($i=0; $i -lt $fields.Count; $i++) {
+        $field = $fields[$i]
+        if ($field.Group -cne $group) { $group = $field.Group; Write-Host $group }
+        $value = Get-Setting $Changed $field.Key
+        $mark = if ("$(Get-Setting $Config $field.Key)" -cne "$value") { '  (changed, not saved yet)' } else { '' }
+        Write-Host ('  [{0,2}] {1}: {2}{3}' -f ($i+1),$field.Label,(Format-Setting $field.Key $value),$mark)
+    }
+    Write-Host "Fixed after installation: save folder $($Config.Identity), build $($Config.Branch)."
+    if (Get-MapUrl $Changed) { Write-Host 'A custom map is in use, so seed and size have no effect. See map.' }
+}
+
+function Edit-OneSetting($Draft,[int]$Number) {
+    $field = @(Get-SettingFields)[$Number-1]
+    Write-Host "$($field.Label). $($field.Help)"
+    $default = Get-SettingDefault $field.Key
+    if ($GameOptions.Contains($field.Key)) { $default = 'game default' }
+    elseif ($null -eq $default) { $default = 'no single default' }
+    Write-Host "Now: $(Format-Setting $field.Key (Get-Setting $Draft $field.Key)). Default: $default."
     while ($true) {
-        $answer = "$(Read-Host "$($Field.Label) (now $(Format-Setting $Field.Key $Draft.($Field.Key))). New value, the word default, or Enter to keep")".Trim()
-        if (-not $answer) { return }
-        if ($answer -eq 'default') { $answer = $Default }
-        try { $Draft.($Field.Key) = ConvertTo-SettingValue $Field $answer; return }
+        $answer = "$(Read-Host 'New value, - for the default, or Enter to keep')".Trim()
+        if (-not $answer) { return $Draft }
+        $text = $answer
+        if ($answer -in @('-','default')) { $text = $null }
+        try { return (Get-ChangedSettings $Draft $field.Name $text) }
         catch { Write-Warning $_.Exception.Message }
     }
 }
 
-# The given settings laid over the current ones. Anything it does not hold stays.
-function Merge-Settings($Current,$Saved,[string[]]$Keys) {
-    $new = Copy-Settings $Current
-    foreach ($key in $Keys) {
-        if ($Saved.PSObject.Properties[$key]) { $new.$key = $Saved.$key }
-    }
-    return $new
-}
-
-function Show-ConfigHistory([string]$Root,[string]$File) {
-    $current = Read-ServerConfig $File
-    $entries = @(Get-ConfigHistory $Root | Select-Object -First 20)
-    if (-not $entries.Count) { Write-Host 'No earlier configuration yet. One is kept every time settings are applied.'; return }
-    Write-Host 'Earlier configurations, newest first. 1 undoes the last change.'
-    for ($i=0; $i -lt $entries.Count; $i++) {
-        Write-Host ('  [{0,2}] as it was before {1} changed: {2}' -f ($i+1),$entries[$i].Saved,$entries[$i].Change)
-    }
-    $pick = "$(Read-Host 'Number to restore, or Enter to go back')".Trim()
-    if ($pick -notmatch '\A[1-9][0-9]?\z' -or [int]$pick -gt $entries.Count) { return }
-    Publish-Settings $Root $File $current (Merge-Settings $current $entries[[int]$pick-1].Settings $SettingKeys)
-}
-
 function Open-ConfigEditor([string]$Root,[string]$File) {
-    Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
-    $fields = @(Get-SettingFields)
+    $count = @(Get-SettingFields).Count
     $draft = Copy-Settings (Read-ServerConfig $File)
+    Show-Screen 'SERVER SETTINGS'
+    if (Get-ServerProcess) { Write-Host 'You can look and try values now. To save them, stop the server first.' }
     while ($true) {
         $current = Read-ServerConfig $File
-        Show-Screen 'SERVER SETTINGS'
-        for ($i=0; $i -lt $fields.Count; $i++) {
-            $key = $fields[$i].Key
-            $mark = if ("$($draft.$key)" -cne "$($current.$key)") { '*' } else { ' ' }
-            Write-Host ('{0}[{1,2}] {2,-20} {3}' -f $mark,($i+1),$fields[$i].Label,(Format-Setting $key $draft.$key))
-        }
-        Write-Host "      World map            $(Format-Setting 'MapUrl' (Get-MapUrl $draft)) (change with map)"
-        $pending = @(Get-SettingChanges $current $draft).Count
-        if ($pending) { Write-Host "* $pending change(s) not applied yet." }
-        $pick = "$(Read-Host 'Number to change, s preview and apply, h history and undo, d discard changes, Enter leaves')".Trim()
-        if (-not $pick) {
-            if ($pending) { Write-Host 'Left without applying. Nothing was changed.' }
-            return
-        }
+        Show-Config $current $draft
+        $pick = "$(Read-Host 'Number to change, h history, u undo to an earlier one, s save as a named configuration, l load one, or Enter when done')".Trim()
+        if (-not $pick) { break }
         try {
-            if ($pick -eq 'd') { $draft = Copy-Settings $current }
-            elseif ($pick -eq 's') { Publish-Settings $Root $File $current $draft; $draft = Copy-Settings (Read-ServerConfig $File) }
-            elseif ($pick -eq 'h') {
-                if ($pending) { Write-Host 'Apply or discard the waiting changes first.'; continue }
-                Show-ConfigHistory $Root $File
-                $draft = Copy-Settings (Read-ServerConfig $File)
-            }
-            elseif ($pick -match '\A[1-9][0-9]?\z' -and [int]$pick -le $fields.Count) {
-                $field = $fields[[int]$pick-1]
-                Read-SettingChange $draft $field (Get-SettingDefaults $Root)[$field.Key]
+            if ($pick -match '\A[1-9][0-9]?\z' -and [int]$pick -le $count) { $draft = Edit-OneSetting $draft ([int]$pick) }
+            elseif ($pick -eq 'h') { Show-ConfigHistory $Root }
+            elseif ($pick -eq 's') { Save-NamedConfiguration $Root $current "$(Read-Host 'Name for the settings now saved (lowercase letters, digits, hyphens)')".Trim() }
+            elseif ($pick -in @('u','l')) {
+                if (@(Get-SettingChanges $current $draft).Count) { Write-Host 'Save or give up your changes first (Enter).'; continue }
+                if ($pick -eq 'u') { Restore-Configuration $Root $File '' }
+                else {
+                    Show-NamedConfigurations $Root
+                    $name = "$(Read-Host 'Name to load, or Enter to cancel')".Trim()
+                    if ($name) { Import-NamedConfiguration $Root $File $name }
+                }
+                return
             }
         } catch { Write-Warning $_.Exception.Message }
     }
+    $current = Read-ServerConfig $File
+    if (@(Get-SettingChanges $current $draft).Count) { Publish-Settings $Root $File $current $draft 'settings editor' }
 }
 
-# Every backup also holds the settings of its time.
-function Get-BackupSettings([string]$Root) {
+function Restore-Configuration([string]$Root,[string]$File,[string]$Id) {
+    if (-not $Id) {
+        Show-ConfigHistory $Root
+        if (-not @(Get-ConfigHistory $Root).Count) { return }
+        $Id = "$(Read-Host 'ID of the change to undo (brings back the settings from before it), or Enter to cancel')".Trim()
+        if (-not $Id) { return }
+    }
+    $entry = @(Get-ConfigHistory $Root | Where-Object Id -CEQ $Id)
+    Require ($entry.Count -eq 1) 'No recorded change with that ID. See config history.'
+    $current = Read-ServerConfig $File
+    $new = Copy-Settings $current
+    foreach ($key in @('MapUrl') + @($GameOptions.get_Keys())) { Set-Setting $new $key $null }
+    foreach ($key in $RestorableKeys) {
+        if ($entry[0].Before.PSObject.Properties[$key]) { Set-Setting $new $key $entry[0].Before.$key }
+    }
+    Write-Host "Brings back the settings from before change $Id."
+    Publish-Settings $Root $File $current $new 'restored an earlier configuration'
+}
+
+# Saved copies of this server's settings, newest first. A backup can be imported from anywhere, so it
+# decides neither the build, the retention count nor anything outside the listed settings.
+function Get-EarlierSettings([string]$Root) {
+    foreach ($entry in @(Get-ConfigHistory $Root)) { [pscustomobject]@{Source="change $($entry.Id)"; FromBackup=$false; Settings=$entry.After} }
     $folder = Join-Path $Root 'backups'
     if (-not (Test-Path -LiteralPath $folder)) { return }
     foreach ($backup in Get-ChildItem -LiteralPath $folder -Directory | Where-Object Name -CMatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z' | Sort-Object Name -Descending) {
         try {
-            $settings = Read-StoreFile (Join-Path $backup.FullName 'settings.json')
-            $null = $settings.Identity
-            [pscustomobject]@{Saved="in backup $($backup.Name)"; Change=''; Settings=$settings}
+            $found = Read-StoreFile (Join-Path $backup.FullName 'settings.json')
+            $settings = [pscustomobject]@{}
+            foreach ($key in @('Identity','BackupBeforeStart') + $RestorableKeys) {
+                if ($key -ne 'BackupKeep' -and $found.PSObject.Properties[$key]) { $settings | Add-Member NoteProperty $key $found.$key -Force }
+            }
+            $settings | Add-Member NoteProperty Branch 'stable' -Force
+            [pscustomobject]@{Source="backup $($backup.Name)"; FromBackup=$true; Settings=$settings}
         } catch {}
     }
 }
 
-# For a settings file that can no longer be read: put back a recorded one, keeping the damaged file.
+# For a settings file that can no longer be read: put back the newest usable copy.
 function Repair-Settings([string]$Root,[string]$File) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     $lock = [IO.File]::Open((Join-Path $Root 'manager.lock'),'OpenOrCreate','ReadWrite','None')
     try {
-        Write-Warning 'The settings file of this server is missing or damaged.'
-        $entries = @(@(Get-ConfigHistory $Root | Select-Object -First 10) + @(Get-BackupSettings $Root | Select-Object -First 10))
-        Require ($entries.Count -gt 0) 'No earlier configuration or backup is recorded. Keep the folder and ask for help with a support report.'
-        for ($i=0; $i -lt $entries.Count; $i++) {
-            Write-Host ('  [{0,2}] {1}: {2}, {3}' -f ($i+1),$entries[$i].Saved,$entries[$i].Settings.Hostname,(Format-World $entries[$i].Settings))
+        $source = $null
+        foreach ($copy in @(Get-EarlierSettings $Root)) {
+            try {
+                $new = Copy-Settings $copy.Settings
+                $new | Add-Member NoteProperty InstallRoot $Root -Force
+                $new | Add-Member NoteProperty CrashRestart $false -Force
+                Assert-Settings $new
+                Assert-OwnSaveName (Get-MapUrl $new)
+                Require (Test-Path -LiteralPath (Join-Path $Root "game/server/$($new.Identity)/cfg/server.cfg")) 'Not for this server.'
+                Assert-Isolated $new @(Get-Installations (Split-Path $Root) $Root)
+            } catch { continue }
+            $source = $copy
+            break
         }
-        $pick = "$(Read-Host 'Number to restore, or Enter to cancel')".Trim()
-        Require ($pick -match '\A[1-9][0-9]?\z' -and [int]$pick -le $entries.Count) 'Cancelled.'
-        $new = Copy-Settings $entries[[int]$pick-1].Settings
-        $new.InstallRoot = $Root
-        Assert-Settings $new
-        Require (Test-Path -LiteralPath (Join-Path $Root "game/server/$($new.Identity)/cfg/server.cfg")) 'That configuration names a save folder this server does not have.'
-        Assert-Isolated $new @(Get-Installations (Split-Path $Root) $Root)
-        Require ("$(Read-Host "Type RESTORE SETTINGS $($new.Identity)")" -ceq "RESTORE SETTINGS $($new.Identity)") 'Cancelled. Nothing was changed.'
+        Require ($null -ne $source) 'No usable earlier copy of the settings was found. Nothing was changed.'
+        Write-Warning "The settings cannot be read. The newest usable copy is from $($source.Source)."
+        if ($source.FromBackup) {
+            Write-Host 'A backup can come from another place, so check every line. Owners and moderators are not changed.'
+            $branch = "$(Read-Host 'Which build does this server use, stable or staging? [stable]')".Trim()
+            if ($branch) { Require ($branch -cin @('stable','staging')) 'Type stable or staging. Nothing was changed.'; $new.Branch = $branch }
+        }
+        Show-Config $new $new
+        Write-Host "  World: $(Format-World $new)"
+        Require ("$(Read-Host "Type REPAIR $($new.Identity)")" -ceq "REPAIR $($new.Identity)") 'Cancelled. Nothing was changed.'
         if (Test-Path -LiteralPath $File) { [IO.File]::Copy($File,"$File.damaged-$(Get-TimeStamp)",$false) }
         Write-StoreFile $File $new
-        Write-Host 'Settings restored. The damaged file was kept beside them.'
+        if (Test-Path -LiteralPath (Join-Path $Root 'wipe.json')) { Write-Host 'Check the wipe schedule with wipes.' }
+        Write-Host 'Repaired. Check the settings with config show before starting.'
     } finally { $lock.Dispose() }
 }
 
-function Get-BuiltInPresets {
-    [pscustomobject]@{Name='Friends'; MaxPlayers=10; WorldSize=3000; MemoryGB=8; Note='a few people, smallest download of memory'}
-    [pscustomobject]@{Name='Community'; MaxPlayers=50; WorldSize=3500; MemoryGB=12; Note='a public server of ordinary size'}
-    [pscustomobject]@{Name='Large'; MaxPlayers=100; WorldSize=4500; MemoryGB=24; Note='a busy server; needs a strong PC'}
-}
-
+# The same names as Ubuntu instances: lowercase, digits and inner hyphens.
 function Test-StoreName([string]$Name) {
-    return $Name -cmatch '\A[A-Za-z0-9]([A-Za-z0-9 _-]{0,38}[A-Za-z0-9_-])?\z' -and $Name -notmatch '\A(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])\z'
+    return $Name -cmatch '\A[a-z]([a-z0-9-]{0,22}[a-z0-9])?\z' -and $Name -notmatch '\A(default|rustserver|con|prn|aux|nul|com[0-9]|lpt[0-9])\z'
 }
 
-function Get-NamedConfigurations([string]$Root) {
-    $folder = Join-Path $Root 'saved-configs'
-    if (-not (Test-Path -LiteralPath $folder)) { return }
-    foreach ($file in Get-ChildItem -LiteralPath $folder -File | Where-Object Extension -EQ '.json' | Sort-Object Name) {
-        if (Test-StoreName $file.BaseName) { [pscustomobject]@{Name=$file.BaseName; File=$file.FullName} }
-    }
+function Assert-StoreName([string]$Name) {
+    Require (Test-StoreName $Name) 'Use 1-24 lowercase letters, digits or inner hyphens, starting with a letter.'
 }
 
-function Save-NamedConfiguration([string]$Root,$Config) {
-    $name = "$(Read-Host 'Name for the current settings, for example Weekend')".Trim()
-    if (-not $name) { return }
-    Require (Test-StoreName $name) 'Use up to 40 letters, numbers, spaces, - or _.'
-    $file = Join-Path (Get-StoreFolder $Root 'saved-configs') "$name.json"
-    if (Test-Path -LiteralPath $file) {
-        Require ("$(Read-Host "A configuration with that name exists. Type REPLACE $name")" -ceq "REPLACE $name") 'Cancelled.'
-    }
-    $source = Copy-Settings $Config
-    $saved = [ordered]@{}
-    foreach ($key in $NamedKeys) { $saved[$key] = $source.$key }
-    Write-StoreFile $file $saved
-    Write-Host "Saved as $name."
+# Shared by every server of this account, and private like a server folder.
+function Get-ConfigurationFolder([string]$Root) { return Join-Path (Split-Path $Root) 'WildCatRustConfigurations' }
+
+function Read-NamedConfiguration([string]$Root,[string]$Name) {
+    Assert-StoreName $Name
+    $folder = Get-ConfigurationFolder $Root
+    $file = Join-Path $folder "$Name.json"
+    Require (Test-Path -LiteralPath $file) "No saved configuration named $Name."
+    Assert-Private $folder
+    $data = Read-StoreFile $file
+    $names = @($data.settings.PSObject.Properties | ForEach-Object Name)
+    Require ($data.format -eq 1 -and $names.Count -and -not @($names | Where-Object { $_ -cnotin $PortableKeys }).Count) "The saved configuration $Name is damaged."
+    return $data.settings
 }
 
-function Open-Presets([string]$Root,[string]$File) {
-    while ($true) {
-        $current = Read-ServerConfig $File
-        $memory = Get-MemoryBytes
-        $presets = @(Get-BuiltInPresets)
-        $saved = @(Get-NamedConfigurations $Root)
-        Show-Screen 'PRESETS AND SAVED CONFIGURATIONS'
-        Write-Host "Now: $($current.MaxPlayers) players, $(Format-World $current)"
-        Write-Host 'Ready-made starting points (players and world size only; a suggestion, not a performance promise):'
-        for ($i=0; $i -lt $presets.Count; $i++) {
-            $preset = $presets[$i]
-            Write-Host ('  [{0,2}] {1,-10} {2} players, world {3}: {4}' -f ($i+1),$preset.Name,$preset.MaxPlayers,$preset.WorldSize,$preset.Note)
-        }
-        Write-Host 'Your saved configurations:'
-        if (-not $saved.Count) { Write-Host '  none yet' }
-        for ($i=0; $i -lt $saved.Count; $i++) { Write-Host ('  [{0,2}] {1}' -f ($presets.Count+$i+1),$saved[$i].Name) }
-        $pick = "$(Read-Host 'Number to use, s save current settings, d delete a saved one, Enter leaves')".Trim()
-        if (-not $pick) { return }
+function Show-NamedConfigurations([string]$Root) {
+    $folder = Get-ConfigurationFolder $Root
+    $names = @(if (Test-Path -LiteralPath $folder) {
+        Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Extension -eq '.json' -and (Test-StoreName $_.BaseName) } | Sort-Object Name | ForEach-Object BaseName })
+    if (-not $names.Count) { Write-Host 'No saved configurations. Make one with config save NAME.' }
+    foreach ($name in $names) {
         try {
-            if ($pick -eq 's') { Save-NamedConfiguration $Root $current }
-            elseif ($pick -eq 'd') {
-                $name = "$(Read-Host 'Name of the saved configuration to delete')".Trim()
-                $found = @($saved | Where-Object Name -EQ $name)
-                Require ($found.Count -eq 1) 'No saved configuration has that name.'
-                Require ("$(Read-Host "Type DELETE $($found[0].Name)")" -ceq "DELETE $($found[0].Name)") 'Cancelled.'
-                Remove-Item -LiteralPath $found[0].File -Force
-                Write-Host 'Deleted.'
-            }
-            elseif ($pick -match '\A[1-9][0-9]{0,2}\z' -and [int]$pick -le ($presets.Count + $saved.Count)) {
-                if ([int]$pick -le $presets.Count) {
-                    $preset = $presets[[int]$pick-1]
-                    if ($memory -and $memory -lt ($preset.MemoryGB - 1) * 1GB) {
-                        Write-Warning "This preset is meant for a PC with $($preset.MemoryGB) GiB of memory or more. This one has less."
-                    }
-                    $new = Merge-Settings $current $preset @('MaxPlayers','WorldSize')
-                    if (Get-MapUrl $current) { Write-Host 'A custom map is in use, so the world size has no effect until you return to a procedural map.' }
-                } else {
-                    $new = Merge-Settings $current (Read-StoreFile $saved[[int]$pick-$presets.Count-1].File) $NamedKeys
-                }
-                Publish-Settings $Root $File $current $new
-            }
-        } catch { Write-Warning $_.Exception.Message }
+            $saved = Read-NamedConfiguration $Root $name
+            Write-Host "$name`: $($saved.Hostname), $($saved.MaxPlayers) players, $(Format-World $saved)"
+        } catch { Write-Host "$name`: damaged" }
     }
 }
 
-function Get-SavedSeeds([string]$Root) {
-    $file = Join-Path $Root 'saved-seeds.json'
-    if (-not (Test-Path -LiteralPath $file)) { return }
-    foreach ($entry in @((Read-StoreFile $file).Seeds)) { if ($entry) { $entry } }
-}
-
-function Save-SavedSeeds([string]$Root,[object[]]$Seeds) {
-    Write-StoreFile (Join-Path $Root 'saved-seeds.json') ([ordered]@{Seeds=@($Seeds)})
-}
-
-# Asks for a seed and a size. Returns nothing when cancelled.
-function Read-World($Current) {
-    $fields = @(Get-SettingFields)
-    $values = @{}
-    foreach ($key in @('Seed','WorldSize')) {
-        $field = @($fields | Where-Object Key -EQ $key)[0]
-        $answer = "$(Read-Host "$($field.Label), $($field.Allowed). Enter for $($Current.$key)")".Trim()
-        if (-not $answer) { $answer = "$($Current.$key)" }
-        $values[$key] = ConvertTo-SettingValue $field $answer
-    }
-    return [pscustomobject]@{Seed=$values.Seed; WorldSize=$values.WorldSize}
-}
-
-function Open-Seeds([string]$Root,[string]$File) {
-    while ($true) {
-        $current = Read-ServerConfig $File
-        $seeds = @(Get-SavedSeeds $Root)
-        Show-Screen 'SAVED SEEDS'
-        Write-Host "Now: $(Format-World $current)"
-        if (-not $seeds.Count) { Write-Host '  No saved seeds yet.' }
-        for ($i=0; $i -lt $seeds.Count; $i++) {
-            Write-Host ('  [{0,2}] {1,-24} seed {2}, size {3}' -f ($i+1),$seeds[$i].Name,$seeds[$i].Seed,$seeds[$i].WorldSize)
-        }
-        $pick = "$(Read-Host 'Number to use, a save the current seed, n add another seed, d delete, Enter leaves')".Trim()
-        if (-not $pick) { return }
-        try {
-            if ($pick -in @('a','n')) {
-                $world = if ($pick -eq 'n') { Read-World $current } else { [pscustomobject]@{Seed=$current.Seed; WorldSize=$current.WorldSize} }
-                $name = "$(Read-Host 'Name for this seed')".Trim()
-                if (-not $name) { continue }
-                Require (Test-StoreName $name) 'Use up to 40 letters, numbers, spaces, - or _.'
-                Require (-not @($seeds | Where-Object { $_.Name -eq $name }).Count) 'A seed with that name is already saved.'
-                Save-SavedSeeds $Root (@($seeds) + [pscustomobject]@{Name=$name; Seed=$world.Seed; WorldSize=$world.WorldSize})
-                Write-Host "Saved $name."
-            }
-            elseif ($pick -eq 'd') {
-                $number = "$(Read-Host 'Number to delete')".Trim()
-                Require ($number -match '\A[1-9][0-9]{0,2}\z' -and [int]$number -le $seeds.Count) 'No seed has that number.'
-                $gone = $seeds[[int]$number-1]
-                Require ("$(Read-Host "Type DELETE $($gone.Name)")" -ceq "DELETE $($gone.Name)") 'Cancelled.'
-                Save-SavedSeeds $Root @($seeds | Where-Object { $_.Name -cne $gone.Name })
-            }
-            elseif ($pick -match '\A[1-9][0-9]{0,2}\z' -and [int]$pick -le $seeds.Count) {
-                $new = Merge-Settings $current $seeds[[int]$pick-1] @('Seed','WorldSize')
-                if (Get-MapUrl $new) { $new.MapUrl = ''; Write-Host 'Using a seed returns to a procedural map.' }
-                Publish-Settings $Root $File $current $new
-            }
-        } catch { Write-Warning $_.Exception.Message }
-    }
-}
-
-# Worlds that have a save in this server folder, and whether each is the one that starts now.
-function Get-MapInventory([string]$Live,$Config) {
-    if (-not (Test-Path -LiteralPath $Live -PathType Container)) { return }
-    $current = Get-WorldSavePattern $Config
-    $worlds = [ordered]@{}
-    foreach ($file in Get-ChildItem -LiteralPath $Live -File | Sort-Object Name) {
-        if ($file.Name -cmatch '\Aproceduralmap\.([0-9]+)\.([0-9]+)\.[0-9]+\.sav(\.[0-9]+)?\z') { $name = "procedural seed $($Matches[2]), size $($Matches[1])" }
-        elseif ($file.Name -match '\A(.+?)(\.[0-9]+)+\.sav(\.[0-9]+)?\z') { $name = "custom map $($Matches[1])" }
-        else { continue }
-        if (-not $worlds.Contains($name)) { $worlds[$name] = [pscustomobject]@{Name=$name; Changed=$file.LastWriteTime; Bytes=0L; Current=$false} }
-        $world = $worlds[$name]
-        $world.Bytes += $file.Length
-        if ($file.LastWriteTime -gt $world.Changed) { $world.Changed = $file.LastWriteTime }
-        if ($file.Name -cmatch $current) { $world.Current = $true }
-    }
-    foreach ($world in $worlds.Values) { $world }
-}
-
-function Get-Rotation([string]$Root) {
-    $file = Join-Path $Root 'map-rotation.json'
-    $rotation = [pscustomobject]@{Next=0; Entries=@()}
+function Save-NamedConfiguration([string]$Root,$Config,[string]$Name) {
+    if (-not $Name) { return }
+    Assert-StoreName $Name
+    $folder = Get-ConfigurationFolder $Root
+    if (-not (Test-Path -LiteralPath $folder)) { New-PrivateRoot $folder }
+    Assert-Private $folder
+    $file = Join-Path $folder "$Name.json"
     if (Test-Path -LiteralPath $file) {
-        $data = Read-StoreFile $file
-        $rotation.Entries = @(@($data.Entries) | Where-Object { $_ })
-        $rotation.Next = [int]$data.Next
-        if ($rotation.Next -lt 0 -or $rotation.Next -ge @($rotation.Entries).Count) { $rotation.Next = 0 }
+        Write-Host "A saved configuration named $Name already exists and would be replaced."
+        Require ("$(Read-Host "Type REPLACE $Name")" -ceq "REPLACE $Name") 'Cancelled.'
     }
-    return $rotation
+    $settings = [ordered]@{}
+    foreach ($key in $PortableKeys) {
+        $value = Get-Setting $Config $key
+        if ($null -ne $value) { $settings[$key] = $value }
+    }
+    Write-StoreFile $file ([ordered]@{format=1; name=$Name; saved=(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'); settings=$settings})
+    Write-Host "Saved as $Name. It can be loaded on any server of this account: config load $Name"
 }
 
-function Save-Rotation([string]$Root,$Rotation) {
-    Write-StoreFile (Join-Path $Root 'map-rotation.json') ([ordered]@{Next=$Rotation.Next; Entries=@($Rotation.Entries)})
+function Import-NamedConfiguration([string]$Root,[string]$File,[string]$Name) {
+    $saved = Read-NamedConfiguration $Root $Name
+    $current = Read-ServerConfig $File
+    $new = Copy-Settings $current
+    foreach ($key in @('MapUrl') + @($GameOptions.get_Keys())) { Set-Setting $new $key $null }
+    foreach ($property in $saved.PSObject.Properties) { Set-Setting $new $property.Name $property.Value }
+    Publish-Settings $Root $File $current $new "loaded configuration $Name"
 }
 
-# The settings a rotation entry would give.
-function Get-RotationSettings($Config,$Entry) {
+function Remove-NamedConfiguration([string]$Root,[string]$Name) {
+    $null = Read-NamedConfiguration $Root $Name
+    Require ("$(Read-Host "Type DELETE $Name")" -ceq "DELETE $Name") 'Cancelled.'
+    Remove-Item -LiteralPath (Join-Path (Get-ConfigurationFolder $Root) "$Name.json") -Force
+    Write-Host "Deleted the saved configuration $Name"
+}
+
+function Invoke-ConfigCommand([string]$Root,[string]$File,[string[]]$Words) {
+    $all = @($Words | Where-Object { $null -ne $_ })
+    if (-not $all.Count) { Open-ConfigEditor $Root $File; return }
+    $action = $all[0]
+    $rest = @($all | Select-Object -Skip 1)
+    if ($action -eq 'show' -and -not $rest.Count) { $c = Read-ServerConfig $File; Show-Config $c $c }
+    elseif ($action -eq 'history' -and -not $rest.Count) { Show-ConfigHistory $Root }
+    elseif ($action -eq 'restore' -and $rest.Count -le 1) { Restore-Configuration $Root $File "$($rest | Select-Object -First 1)" }
+    elseif ($action -eq 'repair' -and -not $rest.Count) { throw 'The settings are readable. Nothing to repair. To undo a change, use config restore.' }
+    elseif ($action -eq 'saved' -and -not $rest.Count) { Show-NamedConfigurations $Root }
+    elseif ($action -eq 'save' -and $rest.Count -eq 1) { Save-NamedConfiguration $Root (Read-ServerConfig $File) $rest[0] }
+    elseif ($action -eq 'load' -and $rest.Count -eq 1) { Import-NamedConfiguration $Root $File $rest[0] }
+    elseif ($action -eq 'delete' -and $rest.Count -eq 1) { Remove-NamedConfiguration $Root $rest[0] }
+    elseif (($action -eq 'set' -and $rest.Count -ge 2) -or ($action -eq 'reset' -and $rest.Count -eq 1)) {
+        $text = $null
+        if ($action -eq 'set') {
+            $text = @($rest | Select-Object -Skip 1) -join ' '
+            if ($text -eq '-') { $text = $null }
+        }
+        $current = Read-ServerConfig $File
+        Publish-Settings $Root $File $current (Get-ChangedSettings $current $rest[0] $text) "config $action $($rest[0])"
+    }
+    else { throw 'Usage: config | config show | config set NAME VALUE | config reset NAME | config history | config restore [ID] | config repair | config save NAME | config load NAME | config saved | config delete NAME' }
+}
+
+function Invoke-PresetCommand([string]$Root,[string]$File,[string[]]$Words) {
+    $all = @($Words | Where-Object { $null -ne $_ })
+    Require ($all.Count -le 1) 'Usage: presets | presets NAME'
+    $names = @($Presets.get_Keys())
+    $name = "$($all | Select-Object -First 1)"
+    if (-not $name) {
+        Show-Screen 'PRESETS'
+        for ($i=0; $i -lt $names.Count; $i++) { Write-Host "[$($i+1)] $($names[$i]): $($Presets[$names[$i]][0])." }
+        Write-Host 'A preset changes only the settings it shows you, and asks before saving.'
+        $name = "$(Read-Host 'Number or name, or Enter to cancel')".Trim()
+        if (-not $name) { return }
+        if ($name -match '\A[1-9]\z' -and [int]$name -le $names.Count) { $name = $names[[int]$name-1] }
+    }
+    Require ($name -in $names) "Presets: $($names -join ', ')"
+    $current = Read-ServerConfig $File
+    $new = Copy-Settings $current
+    foreach ($change in $Presets[$name][1].GetEnumerator()) { Set-Setting $new $change.Key $change.Value }
+    Publish-Settings $Root $File $current $new "preset $($name.ToLowerInvariant())"
+}
+
+# Saved maps and rotation, per server: {format, maps: {name: map}, rotation: [name, ...]}.
+# A map is {Seed, WorldSize} or {MapUrl, Sha256}.
+function Read-MapBook([string]$Root) {
+    $book = [pscustomobject]@{Maps=[ordered]@{}; Rotation=@()}
+    $file = Join-Path $Root 'maps.json'
+    if (-not (Test-Path -LiteralPath $file)) { return $book }
+    $damaged = "The saved map list is damaged: $file"
+    $data = Read-StoreFile $file
+    Require ($data.PSObject.Properties['maps'] -and $data.PSObject.Properties['rotation'] -and $data.format -eq 1) $damaged
+    foreach ($property in $data.maps.PSObject.Properties) {
+        Require (Test-StoreName $property.Name) $damaged
+        $book.Maps[$property.Name] = $property.Value
+    }
+    $book.Rotation = @(@($data.rotation) | Where-Object { $_ })
+    Require (-not @($book.Rotation | Where-Object { -not $book.Maps.Contains([string]$_) }).Count) $damaged
+    return $book
+}
+
+function Write-MapBook([string]$Root,$Book) {
+    Write-StoreFile (Join-Path $Root 'maps.json') ([ordered]@{format=1; maps=$Book.Maps; rotation=@($Book.Rotation)})
+}
+
+# The settings a saved map would give.
+function Get-MapSettings($Config,$Map) {
     $new = Copy-Settings $Config
-    if ($Entry.PSObject.Properties['MapUrl'] -and $Entry.MapUrl) { $new.MapUrl = [string]$Entry.MapUrl }
+    if ($Map.PSObject.Properties['MapUrl'] -and $Map.MapUrl) { $new.MapUrl = [string]$Map.MapUrl }
     else {
         $new.MapUrl = ''
-        $new.Seed = $Entry.Seed
-        $new.WorldSize = $Entry.WorldSize
+        $new.Seed = $Map.Seed
+        $new.WorldSize = $Map.WorldSize
     }
     Assert-Settings $new
     return $new
 }
 
-function Show-Rotation($Config,$Rotation) {
-    $entries = @($Rotation.Entries)
-    if (-not $entries.Count) { Write-Host 'Map rotation is off: a wipe keeps the same world settings.'; return }
-    Write-Host 'Map rotation. Each map wipe moves to the next one; > is next.'
-    for ($i=0; $i -lt $entries.Count; $i++) {
-        $mark = if ($i -eq $Rotation.Next) { '>' } else { ' ' }
-        Write-Host ('{0}[{1,2}] {2}' -f $mark,($i+1),(Format-World (Get-RotationSettings $Config $entries[$i])))
+# Worlds that have a save in this server folder.
+function Get-MapInventory([string]$Live) {
+    if (-not (Test-Path -LiteralPath $Live -PathType Container)) { return }
+    $worlds = [ordered]@{}
+    foreach ($file in Get-ChildItem -LiteralPath $Live -File | Sort-Object Name) {
+        if ($file.Name -cmatch '\Aproceduralmap\.([0-9]+)\.([0-9]+)\.[0-9]+\.sav(\.[0-9]+)?\z') { $name = "procedural, seed $($Matches[2]), size $($Matches[1])" }
+        elseif ($file.Name -match '\A(.+?)(\.[0-9]+)+\.sav(\.[0-9]+)?\z') { $name = "custom map $($Matches[1])" }
+        else { continue }
+        if (-not $worlds.Contains($name)) { $worlds[$name] = [pscustomobject]@{Name=$name; Changed=$file.LastWriteTime; Bytes=0L} }
+        $world = $worlds[$name]
+        $world.Bytes += $file.Length
+        if ($file.LastWriteTime -gt $world.Changed) { $world.Changed = $file.LastWriteTime }
     }
+    foreach ($world in $worlds.get_Values()) { $world }
 }
 
-function Edit-Rotation([string]$Root,$Config) {
-    while ($true) {
-        $rotation = Get-Rotation $Root
-        $entries = @($rotation.Entries)
-        Show-Rotation $Config $rotation
-        $pick = "$(Read-Host 'a add the current world, n add a seed, m add a custom map link, r remove, x turn rotation off, Enter goes back')".Trim()
-        if (-not $pick) { return }
-        try {
-            $added = $null
-            if ($pick -eq 'a') {
-                $added = if (Get-MapUrl $Config) { [pscustomobject]@{MapUrl=(Get-MapUrl $Config); Sha256=''} }
-                    else { [pscustomobject]@{Seed=$Config.Seed; WorldSize=$Config.WorldSize} }
-            }
-            elseif ($pick -eq 'n') { $added = Read-World $Config }
-            elseif ($pick -eq 'm') {
-                $url = "$(Read-Host 'Direct https .map link')".Trim()
-                if (-not $url) { continue }
-                Assert-MapUrl $url
-                $digest = Get-MapDigest $url $Root
-                Write-Host "Map downloaded. SHA-256 $digest. A wipe is refused if the file behind the link changes."
-                $added = [pscustomobject]@{MapUrl=$url; Sha256=$digest}
-            }
-            elseif ($pick -eq 'r') {
-                $number = "$(Read-Host 'Number to remove')".Trim()
-                Require ($number -match '\A[1-9][0-9]?\z' -and [int]$number -le $entries.Count) 'No entry has that number.'
-                $index = [int]$number - 1
-                $rotation.Entries = @(for ($i=0; $i -lt $entries.Count; $i++) { if ($i -ne $index) { $entries[$i] } })
-                if ($index -lt $rotation.Next) { $rotation.Next-- }
-                if ($rotation.Next -ge @($rotation.Entries).Count) { $rotation.Next = 0 }
-                Save-Rotation $Root $rotation
-            }
-            elseif ($pick -eq 'x' -and $entries.Count) {
-                Require ("$(Read-Host 'Type CLEAR ROTATION')" -ceq 'CLEAR ROTATION') 'Cancelled.'
-                Save-Rotation $Root ([pscustomobject]@{Next=0; Entries=@()})
-            }
-            if ($added) {
-                Require ($entries.Count -lt 20) 'A rotation holds at most 20 worlds.'
-                $rotation.Entries = @($entries) + $added
-                Save-Rotation $Root $rotation
-            }
-        } catch { Write-Warning $_.Exception.Message }
+# The saved map after the one in use, or the first. Nothing when there is no rotation.
+function Get-NextMapName($Config,$Book) {
+    $names = @($Book.Rotation)
+    if (-not $names.Count) { return }
+    $at = -1
+    for ($i=0; $i -lt $names.Count; $i++) {
+        if (-not (Test-WorldChange $Config (Get-MapSettings $Config $Book.Maps[$names[$i]]))) { $at = $i; break }
     }
-}
-
-function Open-Maps([string]$Root,[string]$File) {
-    while ($true) {
-        $current = Read-ServerConfig $File
-        Show-Screen 'MAPS AND ROTATION'
-        Write-Host "Starts now: $(Format-World $current)"
-        Write-Host 'World saves in this server folder:'
-        $worlds = @(Get-MapInventory (Join-Path $Root "game/server/$($current.Identity)") $current)
-        if (-not $worlds.Count) { Write-Host '  none yet; the first start makes one' }
-        foreach ($world in $worlds) {
-            $mark = if ($world.Current) { '>' } else { ' ' }
-            Write-Host ('{0} {1}, {2:0.0} MiB, last saved {3:yyyy-MM-dd HH:mm}' -f $mark,$world.Name,($world.Bytes/1MB),$world.Changed)
-        }
-        Write-Host "Saved seeds: $(@(Get-SavedSeeds $Root).Count) (open seeds). Custom map link: use map."
-        Show-Rotation $current (Get-Rotation $Root)
-        if ("$(Read-Host 'r edit the rotation, Enter leaves')".Trim() -ne 'r') { return }
-        Edit-Rotation $Root $current
-    }
+    return $names[($at + 1) % $names.Count]
 }
 
 # What the next wipe changes to, checked before anything is removed. Nothing for a blueprint wipe.
 function Get-RotationStep([string]$Root,$Config,[string]$Kind) {
-    if ($Kind -eq 'blueprints') { return }
-    $rotation = Get-Rotation $Root
-    $entries = @($rotation.Entries)
-    if (-not $entries.Count) { return }
-    $entry = $entries[$rotation.Next]
-    $new = Get-RotationSettings $Config $entry
-    $url = Get-MapUrl $new
-    if ($url) {
+    if ($Kind -cnotin @('map','both')) { return }
+    $book = Read-MapBook $Root
+    $name = Get-NextMapName $Config $book
+    if (-not $name) { return }
+    $map = $book.Maps[$name]
+    $new = Get-MapSettings $Config $map
+    Assert-OwnSaveName (Get-MapUrl $new)
+    if ((Get-MapUrl $new) -and (Test-WorldChange $Config $new)) {
         # A dead or changed link would leave a wiped server that cannot start.
-        $digest = Get-MapDigest $url $Root
-        $expected = if ($entry.PSObject.Properties['Sha256']) { [string]$entry.Sha256 } else { '' }
-        Require (-not $expected -or $expected -ceq $digest) 'The next map in the rotation changed since it was added. Nothing was wiped. Review maps.'
+        $digest = Get-MapDigest (Get-MapUrl $new) $Root
+        $expected = if ($map.PSObject.Properties['Sha256']) { [string]$map.Sha256 } else { '' }
+        Require (-not $expected -or $expected -ceq $digest) 'The next map in the rotation changed since it was saved. Nothing was wiped. Review map.'
     }
-    $rotation.Next = ($rotation.Next + 1) % $entries.Count
-    return [pscustomobject]@{Settings=$new; Rotation=$rotation}
+    return [pscustomobject]@{Name=$name; Settings=$new}
 }
 
-# After a successful wipe: apply the next world and keep a matching wipe plan valid.
+# After a successful wipe: make the next map current and keep an approved schedule valid for it.
 function Complete-RotationStep([string]$Root,$Config,$Step) {
-    $planFile = Join-Path $Root 'wipe.json'
-    $plan = $null
-    if (Test-Path -LiteralPath $planFile) {
-        try { $plan = Read-StoreFile $planFile; Assert-WipePlan $plan $Config } catch { $plan = $null }
-    }
-    if (@(Get-SettingChanges $Config $Step.Settings).Count) {
-        Add-ConfigHistory $Root (Copy-Settings $Config) 'map rotation at wipe'
-        Write-StoreFile (Join-Path $Root 'server-config.json') $Step.Settings
-        if ($plan) {
-            $plan.Seed = $Step.Settings.Seed
-            $plan.WorldSize = $Step.Settings.WorldSize
-            $plan | Add-Member NoteProperty Map (Get-MapUrl $Step.Settings) -Force
-            Save-WipePlan $plan $planFile
-        }
-    }
-    Save-Rotation $Root $Step.Rotation
-    Write-Host "Map rotation: the next start loads $(Format-World $Step.Settings)."
+    if (-not (Test-WorldChange $Config $Step.Settings)) { return }
+    $before = Copy-Settings $Config
+    Add-ConfigHistory $Root $before $Step.Settings "map rotation to $($Step.Name)"
+    Write-StoreFile (Join-Path $Root 'server-config.json') $Step.Settings
+    Update-WipePlan $Root $before $Step.Settings
+    Write-Host "Map rotation: the next start uses $($Step.Name) ($(Format-World $Step.Settings))."
 }
 
 function Invoke-Wipe($Config,[string]$Live,[string]$Root,[string]$Kind,[switch]$Scheduled) {
     $step = Get-RotationStep $Root $Config $Kind
     if ($step) {
-        Write-Host "Map rotation: after this wipe the next world is $(Format-World $step.Settings)."
         Reset-World $Config $Live $Root $Kind -Scheduled:$Scheduled -NextWorld $step.Settings
         Complete-RotationStep $Root $Config $step
     } else { Reset-World $Config $Live $Root $Kind -Scheduled:$Scheduled }
+}
+
+function Show-Maps([string]$Root,[string]$File) {
+    $current = Read-ServerConfig $File
+    $book = Read-MapBook $Root
+    Write-Host "Current map: $(Format-World $current)"
+    $names = @($book.Maps.get_Keys() | Sort-Object)
+    Write-Host $(if ($names.Count) { 'Saved maps:' } else { 'Saved maps: none.' })
+    foreach ($name in $names) {
+        $saved = Get-MapSettings $current $book.Maps[$name]
+        $mark = if (Test-WorldChange $current $saved) { '' } else { '  (current)' }
+        Write-Host "  $name`: $(Format-World $saved)$mark"
+    }
+    if (@($book.Rotation).Count) {
+        Write-Host "Rotation at each map wipe: $(@($book.Rotation) -join ' -> ') -> and round again"
+        Write-Host "Next map wipe switches to: $(Get-NextMapName $current $book)"
+    } else { Write-Host 'Rotation: off. A map wipe keeps the same map.' }
+    $worlds = @(Get-MapInventory (Join-Path $Root "game/server/$($current.Identity)") | Sort-Object Changed -Descending)
+    Write-Host $(if ($worlds.Count) { 'Worlds with saves in this server:' } else { 'No world saves yet.' })
+    foreach ($world in $worlds) { Write-Host ('  {0}: last saved {1:yyyy-MM-dd HH:mm}, {2:0.0} MiB' -f $world.Name,$world.Changed,($world.Bytes/1MB)) }
+}
+
+# A rotation may not hold the same world twice, or the next one could never be told.
+function Assert-RotationWorlds($Config,$Book,[object[]]$Names) {
+    $worlds = @(foreach ($name in $Names) {
+        $settings = Get-MapSettings $Config $Book.Maps[$name]
+        if (Get-MapUrl $settings) { Get-MapUrl $settings } else { "$($settings.Seed) $($settings.WorldSize)" } })
+    Require (@($worlds | Sort-Object -Unique -CaseSensitive).Count -eq $worlds.Count) 'That map is already in the rotation under another name.'
+}
+
+function Save-Map([string]$Root,[string]$File,[string]$Name,[string[]]$Source) {
+    Assert-StoreName $Name
+    $current = Read-ServerConfig $File
+    $from = @($Source | Where-Object { $null -ne $_ })
+    if (-not $from.Count) {
+        $map = if (Get-MapUrl $current) { [pscustomobject]@{MapUrl=(Get-MapUrl $current); Sha256=''} }
+            else { [pscustomobject]@{Seed=$current.Seed; WorldSize=$current.WorldSize} }
+    } elseif ($from.Count -eq 2) {
+        $fields = @(Get-SettingFields)
+        $map = [pscustomobject]@{Seed=(ConvertTo-SettingValue @($fields | Where-Object Key -EQ 'Seed')[0] $from[0])
+            WorldSize=(ConvertTo-SettingValue @($fields | Where-Object Key -EQ 'WorldSize')[0] $from[1])}
+    } else {
+        Require ($from.Count -eq 1) 'Give SEED SIZE, or a direct https link to a .map file.'
+        Assert-MapUrl $from[0]
+        Assert-OwnSaveName $from[0]
+        Write-Host 'Downloading the map once to check it.'
+        $digest = Get-MapDigest $from[0] $Root
+        Write-Host "Map downloaded. SHA-256 $digest"
+        $map = [pscustomobject]@{MapUrl=$from[0]; Sha256=$digest}
+    }
+    Assert-OwnSaveName (Get-MapUrl $map)
+    $book = Read-MapBook $Root
+    if ($book.Maps.Contains($Name) -and ($book.Maps[$Name] | ConvertTo-Json -Compress) -cne ($map | ConvertTo-Json -Compress)) {
+        Write-Host "A saved map named $Name already exists and would be replaced."
+        Require ("$(Read-Host "Type REPLACE $Name")" -ceq "REPLACE $Name") 'Cancelled.'
+    }
+    $book.Maps[$Name] = $map
+    Assert-RotationWorlds $current $book @($book.Rotation)
+    Write-MapBook $Root $book
+    Write-Host "Saved map $Name`: $(Format-World (Get-MapSettings $current $map))."
+}
+
+function Remove-Map([string]$Root,[string]$Name) {
+    $book = Read-MapBook $Root
+    Require ($book.Maps.Contains($Name)) "No saved map named $Name."
+    if ($Name -in @($book.Rotation)) { Write-Host 'It is also removed from the rotation.' }
+    Write-Host 'World saves and backups are not touched.'
+    Require ("$(Read-Host "Type FORGET $Name")" -ceq "FORGET $Name") 'Cancelled.'
+    $book.Maps.Remove($Name)
+    $book.Rotation = @($book.Rotation | Where-Object { $_ -ne $Name })
+    Write-MapBook $Root $book
+    Write-Host "Forgotten: $Name"
+}
+
+function Use-Map([string]$Root,[string]$File,[string]$Name) {
+    $book = Read-MapBook $Root
+    Require ($book.Maps.Contains($Name)) "No saved map named $Name."
+    $current = Read-ServerConfig $File
+    Publish-Settings $Root $File $current (Get-MapSettings $current $book.Maps[$Name]) "saved map $Name"
+}
+
+function Use-RandomMap([string]$Root,[string]$File,[string]$Size) {
+    $current = Read-ServerConfig $File
+    $new = Copy-Settings $current
+    if ($Size) { $new = Get-ChangedSettings $new 'worldsize' $Size }
+    $new.Seed = Get-Random -Minimum 1 -Maximum 2147483647
+    $new.MapUrl = ''
+    Publish-Settings $Root $File $current $new 'random map'
+    Write-Host 'To keep the map now in use for later: map save NAME'
+}
+
+function Set-Rotation([string]$Root,[string]$File,[string[]]$Names) {
+    $current = Read-ServerConfig $File
+    $book = Read-MapBook $Root
+    $chosen = @($Names | Where-Object { $_ })
+    if ($chosen.Count -eq 1 -and $chosen[0] -eq 'off') { $chosen = @() }
+    else {
+        $missing = @($chosen | Where-Object { -not $book.Maps.Contains($_) })
+        Require (-not $missing.Count) "Save these maps first: $($missing -join ', ')"
+        Require (@($chosen | Sort-Object -Unique).Count -eq $chosen.Count) 'Name each map only once.'
+        Assert-RotationWorlds $current $book $chosen
+        foreach ($name in $chosen) { Assert-OwnSaveName (Get-MapUrl $book.Maps[$name]) }
+    }
+    Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+    if ($chosen.Count) {
+        Write-Host "Every map wipe, by hand or scheduled, then switches to the next map: $($chosen -join ' -> ')"
+        Write-Host 'Each of those wipes also deletes the saves of the map being switched to, so that it starts fresh. A checked backup is made first.'
+        Write-Host 'A blueprint-only wipe keeps the map. A scheduled wipe you already approved includes this.'
+    } else { Write-Host 'A map wipe will keep the same map.' }
+    Require ("$(Read-Host "Type ROTATE $($current.Identity)")" -ceq "ROTATE $($current.Identity)") 'Cancelled.'
+    $book.Rotation = $chosen
+    Write-MapBook $Root $book
+    Write-Host $(if ($chosen.Count) { 'Rotation saved.' } else { 'Rotation is off.' })
+}
+
+function Open-MapMenu([string]$Root,[string]$File) {
+    Show-Screen 'MAPS'
+    Show-Maps $Root $File
+    Write-Host ''
+    foreach ($line in '[1] Save the current map under a name','[2] Switch to a saved map','[3] Start a new random map',
+        '[4] Use a custom map link','[5] Return to a procedural map','[6] Choose the rotation for map wipes','[7] Forget a saved map') { Write-Host $line }
+    switch ("$(Read-Host 'Number, or Enter to leave')".Trim()) {
+        '1' { $name = "$(Read-Host 'Name (lowercase letters, digits, hyphens)')".Trim(); if ($name) { Save-Map $Root $File $name } }
+        '2' { $name = "$(Read-Host 'Saved map name')".Trim(); if ($name) { Use-Map $Root $File $name } }
+        '3' { Use-RandomMap $Root $File "$(Read-Host 'Map size, or Enter to keep the current size')".Trim() }
+        '4' { Set-CustomMap (Read-ServerConfig $File) $File $Root }
+        '5' { Set-CustomMap (Read-ServerConfig $File) $File $Root 'procedural' }
+        '6' { $answer = "$(Read-Host 'Saved map names in order, separated by spaces, or off')".Trim(); if ($answer) { Set-Rotation $Root $File ($answer -split '\s+') } }
+        '7' { $name = "$(Read-Host 'Saved map name')".Trim(); if ($name) { Remove-Map $Root $name } }
+    }
+}
+
+function Invoke-MapCommand([string]$Root,[string]$File,[string[]]$Words) {
+    $all = @($Words | Where-Object { $null -ne $_ })
+    if (-not $all.Count) { Open-MapMenu $Root $File; return }
+    $word = $all[0]
+    $rest = @($all | Select-Object -Skip 1)
+    $usage = 'Usage: map | map list | map LINK | map procedural | map save NAME [SEED SIZE | LINK] | map use NAME | map random [SIZE] | map rotation [NAME ... | off] | map forget NAME'
+    if ($word -eq 'list' -and -not $rest.Count) { Show-Maps $Root $File }
+    elseif ($word -eq 'save' -and $rest.Count -ge 1 -and $rest.Count -le 3) { Save-Map $Root $File $rest[0] @($rest | Select-Object -Skip 1) }
+    elseif ($word -eq 'use' -and $rest.Count -eq 1) { Use-Map $Root $File $rest[0] }
+    elseif ($word -eq 'forget' -and $rest.Count -eq 1) { Remove-Map $Root $rest[0] }
+    elseif ($word -eq 'random' -and $rest.Count -le 1) { Use-RandomMap $Root $File "$($rest | Select-Object -First 1)" }
+    elseif ($word -eq 'rotation') { if ($rest.Count) { Set-Rotation $Root $File $rest } else { Show-Maps $Root $File } }
+    else {
+        Require (-not $rest.Count) $usage
+        Set-CustomMap (Read-ServerConfig $File) $File $Root $word
+    }
 }

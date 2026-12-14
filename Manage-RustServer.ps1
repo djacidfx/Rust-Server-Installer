@@ -6,6 +6,9 @@ param(
     [Parameter(Position=0)]
     [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup','crash-restart','watch','uninstall','rename','clone','archive','doctor','support-report','network','plugins','config','presets','seeds','maps')]
     [string]$Action = 'menu',
+    # What follows config, presets and map, for example: config set maxplayers 20
+    [Parameter(Position=1,ValueFromRemainingArguments=$true)]
+    [string[]]$Words,
     [string]$Scope,
     [string]$Role,
     [string]$SteamId,
@@ -31,6 +34,8 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Update.ps1"
 . "$PSScriptRoot/windows/Instances.ps1"
 . "$PSScriptRoot/windows/Doctor.ps1"
+$Words = @($Words | Where-Object { $null -ne $_ })
+Require (-not $Words.Count -or $Action -in @('config','presets','map','maps','seeds')) "$Action takes no further words."
 if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
 Assert-Root $InstallRoot
 Assert-Private $InstallRoot
@@ -59,8 +64,11 @@ try {
     Assert-Private $cfgPath
     $c = Read-ServerConfig $cfgPath
 } catch {
-    if ($Action -in @('config','edit')) { Repair-Settings $InstallRoot $cfgPath; return }
-    throw "The settings of this server cannot be used: $($_.Exception.Message) Open ConfigureServer.bat, or run config, to restore an earlier configuration."
+    if ($Action -eq 'edit' -or ($Action -eq 'config' -and (-not $Words.Count -or $Words[0] -eq 'repair'))) {
+        Repair-Settings $InstallRoot $cfgPath
+        return
+    }
+    throw "The settings of this server cannot be used: $($_.Exception.Message) Open ConfigureServer.bat, or run config repair, to restore an earlier configuration."
 }
 Require ($c.InstallRoot -eq $InstallRoot) 'Configuration belongs to another folder.'
 $gameDir = Join-Path $InstallRoot 'game'
@@ -163,10 +171,10 @@ try {
         'due' { Invoke-DueWipe $c $identityDir (Get-Date) }
         'wipes' { Set-WipeSchedule $c (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') }
         'launchers' { Install-Launchers $InstallRoot $PSCommandPath }
-        { $_ -in @('config','edit') } { Open-ConfigEditor $InstallRoot $cfgPath }
-        'presets' { Open-Presets $InstallRoot $cfgPath }
-        'seeds' { Open-Seeds $InstallRoot $cfgPath }
-        'maps' { Open-Maps $InstallRoot $cfgPath }
+        'edit' { Open-ConfigEditor $InstallRoot $cfgPath }
+        'config' { Invoke-ConfigCommand $InstallRoot $cfgPath $Words }
+        'presets' { Invoke-PresetCommand $InstallRoot $cfgPath $Words }
+        { $_ -in @('map','maps','seeds') } { Invoke-MapCommand $InstallRoot $cfgPath $Words }
         'schedule' { Set-Maintenance $InstallRoot (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') 'backup' }
         'startup' { Set-Maintenance $InstallRoot (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') 'start' }
         'check' { Show-Build $c.Branch $gameDir (Join-Path $InstallRoot 'steamcmd') }
@@ -240,7 +248,6 @@ try {
             Switch-Game $InstallRoot $c 'UPDATE' $Framework
         }
         'plugins' { Invoke-PluginCommand $InstallRoot $Enable $Disable }
-        'map' { Set-CustomMap $c $cfgPath $InstallRoot }
         { $_ -in @('network','diagnose') } { Show-Screen 'NETWORK REPORT' -Art 'tower'; Show-Diagnostics $c (Get-ServerProcess) $exe }
         'rollback' {
             Show-Screen 'ROLLBACK' -Danger -Art 'bench'

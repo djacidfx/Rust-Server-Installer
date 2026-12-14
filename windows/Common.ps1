@@ -34,6 +34,23 @@ function Get-MapUrl($Config) {
     return ''
 }
 
+# Game settings passed to the game only once chosen: launch variable and allowed values, as on Ubuntu.
+$GameOptions = [ordered]@{
+    GameMode = @('server.gamemode', 'vanilla|softcore|hardcore')
+    Pve = @('server.pve', 'true|false')
+    Website = @('server.url', 'https://[A-Za-z0-9.-]+(:[0-9]{2,5})?(/[A-Za-z0-9._~%/-]*)?(\?[A-Za-z0-9=&_.-]*)?')
+    HeaderImage = @('server.headerimage', 'https://[A-Za-z0-9.-]+(:[0-9]{2,5})?/[A-Za-z0-9._~%/-]*\.(png|jpg|jpeg)(\?[A-Za-z0-9=&_.-]*)?')
+}
+
+function Get-GameOption($Config,[string]$Name) {
+    if ($Config -is [Collections.IDictionary]) { return $Config[$Name] }
+    if ($Config.PSObject.Properties[$Name]) { return $Config.$Name }
+}
+
+function Test-GameOption([string]$Name,$Value) {
+    return $Value -is [string] -and $Value.Length -le 200 -and $Value -cmatch ('\A(?:' + $GameOptions[$Name][1] + ')\z')
+}
+
 function Assert-Settings($Config) {
     foreach ($value in @($Config.Identity,$Config.Hostname,$Config.Branch)) {
         Require ($value -is [string]) 'Expected a text setting.'
@@ -46,6 +63,10 @@ function Assert-Settings($Config) {
     Require ($Config.Branch -cin @('stable','staging')) 'Invalid branch.'
     $map = Get-MapUrl $Config
     if ($map) { Assert-MapUrl $map }
+    foreach ($name in $GameOptions.get_Keys()) {
+        $value = Get-GameOption $Config $name
+        Require ($null -eq $value -or "$value" -eq '' -or (Test-GameOption $name $value)) "Invalid $name setting."
+    }
     foreach ($item in @(
         @{Value=$Config.Seed; Min=1; Max=2147483647}
         @{Value=$Config.WorldSize; Min=1000; Max=6000}
@@ -149,6 +170,10 @@ function Get-LaunchLine($Config,[string]$Log) {
         '+server.maxplayers',$Config.MaxPlayers,
         '+server.hostname',$Config.Hostname,'+server.identity',$Config.Identity,
         '+rcon.ip','127.0.0.1','+rcon.port',$Config.RconPort,'+rcon.web','1') + $world
+    foreach ($name in $GameOptions.get_Keys()) {
+        $value = Get-GameOption $Config $name
+        if ($value) { $parts += @(('+' + $GameOptions[$name][0]),$value) }
+    }
     return (($parts | ForEach-Object { '"' + $_ + '"' }) -join ' ')
 }
 

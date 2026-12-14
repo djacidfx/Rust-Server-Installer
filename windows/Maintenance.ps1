@@ -41,9 +41,13 @@ function Reset-World($Config,[string]$Live,[string]$Root,[string]$Kind,[switch]$
         $before[$file] -is [string] -and (($Kind -ne 'blueprints' -and @($maps | Where-Object { $file -cmatch $_ }).Count) -or
             ($Kind -ne 'map' -and $file -cmatch $bp))
     })
-    Require ($names.Count -gt 0) 'No matching saves.'
+    Require ($names.Count -gt 0 -or $NextWorld) 'No matching saves.'
     Write-Host 'Reset world entities and/or learned blueprints. Terrain, other data and roles stay.'
     foreach ($name in $names) { Write-Host (Join-Path $Live $name) }
+    if ($NextWorld) {
+        Write-Host "Map rotation: after this wipe the server uses $(Format-World $NextWorld)."
+        Write-Host 'Any saves of that map are deleted too, so it starts fresh. They are in the list above and in the backup.'
+    }
     Require ($Scheduled -or (Read-Host "Type WIPE $Kind $id") -ceq "WIPE $Kind $id") 'Cancelled.'
     New-IdentityBackup $Root $Live
     $work = Join-Path $Root ([guid]::NewGuid().ToString())
@@ -92,15 +96,18 @@ function Show-Build([string]$Branch,[string]$Game,[string]$Steam) {
     if ($local -eq $remote) { Write-Host 'Build IDs match.' } else { Write-Host 'Builds differ. Review before updating.' }
 }
 
-function Set-CustomMap($Current,[string]$File,[string]$WorkFolder) {
+function Set-CustomMap($Current,[string]$File,[string]$WorkFolder,[string]$Url) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
-    Write-Host "Current map: $(if ($Current.MapUrl) { $Current.MapUrl } else { 'procedural' })"
-    $url = "$(Read-Host 'Direct https .map link, the word procedural, or Enter to cancel')".Trim()
+    Write-Host "Current map: $(Format-World $Current)"
+    if (-not $Url) { $Url = "$(Read-Host 'Direct https .map link, the word procedural, or Enter to cancel')".Trim() }
     if (-not $url) { return }
     $new = Copy-Settings $Current
-    if ($url -eq 'procedural') { $new.MapUrl = '' }
-    else {
+    if ($url -eq 'procedural') {
+        Require ([bool](Get-MapUrl $Current)) 'The server already uses a procedural map.'
+        $new.MapUrl = ''
+    } else {
         Assert-MapUrl $url
+        Assert-OwnSaveName $url
         $digest = Read-Host 'Expected SHA-256 from the map author, or Enter to skip'
         Require ($null -ne $digest) 'Cancelled.'
         $expected = $digest.Trim().ToLowerInvariant()
@@ -110,7 +117,7 @@ function Set-CustomMap($Current,[string]$File,[string]$WorkFolder) {
         Write-Warning 'Players download this link too, so keep it online and unchanged. Maps built for the RustEdit extension need it, and this installer does not provide it.'
         $new.MapUrl = $url
     }
-    Publish-Settings $WorkFolder $File $Current $new
+    Publish-Settings $WorkFolder $File $Current $new $(if ($new.MapUrl) { 'custom map' } else { 'procedural map' })
 }
 
 function Set-Maintenance([string]$Root,[string]$Script,[string]$Operation) {
@@ -277,7 +284,11 @@ function Set-WipeSchedule($Config,[string]$Manager) {
         Require ($first -ge $now.Date -and $first -le $now.Date.AddDays(365)) 'Choose a date in the next year.'
     } elseif ($choice -notin @('next','resume') -or -not $plan) { return }
     Assert-WipePlan $plan $Config
-    if ($plan.Scope -ne 'blueprints') { Show-Rotation $Config (Get-Rotation $root) }
+    $rotation = @((Read-MapBook $root).Rotation)
+    if ($plan.Scope -ne 'blueprints' -and $rotation.Count) {
+        Write-Host "Map rotation is on: each map wipe moves to the next of $($rotation -join ', ')."
+        Write-Host 'Each of those wipes also deletes the saves of the map being switched to, so that it starts fresh.'
+    }
     $time = [datetime]::ParseExact($plan.Time,'HH:mm',[cultureinfo]::InvariantCulture).TimeOfDay
     $day = Get-NextWipeTime $plan $now
     Require ($null -ne $day) 'No valid date in two years.'
