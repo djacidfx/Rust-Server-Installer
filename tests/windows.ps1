@@ -1238,7 +1238,8 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
             $exe = $env:ComSpec
             $gameDir = $dir
             Start-ServerWindow '/d /c "echo started>"proof file.txt""'
-            for ($i=0; $i -lt 50 -and -not (Test-Path -LiteralPath "$dir/proof file.txt"); $i++) { Start-Sleep -Milliseconds 200 }
+            # A new window can take well over ten seconds on a small or busy computer.
+            for ($i=0; $i -lt 300 -and -not (Test-Path -LiteralPath "$dir/proof file.txt"); $i++) { Start-Sleep -Milliseconds 200 }
             Require (Test-Path -LiteralPath "$dir/proof file.txt") 'The launch helper did not start the program.'
             Require (-not $env:WILDCAT_LAUNCH_LINE) 'The launch line was left in the environment.'
             Start-Sleep -Seconds 1

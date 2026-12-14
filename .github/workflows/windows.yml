@@ -17,3 +17,5 @@ jobs:
         run: ./tests/legacy.ps1
       - shell: pwsh
         run: ./tests/legacy.ps1
+      - shell: pwsh
+        run: python -B -m unittest tests.test_package

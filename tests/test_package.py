@@ -41,6 +41,7 @@ class ReleaseArchives(unittest.TestCase):
     def test_archives_are_repeatable_and_match_their_checksums(self):
         sums = (self.base / 'first/SHA256SUMS').read_text()
         self.assertEqual(sums, (self.base / 'second/SHA256SUMS').read_text())
+        self.assertNotIn(b'\r', (self.base / 'first/SHA256SUMS').read_bytes())
         for line in sums.splitlines():
             digest, name = line.split('  ')
             self.assertEqual(hashlib.sha256((self.base / 'first' / name).read_bytes()).hexdigest(), digest)
@@ -76,7 +77,7 @@ class ReleaseArchives(unittest.TestCase):
 
     def test_the_programs_report_the_packaged_version(self):
         for name in ('ubuntu/rustctl.py', 'windows/Interface.ps1'):
-            self.assertIn(f"| {package.VERSION}'", (ROOT / name).read_text(), name)
+            self.assertIn(f"| {package.VERSION}'", (ROOT / name).read_text(encoding='utf-8'), name)
 
 
 if __name__ == '__main__':
