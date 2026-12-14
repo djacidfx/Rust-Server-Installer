@@ -24,14 +24,16 @@ function Get-PluginFramework([string]$Game) {
     return 'none'
 }
 
-# Without a record, a plugin folder restored onto a vanilla server would look added by hand.
-function Set-PreservedFramework([string]$Game) {
-    if (Test-Path -LiteralPath (Join-Path $Game $FrameworkState)) { return }
-    foreach ($name in @('carbon','oxide')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $Game $name))) { continue }
-        Write-JsonFile (Join-Path $Game $FrameworkState) ([ordered]@{Name='none'; Last=$name})
-        return
+# After a restore onto a vanilla server: records whose folder is current, taken from the backup. Without a
+# record a restored plugin folder would look added by hand.
+function Set-PreservedFramework([string]$Game,[string]$Made) {
+    $present = @('oxide','carbon' | Where-Object { Test-Path -LiteralPath (Join-Path $Game $_) })
+    if (-not $present.Count) { return }
+    if (-not $FrameworkSources.ContainsKey($Made)) {
+        if (Test-Path -LiteralPath (Join-Path $Game $FrameworkState)) { return }
+        $Made = $present[0]
     }
+    Write-JsonFile (Join-Path $Game $FrameworkState) ([ordered]@{Name='none'; Last=$Made})
 }
 
 function Get-Plugins([string]$Game) {
@@ -138,9 +140,12 @@ function Copy-PluginFiles([string]$Game,[string]$From,[string]$To) {
             $copied++
         }
     }
-    # A plugin removed or disabled since the last move must not come back to life.
+    # A plugin removed or disabled since the last move must not come back to life. A source with no plugin
+    # at all says nothing about that, for example after a restore, so the target's plugins then stay.
     $active = Join-Path $base 'plugins'
-    if (Test-Path -LiteralPath $active) {
+    $known = @('plugins',$DisabledPlugins | ForEach-Object { Join-Path $source $_ } | Where-Object { Test-Path -LiteralPath $_ } |
+        ForEach-Object { Get-ChildItem -LiteralPath $_ -Filter '*.cs' -File -Force }).Count
+    if ($known -and (Test-Path -LiteralPath $active)) {
         foreach ($file in @(Get-ChildItem -LiteralPath $active -Filter '*.cs' -File -Force)) {
             if (Test-Path -LiteralPath (Join-Path $source "plugins/$($file.Name)")) { continue }
             Move-Replaced (Get-Item -LiteralPath $base -Force).FullName $file.FullName $aside

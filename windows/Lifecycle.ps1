@@ -64,6 +64,8 @@ function Start-Launch([bool]$Unverified,[bool]$SkipBackup) {
     }
     # Keeping old logs is a convenience; it never stops a start.
     try { Backup-ServerLog $logFile } catch { Write-Warning "The previous log was not kept: $($_.Exception.Message)" }
+    # Checked at every start, because a restore or an edit can turn it back on.
+    Disable-CarbonUpdates $gameDir
     $line = Get-LaunchLine $c $logFile
     Start-ServerWindow $line
     Set-Content -LiteralPath (Get-SessionMarker $InstallRoot) -Value "$($c.Identity) $([datetime]::UtcNow.ToString('o'))" -Encoding ASCII

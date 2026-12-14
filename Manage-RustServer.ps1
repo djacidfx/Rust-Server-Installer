@@ -51,6 +51,9 @@ if (-not (Test-Path -LiteralPath $cfgPath) -and (Test-Path -LiteralPath (Join-Pa
     Remove-UninstalledData $InstallRoot $Destination
     return
 }
+# A restore that stopped part way may have moved the world or plugin folders aside.
+$interrupted = Get-RestoreNotice $InstallRoot
+if ($interrupted -and $Action -notin @('menu','dashboard','list','logs','about','appearance')) { throw $interrupted }
 Assert-Private $cfgPath
 $c = Read-ServerConfig $cfgPath
 Require ($c.InstallRoot -eq $InstallRoot) 'Configuration belongs to another folder.'
@@ -62,7 +65,7 @@ $secret = Join-Path $cfg 'server.cfg'
 $logFile = Join-Path $InstallRoot 'server.log'
 # An interrupted uninstall has already removed some of these. It must be able to finish, also from the menu.
 foreach ($path in @($gameDir,$exe,$server,$identityDir,$cfg,$secret)) {
-    if ($Action -notin @('uninstall','menu') -or (Test-Path -LiteralPath $path)) { Assert-Private $path }
+    if (($Action -notin @('uninstall','menu') -and -not $interrupted) -or (Test-Path -LiteralPath $path)) { Assert-Private $path }
 }
 
 function Get-SnapshotNames([string]$Root) {
@@ -137,7 +140,10 @@ try {
         'rename' { Rename-Server $c $PSScriptRoot $NewName $release }
         'clone' { Copy-Server $c $PSCommandPath $NewName $WithWorld.IsPresent }
         'archive' { Export-Archive $c $PSScriptRoot $Destination $release }
-        'upgrade' { Update-Management $InstallRoot $PSCommandPath $c.Identity }
+        'upgrade' {
+            Update-Management $InstallRoot $PSCommandPath $c.Identity
+            if ($null -eq (Get-ServerProcess)) { Disable-CarbonUpdates $gameDir }
+        }
         'list' { Show-Installations @(Get-Installations (Split-Path $InstallRoot)) }
         'export' {
             if (-not $Snapshot) { Get-SnapshotNames $InstallRoot; $Snapshot = Read-Host 'Backup timestamp' }

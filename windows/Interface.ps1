@@ -359,6 +359,7 @@ function Show-Dashboard($Config,[string]$Root) {
         }
     }
     foreach ($entry in $rows.GetEnumerator()) { Write-Host ('  {0,-14}{1}' -f $entry.Key,$entry.Value) }
+    if (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json')) { Write-Caution 'A restore did not finish. Run status to see where the earlier files are.' }
     if ($rows['Crash restart'] -like '*NOT watching*') { Write-Caution 'Crash restart is on but nothing is watching. Restart the server, or turn crash-restart off and on.' }
     try { if (Test-MaintenanceRunning $Root) { Write-Caution 'Maintenance is running in another window or task. Wait for it to finish.' } } catch {}
     if ($free -ne 'unknown' -and [int]$free -lt 20) { Write-Caution 'Under 20 GiB free. Updates need that much. See cleanup.' }

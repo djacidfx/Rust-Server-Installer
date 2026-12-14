@@ -962,6 +962,39 @@ Write-Host 'Framework integrity, extraction, update and map checks passed.'
             Require ((Text "$live/carbon/$($pair[0])") -ceq $pair[1]) "Carbon lacks $($pair[0])"
         }
         Require ((Text "$live/oxide/data/Kit.json") -ceq 'kit data one' -and (Text "$live/carbon/managed/Carbon.dll") -ceq 'program') 'Originals or program lost.'
+        $updates = (Get-Content -Raw -LiteralPath "$live/carbon/config.json" | ConvertFrom-Json).SelfUpdating
+        Require ($updates.Enabled -eq $false -and $updates.HookUpdates -eq $false) 'Carbon was installed with its self-update on.'
+
+        # Every start switches it off again and leaves the other settings alone.
+        & {
+            function Get-LaunchLine { 'line' }
+            function Start-ServerWindow($Line) { $script:launched = (Get-Content -Raw -LiteralPath "$live/carbon/config.json" | ConvertFrom-Json) }
+            function Wait-ServerProcess { 'process' }
+            function Backup-ServerLog {}
+            $c = [pscustomobject]@{Identity='rustserver'; BackupBeforeStart=$false}
+            $InstallRoot = $root; $gameDir = $live; $logFile = "$root/server.log"; $identityDir = $identity
+            Put "$live/carbon/config.json" '{"SelfUpdating":{"Enabled":true,"HookUpdates":true,"Other":7},"Analytics":{"Enabled":true},"List":["one"]}'
+            $null = Start-Launch $true $true
+            Remove-Item -LiteralPath (Get-SessionMarker $root)
+            $seen = $script:launched
+            Require ($seen.SelfUpdating.Enabled -eq $false -and $seen.SelfUpdating.HookUpdates -eq $false -and $seen.SelfUpdating.Other -eq 7 -and
+                $seen.Analytics.Enabled -eq $true -and @($seen.List).Count -eq 1) 'Start did not switch the self-update off cleanly.'
+            $before = Text "$live/carbon/config.json"
+            Disable-CarbonUpdates $live
+            Require ((Text "$live/carbon/config.json") -ceq $before -and @(Get-ChildItem -LiteralPath "$live/carbon" | Where-Object Name -Like 'config.json.?*').Count -eq 0) 'Rewrote a sound file, or left copies.'
+            foreach ($bad in '{"SelfUpdating":','["x"]','{"SelfUpdating":"yes"}') {
+                Put "$live/carbon/config.json" $bad
+                $script:launched = $null
+                Reject { Start-Launch $true $true }
+                Require ($null -eq $script:launched -and (Text "$live/carbon/config.json") -ceq $bad) "Started with an unreadable config: $bad"
+            }
+            foreach ($good in '{}','{"SelfUpdating":null}','') {
+                Put "$live/carbon/config.json" $good
+                Disable-CarbonUpdates $live
+                Require ((Get-Content -Raw -LiteralPath "$live/carbon/config.json" | ConvertFrom-Json).SelfUpdating.HookUpdates -eq $false) "Not written for: $good"
+            }
+        }
+        Require (Test-Path -LiteralPath "$live/carbon/config.json") 'No Carbon config.'
         Require (@(Get-Plugins $live | Where-Object Enabled).Count -eq 1) 'A disabled plugin came back.'
 
         # Back to Oxide: the newer Carbon state wins, what it replaces is kept, program files stay behind.
@@ -987,6 +1020,85 @@ Write-Host 'Framework integrity, extraction, update and map checks passed.'
         Start-Sleep -Milliseconds 5
         Say @('RESTORE rustserver'); Restore-Snapshot $identity $backups '20300101-000000-000' 'rustserver' $root 6>$null
         Require ((Get-InstalledFramework $live) -ceq 'none' -and (Get-PluginFramework $live) -ceq 'oxide') 'Restored plugins look hand-added.'
+
+        # The backup says which framework's folder was current, so a stale one never takes over.
+        Put "$live/carbon/data/Kit.json" 'stale carbon data'
+        Require ((Text "$backups/20300101-000000-000/mods/framework.txt") -ceq 'oxide') 'Framework not recorded in the backup.'
+        $null = New-IdentityBackup $root $identity '20300101-000000-003' 6>$null
+        Remove-Item -LiteralPath "$live/oxide","$live/carbon","$live/installer-framework.json" -Recurse -Force
+        Start-Sleep -Milliseconds 5
+        Say @('RESTORE rustserver'); Restore-Snapshot $identity $backups '20300101-000000-003' 'rustserver' $root 6>$null
+        Require ((Test-Path -LiteralPath "$live/carbon/data/Kit.json") -and (Get-PluginFramework $live) -ceq 'oxide') 'The stale folder was taken as current.'
+
+        # Harmony mods and extensions added after the backup are set aside, also when it held none.
+        Remove-Item -LiteralPath "$live/HarmonyMods","$live/RustDedicated_Data/Managed/Oxide.Ext.Mine.dll" -Recurse -Force
+        Remove-Item -LiteralPath "$root/kept-extensions" -Recurse -Force
+        Start-Sleep -Milliseconds 5
+        Say @('UPDATE rustserver'); Switch-Game $root $c UPDATE oxide 3>$null 6>$null
+        $null = New-IdentityBackup $root $identity '20300101-000000-004' 6>$null
+        Require (-not (Test-Path -LiteralPath "$backups/20300101-000000-004/mods/HarmonyMods")) 'Fixture holds Harmony mods.'
+        Put "$live/HarmonyMods/late.dll" 'late'
+        Put "$live/RustDedicated_Data/Managed/Oxide.Ext.Late.dll" 'late'
+        Start-Sleep -Milliseconds 5
+        Say @('RESTORE rustserver'); Restore-Snapshot $identity $backups '20300101-000000-004' 'rustserver' $root 6>$null
+        Require (-not (Test-Path -LiteralPath "$live/HarmonyMods") -and -not (Test-Path -LiteralPath "$live/RustDedicated_Data/Managed/Oxide.Ext.Late.dll") -and
+            (Test-Path -LiteralPath "$live/RustDedicated_Data/Managed/Oxide.Rust.dll")) 'Later additions stayed.'
+        foreach ($file in 'late.dll','Oxide.Ext.Late.dll') {
+            Require (@(Get-ChildItem -LiteralPath $backups -Recurse -Filter $file | Where-Object FullName -Like '*previous-mods*').Count -eq 1) "Thrown away: $file"
+        }
+
+        # Plugin files are not restored over the other framework, and a source without plugins removes none.
+        Start-Sleep -Milliseconds 5
+        Say @('UPDATE rustserver'); Switch-Game $root $c UPDATE carbon 3>$null 6>$null
+        Put "$live/carbon/plugins/Only.cs" 'carbon only'
+        Put "$live/carbon/data/Only.json" 'carbon data'
+        Start-Sleep -Milliseconds 5
+        Say @('RESTORE rustserver'); Reject { Restore-Snapshot $identity $backups '20300101-000000-004' 'rustserver' $root 3>$null 6>$null }
+        Start-Sleep -Milliseconds 5
+        Say @('RESTORE WORLD rustserver'); Restore-Snapshot $identity $backups '20300101-000000-004' 'rustserver' $root 3>$null 6>$null
+        Require ((Text "$live/carbon/plugins/Only.cs") -ceq 'carbon only') 'World-only restore touched plugins.'
+        Remove-Item -LiteralPath "$live/oxide" -Recurse -Force -ErrorAction Stop
+        Put "$live/oxide/plugins/Only.cs" 'oxide only'
+        $null = New-Item -ItemType Directory -Force -Path "$live/carbon/plugins"
+        Remove-Item -Path "$live/carbon/plugins/*.cs"
+        if (Test-Path -LiteralPath "$live/carbon/disabled-plugins") { Remove-Item -LiteralPath "$live/carbon/disabled-plugins" -Recurse -Force }
+        Copy-PluginFiles $live 'carbon' 'oxide' 6>$null
+        Require ((Text "$live/oxide/plugins/Only.cs") -ceq 'oxide only') 'A source without plugins removed the plugins of the target.'
+
+        # A framework added by hand stays refused after a restore.
+        Remove-Item -LiteralPath "$live/installer-framework.json"
+        Start-Sleep -Milliseconds 5
+        Say @('RESTORE rustserver'); Reject { Restore-Snapshot $identity $backups '20300101-000000-004' 'rustserver' $root 3>$null 6>$null }
+        Start-Sleep -Milliseconds 5
+        Say @('RESTORE WORLD rustserver'); Restore-Snapshot $identity $backups '20300101-000000-004' 'rustserver' $root 3>$null 6>$null
+        Require (-not (Test-Path -LiteralPath "$live/installer-framework.json")) 'Restore recorded a hand-added framework.'
+        Reject { Get-InstalledFramework $live }
+
+        # A restore cut off part way is noticed, with the place of the earlier files.
+        Write-JsonFile "$live/installer-framework.json" @{Name='carbon'}
+        $null = New-IdentityBackup $root $identity '20300101-000000-005' 6>$null
+        Require ($null -eq (Get-RestoreNotice $root)) 'Notice without an interrupted restore.'
+        & {
+            $script:move = ${function:Move-Path}
+            $script:moves = 0
+            # Fails on the third move and on every move after it, so nothing can be undone either.
+            function Move-Path($From,$To) { $script:moves++; if ($script:moves -ge 3) { throw 'power lost' }; & $script:move $From $To }
+            Start-Sleep -Milliseconds 5
+            Say @('RESTORE rustserver')
+            Reject { Restore-Snapshot $identity $backups '20300101-000000-005' 'rustserver' $root 6>$null }
+        }
+        $notice = Get-RestoreNotice $root
+        Require ($notice -and $notice.Contains('20300101-000000-005') -and $notice.Contains('previous') -and $notice.Contains(' -> ')) "No usable notice: $notice"
+        $held = [IO.File]::Open("$root/manager.lock",'OpenOrCreate','ReadWrite','None')
+        try { Require ((Get-RestoreNotice $root).Contains('Another management operation')) 'A running restore was called interrupted.' } finally { $held.Dispose() }
+        Remove-Item -LiteralPath "$root/restore-pending.json"
+
+        # A backup that fails part way leaves nothing behind.
+        & {
+            function Copy-Verified { throw 'copy failed' }
+            Reject { New-IdentityBackup $root $identity '20300101-000000-006' 6>$null }
+        }
+        Require (-not (Test-Path -LiteralPath "$backups/20300101-000000-006.partial") -and -not (Test-Path -LiteralPath "$backups/20300101-000000-006")) 'A failed backup was left behind.'
     } finally { Remove-Item -LiteralPath $base -Recurse -Force }
 }
 Write-Host 'Plugin list, backup, restore and framework move checks passed.'
@@ -1900,6 +2012,15 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Require ((Test-Path -LiteralPath "$fresh/game/oxide/disabled-plugins/Mine.cs") -and -not (Test-Path -LiteralPath "$fresh/game/oxide/plugins/Mine.cs")) 'Not disabled.'
         Say @('enable Mine','ENABLE Mine'); $null = Run plugins $fresh
         Require (Test-Path -LiteralPath "$fresh/game/oxide/plugins/Mine.cs") 'Not enabled again.'
+        Require (-not (Test-Path -LiteralPath "$fresh/restore-pending.json")) 'A finished restore left its marker.'
+        @{Snapshot=$name; Safety='x'; Work="$fresh/backups/w"; Moves=@()} | ConvertTo-Json | Set-Content -LiteralPath "$fresh/restore-pending.json"
+        foreach ($action in 'status','start','backup','uninstall') {
+            $message = ''
+            try { $null = Run $action $fresh } catch { $message = $_.Exception.Message }
+            Require ($message.Contains('was interrupted')) "$action ignored an interrupted restore: $message"
+        }
+        Require ((Run doctor $fresh).Contains('A restore did not finish')) 'Doctor misses the interrupted restore.'
+        Remove-Item -LiteralPath "$fresh/restore-pending.json"
 
         # Data removal is a separate step: a copy elsewhere first, then its own phrase.
         Say @(''); $said = Run uninstall $alpha
