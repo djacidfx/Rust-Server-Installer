@@ -957,6 +957,12 @@ class TerminalInterface(unittest.TestCase):
             self.assertIn('\x1b[31m', self.shown(everything, tty=True))
         self.assertTrue(''.join(r.BANNER).isascii())
 
+    def test_the_banner_frame_is_straight(self):
+        top, *rows = r.BANNER
+        self.assertEqual({len(row) for row in rows}, {61})
+        self.assertTrue(all(row.startswith('|#|') and row.endswith('|#|') for row in rows))
+        self.assertEqual(top, ' ' + '_' * 59)
+
     def test_wait_status_is_elapsed_time_only(self):
         status = r.wait_status(65.9)
         self.assertEqual(status, '[INFO] SteamCMD is working: 1 min 05 s elapsed')
@@ -1449,6 +1455,17 @@ class Additions(unittest.TestCase):
         answers = {'worldsize': '4000', 'maxplayers': '100'}
         replies = ['y'] + [answers.get(key, '') for key in r.FIELDS] + ['INSTALL']
         self.assertEqual(settings(8.0, replies), ('4000', '100'))
+
+    def test_install_review_lines_are_indented_alike(self):
+        with patch.object(r, 'HOME', self.home / 'new'), patch.object(r, 'available'), \
+                patch.object(r, 'conflicts'), patch.object(sys.stdin, 'isatty', return_value=False), \
+                patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=1 << 40)), \
+                patch('builtins.input', side_effect=['', '', '', 'no']):
+            r.wizard(self.home / 'output')
+        lines = self.output.getvalue().split('{\n')[1].split('\n}')[0].splitlines()
+        self.assertEqual(len(lines), len(r.FIELDS))
+        for line in lines:
+            self.assertRegex(line, r'^  "[a-z]+": ')
 
     def test_wipe_wizard_asks_again_for_an_unknown_time_zone(self):
         replies = ['new', 'weekly', datetime.datetime.now(r.ZoneInfo('Europe/London')).date().isoformat(), '00:00', 'Europe/Lodnon', 'Europe/London',

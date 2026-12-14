@@ -100,11 +100,11 @@ PREFERENCES = {'mode': ('Display mode', ('auto', 'enhanced', 'classic', 'plain')
                'view': ('Menu view', ('beginner', 'all')),
                'keys': ('Arrow keys in the menu', ('off', 'on')),
                'quips': ('Light remarks during long operations', ('on', 'off'))}
-BANNER = (' _____________________________________________________________',
+BANNER = (' ___________________________________________________________',
           '|#|                                                       |#|',
-          '|#|    /\\_/\\      W I L D C A T   S T U D I O            |#|',
-          '|#|   ( x.o )     R U S T   S E R V E R   C R E W        |#|',
-          '|#|    > ^ <      salvaged, bolted down, kept running    |#|',
+          '|#|    /\\_/\\      W I L D C A T   S T U D I O             |#|',
+          '|#|   ( x.o )     R U S T   S E R V E R   C R E W         |#|',
+          '|#|    > ^ <      salvaged, bolted down, kept running     |#|',
           '|#|_______________________________________________________|#|')
 SUPPLY_CACHE = ('      ______________',
                 '     /_____________/|',
