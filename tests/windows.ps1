@@ -410,15 +410,10 @@ Write-Host 'Support, menu and targeted wipe tests passed.'
     . "$PSScriptRoot/../windows/Update.ps1"
     $folder = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
     try {
-        New-Item -ItemType Directory -Path "$folder/game" | Out-Null
-        [IO.File]::WriteAllBytes("$folder/game/data.bin",[byte[]]::new(1024))
-        Require ((Get-DownloadStatus "$folder/game" ([timespan]::FromSeconds(65))) -cmatch '\A0[.,]0 GB on disk, 1 min 05 s elapsed\z') 'Wrong download status.'
-        Require ($null -eq (Get-DownloadStatus "$folder/missing" ([timespan]::Zero))) 'Status invented for a missing folder.'
+        New-Item -ItemType Directory -Path $folder | Out-Null
+        Require ((Get-WaitStatus ([timespan]::FromSeconds(65))) -cmatch '\A1 min 05 s elapsed\.') 'Wrong wait status.'
         Set-Content -LiteralPath "$folder/steam.ps1" -Value "'first line'; 'last line'; exit 7"
-        function Start-DownloadReport($Folder) { $script:watched = $Folder }
-        function Stop-DownloadReport($Report) {}
-        $code = Invoke-Steam "$folder/steam.ps1" @('+force_install_dir',"$folder/staging",'+quit') "$folder/install.log"
-        Require ($script:watched -ceq "$folder/staging") 'The report watches the wrong folder.'
+        $code = Invoke-Steam "$folder/steam.ps1" @() "$folder/install.log"
         Require ($code -eq 7) 'Exit code lost.'
         $log = @(Get-Content -LiteralPath "$folder/install.log")
         Require ($log.Count -eq 2 -and $log[1] -ceq 'last line') 'Download log changed.'

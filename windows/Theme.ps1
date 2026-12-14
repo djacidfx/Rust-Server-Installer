@@ -56,31 +56,25 @@ function Show-Quip {
     Write-Ui ('  ' + ($lines | Get-Random)) 'DarkGray'
 }
 
-# SteamCMD holds its piped output until it exits, so a long download is reported from the disk instead.
-function Get-DownloadStatus([string]$Folder,[timespan]$Elapsed) {
-    $bytes = [long]0
-    try {
-        foreach ($file in [IO.Directory]::EnumerateFiles($Folder,'*',[IO.SearchOption]::AllDirectories)) {
-            try { $bytes += ([IO.FileInfo]::new($file)).Length } catch {}
-        }
-    } catch { return $null }
-    return ('{0:0.0} GB on disk, {1:0} min {2:00} s elapsed' -f ($bytes/1GB),[Math]::Floor($Elapsed.TotalMinutes),$Elapsed.Seconds)
+# SteamCMD holds its piped output until it exits and reserves disk space up front, so neither shows how far
+# along a download is. Show only that it is still running and for how long.
+function Get-WaitStatus([timespan]$Elapsed) {
+    return ('{0:0} min {1:00} s elapsed. SteamCMD reports no usable percentage until it finishes.' -f [Math]::Floor($Elapsed.TotalMinutes),$Elapsed.Seconds)
 }
 
-# Runs beside the download and only reads. Returns nothing when output is plain or redirected.
-function Start-DownloadReport([string]$Folder) {
+# Runs beside the download. Returns nothing when output is plain or redirected.
+function Start-DownloadReport {
     if (Test-UiPlain) { return }
     $report = [powershell]::Create()
     [void]$report.AddScript({
-        param($Ui,$Folder,$Measure)
-        $status = [scriptblock]::Create($Measure)
+        param($Ui,$Describe)
+        $status = [scriptblock]::Create($Describe)
         $clock = [Diagnostics.Stopwatch]::StartNew()
         while ($true) {
             Start-Sleep -Seconds 3
-            $text = & $status $Folder $clock.Elapsed
-            if ($text) { $Ui.WriteProgress(1,[Management.Automation.ProgressRecord]::new(1,'SteamCMD is working',$text)) }
+            $Ui.WriteProgress(1,[Management.Automation.ProgressRecord]::new(1,'SteamCMD is working',(& $status $clock.Elapsed)))
         }
-    }).AddArgument($Host.UI).AddArgument($Folder).AddArgument(${function:Get-DownloadStatus}.ToString())
+    }).AddArgument($Host.UI).AddArgument(${function:Get-WaitStatus}.ToString())
     [void]$report.BeginInvoke()
     return $report
 }

@@ -954,11 +954,10 @@ class TerminalInterface(unittest.TestCase):
             self.assertIn('\x1b[31m', self.shown(everything, tty=True))
         self.assertTrue(''.join(r.BANNER).isascii())
 
-    def test_download_status_comes_from_the_disk(self):
-        with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / 'data.bin').write_bytes(b'x' * 1024)
-            self.assertEqual(r.download_status(folder, 65), '0.0 GB on disk, 1 min 05 s elapsed')
-            self.assertIsNone(r.download_status(folder + '/missing', 0))
+    def test_wait_status_is_elapsed_time_only(self):
+        status = r.wait_status(65.9)
+        self.assertTrue(status.startswith('1 min 05 s elapsed.'))
+        self.assertNotIn('%', status)
 
     def test_dashboard_reads_the_installation_or_says_unknown(self):
         config = {'hostname': 'Test', 'identity': 'rustserver', 'seed': '1', 'worldsize': '3000',

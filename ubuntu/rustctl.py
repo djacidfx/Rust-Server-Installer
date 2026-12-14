@@ -145,33 +145,21 @@ def quip():
         print(paint('  ' + secrets.choice(QUIPS), 'quiet'), flush=True)
 
 
-def download_status(folder, seconds):
-    """What is really on disk so far, or None when it cannot be read."""
-    total = 0
-    try:
-        for parent, _, names in os.walk(folder, onerror=None):
-            for name in names:
-                with contextlib.suppress(OSError):
-                    total += os.lstat(os.path.join(parent, name)).st_size
-        if not os.path.isdir(folder):
-            return None
-    except OSError:
-        return None
-    return f'{total / 1024**3:.1f} GB on disk, {int(seconds) // 60} min {int(seconds) % 60:02} s elapsed'
+def wait_status(seconds):
+    return (f'{int(seconds) // 60} min {int(seconds) % 60:02} s elapsed. '
+            'SteamCMD reports no usable percentage until it finishes.')
 
 
 @contextlib.contextmanager
-def download_progress(folder):
-    # Watches the folder SteamCMD is filling, so the download itself is unchanged.
+def download_progress():
+    # SteamCMD reserves disk space up front, so only elapsed time is a truthful sign of life.
     done = threading.Event()
 
     def watch():
         started, shown = time.monotonic(), False
         while not done.wait(3):
-            status = download_status(folder, time.monotonic() - started)
-            if status:
-                shown = True
-                print(f'\r[INFO] SteamCMD is working: {status}   ', end='', flush=True)
+            shown = True
+            print(f'\r[INFO] SteamCMD is working: {wait_status(time.monotonic() - started)}', end='', flush=True)
         if shown:
             print()
 
@@ -670,7 +658,7 @@ def fetch(c, target):
     quip()
     log = HOME / 'install.log'
     require(not log.is_symlink(), 'Unexpected installer log link.')
-    with log.open('w') as out, download_progress(target):
+    with log.open('w') as out, download_progress():
         run(STEAM, '+force_install_dir', str(target), '+login', 'anonymous',
             '+app_update', '258550', *beta, 'validate', '+quit',
             stdout=out, stderr=subprocess.STDOUT, timeout=7200)
