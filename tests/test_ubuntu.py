@@ -3,6 +3,7 @@
 import contextlib
 import datetime
 import fcntl
+import hashlib
 import io
 import itertools
 import json
@@ -12,10 +13,12 @@ import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 from types import SimpleNamespace
 import unittest
+import zipfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ubuntu'))
@@ -1486,7 +1489,7 @@ class Additions(unittest.TestCase):
             self.assertIn(words, text)
 
 
-class Servers(unittest.TestCase):
+class ServerTree(unittest.TestCase):
     """Two installed servers in a temporary tree, with the service manager and accounts faked."""
 
     OWNER = '76561198000000001'
@@ -1625,6 +1628,8 @@ echo "Success! App '258550' fully installed."
     def password(self, name, identity):
         return (r.layout(name)['GAME'] / 'server' / identity / 'cfg/server.cfg').read_text().split('"')[1]
 
+
+class Servers(ServerTree):
     # Uninstall.
     def test_uninstall_keeps_the_world_and_touches_nothing_else(self):
         r.select('second')
@@ -2293,6 +2298,345 @@ echo "Success! App '258550' fully installed."
         self.assertNotRegex(text, r'7656\d{13}')
         with self.assertRaises(ValueError):
             r.support_report(str(self.base / 'nowhere'))
+
+
+def zipped(files, link=None):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, 'w') as bundle:
+        for name, content in files.items():
+            bundle.writestr(name, content)
+        if link:
+            info = zipfile.ZipInfo(link)
+            info.external_attr = 0o120777 << 16
+            bundle.writestr(info, '/etc/passwd')
+    return data.getvalue()
+
+
+def tarred(files, link=None):
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode='w:gz') as bundle:
+        for name, content in files.items():
+            info = tarfile.TarInfo(name)
+            info.size, info.mode = len(content), 0o755 if name.endswith('.so') else 0o644
+            bundle.addfile(info, io.BytesIO(content.encode()))
+        if link:
+            info = tarfile.TarInfo(link)
+            info.type, info.linkname = tarfile.SYMTYPE, '/etc/passwd'
+            bundle.addfile(info)
+    return data.getvalue()
+
+
+OXIDE = {'RustDedicated_Data/Managed/Oxide.Rust.dll': 'oxide build 1'}
+CARBON = {'./carbon/managed/Carbon.Preloader.dll': 'carbon build 1', './libdoorstop.so': 'loader',
+          './carbon/tools/environment.sh': 'never run'}
+
+
+class Mods(ServerTree):
+    """Frameworks, plugins and custom maps, with releases and maps served from memory."""
+
+    def setUp(self):
+        super().setUp()
+        self.web = {}
+        self.publish('oxide', zipped(OXIDE))
+        self.publish('carbon', tarred(CARBON))
+        patcher = patch.object(r, 'open_url', lambda url: io.BytesIO(self.web[url]))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        r.select('second')
+        self.c = self.configs['second']
+
+    def publish(self, framework, archive, **changes):
+        source = r.FRAMEWORKS[framework]
+        url = f'https://github.com/{source["repo"]}/releases/download/v1/{source["asset"]}'
+        asset = dict(name=source['asset'], browser_download_url=url, updated_at='2026-01-01',
+                     digest='sha256:' + hashlib.sha256(archive).hexdigest())
+        asset.update(changes)
+        self.web[url] = archive
+        self.web[f'https://api.github.com/repos/{source["repo"]}/{source["query"]}'] = json.dumps(
+            dict(tag_name='v1', assets=[asset])).encode()
+
+    def switch(self, choice):
+        phrase = f'{choice.upper()} {r.read_settings(r.SETTINGS)["identity"]}'
+        with self.answer(phrase):
+            r.update(r.read_settings(r.SETTINGS), switch=choice)
+
+    def plugin(self, framework, name='Kit'):
+        base = r.GAME / framework
+        settings = 'configs' if framework == 'carbon' else 'config'
+        for folder, file, text in (('plugins', f'{name}.cs', 'code'), (settings, f'{name}.json', 'settings'),
+                                   ('data', f'{name}.json', 'data'), ('logs', 'today.log', 'noise')):
+            (base / folder).mkdir(parents=True, exist_ok=True)
+            (base / folder / file).write_text(f'{text} of {name}')
+
+    def test_installing_shows_source_and_checksum_and_keeps_the_world(self):
+        self.switch('oxide')
+        self.assertEqual(r.installed_framework(), 'oxide')
+        self.assertEqual((r.GAME / r.FRAMEWORKS['oxide']['marker']).read_text(), 'oxide build 1')
+        self.assertEqual((r.GAME / 'server/second/world.sav').read_text(), 'world of second')
+        shown = self.output.getvalue()
+        for words in ('releases/download/v1/Oxide.Rust-linux.zip', 'SHA-256: ', 'full access'):
+            self.assertIn(words, shown)
+        self.assertEqual(r.framework_environment(), {})
+        self.assertEqual(r.framework_label(), 'Oxide/uMod v1')
+
+    def test_nothing_is_switched_when_the_release_cannot_be_trusted(self):
+        before = self.snapshot_of('second')['second'][0]
+        good = zipped(OXIDE)
+        for changes in (dict(digest=None), dict(digest='sha256:' + 'a' * 64),
+                        dict(browser_download_url='https://example.com/Oxide.zip'), dict(name='Other.zip')):
+            self.publish('oxide', good, **changes)
+            with self.answer('OXIDE second'), self.assertRaises((ValueError, KeyError), msg=changes):
+                r.update(self.c, switch='oxide')
+        self.publish('oxide', good)
+        with self.answer('oxide'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+            r.update(self.c, switch='oxide')
+        with self.assertRaisesRegex(ValueError, 'stable'):
+            r.update(dict(self.c, branch='staging'), switch='oxide')
+        self.assertEqual(self.snapshot_of('second')['second'][0], before)
+        self.assertEqual(r.installed_framework(), 'none')
+
+    def test_unsafe_archives_are_refused(self):
+        cases = [zipped(dict(OXIDE, **{bad: 'x'})) for bad in
+                 ('../escape', '/etc/escape', 'server/second/cfg/users.cfg', 'RustDedicated', 'a/./b')]
+        cases += [zipped(OXIDE, link='RustDedicated_Data/link'), zipped({'readme': 'no framework'}), b'not a zip']
+        for number, data in enumerate(cases):
+            target = self.base / f'target{number}'
+            target.mkdir()
+            (self.base / 'archive').write_bytes(data)
+            with self.assertRaises(ValueError, msg=number):
+                r.extract_framework(self.base / 'archive', target, 'oxide')
+        for number, data in enumerate((tarred(CARBON, link='carbon/link'), tarred(dict(CARBON, **{'../up': 'x'})))):
+            target = self.base / f'tar{number}'
+            target.mkdir()
+            (self.base / 'archive').write_bytes(data)
+            with self.assertRaises(ValueError):
+                r.extract_framework(self.base / 'archive', target, 'carbon')
+        self.assertFalse((self.base / 'escape').exists() or (self.base / 'up').exists())
+
+    def test_a_broken_download_is_reported_plainly(self):
+        def broken(url):
+            raise r.http.client.IncompleteRead(b'part')
+
+        with patch.object(r, 'open_url', broken), self.assertRaisesRegex(ValueError, 'broke off'):
+            r.framework_release('oxide')
+        self.publish('carbon', tarred({'./carbon/managed/Carbon.Preloader.dll': 'x'}))
+        with self.answer('CARBON second'), self.assertRaisesRegex(ValueError, 'loader'):
+            r.update(self.c, switch='carbon')
+        self.assertEqual(r.installed_framework(), 'none')
+
+    def test_downloads_never_leave_https(self):
+        for url in ('http://github.com/x', 'file:///etc/passwd'):
+            with self.assertRaises(ValueError):
+                self.real_open(url)
+        with self.assertRaises(ValueError):
+            r.HttpsOnly().redirect_request(None, None, 302, 'moved', {}, 'http://example.com/x')
+
+    real_open = staticmethod(r.open_url)
+
+    def test_carbon_loads_with_its_own_updater_switched_off(self):
+        self.switch('carbon')
+        config = r.GAME / 'carbon/config.json'
+        self.assertEqual(json.loads(config.read_text())['SelfUpdating'], dict(Enabled=False, HookUpdates=False))
+        environment = r.framework_environment()
+        self.assertEqual(environment['LD_PRELOAD'], str(r.GAME / 'libdoorstop.so'))
+        self.assertEqual(environment['DOORSTOP_ENABLED'], '1')
+        # Whatever was changed since, it is switched off again before each start.
+        config.write_text(json.dumps({'Language': 'en', 'SelfUpdating': {'Enabled': True, 'RedirectUri': 'x'}}))
+        r.framework_environment()
+        saved = json.loads(config.read_text())
+        self.assertEqual((saved['Language'], saved['SelfUpdating']['Enabled']), ('en', False))
+        config.write_text('{')
+        with self.assertRaisesRegex(ValueError, 'self-update'):
+            r.framework_environment()
+
+    def test_the_game_is_started_with_the_framework_and_map(self):
+        self.switch('carbon')
+        r.SETTINGS.write_text(json.dumps(dict(self.c, mapurl='https://maps.example/My%20Isle.map')))
+        seen = {}
+
+        def supervise(args, lock, secret):
+            seen.update(args=args, preload=os.environ.get('LD_PRELOAD'))
+            return 0
+
+        with patch.object(r, 'supervise', supervise), patch.object(r, 'record_launch'):
+            r.serve(r.read_settings(r.SETTINGS), None)
+        self.assertEqual(seen['preload'], str(r.GAME / 'libdoorstop.so'))
+        self.assertEqual(seen['args'][-2:], ['+server.levelurl', 'https://maps.example/My%20Isle.map'])
+        self.assertNotIn('+server.seed', seen['args'])
+        self.assertNotIn('+server.level', seen['args'])
+
+    def test_removal_and_switching_keep_the_plugins(self):
+        self.switch('oxide')
+        self.plugin('oxide')
+        extension = r.GAME / 'RustDedicated_Data/Managed/Oxide.Ext.Mine.dll'
+        extension.write_text('mine')
+        self.switch('oxide')
+        self.assertEqual(extension.read_text(), 'mine')
+        self.switch('vanilla')
+        self.assertEqual(r.installed_framework(), 'none')
+        self.assertFalse((r.GAME / r.FRAMEWORKS['oxide']['marker']).exists())
+        self.assertEqual((r.GAME / 'oxide/data/Kit.json').read_text(), 'data of Kit')
+        self.switch('carbon')
+        self.assertEqual((r.GAME / 'oxide/plugins/Kit.cs').read_text(), 'code of Kit')
+        (r.GAME / 'carbon/configs').mkdir()
+        (r.GAME / 'carbon/configs/Kit.json').write_text('newer')
+        with self.answer('MIGRATE second'):
+            r.plugins_command(('migrate',))
+        self.assertEqual((r.GAME / 'carbon/plugins/Kit.cs').read_text(), 'code of Kit')
+        self.assertEqual((r.GAME / 'carbon/data/Kit.json').read_text(), 'data of Kit')
+        self.assertEqual((r.GAME / 'carbon/configs/Kit.json').read_text(), 'newer')
+        self.assertTrue((r.GAME / 'oxide/plugins/Kit.cs').is_file())
+
+    def test_an_update_keeps_the_framework_and_rollback_returns_the_earlier_plugins(self):
+        self.switch('oxide')
+        self.plugin('oxide')
+        self.publish('oxide', zipped({r.FRAMEWORKS['oxide']['marker']: 'oxide build 2'}))
+        with self.answer('UPDATE second'):
+            r.update(self.c)
+        self.assertEqual((r.GAME / r.FRAMEWORKS['oxide']['marker']).read_text(), 'oxide build 2')
+        (r.GAME / 'oxide/data/Kit.json').write_text('later')
+        with self.answer('ROLLBACK second'):
+            r.update(self.c, rollback=True)
+        self.assertEqual((r.GAME / r.FRAMEWORKS['oxide']['marker']).read_text(), 'oxide build 1')
+        self.assertEqual((r.GAME / 'oxide/data/Kit.json').read_text(), 'data of Kit')
+
+    def test_a_framework_added_by_hand_is_left_alone(self):
+        (r.GAME / 'oxide').mkdir()
+        with self.assertRaisesRegex(ValueError, 'by hand'):
+            r.update(self.c, switch='oxide')
+        self.assertEqual(r.framework_environment(), {})
+        self.assertEqual(r.framework_label(), 'added by hand, not managed')
+
+    def test_backups_carry_plugins_and_restore_them_only_when_asked(self):
+        self.switch('oxide')
+        self.plugin('oxide')
+        name = r.backup('second')
+        saved = r.BACKUPS / name / 'plugins.d/oxide'
+        self.assertEqual((saved / 'data/Kit.json').read_text(), 'data of Kit')
+        self.assertFalse((saved / 'logs').exists())
+        r.verify('second', name)
+        (r.GAME / 'oxide/data/Kit.json').write_text('changed')
+        self.plugin('oxide', 'Added')
+        with self.answer('', 'RESTORE second'):
+            r.restore('second', name)
+        self.assertEqual((r.GAME / 'oxide/data/Kit.json').read_text(), 'changed')
+        r.time.sleep(1.01)
+        with self.answer('y', 'RESTORE second'):
+            r.restore('second', name)
+        self.assertEqual((r.GAME / 'oxide/data/Kit.json').read_text(), 'data of Kit')
+        self.assertFalse((r.GAME / 'oxide/plugins/Added.cs').exists())
+        self.assertTrue(list(r.GAME.glob('.restore-*/plugins-previous/oxide/plugins/Added.cs')))
+        self.assertTrue((r.GAME / 'oxide/logs/today.log').exists())
+        (saved / 'data/Kit.json').write_text('tampered')
+        with self.assertRaisesRegex(ValueError, 'verification'):
+            r.verify('second', name)
+
+    def test_export_and_import_carry_plugins(self):
+        self.switch('oxide')
+        self.plugin('oxide')
+        name = r.backup('second')
+        with self.answer('EXPORT second'):
+            r.export_snapshot('second', name, str(self.usb))
+        self.assertEqual((self.usb / name / 'plugins.d/oxide/plugins/Kit.cs').read_text(), 'code of Kit')
+        shutil.rmtree(r.BACKUPS / name)
+        with self.answer('IMPORT second'):
+            r.import_snapshot('second', str(self.usb / name), (os.getuid(), os.getgid()))
+        r.verify('second', name)
+
+    def test_a_link_in_plugin_data_stops_the_backup(self):
+        self.switch('oxide')
+        self.plugin('oxide')
+        (r.GAME / 'oxide/data/link').symlink_to(r.layout('default')['GAME'] / 'server/rustserver/cfg/server.cfg')
+        with self.assertRaises(ValueError):
+            r.backup('second')
+
+    def test_a_copy_can_take_the_framework_and_plugins(self):
+        self.switch('oxide')
+        self.plugin('oxide')
+        r.select('second')
+        with self.answer('n', '', 'y', 'CLONE third'):
+            r.clone('third')
+        new = r.layout('third')['GAME']
+        self.assertEqual((new / 'oxide/data/Kit.json').read_text(), 'data of Kit')
+        self.assertEqual((new / r.FRAMEWORKS['oxide']['marker']).read_text(), 'oxide build 1')
+        self.assertFalse((new / 'server/third/world.sav').exists())
+        self.assertEqual(list(new.glob('.clone-*')), [])
+        r.select('third')
+        self.assertEqual(r.installed_framework(), 'oxide')
+
+    def test_a_copy_resumes_after_a_failed_framework_download(self):
+        self.switch('oxide')
+        self.plugin('oxide')
+        archive = next(url for url in self.web if url.endswith('Oxide.Rust-linux.zip'))
+        good, self.web[archive] = self.web[archive], b'damaged'
+        r.select('second')
+        with self.answer('n', '', 'y', 'CLONE third'), self.assertRaises(ValueError):
+            r.clone('third')
+        r.select('third')
+        with self.assertRaisesRegex(ValueError, 'did not finish'):
+            r.installed_framework()
+        self.web[archive] = good
+        r.select('default')
+        with self.answer('CLONE third'):
+            r.manage('clone', ('third',), False)
+        self.assertEqual((r.layout('third')['GAME'] / 'oxide/plugins/Kit.cs').read_text(), 'code of Kit')
+
+    def test_plugins_are_listed_and_turned_off_without_deleting(self):
+        self.switch('oxide')
+        self.plugin('oxide')
+        r.plugins_command(())
+        self.assertRegex(self.output.getvalue(), r'Kit +on +yes +yes')
+        with self.answer('no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+            r.plugins_command(('disable', 'Kit'))
+        for bad in ('../Kit', 'a/b', 'Missing'):
+            with self.answer(f'DISABLE {bad}'), self.assertRaises(ValueError):
+                r.plugins_command(('disable', bad))
+        self.active.add(r.UNIT)
+        with self.assertRaisesRegex(ValueError, 'Stop the server'):
+            r.plugins_command(('disable', 'Kit'))
+        self.active.clear()
+        with self.answer('DISABLE Kit'):
+            r.plugins_command(('disable', 'Kit.cs'))
+        self.assertTrue((r.GAME / 'oxide/plugins-disabled/Kit.cs').is_file())
+        self.assertFalse((r.GAME / 'oxide/plugins/Kit.cs').exists())
+        self.assertEqual((r.GAME / 'oxide/data/Kit.json').read_text(), 'data of Kit')
+        # Snapshot names within one second are not ordered, so look for the one taken for this change.
+        self.assertTrue(list(r.BACKUPS.glob('*/plugins.d/oxide/data/Kit.json')))
+        with self.answer('ENABLE Kit'):
+            r.plugins_command(('enable', 'Kit'))
+        self.assertTrue((r.GAME / 'oxide/plugins/Kit.cs').is_file())
+
+    def test_a_custom_map_is_checked_saved_and_wiped_by_its_own_name(self):
+        url = 'https://maps.example/My%20Isle.map'
+        self.web[url] = b'<!DOCTYPE html>' + b'x' * 2000
+        with self.answer(''), self.assertRaises(ValueError):
+            r.map_command((url,))
+        with self.assertRaisesRegex(ValueError, 'web page'):
+            r.map_digest(url)
+        self.web[url] = b'M' * 2000
+        for bad in ('http://maps.example/a.map', 'https://maps.example/a.zip', 'https://maps.example/a b.map'):
+            with self.assertRaises(ValueError):
+                r.map_command((bad,))
+        with self.answer('0' * 64), self.assertRaisesRegex(ValueError, 'does not match'):
+            r.map_command((url,))
+        with self.answer('', 'no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+            r.map_command((url,))
+        self.assertNotIn('mapurl', r.read_settings(r.SETTINGS))
+        with self.answer('', 'MAP second'):
+            r.map_command((url,))
+        c = r.read_settings(r.SETTINGS)
+        self.assertEqual(c['mapurl'], url)
+        self.assertEqual(len(list(r.BACKUPS.iterdir())), 1)
+        live = r.GAME / 'server/second'
+        for save in ('My Isle.3500.1337.291.sav', 'proceduralmap.3500.1337.291.sav'):
+            (live / save).write_text('save')
+        with self.answer('WIPE map second'):
+            r.wipe(c, 'map')
+        self.assertFalse((live / 'My Isle.3500.1337.291.sav').exists())
+        self.assertTrue((live / 'proceduralmap.3500.1337.291.sav').exists())
+        with self.answer('MAP second'):
+            r.map_command(('procedural',))
+        self.assertNotIn('mapurl', r.read_settings(r.SETTINGS))
 
 
 # A stand-in game, speaking on its terminal the way the real one was seen to.
