@@ -1539,6 +1539,25 @@ flock() { :; }
         self.assertFalse((unit.parent / 'rust-dedicated@.service').exists())
         self.assertEqual((kept / 'settings.json').read_text(), '{"saved": true}')
 
+    def test_upgrade_refuses_while_a_server_runs(self):
+        (self.base / 'opt/rustserver/configured').touch()
+        script = self.base / 'package/ubuntu-install.sh'
+        script.write_text(script.read_text().replace(
+            'systemctl() { echo "systemctl $*" >>"$BASE/calls"; }',
+            'systemctl() { echo "rust-dedicated.service loaded active running"; }'))
+        before = (self.base / 'bin/rustctl').read_text()
+        code, out, _ = self.upgrade('UPGRADE\n')
+        self.assertEqual(code, 1, out)
+        self.assertIn('Stop every Rust server first', out)
+        self.assertEqual((self.base / 'bin/rustctl').read_text(), before)
+
+    def test_upgrade_shows_both_versions(self):
+        (self.base / 'opt/rustserver/configured').touch()
+        (self.base / 'bin/rustctl').write_text("PRODUCT = 'WildCat Studio | Rust Server Installer | 9.9.9'\n")
+        (self.base / 'package/ubuntu/rustctl.py').write_text("PRODUCT = 'WildCat Studio | Rust Server Installer | 2.0.0'\n")
+        _, out, _ = self.upgrade('no\n')
+        self.assertIn('Installed version: 9.9.9. This package: 2.0.0.', out)
+
     def test_upgrade_refuses_a_damaged_package_and_an_unfinished_install(self):
         code, out, _ = self.upgrade('UPGRADE\n')
         self.assertEqual(code, 1, out)

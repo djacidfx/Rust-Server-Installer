@@ -67,7 +67,7 @@ An export holds the identity folder, `manifest.json` and `settings.json`. To reb
 
 ## Upgrading from an earlier package
 
-Extract the newer package, stop every server (`sudo rustctl stop`, and `--instance NAME` for others), then run `sudo bash ubuntu-install.sh --upgrade` from the new folder and type `UPGRADE`. It installs the newer manager, service files and documents. Game files, saves, backups and settings are not touched, and replaced files are kept in /etc/rust-dedicated. Update the game itself with `sudo rustctl update`.
+Extract the newer package, stop every server (`sudo rustctl stop`, and `--instance NAME` for others), then run `sudo bash ubuntu-install.sh --upgrade` from the new folder and type `UPGRADE`. It shows the installed and packaged versions, then installs the package's manager, service files and documents. Game files, saves, backups and settings are not touched. The replaced manager and service files are kept in /etc/rust-dedicated; documents are simply replaced. Running it from an older package installs the older manager, so check the versions before typing UPGRADE. Update the game itself with `sudo rustctl update`.
 
 ## Several servers on one host
 
@@ -95,12 +95,6 @@ Install the first server, then from the complete package run `sudo bash ubuntu-i
 - Rust crashed repeatedly or a stop timed out? The service shows as failed, and backup, restore and update refuse to run. Read `sudo rustctl logs` and check the world first. A stop that timed out can leave the game running: `pgrep -u rustserver RustDedicated` must show nothing. Then run `sudo systemctl reset-failed rust-dedicated`. For an added instance use `sudo rustctl --instance NAME logs`, the account `rust-NAME` and the unit `rust-dedicated@NAME`.
 - To retire, disable the backup timer and boot startup using the menu, then stop. Preserve all files. Remove only firewall rules you previously authorized.
 
-## Qualification
-
-Run `python3 -B -m unittest discover -s tests -v` and `shellcheck ubuntu-install.sh tests/vm/*.sh` in a source checkout. The [disposable VM test](../tests/vm/README.md) simulates game processes. Separately test a clean real install with Steam consent, stable and staging, LAN join, admin access, save/restart, update and recovery on disposable data. Rust build 27241826 ignored the private server.cfg RCON password at startup. No secret is passed as a process argument. Treat remote administration as disabled.
-
-[WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)
-
 ## Uninstall
 
 There is no uninstall command. These steps remove the first server and everything it saved, so export the backups you want first.
@@ -110,10 +104,12 @@ There is no uninstall command. These steps remove the first server and everythin
 3. Delete `/etc/systemd/system/rust-dedicated.service`, `rust-offline-backup.service`, `rust-offline-backup.timer`, `rust-wipe.service` and `rust-wipe.timer`, then run `sudo systemctl daemon-reload`.
 4. Delete `/opt/rustserver`, `/etc/rust-dedicated` and `/usr/local/bin/rustctl`, and remove the account with `sudo userdel rustserver`.
 
-If you added servers with `--instance`, repeat the steps for each (`rust-dedicated@NAME`, account `rust-NAME`, folder `/opt/rustserver-instances/NAME`) before deleting the shared files. Remove only firewall rules you added. SteamCMD and the installed libraries are ordinary apt packages.
+If you added servers with `--instance`, remove each one first: turn off its schedules and startup in `sudo rustctl --instance NAME`, stop it, run `sudo systemctl disable --now rust-dedicated@NAME.service rust-offline-backup@NAME.timer rust-wipe@NAME.timer`, delete `/opt/rustserver-instances/NAME` and remove the account with `sudo userdel rust-NAME`. When the last one is gone, also delete `/opt/rustserver-instances` and the template files `rust-dedicated@.service`, `rust-offline-backup@.service`, `rust-offline-backup@.timer`, `rust-wipe@.service` and `rust-wipe@.timer` from `/etc/systemd/system`, then run `sudo systemctl daemon-reload`. Remove only firewall rules you added. SteamCMD and the installed libraries are ordinary apt packages.
 
 ## Commands and maintenance
 
 Use /etc/rust-dedicated/commands/StartServer.sh to launch, or OpenServerManager.sh for the menu. StopServer, RestartServer, UpdateServer, WipeServer, BackupServer, RestoreServer and ConfigureServer also have .sh wrappers. Each invokes the same installed manager through sudo. Use `sudo rustctl launchers` to recreate missing commands. Open Administrator Handbook requires the complete package.
 
 Wipes are off by default. In **wipes**, choose new, then weekly, biweekly, monthly or a day interval. The first date sets the weekday or day of month. Enter a time, zone (such as Europe/London or UTC; an unknown name is asked again) and scope. Review the next occurrence and approve the exact recurring action. A single systemd timer checks each minute. Missing dates, missed minutes and repeated times never trigger catch-up. Warn players yourself. The job records its attempt before stopping, requires a fresh save for a running game, verifies a backup before reset and optionally restarts a previously running game. A failure may leave the game stopped. Check history, status and snapshots before intervening. Pause before offline maintenance, resume to reapprove, or disable to remove the plan. Disable the wipe timer through this menu before retirement.
+
+[WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)

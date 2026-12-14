@@ -124,23 +124,37 @@ add_instance() {
 }
 if [[ -n $instance ]]; then add_instance; exit 0; fi
 
-# Newer manager and service files for servers this installer already set up. Game files and saves are not touched.
-upgrade_management() {
-  local file path kept answer='' running
-  if [[ ! -f /etc/rust-dedicated/settings.json || ! -f $tool || -L $tool || ! -f $root/configured ]]; then
-    echo 'No finished installation to upgrade.'; exit 1
-  fi
+busy_servers() {
+  local running
   running=$(systemctl list-units --no-legend --state=active,activating,deactivating,reloading \
     'rust-dedicated.service' 'rust-dedicated@*.service' 'rust-wipe*.service' 'rust-offline-backup*.service')
   if [[ -n $running ]]; then echo 'Stop every Rust server first (sudo rustctl stop), and let maintenance finish.'; exit 1; fi
+}
+
+manager_version() {
+  local found
+  found=$(sed -n "s/^PRODUCT = '.*| \(.*\)'\r*$/\1/p" "$1")
+  echo "${found:-unknown}"
+}
+
+# Newer manager and service files for servers this installer already set up. Game files and saves are not touched.
+upgrade_management() {
+  local file path kept answer=''
+  if [[ ! -f /etc/rust-dedicated/settings.json || ! -f $tool || -L $tool || ! -f $root/configured ]]; then
+    echo 'No finished installation to upgrade.'; exit 1
+  fi
+  busy_servers
   for file in ubuntu/rust-*.{service,timer}; do
     path=/etc/systemd/system/${file#ubuntu/}
     if [[ -L $path || ( -e $path && ! -f $path ) ]]; then echo "Preserving unexpected $path"; exit 1; fi
   done
-  echo 'This installs the newer manager, service files and documents from this package.'
-  echo 'Game files, saves, backups and settings stay as they are. Replaced files are kept in /etc/rust-dedicated.'
+  echo "Installed version: $(manager_version "$tool"). This package: $(manager_version ubuntu/rustctl.py)."
+  echo "This installs the package's manager, service files and documents."
+  echo 'Game files, saves, backups and settings stay as they are.'
+  echo 'The replaced manager and service files are kept in /etc/rust-dedicated.'
   read -r -p 'Type UPGRADE to continue: ' answer || true
   if [[ $answer != UPGRADE ]]; then echo 'Cancelled. Nothing changed.'; exit 1; fi
+  busy_servers
   stages=2
   stage 'Check and install the manager'
   # Refuse a damaged download before replacing a working manager.

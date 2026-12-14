@@ -53,5 +53,5 @@ Version 2.0.0-rc.1. "Tested" means it was run with a real Rust server in a test 
 - Identity backups do not include plugins or plugin data. Copy the `oxide` or `carbon` folder yourself.
 - A Unity TLS certificate message can appear in the Ubuntu server log. No certificate checks were disabled.
 - There is no uninstall command. The platform guides give the manual steps.
-- Server creation from a batch installation is not imported automatically. See [Migration](MIGRATION.md).
+- Existing batch installations are not imported. See [Migration](MIGRATION.md).
 - Downloads are checked against recorded SHA-256 values where the publisher offers no signature.
