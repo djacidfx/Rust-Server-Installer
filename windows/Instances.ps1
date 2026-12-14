@@ -1,0 +1,420 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
+# Uninstall, rename, clone and archive one server. Nothing here follows a link, stops a server,
+# or changes another installation.
+
+# Links are looked for one level at a time, so nothing behind one is ever visited.
+function Assert-NoLinks([string]$Path) {
+    $item = Get-Item -LiteralPath $Path -Force
+    Require (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) "A link was found at $($item.FullName). Nothing was changed. Remove the link and try again."
+    if ($item.PSIsContainer) {
+        foreach ($child in Get-ChildItem -LiteralPath $item.FullName -Force) { Assert-NoLinks $child.FullName }
+    }
+}
+
+function Get-FolderSize([string]$Path) {
+    $size = 0L
+    foreach ($file in Get-ChildItem -LiteralPath $Path -Recurse -Force -File) { $size += $file.Length }
+    return $size
+}
+
+function Assert-FreeSpace([string]$Path,[long]$Needed) {
+    # Windows does not report free space for a network path this way; the copy itself then fails if it is full.
+    if ($Path.StartsWith('\\')) { return }
+    $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Path))
+    Require ($drive.AvailableFreeSpace -gt $Needed) "Not enough free space. About $([Math]::Ceiling($Needed/1GB)) GiB is needed."
+}
+
+# Copies a file or folder that holds no links, then compares every hash.
+function Copy-Verified([string]$Source,[string]$Target) {
+    Copy-Item -LiteralPath $Source -Destination $Target -Recurse -Force
+    if (Test-Path -LiteralPath $Source -PathType Container) {
+        $same = (Get-SnapshotManifest $Source | ConvertTo-Json -Depth 100 -Compress) -ceq
+            (Get-SnapshotManifest $Target | ConvertTo-Json -Depth 100 -Compress)
+    } else { $same = (Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $Target).Hash }
+    Require $same "The copy of $Source could not be verified."
+}
+
+function Assert-ServerIdle([string]$Root) {
+    Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+    $inside = $Root + [IO.Path]::DirectorySeparatorChar
+    $busy = @(Get-CimInstance Win32_Process | Where-Object {
+        $_.PSObject.Properties['ExecutablePath'] -and "$($_.ExecutablePath)".StartsWith($inside,[StringComparison]::OrdinalIgnoreCase) })
+    Require (-not $busy.Count) 'A program from this server folder is still running. Close it or wait, then try again.'
+}
+
+# Removing or moving the folder the scripts run from, or one an open launcher reads, would break midway.
+function Assert-FolderChangeAllowed([string]$Root,[string]$Source) {
+    $inside = [IO.Path]::GetFullPath($Root) + [IO.Path]::DirectorySeparatorChar
+    Require (-not ([IO.Path]::GetFullPath($Source) + [IO.Path]::DirectorySeparatorChar).StartsWith($inside,[StringComparison]::OrdinalIgnoreCase)) 'Run this from the installer folder, not from the server folder. Open Setup.bat there, choose Manage and enter the folder name.'
+    $installed = Join-Path $Root 'management/windows/Common.ps1'
+    if ((Test-Path -LiteralPath $installed) -and
+        [IO.File]::ReadAllText($installed) -match '(?m)^\$ManagementRevision = (\d+)') {
+        Require ([int]$Matches[1] -le $ManagementRevision) 'This server has newer management scripts than this package. Use the newer package.'
+    }
+    Require (-not @(Get-OpenLaunchers).Count) 'Close every server management window first, including any waiting for a key press.'
+    Assert-ServerIdle $Root
+}
+
+function Get-TaskPrefix([string]$Root) {
+    return 'WildCat Rust ' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value + ' ' + [IO.Path]::GetFileName($Root) + ' '
+}
+
+function Get-ServerTasks([string]$Root) {
+    $prefix = Get-TaskPrefix $Root
+    $all = @(Get-ScheduledTask -ErrorAction Stop)
+    foreach ($operation in @('start','backup','due')) {
+        foreach ($task in @($all | Where-Object { $_.TaskName -eq ($prefix + $operation) })) {
+            [pscustomobject]@{Operation=$operation; Task=$task}
+        }
+    }
+}
+
+# True only for a task exactly as this manager registers it for this folder.
+function Test-OwnTask([string]$Root,$Entry) {
+    $script = Join-Path $Root 'management/Manage-RustServer.ps1'
+    $tail = '-File "' + $script + '" ' + $Entry.Operation + ' -InstallRoot "' + $Root + '"'
+    $actions = @($Entry.Task.Actions)
+    return ($actions.Count -eq 1 -and $actions[0].Execute -in @(Get-KnownTaskPrograms) -and
+        $actions[0].Arguments -in @(Get-KnownTaskArguments $tail))
+}
+
+# A destination for a copy that must survive whatever later happens to this installation.
+function Resolve-OutsideFolder([string]$Destination,[string]$Root) {
+    Require (-not [string]::IsNullOrWhiteSpace($Destination) -and
+        (Test-Path -LiteralPath $Destination -PathType Container)) 'Choose an existing destination folder.'
+    $full = (Get-Item -LiteralPath $Destination -Force).FullName
+    $refusal = 'Choose a plain folder outside this server and outside LocalAppData, for example on another drive.'
+    $separator = [IO.Path]::DirectorySeparatorChar
+    $base = [IO.Path]::GetFullPath((Split-Path $Root)).TrimEnd($separator) + $separator
+    Require (-not ([IO.Path]::GetFullPath($full).TrimEnd($separator) + $separator).StartsWith($base,[StringComparison]::OrdinalIgnoreCase)) $refusal
+    # A marker inside the installation exposes another spelling of the same place, such as a mapped letter.
+    $probe = 'probe-' + [guid]::NewGuid().ToString()
+    Set-Content -LiteralPath (Join-Path $Root $probe) -Value '' -Encoding ASCII
+    try {
+        for ($folder=[IO.DirectoryInfo]::new($full); $folder; $folder=$folder.Parent) {
+            Require (-not ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'The destination cannot be a link or inside one.'
+            Require (-not (Test-Path -LiteralPath (Join-Path $folder.FullName $probe))) $refusal
+        }
+    } finally { Remove-Item -LiteralPath (Join-Path $Root $probe) -Force }
+    return $full
+}
+
+# Plugins and hand-added extensions. Identity backups do not hold them.
+function Get-ModFolders([string]$Root) {
+    foreach ($name in @('oxide','carbon','HarmonyMods','HarmonyConfig')) {
+        $path = Join-Path $Root "game/$name"
+        if (Test-Path -LiteralPath $path) { [pscustomobject]@{Name=$name; Path=$path} }
+    }
+}
+
+function Get-AddedExtensions([string]$Root) {
+    $managed = Join-Path $Root 'game/RustDedicated_Data/Managed'
+    if (Test-Path -LiteralPath $managed) { Get-ChildItem -LiteralPath $managed -Filter 'Oxide.Ext.*.dll' -File }
+}
+
+# A new verified backup, copied outside together with plugin folders. Returns the new folder.
+function Export-Server([string]$Root,$Config,[string]$Destination) {
+    $live = Join-Path $Root "game/server/$($Config.Identity)"
+    Require (Test-Path -LiteralPath $live -PathType Container) 'There is no world folder to copy.'
+    $to = Resolve-OutsideFolder $Destination $Root
+    Assert-NoLinks $live
+    $mods = @(Get-ModFolders $Root)
+    $size = Get-FolderSize $live
+    foreach ($mod in $mods) { Assert-NoLinks $mod.Path; $size += Get-FolderSize $mod.Path }
+    Assert-FreeSpace $to ($size + 1GB)
+    $name = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+    New-IdentityBackup $Root $live $name
+    $folder = Join-Path $Root 'backups'
+    $expected = Test-Snapshot $folder $name
+    $target = Join-Path $to "$($Config.Identity)-$name"
+    Copy-Snapshot (Join-Path $folder $name) $target $expected
+    $extensions = @(Get-AddedExtensions $Root)
+    if ($mods.Count -or $extensions.Count) {
+        $extra = Join-Path $target 'framework-files'
+        New-Item -ItemType Directory -Path $extra | Out-Null
+        foreach ($mod in $mods) { Copy-Verified $mod.Path (Join-Path $extra $mod.Name) }
+        foreach ($file in $extensions) { Copy-Verified $file.FullName (Join-Path $extra $file.Name) }
+        Write-Host "Plugin and framework folders copied to $extra"
+    }
+    Write-Good "Verified copy in $target"
+    Write-Caution 'The copy contains private credentials and player data. Keep it somewhere only you can read.'
+    return $target
+}
+
+# Everything that SteamCMD or this installer put there. Worlds, plugin folders, backups and logs are not listed.
+function Get-ProgramItems([string]$Root) {
+    $games = @((Join-Path $Root 'game'), (Join-Path $Root 'previous/game'))
+    $copies = @(Get-OldVersionCopies $Root)
+    foreach ($copy in $copies) { $games += Join-Path $copy.FullName 'game' }
+    foreach ($game in $games) {
+        if (-not (Test-Path -LiteralPath $game)) { continue }
+        Get-ChildItem -LiteralPath $game -Force |
+            Where-Object { $_.Name -notin @('server','oxide','carbon','HarmonyMods','HarmonyConfig') } | ForEach-Object FullName
+    }
+    $others = @('steamcmd','management','install.log','update-check.json','previous/manifest.json')
+    $others += @($copies | ForEach-Object { "$($_.Name)/manifest.json" })
+    $others += @(Get-ChildItem -LiteralPath $Root -Directory -Force |
+        Where-Object Name -CMatch '\Amanagement-previous-[0-9]{8}-[0-9]{6}-[0-9]{3}(-incomplete)?\z' | ForEach-Object Name)
+    foreach ($name in $others) {
+        $path = Join-Path $Root $name
+        if (Test-Path -LiteralPath $path) { $path }
+    }
+    # A launcher someone rewrote for another purpose stays.
+    foreach ($name in (Get-LauncherActions).Keys) {
+        $path = Join-Path $Root "$name.bat"
+        if ((Test-Path -LiteralPath $path) -and
+            [IO.File]::ReadAllText($path).Contains('"%~dp0management\Manage-RustServer.ps1"')) { $path }
+    }
+}
+
+function Uninstall-Server($Config,[string]$Source,[string]$Destination,[scriptblock]$Release) {
+    $root = $Config.InstallRoot
+    $identity = $Config.Identity
+    Assert-FolderChangeAllowed $root $Source
+    $live = Join-Path $root "game/server/$identity"
+    Require (Test-Path -LiteralPath $live -PathType Container) 'The world folder is missing, so no verified backup can be made. Nothing was changed.'
+    Assert-NoLinks $root
+    $tasks = @(Get-ServerTasks $root)
+    foreach ($entry in $tasks) {
+        Require (Test-OwnTask $root $entry) "The task '$($entry.Task.TaskName)' is not as this manager made it. Review it in Task Scheduler. Nothing was changed."
+    }
+    Show-Screen 'UNINSTALL' -Danger
+    Write-Host "$($Config.Hostname) | $identity | $root"
+    Write-Host 'Removes: the game program files, SteamCMD, management scripts, launchers, old version copies of the program'
+    foreach ($entry in $tasks) { Write-Host "Removes: scheduled task $($entry.Task.TaskName)" }
+    Write-Host "Keeps: the world in $live"
+    Write-Host "Keeps: backups, server logs and plugin folders under $root"
+    Write-Host 'A new verified backup is made first. No other server is touched.'
+    if (Test-Path -LiteralPath (Get-SessionMarker $root)) { Write-Caution 'The last run ended without a verified save. The files are kept exactly as they are.' }
+    Require ("$(Read-Host "Type UNINSTALL $identity")" -ceq "UNINSTALL $identity") 'Cancelled.'
+    $setup = if (Test-Path -LiteralPath (Join-Path $root 'setup.lock')) { Open-SetupLock $root }
+    try {
+        Stop-CrashWatch $root
+        Assert-ServerIdle $root
+        New-IdentityBackup $root $live
+        foreach ($entry in $tasks) {
+            Unregister-ScheduledTask -InputObject $entry.Task -Confirm:$false
+            Write-Host "Removed scheduled task $($entry.Task.TaskName)"
+        }
+        $wipe = Join-Path $root 'wipe.json'
+        if (Test-Path -LiteralPath $wipe) { [IO.File]::Move($wipe,$wipe + '.disabled-' + [guid]::NewGuid().ToString()) }
+        $extensions = @(Get-AddedExtensions $root)
+        if ($extensions.Count) {
+            $keep = Join-Path $root 'kept-extensions'
+            if (-not (Test-Path -LiteralPath $keep)) { New-Item -ItemType Directory -Path $keep | Out-Null }
+            foreach ($file in $extensions) { Copy-Verified $file.FullName (Join-Path $keep $file.Name) }
+        }
+        foreach ($item in @(Get-ProgramItems $root)) { Remove-Item -LiteralPath $item -Recurse -Force }
+        # Last, so that an interrupted uninstall can simply be run again. Without these names the
+        # folder no longer counts as a server and its ports are free.
+        $reservation = Join-Path $root 'reservation.json'
+        if (Test-Path -LiteralPath $reservation) { [IO.File]::Move($reservation,(Join-Path $root 'uninstalled-reservation.json')) }
+        [IO.File]::Move((Join-Path $root 'server-config.json'),(Join-Path $root 'uninstalled-server.json'))
+    } finally { if ($setup) { $setup.Dispose() } }
+    Write-Good 'Uninstalled. The world and backups were kept.'
+    Write-Host "Still in $root`:"
+    foreach ($item in Get-ChildItem -LiteralPath $root -Force | Sort-Object Name) { Write-Host "  $($item.Name)" }
+    Write-Host "To bring the world back, install a new server with the save folder name $identity, then import a folder from $(Join-Path $root 'backups') and restore it."
+    Remove-UninstalledData $root $Destination $Release
+}
+
+# The separate step that deletes worlds and backups. A verified copy must exist outside first.
+function Remove-UninstalledData([string]$Root,[string]$Destination,[scriptblock]$Release) {
+    $file = Join-Path $Root 'uninstalled-server.json'
+    Assert-Private $file
+    $config = Read-ServerConfig $file
+    Require ($config.InstallRoot -eq $Root) 'These settings belong to another folder.'
+    Assert-ServerIdle $Root
+    Write-Host ''
+    Write-Host "The world, backups and logs of $($config.Identity) are still in $Root."
+    if (-not $Destination) {
+        $Destination = "$(Read-Host 'To delete them, enter a folder for one last verified copy, or press Enter to keep everything')".Trim()
+    }
+    if (-not $Destination) { Write-Host 'Everything listed above is kept. To delete it later, run uninstall for this folder again.'; return }
+    Assert-NoLinks $Root
+    $copy = Export-Server $Root $config $Destination
+    $backups = @(Get-ChildItem -LiteralPath (Join-Path $Root 'backups') -Directory | Where-Object Name -CMatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z')
+    Write-Danger "Deletes the whole folder $Root, including all $($backups.Count) backups in it and any files you added there."
+    Write-Danger "Only the copy in $copy remains. This cannot be undone."
+    $phrase = "DELETE DATA $($config.Identity)"
+    Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled. Everything is kept.'
+    Assert-ServerIdle $Root
+    Assert-NoLinks $Root
+    if ($Release) { & $Release }
+    Remove-Item -LiteralPath $Root -Recurse -Force
+    Write-Good "Deleted $Root. The verified copy is in $copy"
+}
+
+function Export-Archive($Config,[string]$Source,[string]$Destination,[scriptblock]$Release) {
+    $root = $Config.InstallRoot
+    Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+    Show-Screen 'ARCHIVE' -Art 'cache'
+    Write-Host "$($Config.Hostname) | $($Config.Identity) | $root"
+    if (-not $Destination) { $Destination = "$(Read-Host 'Folder to archive into, outside LocalAppData')".Trim() }
+    if (Test-Path -LiteralPath (Get-SessionMarker $root)) { Write-Caution 'The last run ended without a verified save. The archive holds the last save on disk.' }
+    $phrase = "ARCHIVE $($Config.Identity)"
+    Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled.'
+    $null = Export-Server $root $Config $Destination
+    if ("$(Read-Host 'Uninstall this server now? The world and backups are kept unless you choose otherwise [y/N]')" -match '^(y|yes)$') {
+        Uninstall-Server $Config $Source '' $Release
+    }
+}
+
+# A rename writes its plan first, so that an interruption can be finished from either name.
+function Complete-PendingRename([string]$Root) {
+    $file = Join-Path $Root 'rename-pending.json'
+    if (-not (Test-Path -LiteralPath $file)) { return }
+    Assert-Private $file
+    $plan = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    # Still under the old name: the folder has not moved, possibly because another window is about to move it.
+    if ($plan.To -ne $Root) { return }
+    Require (-not (Test-Path -LiteralPath $plan.From)) "Both $($plan.From) and $Root exist. Check them before going on."
+    foreach ($name in @('server-config.json','reservation.json','wipe.json')) {
+        $path = Join-Path $Root $name
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        Assert-Private $path
+        $data = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
+        $holders = @($data)
+        if ($data.PSObject.Properties['Settings']) { $holders += $data.Settings }
+        foreach ($holder in $holders) {
+            foreach ($key in @('InstallRoot','Root')) {
+                if ($holder.PSObject.Properties[$key] -and $holder.$key -eq $plan.From) { $holder.$key = $Root }
+            }
+        }
+        Write-JsonFile $path $data
+    }
+    Remove-Item -LiteralPath $file -Force
+}
+
+# The new folder must be free, and no leftover task may already point at its name.
+function Get-NewServerRoot([string]$Root,[string]$Name) {
+    Require ($Name -cmatch '\A[\w][\w -]{0,49}\z') 'Enter only a folder name.'
+    $target = Join-Path (Split-Path $Root) $Name
+    Assert-Root $target
+    Require (-not (Test-Path -LiteralPath $target)) 'Something already exists with that name. Choose another.'
+    Require (-not @(Get-ServerTasks $target).Count) 'Scheduled tasks already use that name. Remove them in Task Scheduler or choose another.'
+    return $target
+}
+
+function Rename-Server($Config,[string]$Source,[string]$NewName,[scriptblock]$Release) {
+    $root = $Config.InstallRoot
+    Assert-FolderChangeAllowed $root $Source
+    Show-Screen 'RENAME SERVER FOLDER'
+    $old = [IO.Path]::GetFileName($root)
+    Write-Host "$($Config.Hostname) | $($Config.Identity) | $root"
+    Write-Host 'The world, backups, ports, save folder name and the name players see stay the same.'
+    $tasks = @(Get-ServerTasks $root)
+    Require (-not $tasks.Count) 'This server has scheduled tasks that point at the old name. Turn them off with startup, schedule and wipes, rename, then create them again.'
+    if (-not $NewName) { $NewName = "$(Read-Host "New folder name (now $old)")".Trim() }
+    $target = Get-NewServerRoot $root $NewName
+    $phrase = "RENAME $($Config.Identity) TO $NewName"
+    Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled.'
+    Stop-CrashWatch $root
+    Assert-ServerIdle $root
+    Write-JsonFile (Join-Path $root 'rename-pending.json') ([ordered]@{From=$root; To=$target})
+    # Windows will not rename a folder while a file in it is open.
+    & $Release
+    try { [IO.Directory]::Move($root,$target) }
+    catch {
+        Remove-Item -LiteralPath (Join-Path $root 'rename-pending.json') -Force
+        throw "The folder could not be renamed. Close windows and programs that use it, then try again. $($_.Exception.Message)"
+    }
+    Complete-PendingRename $target
+    Write-Good "Renamed to $target"
+    Write-Host 'The launchers moved with it. Shortcuts you made elsewhere still point at the old name.'
+}
+
+function Copy-Server($Config,[string]$Manager,[string]$NewName,[bool]$WithWorld) {
+    $root = $Config.InstallRoot
+    Assert-ServerIdle $root
+    Show-Screen 'CLONE SERVER'
+    Write-Host "From $($Config.Hostname) | $($Config.Identity) | $root"
+    Write-Host 'The new server gets its own folder, save folder, ports and credential. The two never share data.'
+    $base = Split-Path $root
+    if (-not $NewName) { $NewName = "$(Read-Host 'Folder name for the new server')".Trim() }
+    $target = Get-NewServerRoot $root $NewName
+    $installed = @(Get-Installations $base)
+    $free = Get-FreeDefaults $installed
+    $identity = "$(Read-Host "Save folder name [$($free.Identity)]")".Trim()
+    if (-not $identity) { $identity = $free.Identity }
+    $default = "$($Config.Hostname) copy"
+    if ($default.Length -gt 80) { $default = $Config.Hostname }
+    $hostname = "$(Read-Host "Name shown in the game [$default]")".Trim()
+    if (-not $hostname) { $hostname = $default }
+    if (-not $WithWorld) { $WithWorld = "$(Read-Host 'Copy the world and player data too? [y/N]')" -match '^(y|yes)$' }
+    if ($WithWorld) { Assert-CleanStop $root }
+    $new = $Config | ConvertTo-Json -Depth 20 | ConvertFrom-Json
+    $new.InstallRoot = $target
+    $new.Identity = $identity
+    $new.Hostname = $hostname
+    $new.GamePort = [int]$free.GamePort
+    $new.QueryPort = [int]$free.QueryPort
+    $new.RconPort = [int]$free.RconPort
+    if (-not $new.PSObject.Properties['CrashRestart']) { $new | Add-Member NoteProperty CrashRestart $false }
+    $new.CrashRestart = $false
+    Assert-Settings $new
+    Assert-Isolated $new $installed
+    foreach ($endpoint in @(Get-NetUDPEndpoint)) {
+        Require ($endpoint.LocalPort -notin @($new.GamePort,$new.QueryPort)) "UDP port $($endpoint.LocalPort) is busy. Close what uses it and try again."
+    }
+    $game = Join-Path $root 'game'
+    $steam = Join-Path $root 'steamcmd'
+    $live = Join-Path $game "server/$($Config.Identity)"
+    Write-Host 'Checking the files to copy; this takes a minute or two.'
+    foreach ($path in @($game,$steam)) { Assert-NoLinks $path }
+    $size = (Get-FolderSize $game) + (Get-FolderSize $steam)
+    Assert-FreeSpace $base ($size + 5GB)
+    Write-Host "New server: $target | $identity | UDP $($new.GamePort), $($new.QueryPort)"
+    Write-Host "World and player data: $(if ($WithWorld) { 'copied' } else { 'not copied, a new world is made' }). Settings, owners, moderators, plugins and their configuration are copied."
+    if ($WithWorld) { Write-Host 'Plugin data is copied with the world.' }
+    $phrase = "CLONE $($Config.Identity)"
+    Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled.'
+    # The same gate setup uses, so two of them cannot take the same ports.
+    $gate = [Threading.Mutex]::new($false,'Local\WildCatRustSetup')
+    try {
+        Require ($gate.WaitOne(30000)) 'Another setup is busy. Try again.'
+        try {
+            Assert-Isolated $new @(Get-Installations $base)
+            New-PrivateRoot $target
+            Write-JsonFile (Join-Path $target 'reservation.json') ([ordered]@{InstallRoot=$target; Identity=$identity
+                GamePort=$new.GamePort; QueryPort=$new.QueryPort; RconPort=$new.RconPort})
+        } finally { $gate.ReleaseMutex() }
+    } finally { $gate.Dispose() }
+    try {
+        Copy-Verified $steam (Join-Path $target 'steamcmd')
+        $newGame = Join-Path $target 'game'
+        New-Item -ItemType Directory -Path $newGame | Out-Null
+        foreach ($item in Get-ChildItem -LiteralPath $game -Force | Where-Object Name -NE 'server') {
+            $to = Join-Path $newGame $item.Name
+            if (-not $WithWorld -and $item.Name -in @('oxide','carbon')) {
+                New-Item -ItemType Directory -Path $to | Out-Null
+                foreach ($child in Get-ChildItem -LiteralPath $item.FullName -Force | Where-Object Name -NotIn @('data','logs')) {
+                    Copy-Verified $child.FullName (Join-Path $to $child.Name)
+                }
+            } else { Copy-Verified $item.FullName $to }
+        }
+        $newLive = Join-Path $newGame "server/$identity"
+        $newCfg = Join-Path $newLive 'cfg'
+        New-Item -ItemType Directory -Path $newCfg | Out-Null
+        foreach ($file in Get-ChildItem -LiteralPath (Join-Path $live 'cfg') -Force) {
+            if ($file.Name -eq 'server.cfg' -or (-not $WithWorld -and $file.Extension -ne '.cfg')) { continue }
+            Copy-Verified $file.FullName (Join-Path $newCfg $file.Name)
+        }
+        if ($WithWorld) {
+            foreach ($item in Get-ChildItem -LiteralPath $live -Force | Where-Object Name -NE 'cfg') {
+                Copy-Verified $item.FullName (Join-Path $newLive $item.Name)
+            }
+        }
+        New-LocalConfig (Join-Path $newCfg 'server.cfg')
+        Write-JsonFile (Join-Path $target 'server-config.json') $new
+        Install-Launchers $target $Manager
+    } catch {
+        # Only the folder created above, which holds nothing but these copies.
+        try { Assert-NoLinks $target; Remove-Item -LiteralPath $target -Recurse -Force }
+        catch { Write-Warning "The unfinished copy was left in $target. Delete it before trying again." }
+        throw
+    }
+    Write-Good "Cloned into $target"
+    Write-Host 'No scheduled tasks, wipe plan, backups or crash restart were copied. Manage it with -InstallRoot or its own launchers.'
+}

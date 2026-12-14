@@ -53,6 +53,9 @@ if ($choice -eq '2' -or (Test-Path -LiteralPath $InstallRoot)) {
     if (Test-Path -LiteralPath $InstallRoot) {
         $resume = Get-PendingSetup $InstallRoot
     }
+    if (-not $resume -and (Test-Path -LiteralPath (Join-Path $InstallRoot 'uninstalled-server.json'))) {
+        throw 'This server was uninstalled and its world and backups are still there. Choose a new folder name.'
+    }
     if (-not $resume) { throw 'No managed configuration found. Preserve partial files and choose a new folder.' }
 }
 $base = [Environment]::GetFolderPath('LocalApplicationData')

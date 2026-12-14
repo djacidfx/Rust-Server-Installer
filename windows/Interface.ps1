@@ -49,6 +49,11 @@ function Get-MenuItems {
         'ADMIN|map|0|Use a custom map link or return to a procedural map',
         'ADMIN|launchers|0|Create the double-click launchers again',
         'ADMIN|list|0|Show every server installed for this account',
+        'ADMIN|crash-restart|0|Opt in to restarting the server after a crash, with limits',
+        'ADMIN|rename|0|Give this server folder a new name. World and backups move with it',
+        'ADMIN|clone|0|Make a second server from this one, with its own ports and save folder',
+        'ADMIN|archive|0|Save a verified copy elsewhere, then optionally uninstall',
+        'ADMIN|uninstall|0|Remove this server program. World and backups are kept. Destructive',
         'MAINTENANCE|backup|1|Make a verified copy of this server''s saves and settings',
         'MAINTENANCE|snapshots|0|List backups by date and time',
         'MAINTENANCE|verify|0|Check that a backup is complete and undamaged',
@@ -62,7 +67,9 @@ function Get-MenuItems {
         'MAINTENANCE|wipes|1|Plan automatic wipes',
         'MAINTENANCE|cleanup|0|Delete old version copies kept by earlier updates. Destructive',
         'MAINTENANCE|upgrade|0|Install newer management scripts from a newer package',
-        'INFORMATION|diagnose|0|Read-only network report of ports, addresses and firewall rules',
+        'INFORMATION|doctor|1|Read-only health check with the next step for each problem',
+        'INFORMATION|support-report|0|Write a text file without private details to ask for help',
+        'INFORMATION|network|0|Read-only network report of ports, addresses and firewall rules',
         'INFORMATION|appearance|1|Choose display mode, beginner view, arrow keys and humour',
         'INFORMATION|about|1|Version, copyright, licence and donations',
         'INFORMATION|Help|1|What to do first, and where to read more',
@@ -87,7 +94,7 @@ function Get-MenuSelection($Items,[string]$View,[string]$Filter) {
 # A compact grid keeps the status summary on screen. ?number shows what an item does.
 function Show-Menu($Items,[int]$Width,[int[]]$Visible = @(0..($Items.Count-1)),[int]$Selected = -1) {
     $short = @{'Help'='help'; 'Open Administrator Handbook'='handbook'; 'Support WildCat Studio'='support'}
-    $columns = [Math]::Max(1,[int][Math]::Floor(($Width - 13) / 19))
+    $columns = [Math]::Max(1,[int][Math]::Floor(($Width - 13) / 20))
     $script:MenuRows = 0
     foreach ($group in @($Items | ForEach-Object Group | Select-Object -Unique)) {
         $cells = @()
@@ -95,7 +102,7 @@ function Show-Menu($Items,[int]$Width,[int[]]$Visible = @(0..($Items.Count-1)),[
             if ($Items[$i].Group -ne $group) { continue }
             $name = if ($short.ContainsKey($Items[$i].Name)) { $short[$Items[$i].Name] } else { $Items[$i].Name }
             $mark = if ($i -eq $Selected) { '>' } else { ' ' }
-            $cells += ('{0}[{1,2}] {2,-13}' -f $mark,($i+1),$name)
+            $cells += ('{0}[{1,2}] {2,-14}' -f $mark,($i+1),$name)
         }
         for ($start=0; $start -lt $cells.Count; $start += $columns) {
             $title = if ($start -eq 0) { $group } else { '' }
@@ -204,6 +211,11 @@ function Show-Management([string]$Root,[string]$Manager) {
             if ($op -eq 'appearance') { $preference = Get-UiPreference; $view = $preference.view }
         } catch { Write-Warning $_.Exception.Message }
         finally { if ($hold) { $null = Read-Host 'Press Enter to return to the menu' } }
+        # After a rename or uninstall this folder is no longer a server.
+        if ($op -in @('rename','archive','uninstall') -and -not (Test-Path -LiteralPath (Join-Path $Root 'server-config.json'))) {
+            Write-Info 'This menu belonged to a folder that is no longer a server. Open Setup.bat again to manage another.'
+            return
+        }
     }
 }
 
@@ -316,6 +328,7 @@ function Show-Dashboard($Config,[string]$Root) {
     $rows = [ordered]@{
         Server = "$($Config.Hostname) ($($Config.Identity))"
         State = $state
+        Recovery = if ($Config.PSObject.Properties['CrashRestart'] -and $Config.CrashRestart -eq $true) { 'restarts after a crash' } else { 'no crash restart' }
         Players = if ($process) { $count = Get-DashboardValue { Get-PlayerCount $Config.Bind $Config.QueryPort }; if ($count -eq 'unknown') { 'unavailable' } else { $count } } else { "0/$(Get-DashboardValue { $Config.MaxPlayers }) (server stopped)" }
         Uptime = if ($process) { Get-DashboardValue { $up = (Get-Date) - $process.StartTime; '{0}d {1:00}h {2:00}m' -f $up.Days,$up.Hours,$up.Minutes } } else { '-' }
         Framework = Get-DashboardValue { $name = Get-InstalledFramework $game; if ($name -eq 'none') { 'vanilla' } else { $name } }
@@ -407,7 +420,8 @@ function Open-Handbook {
 function Get-ManagementFiles([string]$Source) {
     $files = @('Manage-RustServer.ps1','windows/Common.ps1','windows/Interface.ps1',
         'windows/Maintenance.ps1','windows/Lifecycle.ps1','windows/Update.ps1',
-        'windows/ConsoleCommand.ps1','windows/ServerLaunch.ps1','windows/Theme.ps1','windows/Frameworks.ps1','windows/Diagnostics.ps1')
+        'windows/ConsoleCommand.ps1','windows/ServerLaunch.ps1','windows/Theme.ps1','windows/Frameworks.ps1','windows/Diagnostics.ps1',
+        'windows/Instances.ps1','windows/Doctor.ps1')
     foreach ($extra in @('Rust_Server_Administrator_Handbook.html','LICENSE','THIRD_PARTY.md')) {
         if (Test-Path -LiteralPath (Join-Path $Source $extra)) { $files += $extra }
     }
