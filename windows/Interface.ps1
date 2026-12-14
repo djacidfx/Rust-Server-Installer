@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 . "$PSScriptRoot/Theme.ps1"
 $StudioSite = 'https://wildcatstudio.us/'
 $SupportSite = $StudioSite + 'support/'
@@ -28,80 +30,156 @@ function Show-Support([bool]$Success,[bool]$Interactive) {
     } catch { Write-Host 'Continuing.' }
 }
 
-# Group, action and one-line help. The menu numbers follow this order.
+# Group, action, common (shown in the beginner view) and one-line help. Numbers follow this order in every view.
 function Get-MenuItems {
     foreach ($row in @(
-        'SERVER|start|Start the server in its own window',
-        'SERVER|stop|Stop it and confirm a new world save on disk',
-        'SERVER|restart|Stop with a confirmed save, then start again',
-        'SERVER|status|Running state, ports, disk space and scheduled tasks',
-        'SERVER|logs|Follow the server log. Ctrl+C returns',
-        'SERVER|confirm|Record that you checked the world after a run that ended badly',
-        'BACKUPS|backup|Make a verified copy of this server''s saves and settings',
-        'BACKUPS|snapshots|List backups by date and time',
-        'BACKUPS|verify|Check that a backup is complete and undamaged',
-        'BACKUPS|restore|Replace the current world with a backup. Destructive',
-        'BACKUPS|export|Copy a backup to another folder or drive',
-        'BACKUPS|import|Bring an exported backup back into this server',
-        'UPDATES|check|Compare the installed build with Steam',
-        'UPDATES|update|Download and switch to the current build. Saves are backed up first',
-        'UPDATES|rollback|Return to the previous installation and its older saves. Destructive',
-        'UPDATES|wipe|Reset the world, learned blueprints or both. Destructive',
-        'UPDATES|wipes|Plan automatic wipes',
-        'UPDATES|framework|Switch between vanilla, Oxide/uMod and Carbon',
-        'UPDATES|map|Use a custom map link or return to a procedural map',
-        'PLAYERS|admins|List owners and moderators',
-        'PLAYERS|admin|Add an owner (full control) or moderator',
-        'PLAYERS|remove|Remove an owner or moderator',
-        'PLAYERS|edit|Change name, description, players, address and backups kept',
-        'PLAYERS|startup|Start the server when you sign in',
-        'PLAYERS|schedule|Back up daily while the server is stopped',
-        'TOOLS|list|Show every server installed for this account',
-        'TOOLS|diagnose|Read-only report of ports, addresses and firewall rules',
-        'TOOLS|launchers|Create the double-click launchers again',
-        'TOOLS|upgrade|Install newer management scripts from a newer package',
-        'HELP|Help|What to do first, and where to read more',
-        'HELP|Open Administrator Handbook|Open the offline handbook',
-        'HELP|Support WildCat Studio|Optional donation. Every feature stays free'
+        'SERVER|start|1|Start the server in its own window',
+        'SERVER|stop|1|Stop it and confirm a new world save on disk',
+        'SERVER|restart|1|Stop with a confirmed save, then start again',
+        'SERVER|status|1|Running state, ports, disk space and scheduled tasks',
+        'SERVER|logs|1|Show recent server log lines, with an optional search word',
+        'SERVER|confirm|0|Record that you checked the world after a run that ended badly',
+        'ADMIN|admins|0|List owners and moderators',
+        'ADMIN|admin|1|Add an owner (full control) or moderator',
+        'ADMIN|remove|0|Remove an owner or moderator',
+        'ADMIN|edit|1|Change name, description, players, address and backups kept',
+        'ADMIN|startup|0|Start the server when you sign in',
+        'ADMIN|schedule|0|Back up daily while the server is stopped',
+        'ADMIN|framework|0|Switch between vanilla, Oxide/uMod and Carbon',
+        'ADMIN|map|0|Use a custom map link or return to a procedural map',
+        'ADMIN|launchers|0|Create the double-click launchers again',
+        'ADMIN|list|0|Show every server installed for this account',
+        'MAINTENANCE|backup|1|Make a verified copy of this server''s saves and settings',
+        'MAINTENANCE|snapshots|0|List backups by date and time',
+        'MAINTENANCE|verify|0|Check that a backup is complete and undamaged',
+        'MAINTENANCE|restore|1|Replace the current world with a backup. Destructive',
+        'MAINTENANCE|export|0|Copy a backup to another folder or drive',
+        'MAINTENANCE|import|0|Bring an exported backup back into this server',
+        'MAINTENANCE|check|0|Compare the installed build with Steam',
+        'MAINTENANCE|update|1|Download and switch to the current build. Saves are backed up first',
+        'MAINTENANCE|rollback|0|Return to the previous installation and its older saves. Destructive',
+        'MAINTENANCE|wipe|1|Reset the world, learned blueprints or both. Destructive',
+        'MAINTENANCE|wipes|1|Plan automatic wipes',
+        'MAINTENANCE|cleanup|0|Delete old version copies kept by earlier updates. Destructive',
+        'MAINTENANCE|upgrade|0|Install newer management scripts from a newer package',
+        'INFORMATION|diagnose|0|Read-only network report of ports, addresses and firewall rules',
+        'INFORMATION|appearance|1|Choose display mode, beginner view, arrow keys and humour',
+        'INFORMATION|about|1|Version, copyright, licence and donations',
+        'INFORMATION|Help|1|What to do first, and where to read more',
+        'INFORMATION|Open Administrator Handbook|1|Open the offline handbook',
+        'INFORMATION|Support WildCat Studio|1|Optional donation. Every feature stays free'
     )) {
         $part = $row -split '\|'
-        [pscustomobject]@{Group=$part[0]; Name=$part[1]; Help=$part[2]}
+        [pscustomobject]@{Group=$part[0]; Name=$part[1]; Common=($part[2] -eq '1'); Help=$part[3]}
+    }
+}
+
+# Indexes of the entries to show. A search word looks at every entry, whatever the view.
+function Get-MenuSelection($Items,[string]$View,[string]$Filter) {
+    for ($i=0; $i -lt $Items.Count; $i++) {
+        $item = $Items[$i]
+        if ($Filter) {
+            if ("$($item.Name) $($item.Help)".IndexOf($Filter,[StringComparison]::OrdinalIgnoreCase) -ge 0) { $i }
+        } elseif ($View -eq 'all' -or $item.Common) { $i }
     }
 }
 
 # A compact grid keeps the status summary on screen. ?number shows what an item does.
-function Show-Menu($Items,[int]$Width) {
+function Show-Menu($Items,[int]$Width,[int[]]$Visible = @(0..($Items.Count-1)),[int]$Selected = -1) {
     $short = @{'Help'='help'; 'Open Administrator Handbook'='handbook'; 'Support WildCat Studio'='support'}
-    $columns = [Math]::Max(1,[int][Math]::Floor(($Width - 10) / 18))
+    $columns = [Math]::Max(1,[int][Math]::Floor(($Width - 13) / 19))
+    $script:MenuRows = 0
     foreach ($group in @($Items | ForEach-Object Group | Select-Object -Unique)) {
         $cells = @()
-        for ($i=0; $i -lt $Items.Count; $i++) {
+        foreach ($i in $Visible) {
             if ($Items[$i].Group -ne $group) { continue }
             $name = if ($short.ContainsKey($Items[$i].Name)) { $short[$Items[$i].Name] } else { $Items[$i].Name }
-            $cells += ('[{0,2}] {1,-13}' -f ($i+1),$name)
+            $mark = if ($i -eq $Selected) { '>' } else { ' ' }
+            $cells += ('{0}[{1,2}] {2,-13}' -f $mark,($i+1),$name)
         }
         for ($start=0; $start -lt $cells.Count; $start += $columns) {
             $title = if ($start -eq 0) { $group } else { '' }
             $row = $cells[$start..([Math]::Min($start + $columns,$cells.Count) - 1)] -join ''
-            Write-Host ('{0,-10}{1}' -f $title,$row.TrimEnd())
+            Write-Ui ('{0,-12}{1}' -f $title,$row.TrimEnd()) 'text'
+            $script:MenuRows++
         }
     }
 }
 
+# Pure key handling for the optional arrow mode. Returns the new position, or a finished choice.
+function Step-MenuKey([int[]]$Visible,[int]$Position,[string]$Typed,[string]$Key,[char]$Char) {
+    $result = @{Position=$Position; Typed=$Typed; Choice=$null}
+    if ($Key -eq 'UpArrow') { $result.Position = if ($Position -le 0) { $Visible.Count - 1 } else { $Position - 1 }; $result.Typed = '' }
+    elseif ($Key -eq 'DownArrow') { $result.Position = ($Position + 1) % $Visible.Count; $result.Typed = '' }
+    elseif ($Key -eq 'Escape') { $result.Choice = '' }
+    elseif ($Key -eq 'Enter') { $result.Choice = if ($Typed) { $Typed } elseif ($Position -lt 0) { '' } else { [string]($Visible[$Position] + 1) } }
+    elseif ($Key -eq 'Backspace') { if ($Typed) { $result.Typed = $Typed.Substring(0,$Typed.Length-1) } }
+    elseif ([char]::IsDigit($Char)) { $result.Typed = $Typed + $Char }
+    elseif ($Char -in @('a','b','q')) { $result.Choice = [string]$Char }
+    elseif ($Char -in @('?','/')) { $result.Choice = "prompt:$Char" }
+    return $result
+}
+
+# Returns what the user would have typed. Falls back to the numbered prompt if keys cannot be read.
+function Read-MenuChoice($Items,[int[]]$Visible,[string]$View,[bool]$Keys) {
+    $prompt = if ($View -eq 'all') { 'Number, ?number help, /word search, b basics, Enter exits' }
+        else { 'Number, ?number help, /word search, a all, Enter exits' }
+    $interactive = $false
+    # Redrawing in place needs rows that do not wrap.
+    try { $interactive = $Keys -and -not (Test-UiPlain) -and -not [Console]::IsInputRedirected -and $Visible.Count -and (Get-UiWidth) -ge 64 } catch {}
+    if ($interactive) {
+        try {
+            $position = -1
+            $typed = ''
+            $height = 0
+            while ($true) {
+                # Move back over the previous menu only, so the dashboard above stays on screen.
+                if ($height) { [Console]::SetCursorPosition(0,[Math]::Max(0,[Console]::CursorTop - $height)) }
+                Show-Menu $Items (Get-UiWidth) $Visible $(if ($position -lt 0) { -1 } else { $Visible[$position] })
+                Write-Host ("Arrows and Enter, or type a number. Esc exits. $typed".PadRight(62))
+                $height = $script:MenuRows + 1
+                $pressed = [Console]::ReadKey($true)
+                $step = Step-MenuKey $Visible $position $typed ([string]$pressed.Key) $pressed.KeyChar
+                $position = $step.Position
+                $typed = $step.Typed
+                if ($null -eq $step.Choice) { continue }
+                if ($step.Choice -like 'prompt:*') {
+                    $start = $step.Choice.Substring(7)
+                    return $start + (Read-Host $start)
+                }
+                return $step.Choice
+            }
+        } catch { Write-Caution 'Arrow keys are not available here. Using numbers.' }
+    }
+    Show-Menu $Items (Get-UiWidth) $Visible
+    return [string](Read-Host $prompt)
+}
+
 function Show-Management([string]$Root,[string]$Manager) {
     $items = @(Get-MenuItems)
+    $preference = Get-UiPreference
+    $view = $preference.view
+    $filter = ''
     Show-Banner
     while ($true) {
-        Write-Host "$Product | $Root"
+        Write-Ui "$Product | $Root" 'quiet'
         if (Test-Path -LiteralPath $Manager) {
             try { & $Manager dashboard -InstallRoot $Root } catch { Write-Warning 'The status summary could not be read.' }
         }
-        Show-Menu $items (Get-UiWidth)
-        $pick = Read-Host 'Number, ?number for help, or Enter to exit'
-        if ([string]::IsNullOrWhiteSpace($pick)) { return }
+        $visible = @(Get-MenuSelection $items $view $filter)
+        if ($filter -and -not $visible.Count) { Write-Info "Nothing matches '$filter'."; $filter = ''; $visible = @(Get-MenuSelection $items $view '') }
+        $pick = (Read-MenuChoice $items $visible $view ($preference.arrows -eq 'on')).Trim()
+        $filter = ''
+        if ($pick -eq '' -or $pick -in @('0','q')) { return }
+        if ($pick -eq 'a') { $view = 'all'; continue }
+        if ($pick -eq 'b') { $view = 'beginner'; continue }
+        if ($pick.StartsWith('/')) { $filter = $pick.Substring(1).Trim(); continue }
+        if ($pick -eq '?') { foreach ($i in $visible) { Write-Host ('  [{0,2}] {1}: {2}' -f ($i+1),$items[$i].Name,$items[$i].Help) }; continue }
         if ($pick -notmatch '^\??[1-9][0-9]?$' -or [int]$pick.TrimStart('?') -gt $items.Count) { continue }
         $item = $items[[int]$pick.TrimStart('?')-1]
         $op = $item.Name
+        # The arrow menu clears the screen, so wait until the result has been read.
+        $hold = $preference.arrows -eq 'on' -and -not (Test-UiPlain)
         if ($pick.StartsWith('?')) { Write-Info "${op}: $($item.Help)."; continue }
         $params = @{InstallRoot=$Root; Action=$op}
         try {
@@ -120,8 +198,11 @@ function Show-Management([string]$Root,[string]$Manager) {
             if ($op -eq 'admin') { $params.Role = Read-Host 'Full control (ownerid) or limited (moderatorid)' }
             if ($op -in @('admin','remove')) { $params.SteamId = Read-Host 'Steam64 ID' }
             if ($op -eq 'wipe') { $params.Scope = Read-Host 'Reset map, blueprints or both' }
-            & $Manager @params
+            $env:WILDCAT_FROM_MENU = '1'
+            try { & $Manager @params } finally { $env:WILDCAT_FROM_MENU = $null }
+            if ($op -eq 'appearance') { $preference = Get-UiPreference; $view = $preference.view }
         } catch { Write-Warning $_.Exception.Message }
+        finally { if ($hold) { $null = Read-Host 'Press Enter to return to the menu' } }
     }
 }
 
@@ -132,39 +213,185 @@ function Get-DashboardValue([scriptblock]$Read) {
     return [string]$value
 }
 
+# Reads a Steam server information reply. Returns "players/capacity" or nothing.
+function ConvertFrom-ServerInfo([byte[]]$Data) {
+    if ($Data.Length -lt 6 -or $Data[0] -ne 255 -or $Data[4] -ne 0x49) { return }
+    $at = 6
+    foreach ($field in 1..4) { while ($at -lt $Data.Length -and $Data[$at] -ne 0) { $at++ }; $at++ }
+    $at += 2
+    if ($at + 1 -ge $Data.Length) { return }
+    $players = [int]$Data[$at]
+    $capacity = [int]$Data[$at+1]
+    # Skip bots, type, system, visibility, anti-cheat and the version text.
+    $at += 7
+    while ($at -lt $Data.Length -and $Data[$at] -ne 0) { $at++ }
+    $at++
+    if ($at -lt $Data.Length) {
+        $flags = $Data[$at]
+        $at++
+        if ($flags -band 0x80) { $at += 2 }
+        if ($flags -band 0x10) { $at += 8 }
+        if ($flags -band 0x40) { $at += 2; while ($at -lt $Data.Length -and $Data[$at] -ne 0) { $at++ }; $at++ }
+        if (($flags -band 0x20) -and $at -lt $Data.Length) {
+            $length = [Array]::IndexOf($Data,[byte]0,$at) - $at
+            if ($length -gt 0) {
+                $words = [Text.Encoding]::UTF8.GetString($Data,$at,$length)
+                # Rust reports counts above 255 here.
+                if ($words -match '(?:^|,)cp([0-9]+)') { $players = [int]$Matches[1] }
+                if ($words -match '(?:^|,)mp([0-9]+)') { $capacity = [int]$Matches[1] }
+            }
+        }
+    }
+    return "$players/$capacity"
+}
+
+# Asks the local server over its query port, the same request a server browser sends. No password involved.
+function Get-PlayerCount([string]$Address,[int]$Port) {
+    if ($Address -eq '0.0.0.0' -or -not $Address) { $Address = '127.0.0.1' }
+    $client = [Net.Sockets.UdpClient]::new()
+    try {
+        $client.Client.ReceiveTimeout = 1000
+        $client.Connect($Address,$Port)
+        $request = [byte[]](@(255,255,255,255,0x54) + [Text.Encoding]::ASCII.GetBytes('Source Engine Query') + @(0))
+        $null = $client.Send($request,$request.Length)
+        $from = [Net.IPEndPoint]::new([Net.IPAddress]::Any,0)
+        $reply = $client.Receive([ref]$from)
+        if ($reply.Length -ge 9 -and $reply[4] -eq 0x41) {
+            $request = [byte[]](@($request) + @($reply[5..8]))
+            $null = $client.Send($request,$request.Length)
+            $reply = $client.Receive([ref]$from)
+        }
+        return (ConvertFrom-ServerInfo $reply)
+    } catch { return }
+    finally { $client.Close() }
+}
+
+# True while another window or scheduled task holds the manager lock.
+function Test-MaintenanceRunning([string]$Root) {
+    $path = Join-Path $Root 'manager.lock'
+    if (-not (Test-Path -LiteralPath $path)) { return $false }
+    try { [IO.File]::Open($path,'Open','Read','ReadWrite').Dispose(); return $false }
+    catch [IO.IOException] { return $true }
+}
+
+function Get-LastBackup([string]$Root) {
+    $folder = Join-Path $Root 'backups'
+    if (-not (Test-Path -LiteralPath $folder)) { return 'none' }
+    $newest = Get-ChildItem -Directory -LiteralPath $folder | Where-Object Name -Match '^[0-9]{8}-[0-9]{6}-[0-9]{3}$' |
+        Sort-Object Name -Descending | Select-Object -First 1
+    if (-not $newest) { return 'none' }
+    $when = [datetime]::ParseExact($newest.Name.Substring(0,15),'yyyyMMdd-HHmmss',[cultureinfo]::InvariantCulture)
+    return "$($when.ToString('yyyy-MM-dd HH:mm')) (verified when made)"
+}
+
+function Get-UpdateNote([string]$Root,[string]$Installed) {
+    $path = Join-Path $Root 'update-check.json'
+    if (-not (Test-Path -LiteralPath $path)) { return 'not checked (use check)' }
+    $seen = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+    $when = ([datetime]$seen.Checked).ToString('yyyy-MM-dd')
+    if ($seen.Latest -eq $Installed) { return "latest build as of $when" }
+    if ([long]$seen.Latest -gt [long]$Installed) { return "build $($seen.Latest) seen $when; run update" }
+    return 'changed since the last check (use check)'
+}
+
 function Show-Dashboard($Config,[string]$Root) {
     $game = Join-Path $Root 'game'
+    $process = $null
+    $state = Get-DashboardValue {
+        $script:DashboardProcess = Get-ServerProcess
+        if ($script:DashboardProcess) {
+            if (Test-Listening $script:DashboardProcess) { 'Ready (game port open)' } else { 'Starting (process running, not ready yet)' }
+        }
+        elseif (Test-Path -LiteralPath (Get-SessionMarker $Root)) { 'Stopped, last save not confirmed' }
+        else { 'Stopped' }
+    }
+    $process = Get-Variable -Name DashboardProcess -Scope Script -ValueOnly -ErrorAction SilentlyContinue
+    $script:DashboardProcess = $null
+    $build = Get-DashboardValue {
+        $manifest = Get-Content -Raw -LiteralPath (Join-Path $game 'steamapps/appmanifest_258550.acf')
+        if ($manifest -match '"buildid"\s+"([0-9]+)"') { $Matches[1] }
+    }
+    $free = Get-DashboardValue { [Math]::Floor([IO.DriveInfo]::new([IO.Path]::GetPathRoot($Root)).AvailableFreeSpace/1GB) }
     $rows = [ordered]@{
         Server = "$($Config.Hostname) ($($Config.Identity))"
-        State = Get-DashboardValue {
-            $p = Get-ServerProcess
-            if ($p) { "running, PID $($p.Id), started $($p.StartTime.ToString('yyyy-MM-dd HH:mm'))" }
-            elseif (Test-Path -LiteralPath (Get-SessionMarker $Root)) { 'stopped, last save not confirmed' }
-            else { 'stopped' }
-        }
+        State = $state
+        Players = if ($process) { $count = Get-DashboardValue { Get-PlayerCount $Config.Bind $Config.QueryPort }; if ($count -eq 'unknown') { 'unavailable' } else { $count } } else { "0/$(Get-DashboardValue { $Config.MaxPlayers }) (server stopped)" }
+        Uptime = if ($process) { Get-DashboardValue { $up = (Get-Date) - $process.StartTime; '{0}d {1:00}h {2:00}m' -f $up.Days,$up.Hours,$up.Minutes } } else { '-' }
+        Framework = Get-DashboardValue { $name = Get-InstalledFramework $game; if ($name -eq 'none') { 'vanilla' } else { $name } }
+        Build = "$build ($($Config.Branch))"
+        Update = Get-DashboardValue { Get-UpdateNote $Root $build }
         World = Get-DashboardValue { if (Get-MapUrl $Config) { 'custom map link' } else { "procedural, seed $($Config.Seed), size $($Config.WorldSize)" } }
-        Build = Get-DashboardValue {
-            $manifest = Get-Content -Raw -LiteralPath (Join-Path $game 'steamapps/appmanifest_258550.acf')
-            if ($manifest -match '"buildid"\s+"([0-9]+)"') { "$($Matches[1]) ($($Config.Branch))" }
-        }
-        Mods = Get-DashboardValue { Get-InstalledFramework $game }
         Ports = "game $($Config.GamePort)/UDP, query $($Config.QueryPort)/UDP, address $($Config.Bind)"
-        'Last backup' = Get-DashboardValue {
-            $folder = Join-Path $Root 'backups'
-            if (-not (Test-Path -LiteralPath $folder)) { return 'none' }
-            $newest = Get-ChildItem -Directory -LiteralPath $folder | Where-Object Name -Match '^[0-9]{8}-[0-9]{6}-[0-9]{3}$' |
-                Sort-Object Name -Descending | Select-Object -First 1
-            if (-not $newest) { 'none' } else { [datetime]::ParseExact($newest.Name.Substring(0,15),'yyyyMMdd-HHmmss',[cultureinfo]::InvariantCulture).ToString('yyyy-MM-dd HH:mm') }
-        }
-        'Free disk' = Get-DashboardValue { "$([math]::Floor([IO.DriveInfo]::new([IO.Path]::GetPathRoot($Root)).AvailableFreeSpace/1GB)) GiB" }
-        'Auto wipe' = Get-DashboardValue {
+        'Server use' = if ($process) { Get-DashboardValue {
+                $before = $process.TotalProcessorTime.TotalMilliseconds
+                Start-Sleep -Milliseconds 500
+                $process.Refresh()
+                $cpu = ($process.TotalProcessorTime.TotalMilliseconds - $before) / 5 / [Environment]::ProcessorCount
+                $all = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+                'CPU {0:0}%, RAM {1:0.0} of {2:0} GiB' -f $cpu,($process.WorkingSet64/1GB),($all/1GB)
+            } } else { '-' }
+        'Free disk' = "$free GiB"
+        'Last backup' = Get-DashboardValue { Get-LastBackup $Root }
+        'Next wipe' = Get-DashboardValue {
             $path = Join-Path $Root 'wipe.json'
             if (-not (Test-Path -LiteralPath $path)) { return 'off' }
             $plan = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
-            if ($plan.Enabled) { "$($plan.Scope) at $($plan.Time), every $(if ($plan.Days -eq 0) { 'month' } else { "$($plan.Days) days" })" } else { 'paused' }
+            if (-not $plan.Enabled) { return 'paused' }
+            Assert-WipePlan $plan $Config
+            if (-not (Test-DueTask $Root)) { return 'plan saved, but no scheduled task (see wipes)' }
+            $next = Get-NextWipeTime $plan (Get-Date)
+            if ($next) { "$($plan.Scope) on $($next.ToString('yyyy-MM-dd HH:mm')) local time" }
         }
     }
     foreach ($entry in $rows.GetEnumerator()) { Write-Host ('  {0,-12}{1}' -f $entry.Key,$entry.Value) }
+    try { if (Test-MaintenanceRunning $Root) { Write-Caution 'Maintenance is running in another window or task. Wait for it to finish.' } } catch {}
+    if ($free -ne 'unknown' -and [int]$free -lt 20) { Write-Caution 'Under 20 GiB free. Updates need that much. See cleanup.' }
+    if ($state -like '*not confirmed*') { Write-Caution 'The last run ended without a verified save. Check the world, then use confirm.' }
+    try {
+        $copies = @(Get-OldVersionCopies $Root).Count
+        if ($copies) { Write-Caution "$copies old version copies kept from earlier updates. See cleanup." }
+    } catch {}
+}
+
+# Folders that updates set aside. The current rollback copy, named previous, is never listed.
+function Get-OldVersionCopies([string]$Root) {
+    Get-ChildItem -LiteralPath $Root -Directory -Force -ErrorAction SilentlyContinue |
+        Where-Object Name -CMatch '\Aretained-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z'
+}
+
+function Show-About([string]$Source) {
+    Show-Screen 'ABOUT'
+    Write-Host $Product
+    Write-Host 'Copyright (C) 2026 WildCat Studio'
+    Write-Host 'Licensed under the GNU General Public License version 3 only (GPL-3.0-only).'
+    Write-Host 'There is no warranty. You may use, share and change this software under that licence.'
+    foreach ($name in @('LICENSE','THIRD_PARTY.md')) {
+        $file = Join-Path $Source $name
+        if (Test-Path -LiteralPath $file) { Write-Host "$name`: $file" }
+    }
+    Write-Host "Website: $StudioSite"
+    Write-Host "Donations are optional and unlock nothing: $SupportSite"
+    Write-Host 'Independent community utility. Not affiliated with or endorsed by Facepunch Studios or Valve.'
+}
+
+function Set-UiAppearance {
+    $preference = Get-UiPreference
+    $choices = [ordered]@{
+        mode = @('Display mode',@('auto','enhanced','classic','plain'))
+        view = @('Menu view',@('beginner','all'))
+        arrows = @('Arrow-key menu',@('off','on'))
+        quips = @('Humour on long waits',@('on','off'))
+    }
+    foreach ($name in $choices.Keys) {
+        $label,$values = $choices[$name]
+        $list = (0..($values.Count-1) | ForEach-Object { "[$($_+1)] $($values[$_])" }) -join '  '
+        $answer = ([string](Read-Host "$label (now $($preference[$name])): $list, Enter keeps")).Trim()
+        if (-not $answer) { continue }
+        if ($answer -notmatch '^[1-9]$' -or [int]$answer -gt $values.Count) { Write-Caution "Not a choice. Keeping $($preference[$name])."; continue }
+        $preference[$name] = $values[[int]$answer-1]
+    }
+    Save-UiPreference $preference
+    Write-Good 'Saved for this Windows account. Redirected output and WILDCAT_PLAIN stay plain.'
 }
 
 function Open-Handbook {
@@ -180,8 +407,9 @@ function Get-ManagementFiles([string]$Source) {
     $files = @('Manage-RustServer.ps1','windows/Common.ps1','windows/Interface.ps1',
         'windows/Maintenance.ps1','windows/Lifecycle.ps1','windows/Update.ps1',
         'windows/ConsoleCommand.ps1','windows/ServerLaunch.ps1','windows/Theme.ps1','windows/Frameworks.ps1','windows/Diagnostics.ps1')
-    $book = 'Rust_Server_Administrator_Handbook.html'
-    if (Test-Path -LiteralPath (Join-Path $Source $book)) { $files += $book }
+    foreach ($extra in @('Rust_Server_Administrator_Handbook.html','LICENSE','THIRD_PARTY.md')) {
+        if (Test-Path -LiteralPath (Join-Path $Source $extra)) { $files += $extra }
+    }
     return $files
 }
 

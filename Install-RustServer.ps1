@@ -1,4 +1,6 @@
 #Requires -Version 5.1
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 <#
 WildCat Studio Rust Dedicated Server - Windows first-run wizard.
 Run in PowerShell: powershell -NoProfile -File .\Install-RustServer.ps1
@@ -40,65 +42,83 @@ if (-not $PSBoundParameters.ContainsKey('InstallRoot')) {
     $InstallRoot = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) $folder
 }
 Assert-Root $InstallRoot
+$resume = $null
+$setupLock = $null
 if ($choice -eq '2' -or (Test-Path -LiteralPath $InstallRoot)) {
     if (Test-Path -LiteralPath (Join-Path $InstallRoot 'server-config.json')) {
         Write-Host 'Opening your existing installation. No files will be replaced.'
         & $manager -InstallRoot $InstallRoot
         return
     }
-    throw 'No managed configuration found. Preserve partial files and choose a new folder.'
+    if (Test-Path -LiteralPath $InstallRoot) {
+        $resume = Get-PendingSetup $InstallRoot
+        if ($resume) { $setupLock = Open-SetupLock $InstallRoot }
+    }
+    if (-not $resume) { throw 'No managed configuration found. Preserve partial files and choose a new folder.' }
 }
-$space = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($InstallRoot)).AvailableFreeSpace
-$mem = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
-Write-Host "Free disk $([math]::Floor($space/1GB)) GiB. Memory $([math]::Floor($mem/1GB)) GiB."
-Require ($space -ge 20GB) 'Free at least 20 GiB.'
-if ($mem -lt 12GB) { Write-Warning 'Use a smaller map and fewer players on low memory machines.' }
 $base = [Environment]::GetFolderPath('LocalApplicationData')
-$installed = @(Get-Installations $base)
-if ($installed.Count) { Write-Host 'Servers already on this account:'; Show-Installations $installed }
-$free = Get-FreeDefaults $installed
-$advanced = AskYes 'Use advanced settings? Press Enter for a local Quick Start'
-$identity = $free.Identity
-$seed = '1337'
-$world = '3500'
-$players = '50'
-$gamePort = $free.GamePort
-$queryPort = $free.QueryPort
-$rconPort = $free.RconPort
-$branch = 'stable'
-$bind = '127.0.0.1'
-$hostname = Ask 'Name shown in the game' 'My Rust Server'
-$description = Ask 'Short description for players' 'Welcome to our Rust server'
-if ($advanced) {
-    $identity = Ask 'Save folder name, letters or digits first' $identity
-    $seed = Ask 'World seed, a number that determines the terrain' $seed
-    $world = Ask 'World size 1000-6000. Larger maps use more memory' $world
-    $players = Ask 'Maximum players 1-500' $players
-    $gamePort = Ask 'Game UDP port for players' $gamePort
-    $queryPort = Ask 'Query UDP port for server listings' $queryPort
-    $rconPort = Ask 'Reserved local administration port. RCON disabled' $rconPort
-    $branch = Ask 'Build, stable or experimental staging' $branch
-    if (AskYes 'Allow network play on all interfaces? Review firewall rules first') { $bind = '0.0.0.0' }
+if ($resume) {
+    $config = $resume.Config
+    $owner = $resume.Owner
+    $installed = @(Get-Installations $base)
+    Show-Screen 'UNFINISHED SETUP'
+    Write-Host "$($config.Hostname) | $($config.Identity) | $InstallRoot"
+    Write-Host 'No world or settings were saved yet. The same choices are used and files already downloaded are checked.'
+    Require ((Read-Host "Type RESUME $($config.Identity) to finish it") -ceq "RESUME $($config.Identity)") 'Cancelled.'
+    Require ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($InstallRoot)).AvailableFreeSpace -ge 10GB) 'Free at least 10 GiB.'
+} else {
+    $space = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($InstallRoot)).AvailableFreeSpace
+    $mem = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
+    Write-Host "Free disk $([math]::Floor($space/1GB)) GiB. Memory $([math]::Floor($mem/1GB)) GiB."
+    Require ($space -ge 20GB) 'Free at least 20 GiB.'
+    $installed = @(Get-Installations $base)
+    if ($installed.Count) { Write-Host 'Servers already on this account:'; Show-Installations $installed }
+    $free = Get-FreeDefaults $installed
+    $advanced = AskYes 'Use advanced settings? Press Enter for a local Quick Start'
+    $identity = $free.Identity
+    $seed = '1337'
+    $suggested = Get-RecommendedSettings $mem
+    $world = $suggested.WorldSize
+    $players = $suggested.MaxPlayers
+    Write-Host "Suggested for this PC: world size $world, up to $players players. A starting point, not a guarantee."
+    $gamePort = $free.GamePort
+    $queryPort = $free.QueryPort
+    $rconPort = $free.RconPort
+    $branch = 'stable'
+    $bind = '127.0.0.1'
+    $hostname = Ask 'Name shown in the game' 'My Rust Server'
+    $description = Ask 'Short description for players' 'Welcome to our Rust server'
+    if ($advanced) {
+        $identity = Ask 'Save folder name, letters or digits first' $identity
+        $seed = Ask 'World seed, a number that determines the terrain' $seed
+        $world = Ask 'World size 1000-6000. Larger maps use more memory' $world
+        $players = Ask 'Maximum players 1-500' $players
+        $gamePort = Ask 'Game UDP port for players' $gamePort
+        $queryPort = Ask 'Query UDP port for server listings' $queryPort
+        $rconPort = Ask 'Reserved local administration port. RCON disabled' $rconPort
+        $branch = Ask 'Build, stable or experimental staging' $branch
+        if (AskYes 'Allow network play on all interfaces? Review firewall rules first') { $bind = '0.0.0.0' }
+    }
+    foreach ($number in @($seed,$world,$players,$gamePort,$queryPort,$rconPort)) {
+        Require ($number -cmatch '\A[1-9][0-9]{0,9}\z') 'Use positive whole numbers without leading zeros.'
+    }
+    $config = [ordered]@{
+      Bind=$bind; Description=$description; InstallRoot=$InstallRoot; Identity=$identity; Hostname=$hostname; Seed=[int64]$seed
+      WorldSize=[int]$world; MaxPlayers=[int]$players; GamePort=[int]$gamePort
+      QueryPort=[int]$queryPort; RconPort=[int]$rconPort; Branch=$branch
+    }
+    $config.BackupBeforeStart = AskYes 'Verify a local backup before each managed start? Copies accumulate until manually archived.'
+    Assert-Settings $config
+    Assert-Isolated $config $installed
+    $owner = (Read-Host 'Owner Steam64 ID (optional)').Trim()
+    Require (-not $owner -or (Test-Steam64 $owner)) 'Invalid Steam64 ID.'
+    if ($owner) { Write-Host "Owner ID $owner. An owner has full control of the server." }
+    else { Write-Host 'No owner added. You can add one later with admin in server management.' }
+    Write-Host 'Remote console access (RCON) is not available in this preview.'
+    Write-Host "Description $description. Game address $bind. Query may listen on all interfaces."
+    Write-Host "Backup before launch $($config.BackupBeforeStart). Microsoft runtime present $(Test-Runtime)."
+    Write-Host 'SteamCMD is installed in this folder only. Firewall settings stay unchanged.'
 }
-foreach ($number in @($seed,$world,$players,$gamePort,$queryPort,$rconPort)) {
-    Require ($number -cmatch '\A[1-9][0-9]{0,9}\z') 'Use positive whole numbers without leading zeros.'
-}
-$config = [ordered]@{
-  Bind=$bind; Description=$description; InstallRoot=$InstallRoot; Identity=$identity; Hostname=$hostname; Seed=[int64]$seed
-  WorldSize=[int]$world; MaxPlayers=[int]$players; GamePort=[int]$gamePort
-  QueryPort=[int]$queryPort; RconPort=[int]$rconPort; Branch=$branch
-}
-$config.BackupBeforeStart = AskYes 'Verify a local backup before each managed start? Copies accumulate until manually archived.'
-Assert-Settings $config
-Assert-Isolated $config $installed
-$owner = (Read-Host 'Owner Steam64 ID (optional)').Trim()
-Require (-not $owner -or (Test-Steam64 $owner)) 'Invalid Steam64 ID.'
-if ($owner) { Write-Host "Owner ID $owner. An owner has full control of the server." }
-else { Write-Host 'No owner added. You can add one later with admin in server management.' }
-Write-Host 'Remote console access (RCON) is not available in this preview.'
-Write-Host "Description $description. Game address $bind. Query may listen on all interfaces."
-Write-Host "Backup before launch $($config.BackupBeforeStart). Microsoft runtime present $(Test-Runtime)."
-Write-Host 'SteamCMD is installed in this folder only. Firewall settings stay unchanged.'
 foreach ($endpoint in [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveUdpListeners()) {
     Require ($endpoint.Port -notin @($config.GamePort,$config.QueryPort)) 'A selected UDP port is busy.'
 }
@@ -106,34 +126,56 @@ $launch = AskYes 'Start after setup? World generation may take several minutes.'
 $steamDir = Join-Path $InstallRoot 'steamcmd'
 $gameDir = Join-Path $InstallRoot 'game'
 $steamExe = Join-Path $steamDir 'steamcmd.exe'
-Write-Host ""
-Write-Host "Server: $hostname | Identity: $identity | Branch: $branch"
-Write-Host "Install: $InstallRoot | Players: $players | Map: $world / $seed"
-Write-Host "Game port: $gamePort (UDP) | Server list port: $queryPort (UDP) | Reserved, not used: $rconPort"
-if (-not (AskYes 'Download SteamCMD and Rust Dedicated Server, then configure this server?')) { Write-Host 'Cancelled.'; exit 0 }
-Install-Runtime
-# Check again and reserve under one lock so two setups cannot take the same ports.
-$gate = [Threading.Mutex]::new($false,'Local\WildCatRustSetup')
-try {
-    Require ($gate.WaitOne(30000)) 'Another setup is busy. Try again.'
-    try {
-        Assert-Isolated $config @(Get-Installations $base)
-        New-PrivateRoot $InstallRoot
-        [ordered]@{InstallRoot=$InstallRoot; Identity=$identity; GamePort=$config.GamePort
-            QueryPort=$config.QueryPort; RconPort=$config.RconPort} |
-            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $InstallRoot 'reservation.json') -Encoding UTF8
-    } finally { $gate.ReleaseMutex() }
-} finally { $gate.Dispose() }
-New-Item -ItemType Directory -Path $steamDir,$gameDir | Out-Null
-$archive = Join-Path $steamDir 'steamcmd.zip'
-try {
-  Invoke-WebRequest -Uri 'https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip' -OutFile $archive -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 120
-  Expand-Steam $archive $steamExe
-} finally {
-  if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
+$identity = $config.Identity
+$gamePort = $config.GamePort
+$queryPort = $config.QueryPort
+if (-not $resume) {
+    Show-Screen 'REVIEW BEFORE INSTALLING'
+    Write-Host "Server: $($config.Hostname) | Identity: $identity | Branch: $($config.Branch)"
+    Write-Host "Install: $InstallRoot | Players: $($config.MaxPlayers) | Map: $($config.WorldSize) / $($config.Seed)"
+    Write-Host "Game port: $gamePort (UDP) | Server list port: $queryPort (UDP) | Reserved, not used: $($config.RconPort)"
+    if (-not (AskYes 'Download SteamCMD and Rust Dedicated Server, then configure this server?')) { Write-Host 'Cancelled.'; exit 0 }
 }
-Show-Quip
+try {
+Start-Stage 1 5 'Microsoft runtime'
+Install-Runtime
+Complete-Stage
+if (-not $resume) {
+    # Check again and reserve under one lock so two setups cannot take the same ports.
+    $gate = [Threading.Mutex]::new($false,'Local\WildCatRustSetup')
+    try {
+        Require ($gate.WaitOne(30000)) 'Another setup is busy. Try again.'
+        try {
+            Assert-Isolated $config @(Get-Installations $base)
+            New-PrivateRoot $InstallRoot
+            $setupLock = Open-SetupLock $InstallRoot
+            # The choices are kept here so an interrupted setup can be finished.
+            [ordered]@{InstallRoot=$InstallRoot; Identity=$identity; GamePort=$config.GamePort
+                QueryPort=$config.QueryPort; RconPort=$config.RconPort; Settings=$config; Owner=$owner} |
+                ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $InstallRoot 'reservation.json') -Encoding UTF8
+        } finally { $gate.ReleaseMutex() }
+    } finally { $gate.Dispose() }
+} else { Assert-Isolated $config @(Get-Installations $base) }
+Start-Stage 2 5 'SteamCMD from Valve'
+foreach ($dir in @($steamDir,$gameDir)) {
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
+    Assert-Private $dir
+}
+$archive = Join-Path $steamDir 'steamcmd.zip'
+if (-not (Test-Path -LiteralPath $steamExe)) {
+    if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
+    try {
+        Invoke-WebRequest -Uri 'https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip' -OutFile $archive -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 120
+        Expand-Steam $archive $steamExe
+    } finally {
+        if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
+    }
+}
+Complete-Stage
+Start-Stage 3 5 'Rust Dedicated Server download'
 Install-Game $InstallRoot $gameDir $config
+Complete-Stage
+Start-Stage 4 5 'Settings and administrator'
 Require (-not (Test-Path -LiteralPath (Join-Path $gameDir 'server'))) 'Unexpected server data. Preserving files.'
 $cfg = Join-Path $gameDir "server\$identity\cfg"
 New-Item -ItemType Directory -Path $cfg | Out-Null
@@ -144,17 +186,34 @@ Assert-Private $secretPath
 if ($owner) { Add-ServerAdmin $cfg 'ownerid' $owner }
 $configPath = Join-Path $InstallRoot 'server-config.json'
 $config | ConvertTo-Json | Set-Content -LiteralPath $configPath -Encoding UTF8
+Complete-Stage
+Start-Stage 5 5 'Management launchers'
 & $manager launchers -InstallRoot $InstallRoot
+Complete-Stage
+} catch {
+    Complete-Stage -Failed
+    $pending = $null
+    try { $pending = Get-PendingSetup $InstallRoot } catch {}
+    if ($pending) { Write-Host 'Run this installer again with the same folder name to finish the setup.' }
+    elseif (-not (Test-Path -LiteralPath (Join-Path $InstallRoot 'server-config.json'))) {
+        Write-Host 'This setup cannot be resumed. Keep the folder and choose a new folder name.'
+    }
+    throw
+} finally { if ($setupLock) { $setupLock.Dispose() } }
 $manager = Join-Path $InstallRoot 'management/Manage-RustServer.ps1'
 Write-Host 'Manual start is the default. Sign-in startup does not restart after crashes.'
 if (AskYes 'Configure startup when you sign in') { & $manager startup -InstallRoot $InstallRoot }
 if (AskYes 'Configure daily 04:00 backups while signed in and server stopped') { & $manager schedule -InstallRoot $InstallRoot }
 if (AskYes 'Would you like to configure automatic server wipes?') { & $manager wipes -InstallRoot $InstallRoot }
 Show-Screen 'INSTALLATION COMPLETE'
+Write-Good "Server program present: $(Join-Path $gameDir 'RustDedicated.exe')"
+Write-Good 'Settings and launchers written.'
+if ($owner) { Write-Good 'Owner added.' } else { Write-Info 'No owner yet. Add one with admin in server management.' }
 & $manager status -InstallRoot $InstallRoot
-Write-Host "Owner added: $([bool]$owner). Backup before launch: $($config.BackupBeforeStart). Check wipes for plan details."
-Write-Host "Use StartServer.bat or OpenServerManager.bat in $InstallRoot."
-Write-Host "For LAN play check bind settings, game UDP $gamePort and query UDP $queryPort in Windows Firewall."
-Write-Host "RCON disabled. On this PC use Rust F1 then client.connect 127.0.0.1:$gamePort"
+Write-Info "Backup before launch: $($config.BackupBeforeStart). The server is not ready until status reports it listening."
+Write-Info "Next: StartServer.bat or OpenServerManager.bat in $InstallRoot."
+Write-Info "On this PC open Rust, press F1 and use client.connect 127.0.0.1:$gamePort"
+Write-Info "For LAN play check bind settings, game UDP $gamePort and query UDP $queryPort in Windows Firewall."
+Write-Info 'Remote console (RCON) is disabled.'
 if ($launch -or (AskYes 'Start now')) { & $manager start -InstallRoot $InstallRoot }
 Show-Support $true ([Environment]::UserInteractive -and -not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected)

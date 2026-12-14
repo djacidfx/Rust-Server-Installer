@@ -1,4 +1,6 @@
 #!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 """Control vanilla instances, one per invocation. Only system operations run as root."""
 import ctypes
 from datetime import date, datetime, timedelta
@@ -12,14 +14,17 @@ from pathlib import Path
 import pwd
 import re
 import secrets
+import select as io_select
 import shutil
 import socket
 import stat
 import subprocess
 import sys
 import tempfile
+import termios
 import threading
 import time
+import tty
 
 CONFIG = Path('/etc/rust-dedicated')
 DEFAULT_HOME = Path('/opt/rustserver')
@@ -62,87 +67,166 @@ PORTS = ('port', 'queryport', 'rcon')
 
 # Terminal presentation. Nothing here decides what the manager does or claims a result it did not get.
 # Read once at start, because maintenance later clears the environment.
-UI_PLAIN = bool(os.environ.get('WILDCAT_PLAIN'))
-UI_NO_COLOUR = bool(os.environ.get('NO_COLOR')) or os.environ.get('TERM') == 'dumb'
-COLOURS = {'brand': '33', 'info': '36', 'good': '32', 'danger': '31', 'quiet': '90'}
+UI_PLAIN = bool(os.environ.get('WILDCAT_PLAIN')) or os.environ.get('TERM') == 'dumb'
+UI_NO_COLOUR = bool(os.environ.get('NO_COLOR'))
+UI_ANSI = bool(os.environ.get('TERM'))
+UI_TRUECOLOUR = os.environ.get('COLORTERM') in ('truecolor', '24bit')
+# Role: 24-bit colour, 256-colour entry, basic console colour.
+PALETTE = {'heading': ('229;185;75', 179, '33'), 'group': ('206;66;43', 166, '31'),
+           'border': ('184;92;56', 131, '33'), 'good': ('101;184;106', 71, '32'),
+           'danger': ('224;82;82', 167, '31'), 'info': ('216;213;205', 188, '37'),
+           'quiet': ('116;123;70', 101, '90')}
+# Saved choices. The first value of each is the default.
+PREFERENCES = {'mode': ('Display mode', ('auto', 'enhanced', 'classic', 'plain')),
+               'view': ('Menu view', ('beginner', 'all')),
+               'keys': ('Arrow keys in the menu', ('off', 'on')),
+               'quips': ('Light remarks during long operations', ('on', 'off'))}
 BANNER = (' _____________________________________________________________',
           '|#|                                                       |#|',
           '|#|    /\\_/\\      W I L D C A T   S T U D I O            |#|',
           '|#|   ( x.o )     R U S T   S E R V E R   C R E W        |#|',
           '|#|    > ^ <      salvaged, bolted down, kept running    |#|',
           '|#|_______________________________________________________|#|')
+SUPPLY_CACHE = ('      ______________',
+                '     /_____________/|',
+                '     |   SUPPLY    ||',
+                '     |  [=]   [=]  ||',
+                '     |_____________|/')
+WORKBENCH = ('       _                __',
+             '      | |====o    ()===|__)',
+             '     ======================',
+             '      ||  [_]  [_]  [_] ||',
+             '      ||________________||')
+WARNING_BOARD = ('      ______________',
+                 '     |  !   !   !   |',
+                 '     |   WARNING    |',
+                 '     |______________|',
+                 '           ||',
+                 '       ____||____')
 QUIPS = ('Somewhere a naked survivor is already planning to raid this box.',
-         'Large download ahead. Good time to argue about which monument is best.',
          'No helicopters were provoked in the making of this step.',
          'If this were a furnace you would have metal fragments by now.',
          'Your future players have not yet lost a single door. Enjoy it.',
          'Rocks first, sulfur later, patience always.')
-# Group, action and one-line help. The menu numbers follow this order.
+DOWNLOAD_QUIPS = ('Large download ahead. Good time to argue about which monument is best.',)
+# Group, action, screen title and one-line help. The menu numbers follow this order.
 MENU = (
-    ('SERVER', 'start', 'Start the server and wait until it is listening'),
-    ('SERVER', 'stop', 'Wait for a new world save, then stop'),
-    ('SERVER', 'restart', 'Stop with a confirmed save, then start again'),
-    ('SERVER', 'status', 'Service state, ports, disk space and memory'),
-    ('SERVER', 'logs', 'Follow the server log. Ctrl+C returns'),
-    ('BACKUPS', 'backup', "Make a verified copy of this server's saves and settings"),
-    ('BACKUPS', 'snapshots', 'List backups'),
-    ('BACKUPS', 'verify', 'Check that a backup is complete and undamaged'),
-    ('BACKUPS', 'restore', 'Replace the current world with a backup. Destructive'),
-    ('BACKUPS', 'export', 'Copy a backup to another folder or drive'),
-    ('BACKUPS', 'import', 'Bring an exported backup back into this server'),
-    ('BACKUPS', 'retention', 'Choose how many backups to keep'),
-    ('BACKUPS', 'resume-pruning', 'Allow old backups to be removed again after a bad stop'),
-    ('UPDATES', 'check', 'Compare the installed build with Steam'),
-    ('UPDATES', 'update', 'Download and switch to the current build. Saves are backed up first'),
-    ('UPDATES', 'rollback', 'Return to the previous installation and its older saves. Destructive'),
-    ('UPDATES', 'wipe', 'Reset the world, learned blueprints or both. Destructive'),
-    ('UPDATES', 'wipes', 'Plan automatic wipes'),
-    ('PLAYERS', 'admins', 'List owners and moderators'),
-    ('PLAYERS', 'admin', 'Add an owner (full control) or moderator'),
-    ('PLAYERS', 'remove', 'Remove an owner or moderator'),
-    ('PLAYERS', 'edit', 'Change name, description, player limit or address'),
-    ('PLAYERS', 'startup', 'Start the server when the computer starts'),
-    ('PLAYERS', 'schedule', 'Back up daily while the server is stopped'),
-    ('TOOLS', 'instances', 'Show every server on this computer'),
-    ('TOOLS', 'launchers', 'Create the command shortcuts again'),
-    ('HELP', 'Help', 'What to do first, and where to read more'),
-    ('HELP', 'Open Administrator Handbook', 'Open the offline handbook'),
-    ('HELP', 'Support WildCat Studio', 'Optional donation. Every feature stays free'),
+    ('SERVER', 'start', 'Start the server', 'Start the server and wait until it is listening'),
+    ('SERVER', 'stop', 'Stop the server', 'Wait for a new world save, then stop'),
+    ('SERVER', 'restart', 'Restart the server', 'Stop with a confirmed save, then start again'),
+    ('SERVER', 'status', 'Server status', 'State, players, ports, disk space, memory and warnings'),
+    ('SERVER', 'logs', 'Server log', 'Show the last 100 log lines, with an optional filter'),
+    ('ADMIN', 'admins', 'Owners and moderators', 'List owners and moderators'),
+    ('ADMIN', 'admin', 'Add an owner or moderator', 'Add an owner (full control) or moderator'),
+    ('ADMIN', 'remove', 'Remove a role', 'Remove an owner or moderator'),
+    ('ADMIN', 'edit', 'Edit settings', 'Change name, description, player limit or address'),
+    ('ADMIN', 'startup', 'Start at boot', 'Start the server when the computer starts'),
+    ('ADMIN', 'schedule', 'Daily backup', 'Back up daily while the server is stopped'),
+    ('ADMIN', 'launchers', 'Command shortcuts', 'Create the command shortcuts again'),
+    ('ADMIN', 'instances', 'Servers on this computer', 'Show every server on this computer'),
+    ('MAINTENANCE', 'backup', 'Back up', "Make a verified copy of this server's saves and settings"),
+    ('MAINTENANCE', 'snapshots', 'List backups', 'List backups'),
+    ('MAINTENANCE', 'verify', 'Verify a backup', 'Check that a backup is complete and undamaged'),
+    ('MAINTENANCE', 'restore', 'Restore a backup', 'Replace the current world with a backup. Destructive'),
+    ('MAINTENANCE', 'export', 'Export a backup', 'Copy a backup to another folder or drive'),
+    ('MAINTENANCE', 'import', 'Import a backup', 'Bring an exported backup back into this server'),
+    ('MAINTENANCE', 'retention', 'Backup retention', 'Choose how many backups to keep'),
+    ('MAINTENANCE', 'resume-pruning', 'Resume backup removal',
+     'Allow old backups to be removed again after a bad stop'),
+    ('MAINTENANCE', 'check', 'Check for an update', 'Compare the installed build with Steam'),
+    ('MAINTENANCE', 'update', 'Update', 'Download and switch to the current build. Saves are backed up first'),
+    ('MAINTENANCE', 'rollback', 'Roll back',
+     'Return to the previous installation and its older saves. Destructive'),
+    ('MAINTENANCE', 'wipe', 'Wipe the world', 'Reset the world, learned blueprints or both. Destructive'),
+    ('MAINTENANCE', 'wipes', 'Scheduled wipes', 'Plan automatic wipes'),
+    ('MAINTENANCE', 'cleanup', 'Remove old version copies',
+     'Delete copies left by earlier updates. The rollback copy stays. Destructive'),
+    ('INFORMATION', 'appearance', 'Appearance', 'Choose display mode, menu view, arrow keys and remarks'),
+    ('INFORMATION', 'about', 'About', 'Version, licence and project website'),
+    ('INFORMATION', 'help', 'Help', 'What to do first, and where to read more'),
+    ('INFORMATION', 'handbook', 'Administrator Handbook', 'Open the offline handbook'),
+    ('INFORMATION', 'support', 'Support WildCat Studio', 'Optional donation. Every feature stays free'),
 )
+COMMON = ('start', 'stop', 'restart', 'status', 'logs', 'backup', 'restore', 'update', 'admin', 'edit', 'wipe',
+          'wipes', 'appearance', 'about', 'help', 'handbook', 'support')
+
+
+def small_text(path, parent=None):
+    # The dashboard runs as root and reads files the server account owns: no links, no special files.
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    with os.fdopen(fd, 'rb') as stream:
+        require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode), 'Not a file.')
+        return stream.read(65536).decode('utf-8', 'replace')
+
+
+def prefs():
+    # A missing or damaged file means defaults. It never stops an operation.
+    try:
+        saved = json.loads(small_text(CONFIG / 'interface.json'))
+        saved = saved if isinstance(saved, dict) else {}
+    except (OSError, ValueError, RecursionError):
+        saved = {}
+    return {key: saved[key] if saved.get(key) in values else values[0]
+            for key, (_, values) in PREFERENCES.items()}
+
+
+def mode():
+    if UI_PLAIN or not sys.stdout.isatty():
+        return 'plain'
+    chosen = prefs()['mode']
+    if chosen in ('classic', 'plain'):
+        return chosen
+    try:
+        '┌─│'.encode(sys.stdout.encoding or 'ascii')
+    except (UnicodeError, LookupError):
+        return 'classic'
+    return 'enhanced' if UI_ANSI or chosen == 'enhanced' else 'classic'
 
 
 def ui_plain():
-    return UI_PLAIN or not sys.stdout.isatty()
+    return mode() == 'plain'
 
 
-def paint(text, colour):
-    # Colour is extra: every message also carries a text tag.
-    if ui_plain() or UI_NO_COLOUR or not colour:
+def paint(text, role):
+    # Colour is extra: every message also carries a word that says the same.
+    shown = mode()
+    if shown == 'plain' or UI_NO_COLOUR or not role:
         return text
-    return f'\033[{COLOURS[colour]}m{text}\033[0m'
+    full, indexed, basic = PALETTE[role]
+    code = basic if shown == 'classic' else f'38;2;{full}' if UI_TRUECOLOUR else f'38;5;{indexed}'
+    return f'\033[{code}m{text}\033[0m'
 
 
-def say(tag, text, colour):
-    print(paint(f'[{tag}] {text}', colour), flush=True)
+def say(tag, text, role):
+    print(paint(f'[{tag}] {text}', role), flush=True)
 
 
 def banner():
     if not ui_plain() and shutil.get_terminal_size().columns >= 64:
-        print(paint('\n'.join(BANNER), 'brand'))
+        print(paint('\n'.join(BANNER), 'border'))
 
 
-def screen(title, danger=False):
-    if ui_plain():
+def screen(title, danger=False, art=None):
+    shown = mode()
+    if shown == 'plain':
         print(f'== {title} ==', flush=True)
         return
-    rule = '=' * min(63, shutil.get_terminal_size().columns - 1)
-    print(paint(f'{rule}\n  {title}\n{rule}', 'danger' if danger else 'brand'), flush=True)
+    columns = shutil.get_terminal_size().columns
+    if art and columns >= 64:
+        print(paint('\n'.join(art), 'danger' if danger else 'border'))
+    inner = max(len(title) + 2, min(61, columns - 3))
+    top_left, top_right, bottom_left, bottom_right, flat, side = (
+        '┌┐└┘─│' if shown == 'enhanced' else '++++-|')
+    edge = 'danger' if danger else 'border'
+    print(paint(top_left + flat * inner + top_right, edge))
+    print(paint(side, edge) + paint(f' {title:<{inner - 1}}', 'danger' if danger else 'heading') + paint(side, edge))
+    print(paint(bottom_left + flat * inner + bottom_right, edge), flush=True)
 
 
-def quip():
+def quip(download=False):
     # Flavour text for long waits. It never states progress or success.
-    if not ui_plain():
-        print(paint('  ' + secrets.choice(QUIPS), 'quiet'), flush=True)
+    if not ui_plain() and prefs()['quips'] == 'on':
+        print(paint('  ' + secrets.choice(DOWNLOAD_QUIPS + QUIPS if download else QUIPS), 'quiet'), flush=True)
 
 
 def wait_status(seconds):
@@ -154,7 +238,8 @@ def wait_status(seconds):
 def download_progress():
     # SteamCMD reserves disk space up front, so only elapsed time is a truthful sign of life.
     done = threading.Event()
-    if not ui_plain():
+    live = not ui_plain()
+    if live:
         print('SteamCMD gives no usable percentage until it finishes.', flush=True)
 
     def watch():
@@ -165,7 +250,7 @@ def download_progress():
         if shown:
             print()
 
-    worker = threading.Thread(target=watch, daemon=True) if not ui_plain() else None
+    worker = threading.Thread(target=watch, daemon=True) if live else None
     if worker:
         worker.start()
     try:
@@ -176,64 +261,370 @@ def download_progress():
             worker.join()
 
 
-def small_text(path):
-    # The dashboard runs as root and reads files the server account owns: no links, no special files.
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(fd, 'rb') as stream:
-        require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode), 'Not a file.')
-        return stream.read(65536).decode('utf-8', 'replace')
+@contextlib.contextmanager
+def folder(*parts):
+    # Open a folder below HOME one step at a time, so the game account cannot redirect a root reader with a link.
+    fd = open_dir(HOME)
+    try:
+        for part in parts:
+            child = open_dir(part, fd)
+            os.close(fd)
+            fd = child
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def tree_size(parent):
+    total = 0
+    with os.scandir(parent) as entries:
+        for entry in entries:
+            info = entry.stat(follow_symlinks=False)
+            if stat.S_ISDIR(info.st_mode):
+                child = open_dir(entry.name, parent)
+                try:
+                    total += tree_size(child)
+                finally:
+                    os.close(child)
+            elif stat.S_ISREG(info.st_mode):
+                total += info.st_size
+    return total
+
+
+def version_copies(home):
+    # update() and rollback keep every earlier 'previous' under one of these names.
+    with os.scandir(home) as entries:
+        return sorted(entry.name for entry in entries
+                      if re.fullmatch(r'\.retained-[0-9a-f]{16}', entry.name) and entry.is_dir(follow_symlinks=False))
+
+
+def size_text(size):
+    return f'{size / 2**30:.1f} GiB' if size >= 2**30 else f'{size / 2**20:.0f} MiB'
+
+
+def duration(seconds):
+    days, rest = divmod(int(seconds), 86400)
+    return f'{days} d {rest // 3600} h {rest % 3600 // 60} min'
+
+
+def a2s(port, host='127.0.0.1', timeout=1.0):
+    """Ask the game for its player count (Steam A2S_INFO). Returns (players, limit) or None."""
+    query = b'\xff\xff\xff\xffTSource Engine Query\0'
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.settimeout(timeout)
+            sock.connect((host, int(port)))
+            sock.send(query)
+            data = sock.recv(4096)
+            if data[:5] == b'\xff\xff\xff\xffA':
+                sock.send(query + data[5:9])
+                data = sock.recv(4096)
+        if data[:5] != b'\xff\xff\xff\xffI':
+            return None
+        # Protocol byte, then name, map, folder and game.
+        *_, rest = data[6:].split(b'\0', 4)
+        players, limit = rest[2], rest[3]
+        # Skip id, counts and flags (9 bytes), then the version and the optional fields.
+        _, rest = rest[9:].split(b'\0', 1)
+        flags, rest = rest[0], rest[1:]
+        rest = rest[2 if flags & 0x80 else 0:]
+        rest = rest[8 if flags & 0x10 else 0:]
+        if flags & 0x40:
+            _, rest = rest[2:].split(b'\0', 1)
+        if flags & 0x20:
+            # Rust reports the real counts here, since the single bytes stop at 255.
+            words = rest.split(b'\0', 1)[0].decode('ascii', 'replace').split(',')
+            counts = {word[:2]: int(word[2:]) for word in words if re.fullmatch('(cp|mp)[0-9]{1,5}', word)}
+            players, limit = counts.get('cp', players), counts.get('mp', limit)
+        return players, limit
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def properties(unit, *names):
+    result = subprocess.run(['systemctl', 'show', unit, '-p', ','.join(names)],
+                            capture_output=True, text=True, timeout=10)
+    require(result.returncode == 0, 'Service manager unavailable.')
+    return dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
+
+
+def server_state(c):
+    """State word and service details. A running process is Ready only once its game port is open."""
+    info = properties(UNIT, 'ActiveState', 'MainPID', 'MemoryCurrent', 'CPUUsageNSec',
+                      'ActiveEnterTimestampMonotonic')
+    active, pid = info['ActiveState'], info.get('MainPID', '0')
+    if active in ('inactive', 'failed'):
+        return ('Stopped' if active == 'inactive' else 'Stopped (service failed)'), info
+    if pid == '0':
+        require(active == 'activating', 'No server process.')
+        return 'Stopped (restart pending)', info
+    if active == 'deactivating':
+        return 'Stopping', info
+    result = subprocess.run(['ss', '-Hlnutp'], capture_output=True, text=True, timeout=10)
+    require(result.returncode == 0, 'Cannot list ports.')
+    for row in result.stdout.splitlines():
+        cols = row.split()
+        if len(cols) > 5 and cols[0] == 'udp' and cols[4].endswith(':' + c['port']) and f'pid={pid},' in row:
+            return 'Ready', info
+    return 'Starting', info
+
+
+def timer_on(unit):
+    info = properties(unit, 'UnitFileState', 'ActiveState', 'NextElapseUSecRealtime')
+    on = info.get('UnitFileState') == 'enabled' and info.get('ActiveState') == 'active'
+    return on, info.get('NextElapseUSecRealtime') or 'time unknown'
+
+
+def next_work(c):
+    work = []
+    on, when = timer_on(BACKUP_UNIT + '.timer')
+    if on:
+        work.append(f'daily backup {when}')
+    path = SETTINGS.parent / 'wipe.json'
+    if path.exists():
+        plan = json.loads(small_text(path))
+        if plan['enabled']:
+            if timer_on(WIPE_UNIT + '.timer')[0]:
+                work.append(f'{plan["scope"]} wipe {next_wipe(plan, c)}')
+            else:
+                work.append('no wipe: a plan is saved but its timer is not enabled')
+    return '; '.join(work) or 'none'
+
+
+def lock_held(path):
+    # Read from the kernel's table, because trying the lock could make a real operation fail.
+    try:
+        info = os.stat(path)
+    except FileNotFoundError:
+        return False
+    key = f'{os.major(info.st_dev):02x}:{os.minor(info.st_dev):02x}:{info.st_ino}'
+    return any('FLOCK' in line and key in line.split() for line in Path('/proc/locks').read_text().splitlines())
+
+
+UNREADABLE = (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError, subprocess.SubprocessError)
+
+
+def known(read):
+    try:
+        return read()
+    except UNREADABLE:
+        return None
+
+
+def installed_build():
+    with folder(GAME.name, 'steamapps') as fd:
+        return re.search(r'"buildid"\s+"([0-9]+)"', small_text('appmanifest_258550.acf', fd))[1]
 
 
 def dashboard(c):
     # Every value is read from this installation when shown. Anything unreadable says unknown.
+    state, info = known(lambda: server_state(c)) or (None, {})
+    running = state in ('Starting', 'Ready', 'Stopping')
+
+    def number(key):
+        value = info[key]
+        require(value.isdecimal() and int(value) < 2**63, 'Not reported.')
+        return int(value)
+
+    def while_running(read):
+        if state is None:
+            return None
+        return read() if running else 'not running'
+
+    def players():
+        if state is None:
+            return None
+        counts = a2s(c['queryport']) if running else None
+        return f'{counts[0]} of {counts[1]}' if counts else 'unavailable'
+
+    def uptime():
+        started = number('ActiveEnterTimestampMonotonic')
+        require(started, 'Not reported.')
+        return duration(time.monotonic() - started / 1e6)
+
+    def framework():
+        with folder(GAME.name) as fd:
+            mods = sorted({'oxide', 'carbon'} & set(os.listdir(fd)))
+        return f'{", ".join(mods)} folder present (unsupported on Ubuntu)' if mods else 'none (vanilla)'
+
     def build():
-        found = re.search(r'"buildid"\s+"([0-9]+)"', small_text(GAME / 'steamapps/appmanifest_258550.acf'))
-        return f'{found[1]} ({c["branch"]})' if found else None
+        return f'{installed_build()} ({c["branch"]})'
+
+    def newer():
+        try:
+            with folder() as fd:
+                seen = json.loads(small_text('update-check.json', fd))
+        except FileNotFoundError:
+            return 'not checked'
+        latest, when = str(int(seen['latest'])), datetime.fromtimestamp(int(seen['time']))
+        installed = installed_build()
+        if latest == installed:
+            verdict = 'up to date'
+        elif int(latest) > int(installed):
+            verdict = f'build {latest} available'
+        else:
+            verdict = 'changed since the last check (use check)'
+        return f'{verdict} (checked {when:%Y-%m-%d %H:%M})'
+
+    def cpu_use():
+        before = number('CPUUsageNSec')
+        time.sleep(0.5)
+        after = int(properties(UNIT, 'CPUUsageNSec')['CPUUsageNSec'])
+        return f'{max(after - before, 0) / 5e6 / (os.cpu_count() or 1):.0f}%'
 
     def last_backup():
-        if not BACKUPS.exists():
+        try:
+            with folder(BACKUPS.name) as fd, os.scandir(fd) as entries:
+                names = sorted(entry.name for entry in entries
+                               if re.fullmatch(SNAPSHOT, entry.name) and entry.is_dir(follow_symlinks=False))
+        except FileNotFoundError:
             return 'none'
-        names = sorted(item.name for item in BACKUPS.iterdir() if re.fullmatch(SNAPSHOT, item.name))
         if not names:
             return 'none'
-        day, clock = names[-1].split('-')[:2]
-        return f'{day[:4]}-{day[4:6]}-{day[6:]} {clock[:2]}:{clock[2:4]}'
+        day, at = names[-1].split('-')[:2]
+        return f'{day[:4]}-{day[4:6]}-{day[6:]} {at[:2]}:{at[2:4]} (verified when made)'
 
-    def auto_wipe():
-        path = SETTINGS.parent / 'wipe.json'
-        if not path.exists():
-            return 'off'
-        plan = json.loads(small_text(path))
-        every = 'month' if plan['days'] == 0 else f'{plan["days"]} days'
-        return f'{plan["scope"]} at {plan["time"]} {plan["zone"]}, every {every}' if plan['enabled'] else 'paused'
+    def warnings():
+        found = []
 
-    rows = (('Server', lambda: f'{c["hostname"]} ({c["identity"]}), instance {NAME}'),
-            ('State', lambda: unit_state(UNIT)),
+        def low_disk():
+            if shutil.disk_usage(HOME).free < 20 * 1024**3:
+                found.append('less than 20 GiB of disk space is free')
+
+        def unsaved():
+            if state and state.startswith('Stopped') and not ended_cleanly():
+                found.append('the last run did not end with a verified save')
+                if retention() is not None:
+                    found.append('scheduled cleanup of old backups is paused')
+
+        def copies():
+            # Counted only: measuring several full game copies would slow every screen. cleanup shows sizes.
+            with folder() as home:
+                names = version_copies(home)
+            if names:
+                found.append(f'{len(names)} old version copies kept from earlier updates (see cleanup)')
+
+        for label, check in (('disk space', low_disk), ('last run', unsaved), ('old version copies', copies)):
+            try:
+                check()
+            except UNREADABLE:
+                found.append(f'{label}: unknown')
+        return found
+
+    def maintenance():
+        return 'another management operation is running' if lock_held(LOCK) else 'none running'
+
+    rows = (('Instance', lambda: NAME),
+            ('Server name', lambda: f'{c["hostname"]} ({c["identity"]})'),
+            ('State', lambda: state),
+            ('Players', players),
+            ('Uptime', lambda: while_running(uptime)),
+            ('Framework', framework),
+            ('Installed build', build),
+            ('Update', newer),
             ('World', lambda: f'procedural, seed {c["seed"]}, size {c["worldsize"]}'),
-            ('Build', build),
             ('Ports', lambda: f'game {c["port"]}/UDP, query {c["queryport"]}/UDP, address {c["ip"]}'),
-            ('Last backup', last_backup),
+            ('Server memory', lambda: while_running(lambda: size_text(number('MemoryCurrent')))),
+            ('Server CPU', lambda: while_running(cpu_use)),
             ('Free disk', lambda: f'{shutil.disk_usage(HOME).free >> 30} GiB'),
-            ('Auto wipe', auto_wipe))
+            ('Last backup', last_backup),
+            ('Next scheduled', lambda: next_work(c)),
+            ('Maintenance', maintenance))
     for label, read in rows:
-        try:
-            value = read()
-        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-            value = None
-        print(f'  {label:<12}{value or "unknown"}')
+        value = str(known(read) or 'unknown')
+        role = {'Ready': 'good', 'Starting': 'heading', 'Stopped (service failed)': 'danger'}.get(value)
+        print(f'  {label:<17}{paint(value, role) if label == "State" else value}')
+    for index, warning in enumerate(warnings() or ['none']):
+        label = '' if index else 'Warnings'
+        print(f'  {label:<17}{paint(warning, None if warning == "none" else "danger")}')
 
 
-def show_menu():
-    # A compact grid keeps the status summary on screen. ?number shows what an item does.
-    short = {'Help': 'help', 'Open Administrator Handbook': 'handbook', 'Support WildCat Studio': 'support'}
-    columns = max(1, (shutil.get_terminal_size().columns - 10) // 21)
-    groups = {}
-    for number, (group, action, _) in enumerate(MENU, 1):
-        groups.setdefault(group, []).append(f'[{number:2}] {short.get(action, action):<16}')
-    for group, cells in groups.items():
-        for start in range(0, len(cells), columns):
-            title = paint(f'{group:<10}', 'brand') if start == 0 else ' ' * 10
-            print(title + ''.join(cells[start:start + columns]).rstrip())
+def menu_entries(view, word=''):
+    if word:
+        return [n for n, (_, action, _, text) in enumerate(MENU, 1) if word.lower() in f'{action} {text}'.lower()]
+    return [n for n, (_, action, _, _) in enumerate(MENU, 1) if view == 'all' or action in COMMON]
+
+
+def menu_lines(numbers, selected=None):
+    columns = max(1, (shutil.get_terminal_size().columns - 13) // 21)
+    groups, lines = {}, []
+    for number in numbers:
+        groups.setdefault(MENU[number - 1][0], []).append(number)
+    for group, members in groups.items():
+        for start in range(0, len(members), columns):
+            cells = ''
+            for number in members[start:start + columns]:
+                cell = f'{">" if number == selected else " "}[{number:2}] {MENU[number - 1][1]:<15}'
+                cells += paint(cell, 'heading') if number == selected else cell
+            title = paint(f'{group:<13}', 'group') if start == 0 else ' ' * 13
+            lines.append(title + cells.rstrip())
+    return lines
+
+
+def read_key(fd):
+    data = os.read(fd, 1)
+    if data in (b'', b'\x04'):
+        raise EOFError
+    if data == b'\x1b':
+        sequence = b''
+        while len(sequence) < 8 and io_select.select([fd], [], [], 0.05)[0]:
+            sequence += os.read(fd, 1)
+            if len(sequence) > 1 and 0x40 <= sequence[-1] <= 0x7e:
+                break
+        if not sequence:
+            return 'esc'
+        return {b'[A': 'up', b'OA': 'up', b'[B': 'down', b'OB': 'down'}.get(sequence, '')
+    if data in (b'\r', b'\n'):
+        return 'enter'
+    if data in (b'\x7f', b'\x08'):
+        return 'back'
+    return data.decode() if 32 <= data[0] < 127 else ''
+
+
+def arrow_prompt(numbers, prompt):
+    """Arrow-key selection. Returns what was chosen, '' to leave, or None to use the numbered prompt."""
+    try:
+        if prefs()['keys'] != 'on' or ui_plain() or not numbers or not sys.stdin.isatty():
+            return None
+        size = shutil.get_terminal_size()
+        if size.columns < 45 or len(menu_lines(numbers)) + 2 > size.lines:
+            return None
+        fd = sys.stdin.fileno()
+        saved = termios.tcgetattr(fd)
+    except (termios.error, OSError, ValueError):
+        return None
+    # Nothing is highlighted at first, so a habitual Enter leaves, as in the numbered menu.
+    at, typed, height = -1, '', 0
+    try:
+        tty.setcbreak(fd)
+        while True:
+            lines = menu_lines(numbers, numbers[at] if at >= 0 else None)
+            if height:
+                print(f'\r\033[{height}A\033[J', end='')
+            print('\n'.join(lines))
+            print(prompt + typed, end='', flush=True)
+            height = len(lines)
+            key = read_key(fd)
+            if key in ('up', 'down'):
+                if at < 0 and key == 'up':
+                    at = 0
+                at, typed = (at + (1 if key == 'down' else -1)) % len(numbers), ''
+            elif key in ('esc', 'enter'):
+                print()
+                if key == 'esc':
+                    return ''
+                return typed or (str(numbers[at]) if at >= 0 else '')
+            elif key == 'back':
+                typed = typed[:-1]
+            elif len(key) == 1 and len(typed) < 12:
+                typed += key
+                if typed in map(str, numbers):
+                    at = numbers.index(int(typed))
+    except (termios.error, OSError):
+        print()
+        return None
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, saved)
 
 
 def require(ok, message):
@@ -361,6 +752,58 @@ PRODUCT = 'WildCat Studio | Rust Server Installer | Development preview 1'
 HANDBOOK = 'Rust_Server_Administrator_Handbook.html'
 
 
+def about():
+    screen('ABOUT')
+    print(PRODUCT)
+    print('Copyright (C) 2026 WildCat Studio. Licensed GPL-3.0-only.')
+    print('There is no warranty. You may share and change it under the terms of that licence.')
+    for name in ('LICENSE', 'THIRD_PARTY.md'):
+        places = (CONFIG / name, Path(__file__).resolve().parents[1] / name)
+        found = next((path for path in places if path.is_file() and not path.is_symlink()), None)
+        print(f'{name}: {found or "in the complete installer package"}')
+    print('Website:', SITE)
+    print('Donations are optional and unlock nothing:', SUPPORT)
+
+
+def help_text():
+    screen('HELP')
+    say('INFO', 'First time: start, wait until status reports Ready, then join from Rust.', 'info')
+    say('INFO', 'Stop before maintenance. Verify backups before restore.', 'info')
+    say('INFO', '?N explains one item, ? explains all, /word searches, a shows all, b goes back.', 'info')
+    print('Guide: ubuntu/README.md in the installer folder, or', SITE)
+
+
+def appearance():
+    screen('APPEARANCE')
+    chosen = prefs()
+    for key, (question, values) in PREFERENCES.items():
+        print(question)
+        for number, value in enumerate(values, 1):
+            print(f'  [{number}] {value}{" (current)" if value == chosen[key] else ""}')
+        answer = input('Number, or Enter to keep: ').strip()
+        if answer in map(str, range(1, len(values) + 1)):
+            chosen[key] = values[int(answer) - 1]
+        elif answer:
+            print('Not one of the numbers. Keeping', chosen[key])
+    with tempfile.NamedTemporaryFile(dir=CONFIG, delete=False) as out:
+        out.write(json.dumps(chosen).encode())
+    os.chmod(out.name, 0o644)
+    os.replace(out.name, CONFIG / 'interface.json')
+    print('Appearance saved.')
+
+
+def private_line(line):
+    return re.search(r'password|token|[a-f0-9]{64}', line, re.I)
+
+
+def show_log(word=''):
+    lines = run('journalctl', '--no-pager', '-u', UNIT, '-n', '100',
+                capture_output=True, text=True, errors='replace').stdout.splitlines()
+    for line in lines:
+        if word.lower() in line.lower() and not private_line(line):
+            print(line)
+
+
 def handbook():
     path = Path(__file__).resolve().parents[1] / HANDBOOK
     if not path.is_file():
@@ -457,31 +900,69 @@ def welcome():
 
 def menu(c):
     banner()
+    view, word, refresh, listing = prefs()['view'], '', True, True
     while True:
-        print(PRODUCT, '|', GAME)
-        dashboard(c)
-        show_menu()
+        if refresh:
+            print(PRODUCT, '|', GAME)
+            print(paint('Main menu', 'heading'))
+            dashboard(c)
+            refresh, listing = False, True
+        numbers = menu_entries(view, word)
         try:
-            choice = input('Number, ?number for help, or Enter to exit: ').strip()
-            if not choice:
+            prompt = 'Number, ?N, /word, a, b or Enter: '
+            choice = arrow_prompt(numbers, prompt)
+            if choice is None:
+                if listing:
+                    print('\n'.join(menu_lines(numbers)))
+                choice = input(prompt)
+            choice, listing = choice.strip(), False
+            if choice in ('', '0', 'q'):
                 return
-            if choice.lstrip('?') not in map(str, range(1, len(MENU) + 1)) or choice.startswith('??'):
+            if choice in ('a', 'b') or choice.startswith('/'):
+                if choice == 'a':
+                    view, word = 'all', ''
+                elif choice == 'b':
+                    view, word = view if word else 'beginner', ''
+                else:
+                    word = choice[1:].strip()
+                    if not menu_entries(view, word):
+                        print('Nothing matches', word)
+                        word = ''
+                listing = True
                 continue
-            _, action, text = MENU[int(choice.lstrip('?')) - 1]
+            number = choice.lstrip('?')
+            if choice == '?':
+                for index, (_, action, _, text) in enumerate(MENU, 1):
+                    print(f'[{index:2}] {action}: {text}.')
+                continue
+            if number not in map(str, range(1, len(MENU) + 1)) or choice.startswith('??'):
+                continue
+            _, action, title, text = MENU[int(number) - 1]
             if choice.startswith('?'):
                 say('INFO', f'{action}: {text}.', 'info')
                 continue
+            refresh = True
+            print(f'\nMain menu > {title}')
             args = []
-            if action == 'Support WildCat Studio':
+            if action == 'support':
                 visit(SUPPORT)
                 continue
-            if action == 'Open Administrator Handbook':
+            if action == 'handbook':
                 handbook()
                 continue
-            if action == 'Help':
-                say('INFO', 'First time: start, wait until it is listening, then join from Rust.', 'info')
-                say('INFO', 'Stop before maintenance. Verify backups before restore. Type ?number for one item.', 'info')
-                print('Guide: ubuntu/README.md in the installer folder, or', SITE)
+            if action == 'about':
+                about()
+                continue
+            if action == 'help':
+                help_text()
+                continue
+            if action == 'appearance':
+                appearance()
+                view = prefs()['view']
+                continue
+            if action == 'logs':
+                show_log(input('Show only lines containing (Enter for all): ').strip())
+                input('Press Enter to return to the menu. ')
                 continue
             if action in ('restore', 'verify', 'export'):
                 run('/usr/local/bin/rustctl', *prefix(), 'snapshots')
@@ -498,9 +979,10 @@ def menu(c):
                 args = [input('Reset map, blueprints or both: ')]
             run('/usr/local/bin/rustctl', *prefix(), action, *args)
             if action == 'edit':
-                c = json.loads(SETTINGS.read_text())
-        except (KeyboardInterrupt, subprocess.CalledProcessError, OSError):
+                c = read_settings(SETTINGS)
+        except (KeyboardInterrupt, subprocess.CalledProcessError, ValueError, OSError):
             print('Returned to management.')
+            refresh = True
         except EOFError:
             return
 
@@ -586,6 +1068,10 @@ def suggested():
     raise ValueError('No unused port block found.')
 
 
+def measured_ram():
+    return os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE') / 2**30
+
+
 def wizard(dest):
     if NAME == 'default':
         if sys.stdin.isatty() and not welcome():
@@ -597,11 +1083,13 @@ def wizard(dest):
         show_instances()
     defaults = suggested()
     free = shutil.disk_usage('/opt').free >> 30
-    ram = os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE') >> 30
-    print(f'Vanilla procedural server. {free} GiB free, {ram} GiB RAM.')
+    ram = measured_ram()
+    print(f'Vanilla procedural server. {free} GiB free, {ram:.1f} GiB RAM.')
     require(free >= 20, 'Free at least 20 GiB on /opt before installing.')
     if ram < 12:
-        print('Low memory. Consider a smaller map and fewer players.')
+        defaults.update(worldsize='3000', maxplayers='25')
+    print(f'Measured {ram:.1f} GiB RAM: suggesting world size {defaults["worldsize"]} and '
+          f'{defaults["maxplayers"]} players. This is a starting point, not a performance guarantee.')
     advanced = input('Advanced settings? Enter for Quick Start [y/N] ').lower() == 'y'
     c = {}
     for key, (label, _, rule) in FIELDS.items():
@@ -657,7 +1145,7 @@ def download(c):
 def fetch(c, target):
     beta = ['-beta', 'staging'] if c['branch'] == 'staging' else []
     print('Downloading and validating Rust. This may take several minutes.', flush=True)
-    quip()
+    quip(download=True)
     log = HOME / 'install.log'
     require(not log.is_symlink(), 'Unexpected installer log link.')
     with log.open('w') as out, download_progress():
@@ -1160,6 +1648,35 @@ def restore(identity, name):
     print('Previous files retained at', work / 'previous')
 
 
+def cleanup(identity):
+    with folder() as home:
+        names = version_copies(home)
+        with os.scandir(home) as entries:
+            unfinished = sorted(entry.name for entry in entries
+                                if re.fullmatch(r'\.version-[a-z0-9_]{8}', entry.name) and entry.is_dir(follow_symlinks=False))
+        # Without previous, one of these may be the only way back.
+        require(not names and not unfinished or os.path.isdir(HOME / 'previous'),
+                'The rollback copy named previous is missing. Nothing was deleted.')
+    names += unfinished
+    if not names:
+        print('No old version copies. Nothing to remove.')
+        return
+    total = 0
+    for name in names:
+        with folder(name) as fd:
+            size, made = tree_size(fd), datetime.fromtimestamp(os.fstat(fd).st_mtime)
+        total += size
+        note = '  unfinished update' if name.startswith('.version-') else ''
+        print(f'{HOME / name}  {size_text(size)}  from {made:%Y-%m-%d %H:%M}{note}')
+    print(f'{len(names)} copies, {size_text(total)}. Each is an earlier installation, saves included.')
+    print('The copy used by rollback, previous, and your backups are kept. Deletion cannot be undone.')
+    phrase = f'CLEANUP {identity}'
+    require(input(f'Type {phrase} to delete these copies: ') == phrase, 'Cancelled.')
+    for name in names:
+        shutil.rmtree(HOME / name)
+        print('Removed', HOME / name)
+
+
 def listening(c, pid, output):
     found = set()
     for row in output.splitlines():
@@ -1228,6 +1745,10 @@ def check_build(c):
     key = 'public' if c['branch'] == 'stable' else 'staging'
     latest = re.search('"' + key + r'"\s*\{[^{}]*?"buildid"\s*"([0-9]+)"', data)
     require(latest, 'Published build unavailable. Retry later.')
+    # Kept for the dashboard. This runs as the game account, so it lives in that account's folder.
+    with tempfile.NamedTemporaryFile(dir=HOME, delete=False) as out:
+        out.write(json.dumps(dict(installed=installed[1], latest=latest[1], time=int(time.time()))).encode())
+    os.replace(out.name, HOME / 'update-check.json')
     print('Installed', installed[1], 'Steam branch', latest[1])
     print('Build IDs match.' if installed[1] == latest[1] else 'Different builds. Review before updating.')
 
@@ -1331,8 +1852,14 @@ def wipe_menu(c):
         if days is None:
             require(re.fullmatch('[1-9][0-9]{0,2}', interval), 'Invalid interval.')
             days = int(interval)
-        plan = dict(days=days, first=input('First date YYYY-MM-DD (sets weekday or monthly day, missing dates skipped): '),
-                    time=input('Local time HH:MM (24 hour): '), zone=input('Time zone, e.g. America/New_York [UTC]: ') or 'UTC',
+        first = input('First date YYYY-MM-DD (sets weekday or monthly day, missing dates skipped): ')
+        at = input('Local time HH:MM (24 hour): ')
+        while True:
+            zone = input('Time zone, such as Europe/London or UTC [UTC]: ').strip() or 'UTC'
+            if zone in available_timezones():
+                break
+            print(f'Unknown time zone {zone!r}. Type it exactly as area/city, such as Europe/London, or UTC.')
+        plan = dict(days=days, first=first, time=at, zone=zone,
                     scope=input('map, blueprints or both: '), restart=opt_in('Restart if running before maintenance?'),
                     enabled=True, last='', server=[c[k] for k in ('identity', 'seed', 'worldsize', 'branch')])
         require(0 <= (date.fromisoformat(plan['first']) - clock(plan, c).date()).days <= 365,
@@ -1420,6 +1947,50 @@ def resume_pruning(c):
     unclean_marker().unlink(missing_ok=True)
 
 
+def owner_fact(c):
+    if not c['owner']:
+        return 'none added'
+    with folder(GAME.name, 'server', c['identity'], 'cfg') as fd:
+        users = small_text('users.cfg', fd)
+    found = re.search(rf'(?im)^\s*ownerid\s+"?{c["owner"]}(?![0-9])', users)
+    return 'added' if found else 'requested, but not found in users.cfg'
+
+
+def completion(c):
+    """Report only what was just checked."""
+    def program():
+        with folder(GAME.name) as fd:
+            mode_bits = os.stat('RustDedicated', dir_fd=fd, follow_symlinks=False).st_mode
+        return 'present' if stat.S_ISREG(mode_bits) and mode_bits & 0o111 else 'not usable'
+
+    def written():
+        read_settings(SETTINGS)
+        return str(SETTINGS)
+
+    def boot():
+        return properties(UNIT, 'UnitFileState')['UnitFileState']
+
+    def timer(unit):
+        return 'enabled' if timer_on(unit)[0] else 'not enabled'
+
+    screen('SETUP FINISHED')
+    state = (known(lambda: server_state(c)) or ('unknown', {}))[0]
+    for label, read in (('Server program', program), ('Settings written', written),
+                        ('Owner', lambda: owner_fact(c)), ('Start at boot', boot),
+                        ('Daily backup', lambda: timer(BACKUP_UNIT + '.timer')),
+                        ('Scheduled wipe', lambda: timer(WIPE_UNIT + '.timer')),
+                        ('Server state', lambda: state)):
+        print(f'  {label:<18}{known(read) or "unknown"}')
+    host = '127.0.0.1' if c['ip'] == '127.0.0.1' else 'SERVER_LAN_IP'
+    print('Next:')
+    if state != 'Ready':
+        print(f'- The server is not ready until {command()} status reports Ready. To start it: {command()} start')
+    print(f'- Join from the Rust F1 console: client.connect {host}:{c["port"]}')
+    if host != '127.0.0.1':
+        print('- Review router and firewall rules before network play.')
+    print(f'- Manage this server with {command()}. Remote administration (RCON) is disabled.')
+
+
 def control(action, c):
     if action == 'wipes':
         wipe_menu(c)
@@ -1450,14 +2021,14 @@ def control(action, c):
                               stdout=subprocess.PIPE, text=True, errors='replace') as logs:
             try:
                 for line in logs.stdout:
-                    if not re.search(r'password|token|[a-f0-9]{64}', line, re.I):
+                    if not private_line(line):
                         print(line.rstrip())
             finally:
                 logs.terminate()
     elif action == 'status':
-        print(c['hostname'], c['identity'], GAME, 'Free GiB', shutil.disk_usage(HOME).free >> 30)
-        print('Game', c['ip'], c['port'], 'Query', c['queryport'], 'Branch', c['branch'])
-        run('systemctl', 'show', UNIT, '-p', 'ActiveState,SubState,MainPID,MemoryCurrent,CPUUsageNSec,ActiveEnterTimestamp,NRestarts')
+        dashboard(c)
+        # Still fail, as before, when the service manager cannot be asked.
+        properties(UNIT, 'ActiveState')
     elif action == 'finish':
         if c.get('launch', True):
             ready(c)
@@ -1475,24 +2046,14 @@ def control(action, c):
             if opt_in('Allow inbound game and query UDP in UFW?'):
                 for key in ('port', 'queryport'):
                     run('ufw', 'allow', c[key] + '/udp')
-        host = '127.0.0.1' if c['ip'] == '127.0.0.1' else 'SERVER_LAN_IP'
-        screen('INSTALLATION COMPLETE')
-        control('status', c)
-        for label, unit in [('Automatic boot', UNIT), ('Daily offline backup', BACKUP_UNIT + '.timer')]:
-            print(label, subprocess.check_output(['systemctl', 'show', '-p', 'UnitFileState', '--value', unit], text=True).strip())
-        print('Owner requested during setup:', bool(c['owner']), '| Review router and firewall before network play.')
-        plan = SETTINGS.parent / 'wipe.json'
-        print('Wipe plan:', plan.read_text() if plan.exists() else 'off')
         if sys.stdin.isatty() and not c.get('launch', True) and opt_in('Start now?'):
             control('start', c)
-        print('Rust F1 console: client.connect ' + host + ':' + c['port'])
-        print('Installation configured. RCON disabled. Run sudo rustctl for the management menu.')
-        if NAME != 'default':
-            print('Direct commands for this server start with:', command())
+        completion(c)
     else:
         if action in ('stop', 'restart'):
             stop_server()
         if action in ('start', 'restart'):
+            require(unit_state(UNIT) != 'active', 'The server is already running. Use status, stop or restart.')
             conflicts(c)
             available(c)
             screen('SERVER START')
@@ -1521,6 +2082,11 @@ def main(*argv):
     os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL='C')
     if action == 'instances' and not args:
         return show_instances()
+    if action in ('about', 'help', 'handbook') and not args:
+        return {'about': about, 'help': help_text, 'handbook': handbook}[action]()
+    if action == 'appearance' and not args:
+        require(os.getuid() == 0, 'Run sudo rustctl appearance')
+        return appearance()
     if not args and action in ('', 'menu'):
         require(os.getuid() == 0, 'Run sudo rustctl')
         if not explicit and len(registered()) > 1:
@@ -1558,7 +2124,7 @@ def main(*argv):
             args = (input('Reset map, blueprints or both: ').strip(),)
     exporting = action == 'export' and len(args) == 2
     importing = action == 'import' and len(args) == 1
-    if exporting or importing:
+    if exporting or importing or action == 'cleanup':
         require(os.getuid() == 0, 'Run with sudo.')
     if os.getuid() == 0:
         guard = open(LOCK, 'a')
@@ -1598,7 +2164,8 @@ def offline(c, action, args, approved=False):
         except BlockingIOError:
             print('The game or another management operation still holds this installation. Nothing was changed.', file=sys.stderr)
             sys.exit(75)
-        if action in ('admins', 'wipe', 'remove', 'admin', 'backup', 'restore', 'verify', 'update', 'rollback'):
+        if action in ('admins', 'wipe', 'remove', 'admin', 'backup', 'restore', 'verify', 'update', 'rollback',
+                      'cleanup'):
             require((HOME / 'configured').is_file(), 'Incomplete installation.')
         if action == 'serve' and not args:
             os.chdir(GAME)
@@ -1606,20 +2173,25 @@ def offline(c, action, args, approved=False):
         elif action == 'download' and not args:
             download(c)
         elif action in ('update', 'rollback') and not args:
-            screen(action.upper(), danger=action == 'rollback')
+            screen(action.upper(), danger=action == 'rollback', art=WORKBENCH)
             update(c, rollback=action == 'rollback')
         elif action == 'check' and not args:
             check_build(c)
         elif action in ('backup', 'scheduled') and not args:
-            screen('BACKUP')
+            screen('BACKUP', art=SUPPLY_CACHE)
             backup(identity, prune=True)
         elif action == 'verify' and len(args) == 1:
             verify(identity, args[0])
             print('Snapshot verified.')
         elif action == 'restore' and len(args) == 1:
-            screen('RESTORE A BACKUP', danger=True)
-            say('DANGER', 'The current world, settings and admin list are replaced by the chosen backup.', 'danger')
+            screen('RESTORE A BACKUP', danger=True, art=SUPPLY_CACHE)
+            say('DANGER', 'The world, player data, admin list and server.cfg in this save folder are replaced '
+                'by the chosen backup.', 'danger')
+            say('INFO', f'Server name, map settings and ports stay as they are in {SETTINGS.parent}.', 'info')
             restore(identity, args[0])
+        elif action == 'cleanup' and not args:
+            screen('REMOVE OLD VERSION COPIES', danger=True, art=WORKBENCH)
+            cleanup(identity)
         elif action == 'snapshots' and not args:
             snapshot_list()
         elif action == 'admins' and not args:
@@ -1627,14 +2199,15 @@ def offline(c, action, args, approved=False):
         elif action == 'remove' and len(args) == 1:
             roles(identity, args[0])
         elif action == 'wipe' and len(args) == 1:
-            screen('WORLD WIPE', danger=True)
+            screen('WORLD WIPE', danger=True, art=WARNING_BOARD)
             say('DANGER', 'Players lose what this wipe resets. A verified backup is made before anything changes.', 'danger')
             wipe(c, args[0], approved)
         elif action == 'admin' and len(args) == 2:
             add_admin(GAME / 'server' / identity / 'cfg', *args)
         else:
             sys.exit('Usage: rustctl [--instance NAME] instances|start|stop|restart|status|logs|update|rollback|'
-                     'backup|retention|resume-pruning|verify ID|restore ID|export ID DIRECTORY|import FOLDER|admin ROLE ID')
+                     'backup|retention|resume-pruning|verify ID|restore ID|export ID DIRECTORY|import FOLDER|admin ROLE ID|'
+                     'cleanup|appearance|about|help|handbook')
 
 
 if __name__ == '__main__':

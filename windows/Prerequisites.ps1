@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 function Test-Runtime {
     $system = [Environment]::SystemDirectory
     foreach ($file in @('vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll')) {

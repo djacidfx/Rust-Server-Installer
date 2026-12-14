@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 # Read-only network report. Changes nothing and contacts no outside service.
 function Get-AddressKind([string]$Address) {
     $bytes = ([Net.IPAddress]::Parse($Address)).GetAddressBytes()

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . "$PSScriptRoot/../windows/Common.ps1"
@@ -403,7 +405,7 @@ Write-Host 'Support, menu and targeted wipe tests passed.'
         $text = & { Show-Banner; Show-Screen 'WORLD WIPE' -Danger; Show-Quip; Write-Danger 'careful'; Write-Good 'done' } 6>&1 | Out-String
     } finally { $env:WILDCAT_PLAIN = '' }
     Require (($text -replace "`r",'').Trim() -ceq "== WORLD WIPE ==`n[DANGER] careful`n[ OK ] done") 'Unexpected plain output.'
-    foreach ($file in @('windows/Theme.ps1','windows/Interface.ps1')) {
+    foreach ($file in @('windows/Theme.ps1','windows/Interface.ps1','Install-RustServer.ps1','Manage-RustServer.ps1')) {
         Require (-not ([IO.File]::ReadAllText("$PSScriptRoot/../$file") -cmatch '[^\x00-\x7F]')) "$file must stay ASCII for Windows PowerShell 5.1."
     }
 
@@ -435,6 +437,142 @@ Write-Host 'Support, menu and targeted wipe tests passed.'
     } finally { Remove-Item -LiteralPath $root -Recurse -Force }
 }
 Write-Host 'Terminal interface tests passed.'
+& {
+    . "$PSScriptRoot/../windows/Common.ps1"
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    . "$PSScriptRoot/../windows/Maintenance.ps1"
+    . "$PSScriptRoot/../windows/Update.ps1"
+    . "$PSScriptRoot/../windows/Lifecycle.ps1"
+    $root = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    $previousData = $env:LOCALAPPDATA
+    try {
+        New-Item -ItemType Directory -Path $root | Out-Null
+        $env:LOCALAPPDATA = $root
+
+        # Preferences: defaults, round trip, damaged file, unknown values.
+        Require ((Get-UiPreference).mode -ceq 'auto' -and (Get-UiPreference).view -ceq 'beginner') 'Wrong defaults.'
+        $preference = Get-UiPreference
+        $preference.mode = 'classic'; $preference.arrows = 'on'
+        Save-UiPreference $preference
+        Require ((Get-UiPreference).mode -ceq 'classic' -and (Get-UiPreference).arrows -ceq 'on') 'Preference not kept.'
+        Set-Content -LiteralPath (Get-UiPreferencePath) -Value '{"mode":"neon","view":"wide"}'
+        Require ((Get-UiPreference).mode -ceq 'auto' -and (Get-UiPreference).view -ceq 'beginner') 'Invalid value accepted.'
+        Set-Content -LiteralPath (Get-UiPreferencePath) -Value 'not json'
+        Require ((Get-UiPreference).mode -ceq 'auto') 'Damaged file broke preferences.'
+
+        # Modes: a redirected or plain request always wins; colour follows NO_COLOR.
+        $previousTerm = $env:TERM
+        $previousColour = $env:NO_COLOR
+        $env:TERM = $null
+        $env:NO_COLOR = $null
+        & {
+            function Test-UiRedirected { $false }
+            function Test-UiCapable { $true }
+            Require ((Get-UiMode) -ceq 'enhanced') 'Capable terminal not enhanced.'
+            function Test-UiCapable { $false }
+            Require ((Get-UiMode) -ceq 'classic') 'Incapable terminal not classic.'
+            function Test-UiCapable { $true }
+            # Capture what would reach the console; PowerShell 7 strips escapes from redirected streams.
+            & {
+                function Write-Host { param($Object,$ForegroundColor) "$Object|$ForegroundColor" }
+                $env:NO_COLOR = '1'
+                try { $text = Write-Ui 'word' 'danger' } finally { $env:NO_COLOR = $null }
+                Require ($text -ceq 'word|') 'Colour despite NO_COLOR.'
+                Require ((Write-Ui 'word' 'danger') -ceq "$([char]27)[38;2;224;82;82mword$([char]27)[0m|") 'Palette colour missing.'
+                function Test-UiCapable { $false }
+                Require ((Write-Ui 'word' 'danger') -ceq 'word|Red') 'Classic colour missing.'
+            }
+            $env:WILDCAT_PLAIN = '1'
+            try { Require ((Get-UiMode) -ceq 'plain') 'Plain request ignored.' } finally { $env:WILDCAT_PLAIN = $null }
+            function Get-UiWidth { 40 }
+            Require (-not (& { Show-Banner; Show-Art 'cache' } 6>&1 | Out-String).Trim()) 'Art on a narrow window.'
+        }
+        $env:TERM = $previousTerm
+        $env:NO_COLOR = $previousColour
+        foreach ($name in 'cache','tower','bench','warning') {
+            $art = @(Get-UiArt $name)
+            Require ($art.Count -ge 1 -and $art.Count -le 6 -and -not @($art | Where-Object Length -GT 62).Count) "Art $name does not fit."
+        }
+
+        # Menu: numbers never move, the beginner view hides, search looks everywhere.
+        $items = @(Get-MenuItems)
+        $basic = @(Get-MenuSelection $items 'beginner' '')
+        Require ($basic.Count -lt $items.Count -and @(Get-MenuSelection $items 'all' '').Count -eq $items.Count) 'Views are wrong.'
+        Require ($items[@(Get-MenuSelection $items 'beginner' 'rollback')[0]].Name -ceq 'rollback') 'Search missed an advanced entry.'
+        $shown = Show-Menu $items 80 $basic 6>&1 | Out-String
+        Require ($shown -notmatch 'rollback' -and $shown -match '\[ 1\] start') 'Beginner view shows the wrong entries.'
+        Require (-not @($shown -split "`n" | Where-Object { $_.TrimEnd().Length -gt 80 }).Count) 'Menu wider than 80 columns.'
+        $visible = [int[]]@(0,4,9)
+        Require ((Step-MenuKey $visible 0 '' 'UpArrow' 0).Position -eq 2) 'Up did not wrap.'
+        Require ((Step-MenuKey $visible -1 '' 'UpArrow' 0).Position -eq 2 -and (Step-MenuKey $visible -1 '' 'DownArrow' 0).Position -eq 0) 'First arrow press is wrong.'
+        Require ((Step-MenuKey $visible -1 '' 'Enter' 0).Choice -ceq '') 'Enter ran an entry nobody chose.'
+        Require ((Step-MenuKey $visible 1 '' 'Enter' 0).Choice -ceq '5') 'Enter chose the wrong entry.'
+        $typed = (Step-MenuKey $visible 0 '1' 'D2' '2').Typed
+        Require ((Step-MenuKey $visible 0 $typed 'Enter' 0).Choice -ceq '12') 'Typed number lost.'
+        Require ((Step-MenuKey $visible 0 '' 'Escape' 0).Choice -ceq '') 'Escape did not leave.'
+
+        # Player counts come from the server reply, including Rust's large values.
+        $reply = [Collections.Generic.List[byte]]::new()
+        $reply.AddRange([byte[]](255,255,255,255,0x49,17))
+        foreach ($text in 'Name','Map','rust','Rust') { $reply.AddRange([Text.Encoding]::ASCII.GetBytes($text)); $reply.Add(0) }
+        $reply.AddRange([byte[]](0,0,7,50,0,100,119,0,1))
+        $reply.AddRange([Text.Encoding]::ASCII.GetBytes('1'))
+        $reply.Add(0)
+        Require ((ConvertFrom-ServerInfo ([byte[]]$reply)) -ceq '7/50') 'Basic reply misread.'
+        $reply.Add(0x20)
+        $reply.AddRange([Text.Encoding]::ASCII.GetBytes('mp500,cp312,oxide'))
+        $reply.Add(0)
+        Require ((ConvertFrom-ServerInfo ([byte[]]$reply)) -ceq '312/500') 'Keyword counts ignored.'
+        Require ($null -eq (ConvertFrom-ServerInfo ([byte[]](1,2,3)))) 'Nonsense accepted.'
+
+        # Old copies: only set-aside folders, only after the exact phrase.
+        $keep = 'previous','backups','game',([guid]::NewGuid().ToString()),'retained-notes'
+        $copy = 'retained-' + [guid]::NewGuid().ToString()
+        foreach ($name in @($keep) + $copy) {
+            New-Item -ItemType Directory -Path "$root/$name" | Out-Null
+            Set-Content -LiteralPath "$root/$name/file" -Value 'x'
+        }
+        function Get-ServerProcess {}
+        function Assert-Private($Path) {}
+        & { function Read-Host { param($Prompt) 'yes' }; Reject { Remove-OldVersionCopies $root 'rustserver' } }
+        Require (Test-Path -LiteralPath "$root/$copy") 'Deleted without the phrase.'
+        New-Item -ItemType Directory -Path "$root/$copy/emptied" | Out-Null
+        Remove-Item -LiteralPath "$root/$copy/file"
+        Rename-Item -LiteralPath "$root/previous" -NewName 'moved'
+        & { function Read-Host { param($Prompt) 'DELETE COPIES rustserver' }; Reject { Remove-OldVersionCopies $root 'rustserver' 6>$null } }
+        Require (Test-Path -LiteralPath "$root/$copy") 'Deleted without a rollback copy.'
+        Rename-Item -LiteralPath "$root/moved" -NewName 'previous'
+        & { function Read-Host { param($Prompt) 'DELETE COPIES rustserver' }; Remove-OldVersionCopies $root 'rustserver' 6>$null }
+        Require (-not (Test-Path -LiteralPath "$root/$copy")) 'Copy not deleted.'
+        foreach ($name in $keep) { Require (Test-Path -LiteralPath "$root/$name/file") "Cleanup removed $name." }
+
+        # Logs keep the last few starts.
+        $log = "$root/server.log"
+        1..8 | ForEach-Object { Set-Content -LiteralPath $log -Value $_; Backup-ServerLog $log; Start-Sleep -Milliseconds 5 }
+        Require (@(Get-ChildItem -LiteralPath $root -Filter 'server-*.log').Count -eq 5) 'Wrong number of kept logs.'
+        Require ((Get-Content -LiteralPath $log) -ceq '8') 'Current log changed.'
+
+        $held = Open-SetupLock $root
+        try { Reject { Open-SetupLock $root } } finally { $held.Dispose() }
+
+        # An unfinished setup can be resumed only while no world or settings exist.
+        $pending = "$root/pending"
+        New-Item -ItemType Directory -Path $pending | Out-Null
+        Require ($null -eq (Get-PendingSetup $pending)) 'Resume offered for an empty folder.'
+        $settings = [ordered]@{Bind='127.0.0.1'; Description='d'; InstallRoot=$pending; Identity='rustserver'; Hostname='h'; Seed=1
+            WorldSize=3000; MaxPlayers=10; GamePort=28015; QueryPort=28017; RconPort=28016; Branch='stable'; BackupBeforeStart=$false}
+        [ordered]@{InstallRoot=$pending; Settings=$settings; Owner=''} | ConvertTo-Json -Depth 4 |
+            Set-Content -LiteralPath "$pending/reservation.json"
+        Require ((Get-PendingSetup $pending).Config.Identity -ceq 'rustserver') 'Unfinished setup not found.'
+        New-Item -ItemType Directory -Path "$pending/game/server" | Out-Null
+        Require ($null -eq (Get-PendingSetup $pending)) 'Resume offered over existing world data.'
+        Require ((Get-RecommendedSettings 8GB).WorldSize -ceq '3000' -and (Get-RecommendedSettings 16GB).MaxPlayers -ceq '50') 'Wrong recommendation.'
+    } finally {
+        $env:LOCALAPPDATA = $previousData
+        if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+    }
+}
+Write-Host 'Preference, menu, reply, cleanup, log and resume tests passed.'
 
 & {
     $dir = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())

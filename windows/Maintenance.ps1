@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 function Get-Roles([string]$Directory,[string]$Remove) {
     $users = Join-Path $Directory 'users.cfg'
     if (-not (Test-Path -LiteralPath $users)) { Write-Host 'No role file yet.'; return }
@@ -82,6 +84,11 @@ function Show-Build([string]$Branch,[string]$Game,[string]$Steam) {
     $key = if ($Branch -eq 'stable') { 'public' } else { 'staging' }
     $remote = [regex]::Match($data,('"' + $key + '"\s*\{[^{}]*?"buildid"\s*"([0-9]+)"')).Groups[1].Value
     Require ($remote.Length -gt 0) 'No published build information for this branch.'
+    # The dashboard shows this result with its date instead of asking Steam on every screen.
+    $note = Join-Path (Split-Path $Game) 'update-check.json'
+    if (Test-Path -LiteralPath $note) { Assert-Private $note }
+    [ordered]@{Checked=(Get-Date -Format 'yyyy-MM-dd'); Installed=$local; Latest=$remote} |
+        ConvertTo-Json | Set-Content -LiteralPath $note -Encoding ASCII
     Write-Host "Installed build $local. Steam $Branch build $remote."
     if ($local -eq $remote) { Write-Host 'Build IDs match.' } else { Write-Host 'Builds differ. Review before updating.' }
 }
@@ -217,6 +224,21 @@ function Invoke-DueWipe($Config,[string]$Live,[datetime]$Now) {
     Add-Content -LiteralPath $history -Value "$record completed"
 }
 
+function Get-NextWipeTime($Plan,[datetime]$Now) {
+    $time = [datetime]::ParseExact($Plan.Time,'HH:mm',[cultureinfo]::InvariantCulture).TimeOfDay
+    $day = $Now.Date.Add($time)
+    for ($i=0; $i -lt 732; $i++) {
+        if ($day -gt $Now -and -not [TimeZoneInfo]::Local.IsInvalidTime($day) -and (Test-WipeDay $Plan $day)) { return $day }
+        $day = $day.AddDays(1)
+    }
+}
+
+function Test-DueTask([string]$Root) {
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $name = 'WildCat Rust ' + $sid + ' ' + [IO.Path]::GetFileName($Root) + ' due'
+    return [bool]@(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -eq $name }).Count
+}
+
 function Set-WipeSchedule($Config,[string]$Manager) {
     $root = $Config.InstallRoot
     $path = Join-Path $root 'wipe.json'
@@ -278,12 +300,8 @@ function Set-WipeSchedule($Config,[string]$Manager) {
     } elseif ($choice -notin @('next','resume') -or -not $plan) { return }
     Assert-WipePlan $plan $Config
     $time = [datetime]::ParseExact($plan.Time,'HH:mm',[cultureinfo]::InvariantCulture).TimeOfDay
-    $day = $now.Date.Add($time)
-    for ($i=0; $i -lt 732; $i++) {
-        if ($day -gt $now -and -not $zone.IsInvalidTime($day) -and (Test-WipeDay $plan $day)) { break }
-        $day = $day.AddDays(1)
-    }
-    Require ($i -lt 732) 'No valid date in two years.'
+    $day = Get-NextWipeTime $plan $now
+    Require ($null -ne $day) 'No valid date in two years.'
     Write-Host "Next eligible time $day $($zone.Id) | $root | $($plan.Scope) | interval $($plan.Days) days (0 means monthly)"
     if ($choice -eq 'next') { return }
     $phrase = "SCHEDULE $($plan.Scope) $($plan.Identity)"

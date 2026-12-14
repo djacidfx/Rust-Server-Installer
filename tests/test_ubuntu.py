@@ -1,4 +1,5 @@
-import contextlib
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 import contextlib
 import datetime
 import fcntl
@@ -8,9 +9,11 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -218,7 +221,7 @@ echo "Success! App '258550' fully installed."
                 with patch.object(sys.stdin, 'isatty', return_value=False):
                     r.support_prompt(True)
                 self.assertEqual(ask.call_count, 5)
-            support = 1 + [action for _, action, _ in r.MENU].index('Support WildCat Studio')
+            support = 1 + [entry[1] for entry in r.MENU].index('support')
             with patch('builtins.input', side_effect=[str(support), '']):
                 r.menu(self.c)
                 visit.assert_called_with(r.SUPPORT)
@@ -959,32 +962,589 @@ class TerminalInterface(unittest.TestCase):
         self.assertEqual(status, '[INFO] SteamCMD is working: 1 min 05 s elapsed')
         self.assertLess(len(r.wait_status(7200)), 80)
 
-    def test_dashboard_reads_the_installation_or_says_unknown(self):
-        config = {'hostname': 'Test', 'identity': 'rustserver', 'seed': '1', 'worldsize': '3000',
-                  'branch': 'stable', 'port': '28015', 'queryport': '28017', 'ip': '127.0.0.1'}
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            (root / 'game/steamapps').mkdir(parents=True)
-            (root / 'backups/20260102-030405-0123abcd').mkdir(parents=True)
-            (root / 'backups/.partial-20270102-030405-0123abcd').mkdir()
-            (root / 'secret').write_text('"buildid" "999"')
-            manifest = root / 'game/steamapps/appmanifest_258550.acf'
-            with patch.multiple(r, GAME=root / 'game', HOME=root, BACKUPS=root / 'backups',
-                                SETTINGS=root / 'settings.json', unit_state=lambda unit: 'inactive'):
-                manifest.write_text('"buildid"   "123456"')
-                shown = self.shown(lambda: r.dashboard(config))
-                for expected in ('inactive', '123456 (stable)', '2026-01-02 03:04', 'seed 1, size 3000', 'off'):
-                    self.assertIn(expected, shown)
-                manifest.unlink()
-                manifest.symlink_to(root / 'secret')
-                linked = self.shown(lambda: r.dashboard(config))
-                self.assertNotIn('999', linked)
-                self.assertIn('unknown', linked)
-
     def test_menu_entries_are_unique_and_grouped(self):
-        actions = [action for _, action, _ in r.MENU]
+        actions = [action for _, action, _, _ in r.MENU]
         self.assertEqual(len(actions), len(set(actions)))
-        groups = [group for group, _, _ in r.MENU]
+        groups = [group for group, _, _, _ in r.MENU]
+        self.assertEqual(list(dict.fromkeys(groups)), ['SERVER', 'ADMIN', 'MAINTENANCE', 'INFORMATION'])
         self.assertEqual(len(dict.fromkeys(groups)), sum(a != b for a, b in zip([None] + groups, groups)))
-        for wanted in ('start', 'stop', 'backup', 'restore', 'wipe', 'retention', 'resume-pruning', 'instances'):
+        for wanted in ('start', 'stop', 'backup', 'restore', 'wipe', 'retention', 'resume-pruning', 'instances',
+                       'cleanup', 'appearance', 'about', 'help', 'handbook', 'support'):
             self.assertIn(wanted, actions)
+
+    def test_beginner_view_hides_entries_but_keeps_their_numbers(self):
+        actions = [entry[1] for entry in r.MENU]
+        everything, beginner = r.menu_entries('all'), r.menu_entries('beginner')
+        self.assertEqual(everything, list(range(1, len(actions) + 1)))
+        self.assertEqual({actions[n - 1] for n in beginner}, set(r.COMMON))
+        self.assertLess(len(beginner), len(everything))
+        cleanup = actions.index('cleanup') + 1
+        self.assertIn(cleanup, r.menu_entries('beginner', 'earlier UPDATES'))
+        with patch.object(r, 'UI_PLAIN', True):
+            listed = '\n'.join(r.menu_lines(beginner))
+        self.assertIn(f'[{actions.index("wipes") + 1:2}] wipes', listed)
+        self.assertNotIn('cleanup', listed)
+
+    def test_menu_help_search_views_and_hidden_numbers(self):
+        config = {key: field[1] for key, field in r.FIELDS.items()}
+        hidden = [entry[1] for entry in r.MENU].index('snapshots') + 1
+        replies = [f'?{hidden}', '?', '/zzz', '/earlier', 'b', 'a', 'b', str(hidden), '0']
+        with patch('builtins.input', side_effect=replies), patch.object(r, 'dashboard') as summary, \
+                patch.object(r, 'run') as run, patch.object(r, 'prefs', return_value={
+                    'mode': 'auto', 'view': 'beginner', 'keys': 'off', 'quips': 'on'}):
+            shown = self.shown(lambda: r.menu(config))
+        self.assertIn('snapshots: List backups.', shown)
+        self.assertIn('Nothing matches zzz', shown)
+        self.assertIn('Main menu > List backups', shown)
+        run.assert_called_once_with('/usr/local/bin/rustctl', 'snapshots')
+        self.assertEqual(summary.call_count, 2)
+        self.assertNotIn('\x1b', shown)
+        for leave in ('', 'q'):
+            with patch('builtins.input', return_value=leave) as ask, patch.object(r, 'dashboard'):
+                self.shown(lambda: r.menu(config))
+            ask.assert_called_once()
+
+    def test_log_view_is_bounded_filtered_and_hides_secrets(self):
+        log = 'Saving complete\nrcon.password abc\nPlayer joined\n' + 'a' * 64 + ' Saving\n'
+        with patch.object(r, 'run', return_value=SimpleNamespace(stdout=log)) as run:
+            self.assertEqual(self.shown(lambda: r.show_log('saving')), 'Saving complete\n')
+            self.assertEqual(self.shown(r.show_log), 'Saving complete\nPlayer joined\n')
+        command = run.call_args.args
+        self.assertEqual(command[command.index('-n') + 1], '100')
+        self.assertNotIn('-f', command)
+
+    def test_modes_follow_the_saved_choice_and_survive_a_damaged_file(self):
+        defaults = {'mode': 'auto', 'view': 'beginner', 'keys': 'off', 'quips': 'on'}
+        with tempfile.TemporaryDirectory() as folder, patch.object(r, 'CONFIG', Path(folder)), \
+                patch.object(r, 'UI_PLAIN', False), patch.object(r, 'UI_ANSI', True):
+            path = Path(folder) / 'interface.json'
+            self.assertEqual(r.prefs(), defaults)
+            for damaged in ('{', '[]', '"plain"', '{"mode": 3, "view": []}', '[' * 60000):
+                path.write_text(damaged)
+                self.assertEqual(r.prefs(), defaults, damaged[:20])
+            path.unlink()
+            os.mkfifo(path)
+            self.assertEqual(r.prefs(), defaults)
+            path.unlink()
+            (Path(folder) / 'target').write_text('{"mode": "plain"}')
+            path.symlink_to(Path(folder) / 'target')
+            self.assertEqual(r.prefs(), defaults)
+            path.unlink()
+
+            def observed(tty=True, encoding='utf-8'):
+                stream = io.TextIOWrapper(io.BytesIO(), encoding=encoding)
+                stream.isatty = lambda: tty
+                with contextlib.redirect_stdout(stream):
+                    return r.mode()
+
+            self.assertEqual(observed(), 'enhanced')
+            self.assertEqual(observed(encoding='ascii'), 'classic')
+            self.assertEqual(observed(tty=False), 'plain')
+            path.write_text('{"mode": "enhanced", "quips": "off"}')
+            self.assertEqual(observed(encoding='ascii'), 'classic')
+            self.assertEqual(r.prefs(), dict(defaults, mode='enhanced', quips='off'))
+            path.write_text('{"mode": "plain"}')
+            self.assertEqual(observed(), 'plain')
+            with patch.object(r, 'UI_PLAIN', True):
+                path.write_text('{"mode": "enhanced"}')
+                self.assertEqual(observed(), 'plain')
+
+    def test_appearance_saves_numbered_answers(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(r, 'CONFIG', Path(folder)):
+            with patch('builtins.input', side_effect=['3', '2', '9', '']):
+                shown = self.shown(r.appearance)
+            path = Path(folder) / 'interface.json'
+            self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+            self.assertEqual(r.prefs(), {'mode': 'classic', 'view': 'all', 'keys': 'off', 'quips': 'on'})
+            self.assertIn('Not one of the numbers', shown)
+
+    def test_boxes_art_and_quips(self):
+        saved = {'mode': 'enhanced', 'view': 'beginner', 'keys': 'on', 'quips': 'on'}
+
+        def draw():
+            r.screen('WORLD WIPE', danger=True, art=r.WARNING_BOARD)
+
+        def terminal(call):
+            stream = io.TextIOWrapper(io.BytesIO(), encoding='utf-8', write_through=True)
+            stream.isatty = lambda: True
+            with contextlib.redirect_stdout(stream):
+                call()
+            return stream.buffer.getvalue().decode()
+
+        with patch.object(r, 'UI_PLAIN', False), patch.object(r, 'UI_NO_COLOUR', False), \
+                patch.object(r, 'UI_ANSI', True), patch.object(r, 'UI_TRUECOLOUR', False), \
+                patch.object(r, 'prefs', return_value=saved), \
+                patch.object(r.shutil, 'get_terminal_size', return_value=os.terminal_size((80, 30))):
+            enhanced = terminal(draw)
+            self.assertIn('┌', enhanced)
+            self.assertIn('38;5;', enhanced)
+            self.assertIn('WARNING', enhanced)
+            with patch.object(r, 'UI_TRUECOLOUR', True):
+                self.assertIn('38;2;224;82;82', terminal(draw))
+            saved['mode'] = 'classic'
+            classic = terminal(draw)
+            self.assertTrue(classic.isascii())
+            self.assertIn('+----', classic)
+            self.assertNotIn('38;', classic)
+            with patch.object(r.shutil, 'get_terminal_size', return_value=os.terminal_size((50, 30))):
+                self.assertNotIn('WARNING', terminal(draw))
+            with patch.object(r.secrets, 'choice', side_effect=lambda options: options[0]):
+                self.assertNotIn('download', terminal(r.quip).lower())
+                self.assertIn('Large download', terminal(lambda: r.quip(download=True)))
+            saved['quips'] = 'off'
+            self.assertEqual(terminal(r.quip), '')
+        for art in (r.BANNER, r.SUPPLY_CACHE, r.WORKBENCH, r.WARNING_BOARD):
+            self.assertLessEqual(len(art), 6)
+            self.assertTrue(''.join(art).isascii())
+
+    def test_arrow_keys_move_select_type_and_leave(self):
+        numbers = r.menu_entries('beginner')
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        stdin = SimpleNamespace(fileno=lambda: slave, isatty=lambda: True)
+        saved = {'mode': 'classic', 'view': 'beginner', 'keys': 'on', 'quips': 'on'}
+        real = r.tty.setcbreak
+
+        def press(keys):
+            # Keys are sent after the terminal is in character mode, so none are lost or line edited.
+            def cbreak(fd):
+                real(fd)
+                os.write(master, keys)
+
+            result = []
+            with patch.object(r.tty, 'setcbreak', cbreak):
+                self.shown(lambda: result.append(r.arrow_prompt(numbers, '> ')), tty=True)
+            return result[0]
+
+        before = r.termios.tcgetattr(slave)
+        with patch.object(sys, 'stdin', stdin), patch.object(r, 'prefs', return_value=saved), \
+                patch.object(r, 'UI_PLAIN', False), \
+                patch.object(r.shutil, 'get_terminal_size', return_value=os.terminal_size((80, 40))):
+            self.assertEqual(press(b'\x1b[B\x1b[B\x1b[A\r'), str(numbers[0]))
+            self.assertEqual(press(b'\r'), '')
+            self.assertEqual(press(b'\x1b[A\r'), str(numbers[-1]))
+            self.assertEqual(press(b'21\r'), '21')
+            self.assertEqual(press(b'?3\x7f4\r'), '?4')
+            self.assertEqual(press(b'\x1b'), '')
+            with self.assertRaises(EOFError):
+                press(b'\x04')
+            self.assertEqual(r.termios.tcgetattr(slave), before)
+            with patch.object(r.termios, 'tcgetattr', side_effect=r.termios.error):
+                self.assertIsNone(r.arrow_prompt(numbers, '> '))
+            saved['keys'] = 'off'
+            self.assertIsNone(r.arrow_prompt(numbers, '> '))
+        with patch.object(r, 'UI_PLAIN', True):
+            self.assertIsNone(r.arrow_prompt(numbers, '> '))
+
+    def test_a2s_answers_the_challenge_and_prefers_keyword_counts(self):
+        def reply(words):
+            head = b'\xff\xff\xff\xffI\x11Test\0Procedural Map\0rust\0Rust\0'
+            body = b'\0\0' + bytes([255, 255, 0]) + b'dl\0\x01' + b'2571\0'
+            flags = 0x80 | 0x10 | 0x20 if words else 0x80
+            extra = b'\x87\x6d' + (b'\0' * 8 + words + b'\0' if words else b'')
+            return head + body + bytes([flags]) + extra
+
+        def ask(answers):
+            server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            server.bind(('127.0.0.1', 0))
+            server.settimeout(5)
+            seen = []
+
+            def serve():
+                for answer in answers:
+                    data, peer = server.recvfrom(4096)
+                    seen.append(data)
+                    server.sendto(answer, peer)
+
+            worker = threading.Thread(target=serve)
+            worker.start()
+            try:
+                return r.a2s(str(server.getsockname()[1]), timeout=0.5), seen
+            finally:
+                worker.join()
+                server.close()
+
+        challenge = b'\xff\xff\xff\xffA\x01\x02\x03\x04'
+        counts, seen = ask([challenge, reply(b'mp500,cp312,qp0,born1')])
+        self.assertEqual(counts, (312, 500))
+        self.assertEqual(seen[1], seen[0] + b'\x01\x02\x03\x04')
+        self.assertEqual(ask([reply(b'')])[0], (255, 255))
+        self.assertIsNone(ask([b'\xff\xff\xff\xffI\x11broken'])[0])
+        self.assertIsNone(ask([b'nonsense'])[0])
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as silent:
+            silent.bind(('127.0.0.1', 0))
+            self.assertIsNone(r.a2s(silent.getsockname()[1], timeout=0.05))
+
+
+class Dashboard(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = root = Path(tmp.name).resolve()
+        self.c = {key: field[1] for key, field in r.FIELDS.items()}
+        (root / 'game/steamapps').mkdir(parents=True)
+        (root / 'backups/20260102-030405-0123abcd').mkdir(parents=True)
+        (root / 'backups/.partial-20270102-030405-0123abcd').mkdir()
+        (root / 'backups/20270102-030405-0123abcd').write_text('not a folder')
+        (root / 'game/steamapps/appmanifest_258550.acf').write_text('"buildid"   "123456"')
+        self.units = {r.UNIT: {'ActiveState': 'inactive', 'MainPID': '0'}}
+        self.sockets = ''
+        paths = patch.multiple(r, GAME=root / 'game', HOME=root, BACKUPS=root / 'backups',
+                               SETTINGS=root / 'settings.json', CONFIG=root, LOCK=root / 'lock',
+                               UI_PLAIN=True, a2s=lambda port: (7, 50),
+                               properties=lambda unit, *names: self.units.get(unit, {}))
+        paths.start()
+        self.addCleanup(paths.stop)
+        for target, name, value in (
+                (r.shutil, 'disk_usage', lambda path: SimpleNamespace(free=100 << 30)),
+                (r.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0, stdout=self.sockets))):
+            stub = patch.object(target, name, value)
+            stub.start()
+            self.addCleanup(stub.stop)
+
+    def rows(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            r.dashboard(self.c)
+        self.assertNotIn('\x1b', out.getvalue())
+        rows, label = {}, ''
+        for line in out.getvalue().splitlines():
+            label = line[2:19].strip() or label
+            rows[label] = (rows[label] + '; ' if label in rows else '') + line[19:]
+        return rows
+
+    def running(self, sockets_open):
+        self.units[r.UNIT] = {'ActiveState': 'active', 'MainPID': '42', 'MemoryCurrent': str(3 << 30),
+                              'CPUUsageNSec': str(3720 * 10**9), 'ActiveEnterTimestampMonotonic': '1'}
+        self.sockets = ('udp UNCONN 0 0 0.0.0.0:28015 0.0.0.0:* users:(("RustDedicated",pid=42,fd=3))'
+                        if sockets_open else '')
+
+    def test_stopped_installation(self):
+        rows = self.rows()
+        for label, value in (('State', 'Stopped'), ('Players', 'unavailable'), ('Uptime', 'not running'),
+                             ('Installed build', '123456 (stable)'), ('Update', 'not checked'),
+                             ('Framework', 'none (vanilla)'), ('Next scheduled', 'none'),
+                             ('Last backup', '2026-01-02 03:04 (verified when made)'),
+                             ('Maintenance', 'none running'), ('Warnings', 'none')):
+            self.assertEqual(rows[label], value, label)
+
+    def test_a_running_process_is_ready_only_with_its_game_port_open(self):
+        self.running(sockets_open=False)
+        rows = self.rows()
+        self.assertEqual((rows['State'], rows['Players']), ('Starting', '7 of 50'))
+        self.running(sockets_open=True)
+        rows = self.rows()
+        self.assertEqual((rows['State'], rows['Server memory']), ('Ready', '3.0 GiB'))
+        # The fake reports the same counter twice, so current use is nothing.
+        self.assertEqual(rows['Server CPU'], '0%')
+        self.sockets = self.sockets.replace('pid=42,', 'pid=421,')
+        self.assertEqual(self.rows()['State'], 'Starting')
+        with patch.object(r, 'a2s', return_value=None):
+            self.assertEqual(self.rows()['Players'], 'unavailable')
+
+    def test_unreadable_values_say_unknown(self):
+        with patch.object(r, 'properties', side_effect=OSError):
+            rows = self.rows()
+        for label in ('State', 'Players', 'Uptime', 'Server memory', 'Next scheduled'):
+            self.assertEqual(rows[label], 'unknown', label)
+        self.running(sockets_open=True)
+        self.units[r.UNIT].update(MemoryCurrent='[not set]', ActiveEnterTimestampMonotonic='0')
+        rows = self.rows()
+        self.assertEqual((rows['Server memory'], rows['Uptime']), ('unknown', 'unknown'))
+
+    def test_links_made_by_the_game_account_are_not_followed(self):
+        outside = self.root / 'outside'
+        (outside / 'steamapps').mkdir(parents=True)
+        (outside / '20250505-050505-0123abcd').mkdir()
+        (outside / 'oxide').mkdir()
+        (outside / 'steamapps/appmanifest_258550.acf').write_text('"buildid" "999"')
+        (outside / 'appmanifest_258550.acf').write_text('"buildid" "999"')
+        for name in ('game/steamapps/appmanifest_258550.acf', 'game/steamapps', 'game', 'backups'):
+            path = self.root / name
+            saved = path.with_name(path.name + '.real')
+            path.rename(saved)
+            path.symlink_to({'game': outside, 'backups': outside, 'game/steamapps': outside / 'steamapps'}
+                            .get(name, outside / 'appmanifest_258550.acf'))
+            rows = self.rows()
+            self.assertNotIn('999', str(rows), name)
+            self.assertNotIn('oxide', str(rows), name)
+            self.assertNotIn('2025-05-05', str(rows), name)
+            self.assertEqual(rows['Last backup' if name == 'backups' else 'Installed build'], 'unknown', name)
+            path.unlink()
+            saved.rename(path)
+
+    def test_update_check_is_kept_and_compared_with_the_installed_build(self):
+        data = b'"public" { "buildid" "123999" }'
+        with patch.object(r, 'run', return_value=SimpleNamespace(stdout=data)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            r.check_build(self.c)
+        self.assertRegex(self.rows()['Update'], r'^build 123999 available \(checked \d{4}-')
+        (self.root / 'game/steamapps/appmanifest_258550.acf').write_text('"buildid" "123999"')
+        self.assertRegex(self.rows()['Update'], '^up to date')
+        for damaged in ('{', '{"latest": "\\u001b[2J", "time": 1}', '{"latest": "1", "time": 1e999}'):
+            (self.root / 'update-check.json').write_text(damaged)
+            self.assertEqual(self.rows()['Update'], 'unknown', damaged)
+
+    def test_only_enabled_timers_are_reported_as_scheduled(self):
+        plan = dict(first='2026-01-31', days=7, last='', enabled=True, time='03:15', scope='map',
+                    restart=False, zone='UTC', server=['rustserver', '1337', '3500', 'stable'])
+        (self.root / 'wipe.json').write_text(json.dumps(plan))
+        self.assertEqual(self.rows()['Next scheduled'], 'no wipe: a plan is saved but its timer is not enabled')
+        on = {'UnitFileState': 'enabled', 'ActiveState': 'active', 'NextElapseUSecRealtime': 'tomorrow'}
+        self.units[r.BACKUP_UNIT + '.timer'] = on
+        self.units[r.WIPE_UNIT + '.timer'] = dict(on, UnitFileState='disabled')
+        self.assertNotIn('map wipe', self.rows()['Next scheduled'])
+        self.units[r.WIPE_UNIT + '.timer'] = on
+        self.assertRegex(self.rows()['Next scheduled'], '^daily backup tomorrow; map wipe 20')
+
+    def test_warnings_and_maintenance(self):
+        (self.root / 'unclean-run').touch()
+        (self.root / 'retention').write_text('3')
+        copy = self.root / '.retained-0123456789abcdef'
+        copy.mkdir()
+        (copy / 'data').write_bytes(b'x' * (3 << 20))
+        (copy / 'link').symlink_to('/usr')
+        with (self.root / 'lock').open('w') as lock, \
+                patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=1 << 30)):
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            rows = self.rows()
+        self.assertEqual(rows['Maintenance'], 'another management operation is running')
+        for words in ('less than 20 GiB', 'did not end with a verified save', 'cleanup of old backups is paused',
+                      '1 old version copies kept'):
+            self.assertIn(words, rows['Warnings'])
+        self.running(sockets_open=True)
+        self.assertNotIn('verified save', self.rows()['Warnings'])
+
+    def test_completion_screen_reports_checked_facts(self):
+        self.c['owner'] = '76561198000000001'
+        cfg = self.root / 'game/server/rustserver/cfg'
+        cfg.mkdir(parents=True)
+        (self.root / 'settings.json').write_text(json.dumps(self.c))
+        shutil.copy('/bin/true', self.root / 'game/RustDedicated')
+        self.units[r.UNIT]['UnitFileState'] = 'disabled'
+
+        def shown():
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                r.completion(self.c)
+            return out.getvalue()
+
+        text = shown()
+        self.assertRegex(text, 'Server program +present')
+        self.assertRegex(text, 'Owner +unknown')
+        self.assertRegex(text, 'Start at boot +disabled')
+        self.assertIn('not ready until sudo rustctl status reports Ready', text)
+        (cfg / 'users.cfg').write_text('ownerid 76561198000000001 "" ""\n')
+        self.running(sockets_open=True)
+        text = shown()
+        self.assertRegex(text, 'Owner +added')
+        self.assertRegex(text, 'Server state +Ready')
+        self.assertNotIn('not ready until', text)
+
+
+class Additions(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = home = Path(tmp.name).resolve()
+        self.c = {key: field[1] for key, field in r.FIELDS.items()}
+        paths = patch.multiple(r, HOME=home, GAME=home / 'game', BACKUPS=home / 'backups',
+                               SETTINGS=home / 'settings.json', CONFIG=home, LOCK=home / 'lock')
+        paths.start()
+        self.addCleanup(paths.stop)
+        quiet = contextlib.redirect_stdout(io.StringIO())
+        self.output = quiet.__enter__()
+        self.addCleanup(quiet.__exit__, None, None, None)
+
+    def test_cleanup_removes_only_old_version_copies_after_confirmation(self):
+        outside = self.home / 'outside'
+        old = [self.home / '.retained-0123456789abcdef', self.home / '.retained-fedcba9876543210']
+        kept = [outside, self.home / 'previous', self.home / 'backups', self.home / 'game',
+                self.home / '.version-abc', self.home / '.retained-short']
+        for folder in old + kept:
+            folder.mkdir()
+            (folder / 'file').write_text('data')
+        (self.home / '.retained-aaaaaaaaaaaaaaaa').symlink_to(outside)
+        (old[0] / 'link').symlink_to(outside)
+        with patch('builtins.input', return_value='yes'), self.assertRaises(ValueError):
+            r.cleanup('rustserver')
+        self.assertTrue(all(folder.exists() for folder in old + kept))
+        with patch('builtins.input', return_value='CLEANUP rustserver'):
+            r.cleanup('rustserver')
+        self.assertFalse(any(folder.exists() for folder in old))
+        self.assertTrue(all((folder / 'file').exists() for folder in kept))
+        for shown in (str(old[0]), str(old[1]), 'MiB'):
+            self.assertIn(shown, self.output.getvalue())
+        with patch('builtins.input') as ask:
+            r.cleanup('rustserver')
+        ask.assert_not_called()
+        stopped = self.home / '.version-ab12cd34'
+        stopped.mkdir()
+        (self.home / 'previous').rename(self.home / 'moved')
+        with patch('builtins.input', return_value='CLEANUP rustserver'), \
+                self.assertRaisesRegex(ValueError, 'previous is missing'):
+            r.cleanup('rustserver')
+        self.assertTrue(stopped.exists())
+        (self.home / 'moved').rename(self.home / 'previous')
+        with patch('builtins.input', return_value='CLEANUP rustserver'):
+            r.cleanup('rustserver')
+        self.assertFalse(stopped.exists())
+
+    def test_start_says_plainly_that_the_server_is_already_running(self):
+        with patch.object(r, 'unit_state', return_value='active'), patch.object(r, 'available') as ports, \
+                patch.object(r, 'run') as run, self.assertRaisesRegex(ValueError, 'already running'):
+            r.control('start', self.c)
+        ports.assert_not_called()
+        run.assert_not_called()
+
+    def test_cleanup_needs_root_a_stopped_server_and_the_control_lock(self):
+        (self.home / 'settings.json').write_text(json.dumps(self.c))
+        with patch.object(r, 'select'), patch.dict(os.environ), patch.object(r, 'offline') as work:
+            with patch.object(os, 'getuid', return_value=1000), self.assertRaisesRegex(ValueError, 'sudo'):
+                r.main('cleanup')
+            with patch.object(os, 'getuid', return_value=0), \
+                    patch.object(r, 'run', return_value=SimpleNamespace(stdout='active\n')), \
+                    self.assertRaisesRegex(ValueError, 'Stop the service'):
+                r.main('cleanup')
+            work.assert_not_called()
+            with patch.object(os, 'getuid', return_value=0), \
+                    patch.object(r, 'run', return_value=SimpleNamespace(stdout='inactive\n')):
+                r.main('cleanup')
+                work.assert_called_once()
+                with (self.home / 'lock').open('a') as held:
+                    fcntl.flock(held, fcntl.LOCK_EX)
+                    with self.assertRaises(BlockingIOError):
+                        r.main('cleanup')
+
+    def test_quick_start_follows_measured_memory_and_advanced_entry_wins(self):
+        def settings(ram, replies):
+            dest = self.home / 'output'
+            with patch.object(r, 'HOME', self.home / 'new'), patch.object(r, 'measured_ram', return_value=ram), \
+                    patch.object(r, 'available'), patch.object(r, 'conflicts'), \
+                    patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=1 << 40)), \
+                    patch.object(r.socket, 'create_connection'), patch.object(r, 'opt_in', return_value=False), \
+                    patch.object(sys.stdin, 'isatty', return_value=False), \
+                    patch('builtins.input', side_effect=replies):
+                r.wizard(dest)
+            saved = json.loads(dest.read_text())
+            return saved['worldsize'], saved['maxplayers']
+
+        self.assertEqual(settings(11.6, ['', '', '', 'INSTALL']), ('3000', '25'))
+        self.assertIn('Measured 11.6 GiB RAM', self.output.getvalue())
+        self.assertIn('not a performance guarantee', self.output.getvalue())
+        self.assertEqual(settings(12.0, ['', '', '', 'INSTALL']), ('3500', '50'))
+        answers = {'worldsize': '4000', 'maxplayers': '100'}
+        replies = ['y'] + [answers.get(key, '') for key in r.FIELDS] + ['INSTALL']
+        self.assertEqual(settings(8.0, replies), ('4000', '100'))
+
+    def test_wipe_wizard_asks_again_for_an_unknown_time_zone(self):
+        replies = ['new', 'weekly', datetime.datetime.now(r.ZoneInfo('Europe/London')).date().isoformat(), '00:00', 'Europe/Lodnon', 'Europe/London',
+                   'map', 'no', '']
+        with patch('builtins.input', side_effect=replies) as ask, patch.object(r, 'run') as run:
+            r.wipe_menu(self.c)
+        self.assertIn('Unknown time zone', self.output.getvalue())
+        self.assertIn("'zone': 'Europe/London'", self.output.getvalue())
+        self.assertIn('SCHEDULE map', ask.call_args.args[0])
+        run.assert_not_called()
+
+    def test_about_states_the_licence(self):
+        (self.home / 'LICENSE').write_text('GPL')
+        r.about()
+        text = self.output.getvalue()
+        for words in (r.PRODUCT, 'Copyright (C) 2026 WildCat Studio', 'GPL-3.0-only', 'no warranty',
+                      str(self.home / 'LICENSE'), 'THIRD_PARTY.md:', r.SITE, 'unlock nothing'):
+            self.assertIn(words, text)
+
+
+@unittest.skipIf(os.getuid() == 0, 'Never run the installer from tests as root.')
+class UnfinishedInstall(unittest.TestCase):
+    """The real installer script, moved into a temporary tree with every system command replaced."""
+
+    STUBS = """
+getent() { if [[ $1 == passwd && -f $BASE/account ]]; then cat "$BASE/account"; else return 2; fi; }
+apt-get() { echo "apt-get $*" >>"$BASE/calls"; }
+dpkg() { :; }
+apt-cache() { echo 'Package: steamcmd'; }
+systemctl() { echo "systemctl $*" >>"$BASE/calls"; }
+systemd-analyze() { :; }
+useradd() { echo useradd >>"$BASE/calls"; }
+flock() { :; }
+"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = base = Path(tmp.name).resolve()
+        script = (ROOT / 'ubuntu-install.sh').read_text()
+        for old, new in (('export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C\n',
+                          f'export LC_ALL=C\nBASE={base}\n' + self.STUBS),
+                         ('(( EUID ))', '(( 0 ))'), ('/etc/os-release', f'{base}/os-release'),
+                         ('! -d /run/systemd/system', '1 == 0'), ('/run/', f'{base}/'),
+                         ('test -x /usr/games/steamcmd', 'true'), ('/etc/', f'{base}/etc/'),
+                         ('/opt/', f'{base}/opt/'), ('/usr/local/bin/', f'{base}/bin/')):
+            script = script.replace(old, new)
+        package = base / 'package'
+        shutil.copytree(ROOT / 'ubuntu', package / 'ubuntu')
+        (package / 'ubuntu-install.sh').write_text(script)
+        (package / 'ubuntu/rustctl.py').write_text(f'#!/bin/sh\necho "rustctl $*" >>{base}/calls\n')
+        (package / 'LICENSE').write_text('GPL')
+        for folder in ('etc/rust-dedicated', 'etc/systemd/system', 'opt/rustserver/game', 'bin'):
+            (base / folder).mkdir(parents=True)
+        (base / 'os-release').write_text('ID=ubuntu\n')
+        (base / 'account').write_text(f'rustserver:x:999:999::{base}/opt/rustserver:/usr/sbin/nologin\n')
+        (base / 'etc/rust-dedicated/settings.json').write_text('{"saved": true}')
+        shutil.copy(package / 'ubuntu/rustctl.py', base / 'bin/rustctl')
+        (base / 'bin/rustctl').chmod(0o755)
+        shutil.copy(package / 'ubuntu/rust-dedicated.service', base / 'etc/systemd/system')
+
+    def install(self, answer):
+        (self.base / 'calls').write_text('')
+        result = subprocess.run(['bash', str(self.base / 'package/ubuntu-install.sh')], input=answer,
+                                capture_output=True, text=True)
+        return result.returncode, result.stdout + result.stderr, (self.base / 'calls').read_text()
+
+    def test_typed_confirmation_finishes_with_repeatable_steps_only(self):
+        code, out, calls = self.install('yes\n')
+        self.assertEqual((code, calls), (1, ''), out)
+        self.assertIn('Nothing changed', out)
+        code, out, calls = self.install('FINISH\n')
+        self.assertEqual(code, 0, out)
+        self.assertLess(calls.index('rustctl download'), calls.index('rustctl installed'))
+        self.assertNotIn('useradd', calls)
+        for number in (1, 2, 3):
+            self.assertRegex(out, rf'Stage {number} of 3 done: .* \(\d+ s\)')
+        self.assertEqual((self.base / 'etc/rust-dedicated/settings.json').read_text(), '{"saved": true}')
+        self.assertTrue((self.base / 'etc/rust-dedicated/LICENSE').is_file())
+
+    def test_a_failed_stage_is_named(self):
+        (self.base / 'bin/rustctl').write_text('#!/bin/sh\nexit 1\n')
+        (self.base / 'package/ubuntu/rustctl.py').write_text('#!/bin/sh\nexit 1\n')
+        code, out, _ = self.install('FINISH\n')
+        self.assertNotEqual(code, 0)
+        self.assertIn('Stage 3 of 3 failed: Download', out)
+        self.assertNotIn('Stage 3 of 3 done', out)
+
+    def test_anything_else_is_still_preserved(self):
+        def refused():
+            code, out, calls = self.install('FINISH\n')
+            self.assertEqual((code, calls), (1, ''), out)
+            self.assertIn('Preserving', out)
+
+        for marker in ('opt/rustserver/configured', 'opt/rustserver/game/server'):
+            (self.base / marker).touch()
+            refused()
+            (self.base / marker).unlink()
+        account = (self.base / 'account').read_text()
+        (self.base / 'account').write_text(account.replace('nologin', 'bash'))
+        refused()
+        (self.base / 'account').write_text(account)
+        unit = self.base / 'etc/systemd/system/rust-dedicated.service'
+        original = unit.read_text()
+        unit.write_text('changed')
+        refused()
+        unit.write_text(original)
+        (self.base / 'etc/systemd/system/rust-wipe.service').write_text('changed')
+        code, out, calls = self.install('FINISH\n')
+        self.assertEqual((code, calls), (1, ''), out)
+        self.assertIn('Preserving changed', out)

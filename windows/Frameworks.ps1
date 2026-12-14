@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 # Oxide/uMod and Carbon from their official GitHub releases, and custom map checks.
 # The digest is the one GitHub records for the release asset. It detects a damaged or
 # substituted download. It is not a publisher signature.

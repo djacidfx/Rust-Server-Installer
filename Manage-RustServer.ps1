@@ -1,8 +1,10 @@
 #Requires -Version 5.1
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup')]
     [string]$Action = 'menu',
     [string]$Scope,
     [string]$Role,
@@ -61,14 +63,29 @@ if ($Action -eq 'menu') {
     Show-Management $InstallRoot $PSCommandPath
     return
 }
+if ($Action -eq 'about') { Show-About $PSScriptRoot; return }
+if ($Action -eq 'appearance') { Set-UiAppearance; return }
 if ($Action -eq 'logs') {
     Assert-Private $logFile
+    $hidden = 'password|[a-f0-9]{64}'
+    # From the menu, show recent lines and come back: Ctrl+C would close the whole menu.
+    if ($env:WILDCAT_FROM_MENU) {
+        $word = ([string](Read-Host 'Search word, or Enter for the latest lines')).Trim()
+        $lines = @(Get-Content -LiteralPath $logFile | Where-Object { $_ -notmatch $hidden -and
+            (-not $word -or $_.IndexOf($word,[StringComparison]::OrdinalIgnoreCase) -ge 0) } | Select-Object -Last 100)
+        if ($lines.Count) { $lines } else { Write-Host 'No matching lines.' }
+        return
+    }
     Get-Content -LiteralPath $logFile -Tail 100 -Wait | ForEach-Object {
-        if ($_ -notmatch 'password|[a-f0-9]{64}') { $_ }
+        if ($_ -notmatch $hidden) { $_ }
     }
     return
 }
-$lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
+# A status screen may be looking at the lock at this instant, so try a few times.
+for ($attempt = 1; ; $attempt++) {
+    try { $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None'); break }
+    catch [IO.IOException] { if ($attempt -ge 5) { throw 'Another management operation is running for this server.' }; Start-Sleep -Milliseconds 200 }
+}
 try {
     Require ((Get-Content -Raw -LiteralPath $secret) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Check private server.cfg.'
     if ($Action -notin @('upgrade','status','snapshots','verify','admins','check','list','diagnose')) {
@@ -109,6 +126,7 @@ try {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
             Show-Screen 'WORLD WIPE' -Danger
             Write-Danger 'Players lose what this wipe resets. A verified backup is made before anything changes.'
+            Show-Art 'warning'
             Write-Host "$($c.Hostname) | $($c.Identity) | $InstallRoot"
             if (-not $Scope) { $Scope = Read-Host 'Reset map, blueprints or both' }
             Reset-World $c $identityDir $InstallRoot $Scope
@@ -137,7 +155,7 @@ try {
         }
         'backup' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
-            Show-Screen 'BACKUP'
+            Show-Screen 'BACKUP' -Art 'cache'
             New-IdentityBackup $InstallRoot $identityDir
             if (-not (Test-Path -LiteralPath (Get-SessionMarker $InstallRoot))) {
                 Remove-OldSnapshots (Join-Path $InstallRoot 'backups') $c.BackupKeep
@@ -149,7 +167,7 @@ try {
         }
         'restore' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
-            Show-Screen 'RESTORE A BACKUP' -Danger
+            Show-Screen 'RESTORE A BACKUP' -Danger -Art 'cache'
             Write-Danger 'The current world, settings and admin list are replaced by the chosen backup.'
             Write-Host "$($c.Hostname) | $($c.Identity) | $InstallRoot"
             if (-not $Snapshot) {
@@ -158,15 +176,16 @@ try {
             }
             Restore-Snapshot $identityDir (Join-Path $InstallRoot 'backups') $Snapshot $c.Identity
         }
-        'update' { Show-Screen 'UPDATE'; Switch-Game $InstallRoot $c 'UPDATE' }
+        'update' { Show-Screen 'UPDATE' -Art 'bench'; Switch-Game $InstallRoot $c 'UPDATE' }
+        'cleanup' { Show-Screen 'OLD VERSION COPIES' -Danger -Art 'bench'; Remove-OldVersionCopies $InstallRoot $c.Identity }
         'framework' {
             if (-not $Framework) { $Framework = Read-Host "Installed: $(Get-InstalledFramework $gameDir). Choose none, oxide or carbon" }
             Switch-Game $InstallRoot $c 'UPDATE' $Framework
         }
         'map' { Set-CustomMap $c $cfgPath $InstallRoot }
-        'diagnose' { Show-Diagnostics $c (Get-ServerProcess) $exe }
+        'diagnose' { Show-Screen 'NETWORK REPORT' -Art 'tower'; Show-Diagnostics $c (Get-ServerProcess) $exe }
         'rollback' {
-            Show-Screen 'ROLLBACK' -Danger
+            Show-Screen 'ROLLBACK' -Danger -Art 'bench'
             Write-Danger 'Saves return to their state at the previous installation.'
             Switch-Game $InstallRoot $c 'ROLLBACK'
         }
