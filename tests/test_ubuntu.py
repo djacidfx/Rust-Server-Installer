@@ -229,7 +229,7 @@ echo "Success! App '258550' fully installed."
                     r.support_prompt(True)
                 self.assertEqual(ask.call_count, 5)
             support = 1 + [entry[1] for entry in r.MENU].index('support')
-            with patch('builtins.input', side_effect=[str(support), '']):
+            with patch('builtins.input', side_effect=[str(support), '', '']):
                 r.menu(self.c)
                 visit.assert_called_with(r.SUPPORT)
 
@@ -958,6 +958,36 @@ echo "Success! App '258550' fully installed."
                 r.subprocess, 'run', return_value=SimpleNamespace(returncode=0 if active else 3)):
             r.control('stop', self.configs['second'])
 
+    def test_automatic_restarts_back_up_once_an_hour_and_keep_free_space(self):
+        self.keep('3')
+        r.SETTINGS.with_name('backup-before-start').touch()
+        r.record_launch()
+        record = r.HOME / 'restart-backup'
+        with patch.object(r, 'automatic_restart', return_value=True):
+            before = len(self.snapshots())
+            for _ in range(4):
+                self.launch()
+            self.assertEqual(len(self.snapshots()), before + 1)
+            self.assertIn('less than an hour ago', self.output.getvalue())
+            os.utime(record, (time.time() - 7200,) * 2)
+            self.launch()
+            self.assertEqual(len(self.snapshots()), before + 2)
+            os.utime(record, (time.time() - 7200,) * 2)
+            with patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=19 << 30)):
+                self.launch()
+            self.assertEqual(len(self.snapshots()), before + 2)
+            self.assertIn('less than 20 GiB would stay free', self.output.getvalue())
+        # A start someone asked for is backed up as before.
+        self.launch()
+        self.assertEqual(len(self.snapshots()), before + 3)
+
+    def test_automatic_restart_is_read_from_systemd(self):
+        for shown, expected in (({'NRestarts': '2'}, True), ({'NRestarts': '0'}, False), ({}, False)):
+            with patch.object(r, 'properties', return_value=shown):
+                self.assertEqual(r.automatic_restart(), expected)
+        with patch.object(r, 'properties', side_effect=ValueError('no service manager')):
+            self.assertFalse(r.automatic_restart())
+
     def test_crash_restarts_never_prune(self):
         original = self.crashed_history()
         r.record_launch()
@@ -1048,6 +1078,26 @@ class TerminalInterface(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             call()
         return out.getvalue()
+
+    def test_long_status_values_wrap_on_a_narrow_terminal(self):
+        value = 'daily backup Tue 2026-12-15 04:00:00; map wipe 2027-01-07 19:00 UTC; automatic updates from 05:00 UTC'
+        with patch.object(r.shutil, 'get_terminal_size', return_value=os.terminal_size((60, 30))):
+            shown = self.shown(lambda: r.dashboard_row('Next scheduled', value), tty=True).splitlines()
+            self.assertEqual(self.shown(lambda: r.dashboard_row('Next scheduled', value)), f'  Next scheduled   {value}\n')
+        self.assertGreater(len(shown), 1)
+        self.assertTrue(all(len(line) < 60 for line in shown), shown)
+        self.assertTrue(all(line.startswith(' ' * 19) for line in shown[1:]), shown)
+        self.assertEqual(' '.join(line[19:] for line in shown), value)
+
+    def test_a_result_is_held_before_the_status_is_drawn_again(self):
+        config = {key: field[1] for key, field in r.FIELDS.items()}
+        number = str(1 + [entry[1] for entry in r.MENU].index('snapshots'))
+        saved = {'mode': 'plain', 'view': 'beginner', 'keys': 'off', 'quips': 'off'}
+        with patch('builtins.input', side_effect=[number, '', '0']) as ask, patch.object(r, 'dashboard'), \
+                patch.object(r, 'run'), patch.object(r, 'prefs', return_value=saved), \
+                patch.object(sys.stdin, 'isatty', return_value=True):
+            self.shown(lambda: r.menu(config), tty=True)
+        self.assertEqual(ask.call_args_list[1].args, ('Press Enter to return to the menu. ',))
 
     def test_plain_output_has_no_art_or_escape_codes(self):
         def everything():

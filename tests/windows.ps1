@@ -332,6 +332,7 @@ Write-Host 'Simulated SteamCMD stable, staging, failure and executable checks pa
 & {
     . "$PSScriptRoot/../windows/Interface.ps1"
     $calls = [Collections.Generic.List[string]]::new()
+    function Test-UiHold { $false }
     function Read-Host { param($Prompt) $responses.Dequeue() }
     function Open-StudioPage { param([switch]$Website) $calls.Add($(if ($Website) { $StudioSite } else { $SupportSite })) }
     $responses = [Collections.Queue]::new()
@@ -2564,6 +2565,7 @@ Write-Host 'Uninstall, rename, clone, archive, doctor and support report checks 
     . "$PSScriptRoot/../windows/Common.ps1"
     . "$PSScriptRoot/../windows/Interface.ps1"
     function Show-Banner {}
+    function Test-UiHold { $false }
     $base = Join-Path ([IO.Path]::GetTempPath()) ('Menu ' + [guid]::NewGuid())
     $names = @(Get-MenuItems | ForEach-Object Name)
     try {
@@ -2582,6 +2584,17 @@ Write-Host 'Uninstall, rename, clone, archive, doctor and support report checks 
     } finally { Remove-Item -LiteralPath $base -Recurse -Force }
 }
 Write-Host 'Menu leaving check passed.'
+
+& {
+    . "$PSScriptRoot/../windows/Theme.ps1"
+    $text = 'Crash restart is on but nothing is watching. Restart the server, or turn crash-restart off and on.'
+    $lines = @(Split-UiText $text 40)
+    Require ($lines.Count -gt 1 -and -not @($lines | Where-Object Length -gt 40).Count) 'Text was not wrapped to the width.'
+    Require (($lines -join ' ') -ceq $text) 'Wrapping changed the words.'
+    Require ((@(Split-UiText ('x' * 45) 20) -join '') -ceq ('x' * 45)) 'A long word was lost.'
+    Require (@(Split-UiText '' 20).Count -eq 1) 'An empty value printed no row.'
+}
+Write-Host 'Narrow terminal wrapping check passed.'
 
 # Notifications: the address is never readable in files, output or the support report, and sending never fails.
 & {

@@ -67,6 +67,26 @@ function Get-UiMode {
 
 function Test-UiPlain { return (Get-UiMode) -eq 'plain' }
 
+# Waiting for Enter only makes sense when a person is there to read the screen.
+function Test-UiHold {
+    try { return -not ((Test-UiRedirected) -or [Console]::IsInputRedirected) } catch { return $false }
+}
+
+# Words are never split unless one is longer than the line.
+function Split-UiText([string]$Text,[int]$Width) {
+    $line = ''
+    foreach ($word in ($Text -split ' ')) {
+        while ($word.Length -gt $Width) {
+            if ($line) { $line; $line = '' }
+            $word.Substring(0,$Width); $word = $word.Substring($Width)
+        }
+        if (-not $line) { $line = $word }
+        elseif ($line.Length + 1 + $word.Length -le $Width) { $line = "$line $word" }
+        else { $line; $line = $word }
+    }
+    $line
+}
+
 function Get-UiWidth {
     try { $width = [Console]::WindowWidth } catch { $width = 0 }
     if ($width -lt 20) { return 80 }
@@ -151,7 +171,6 @@ function Show-Screen([string]$Title,[switch]$Danger,[string]$Art) {
     Write-Ui $rule $role
     Write-Ui "  $Title" $role
     Write-Ui $rule $role
-    if ($env:WILDCAT_FROM_MENU) { Write-Ui "  Main menu > $Title" 'quiet' }
     Show-Art $Art
 }
 

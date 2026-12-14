@@ -30,6 +30,7 @@ import sys
 import tarfile
 import tempfile
 import termios
+import textwrap
 import threading
 import time
 import tty
@@ -56,7 +57,8 @@ FIRST_UNITS = ('rust-dedicated.service', 'rust-offline-backup.service', 'rust-of
                'rust-auto-update.service', 'rust-auto-update.timer', 'rust-alert.service')
 # Everything else found directly in a server folder is kept by uninstall, not deleted.
 PROGRAM_ENTRIES = {'game', 'previous', 'configured', 'install.log', 'unclean-run', 'update-check.json', '.lock',
-                   '.steam', '.local', '.cache', '.config', 'Steam', '.bashrc', '.profile', '.bash_logout', 'backup-failed'}
+                   '.steam', '.local', '.cache', '.config', 'Steam', '.bashrc', '.profile', '.bash_logout', 'backup-failed',
+                   'restart-backup'}
 ADDONS = ('oxide', 'carbon', 'HarmonyMods', 'HarmonyConfig', 'kept-extensions')
 # These change which servers exist, so they name their target and may remove it.
 MANAGE = ('uninstall', 'rename', 'clone', 'archive')
@@ -85,6 +87,7 @@ INSTANCE_NAME = r'[a-z](?:[a-z0-9-]{0,22}[a-z0-9])?'
 RESERVED_NAMES = r'default|rustserver|con|prn|aux|nul|com[0-9]|lpt[0-9]'
 SNAPSHOT = r'[0-9]{8}-[0-9]{6}-[a-f0-9]{8}'
 SNAPSHOT_FILES = {'manifest.json', 'settings.json', 'plugins.json', 'plugins.d'}
+RESTART_BACKUP_SECONDS = 3600
 KEEP_MINIMUM = 3
 SECRET_WARNING = ('Snapshots contain private credentials, administrator roles and player data. '
                   'Keep every copy on storage only you control.')
@@ -483,6 +486,15 @@ def installed_build():
         return re.search(r'"buildid"\s+"([0-9]+)"', small_text('appmanifest_258550.acf', fd))[1]
 
 
+def dashboard_row(label, value, role=None):
+    """One status line. On a terminal a long value wraps under its own column, not under the label."""
+    lines = [value]
+    if sys.stdout.isatty():
+        lines = textwrap.wrap(value, max(20, shutil.get_terminal_size().columns - 20)) or ['']
+    for number, line in enumerate(lines):
+        print(f'  {"" if number else label:<17}{paint(line, role)}')
+
+
 def dashboard(c):
     # Every value is read from this installation when shown. Anything unreadable says unknown.
     state, info = known(lambda: server_state(c)) or (None, {})
@@ -618,10 +630,9 @@ def dashboard(c):
     for label, read in rows:
         value = str(known(read) or 'unknown')
         role = {'Ready': 'good', 'Starting': 'heading', 'Stopped (service failed)': 'danger'}.get(value)
-        print(f'  {label:<17}{paint(value, role) if label == "State" else value}')
+        dashboard_row(label, value, role if label == 'State' else None)
     for index, warning in enumerate(warnings() or ['none']):
-        label = '' if index else 'Warnings'
-        print(f'  {label:<17}{paint(warning, None if warning == "none" else "danger")}')
+        dashboard_row('' if index else 'Warnings', warning, None if warning == 'none' else 'danger')
 
 
 def menu_entries(view, word=''):
@@ -1009,9 +1020,14 @@ def welcome():
 
 def menu(c):
     banner()
-    view, word, refresh, listing = prefs()['view'], '', True, True
+    view, word, refresh, listing, ran = prefs()['view'], '', True, True, False
     while True:
         if refresh:
+            # The status summary would push the result of the last action off the screen.
+            if ran and sys.stdin.isatty() and sys.stdout.isatty():
+                with contextlib.suppress(EOFError):
+                    input('Press Enter to return to the menu. ')
+            ran = False
             print(PRODUCT, '|', GAME)
             print(paint('Main menu', 'heading'))
             dashboard(c)
@@ -1050,7 +1066,7 @@ def menu(c):
             if choice.startswith('?'):
                 say('INFO', f'{action}: {text}.', 'info')
                 continue
-            refresh = True
+            refresh, ran = True, True
             print(f'\nMain menu > {title}')
             args = []
             if action == 'support':
@@ -1072,6 +1088,7 @@ def menu(c):
             if action == 'logs':
                 show_log(input('Show only lines containing (Enter for all): ').strip())
                 input('Press Enter to return to the menu. ')
+                ran = False
                 continue
             if action == 'restore' and os.path.lexists(HOME / RESTORE_JOURNAL):
                 args = ['undo']
@@ -1343,6 +1360,34 @@ def add_admin(cfg, role, steam):
     os.replace(out.name, users)
 
 
+def automatic_restart():
+    """Whether systemd is starting the server again by itself, rather than someone asking for a start."""
+    try:
+        return int(properties(UNIT, 'NRestarts').get('NRestarts') or 0) > 0
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+
+
+def restart_backup(identity):
+    """The backup before an automatic restart. A server that keeps failing must not fill the disk with copies:
+    none is made while one from the last hour exists, or when less than 20 GiB would stay free."""
+    record = HOME / 'restart-backup'
+    with contextlib.suppress(OSError, ValueError):
+        earlier = small_text(record).strip()
+        if (re.fullmatch(SNAPSHOT, earlier) and (BACKUPS / earlier / 'manifest.json').is_file()
+                and 0 <= time.time() - record.stat().st_mtime < RESTART_BACKUP_SECONDS):
+            print('No new backup before this restart:', earlier, 'was made less than an hour ago.')
+            return None
+    live = GAME / 'server' / identity
+    size = sum(path.stat().st_size for path in live.rglob('*') if path.is_file())
+    if shutil.disk_usage(HOME).free < size + (20 << 30):
+        print('No backup before this restart: less than 20 GiB would stay free.')
+        return None
+    name = backup(identity)
+    record.write_text(name + '\n')
+    return name
+
+
 def serve(c, lock):
     require((HOME / 'configured').is_file(), 'Incomplete installation.')
     conflicts(c)
@@ -1356,7 +1401,9 @@ def serve(c, lock):
         print(f'A restore did not finish, so the server is not started. Run {command()} restore undo.')
         sys.exit(75)
     try:
-        newest = backup(c['identity']) if SETTINGS.with_name('backup-before-start').exists() else None
+        newest = None
+        if SETTINGS.with_name('backup-before-start').exists():
+            newest = restart_backup(c['identity']) if automatic_restart() else backup(c['identity'])
     except Exception:
         # Only root may send messages. The service's stop step reads this and does.
         with contextlib.suppress(OSError):
@@ -5872,7 +5919,7 @@ def restart_hung(seen):
             if unit_state(UNIT) != 'active' or invocation() != seen or known(server_numbers):
                 return
             print('The server has not answered for several checks. Ending it, so that the service starts it again.')
-            # Treated as a crash: systemd restarts it, within its limit of three starts in ten minutes.
+            # Treated as a crash: systemd restarts it, within its limit of three restarts in ten minutes.
             run('systemctl', 'kill', '--signal=SIGKILL', UNIT)
             return True
     except BlockingIOError:
@@ -6555,7 +6602,7 @@ def start_server(c, tries=180):
     available(c)
     screen('SERVER START')
     quip()
-    # The limit of three starts in ten minutes is for crashes. A start asked for through the manager begins it
+    # The limit of three restarts in ten minutes is for crashes. A start asked for through the manager begins it
     # afresh, so that a few quick stops and starts do not leave the service failed.
     subprocess.run(['systemctl', 'reset-failed', UNIT], capture_output=True, timeout=30)
     run('systemctl', 'start', UNIT)
@@ -6637,6 +6684,7 @@ def main(*argv):
     if action in ('history', 'auto-update'):
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         return (history_command if action == 'history' else auto_update_command)(args)
+    action = 'map' if action in ('maps', 'seeds') else action
     if action in ('plugins', 'map', 'config', 'presets'):
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         handlers = dict(plugins=plugins_command, map=map_command, config=config_command, presets=presets_command)
