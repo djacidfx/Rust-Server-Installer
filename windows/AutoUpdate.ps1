@@ -70,7 +70,7 @@ function Resolve-UpdatePending([string]$Root,[switch]$Notify) {
         $unchecked = $pending.Phase -ceq 'start' -and (Get-InstalledState $Root) -cne [string]$pending.From
     } catch {}
     Clear-UpdatePending $Root
-    Write-UpdateLog $Root ('An unfinished automatic update is now left to you.' + $(if ($unchecked) { ' Its new version was installed but not checked. rollback returns to the previous one.' }))
+    Write-UpdateLog $Root ('An unfinished automatic update is now left to you.' + $(if ($unchecked) { ' Its new version was installed but not checked. rollback returns to the previous one. If the last run has no verified save, run confirm first.' }))
     if ($Notify) { Send-Notice $Root 'update-failed' }
 }
 
@@ -177,7 +177,7 @@ function Restart-AfterUpdate([string]$Root,[string]$Said) {
 # Closing the new version is not a fault of the release: nothing is rolled back or marked as failed.
 function Skip-ClosedUpdate([string]$Root) {
     Clear-UpdatePending $Root
-    Write-UpdateLog $Root 'The new version was closed while it was starting. It stays installed and stopped, unchecked. Start it, or use rollback.'
+    Write-UpdateLog $Root 'The new version was closed while it was starting. It stays installed and stopped, unchecked. Start it. To go back instead, run confirm, then rollback.'
     Send-Notice $Root 'update-failed'
 }
 
@@ -190,7 +190,7 @@ function Undo-Update([string]$Root,[string]$Key) {
     if (Get-ServerProcess) {
         # Seen running, so no later run may undo what may still be starting.
         Clear-UpdatePending $Root
-        Write-UpdateLog $Root 'The new version is still running without open ports. Nothing was forced. Stop it by hand, then use rollback.'
+        Write-UpdateLog $Root 'The new version is still running without open ports. Nothing was forced. Stop it, then use rollback. If it ends without a verified save, run confirm before rollback.'
         return
     }
     try {

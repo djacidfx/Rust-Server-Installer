@@ -2864,6 +2864,8 @@ Write-Host 'Frozen server and monitor checks passed.'
         function Send-ServerCommand($Process,$Command) {
             if ($Command -eq 'server.save') { Add-Content -LiteralPath $logFile -Value 'Saving complete'; Set-Content -LiteralPath $save -Value 'world' }
             else { Set-Content -LiteralPath $save -Value 'world at exit'; $Process.ExitTime = [datetime]::Now; $Process.HasExited = $true }
+            # A file time can read a few milliseconds earlier than the clock the request was timed with.
+            (Get-Item -LiteralPath $save).LastWriteTimeUtc = [datetime]::UtcNow.AddSeconds(1)
         }
         function Disable-CarbonUpdates($Path) {}
         function Start-ServerWindow([string]$Line) { $world.Line = $Line; $world.Process = New-Running }
@@ -2877,6 +2879,9 @@ Write-Host 'Frozen server and monitor checks passed.'
         Invoke-AutoUpdate $root 'manager' 6>$null 3>$null
         $log = Get-Content -Raw -LiteralPath (Join-Path $root 'auto-update.log')
         Require ($log.Contains('closed while it was starting') -and -not $world.Undone -and -not (Read-AutoUpdate $root).PSObject.Properties['Failed']) "Closed during a real start: $log"
+        # Rollback refuses after such a close until confirm, so the message has to name both.
+        Reject { Assert-CleanStop $root }
+        Require ($log.Contains('run confirm, then rollback')) "Wrong way back named: $log"
         $world.CloseCode = 0
         # The same when a later run finishes the job.
         $world.Process = $null; $world.Line = ''
@@ -2911,7 +2916,7 @@ Write-Host 'Fresh settings checks passed.'
             $world.Running = $true; $world.Count = '0/50'; $world.Need = [pscustomobject]@{What='game build 2'; Key='2'; Waiting=$false; Framework='none'}
             $world.Interrupted = $false; $world.Installed = 'old'; $world.StopExits = $false; $world.QuitTyped = $false
             $world.ExitCode = 0; $world.Boot = [datetime]::UtcNow.AddDays(-1); $world.LateEnds = $false; $world.TakeOver = $false
-            $world.Vanishes = ''; $world.Unlocked = $null; $world.StartExit = 3; $world.LateCode = -1
+            $world.Vanishes = ''; $world.Unlocked = $null; $world.StartExit = 3; $world.LateCode = -1; $world.Unconfirmed = $false
             Remove-Item -LiteralPath (Get-SessionMarker $root) -ErrorAction SilentlyContinue
             Clear-UpdatePending $root
             $world.StopFails = $false; $world.SwitchFails = $false; $world.StartFails = 0; $world.Steps = @(); $world.Hours = 0
@@ -2974,6 +2979,8 @@ Write-Host 'Fresh settings checks passed.'
         }
         function Start-Game([switch]$SkipBackup,[switch]$Unattended) {
             Require $Unattended 'An unattended start cannot prompt.'
+            # Started, but the ports never opened: the process stays.
+            if ($world.Unconfirmed) { $world.Unconfirmed = $false; $world.Running = $true; throw 'Startup unconfirmed.' }
             if ($world.StartFails) { $world.StartFails--; $script:StartExitCode = $world.StartExit; throw 'Exited during startup.' }
             $world.Running = $true; $world.Steps += 'start'
         }
@@ -3037,6 +3044,10 @@ Write-Host 'Fresh settings checks passed.'
             Reset-Case; $world.StopFails = $true; $world.StopExits = $true; $world.QuitTyped = $true; $world.ExitCode = $code
             Require ((Run-Auto) -ceq 'notice:update-failed' -and -not $world.Running -and -not (Test-Path -LiteralPath $pending)) "Close after the quit $code`: $($world.Steps)"
         }
+        # A new version still running without open ports is left alone, with the way back named.
+        Reset-Case; $world.Unconfirmed = $true
+        Require ((Run-Auto) -ceq 'stop,UPDATE,notice:update-failed' -and $world.Running -and -not (Test-Path -LiteralPath $pending)) "Unconfirmed start: $($world.Steps)"
+        Require ((Get-Log).Contains('run confirm before rollback')) "Way back not named: $(Get-Log)"
         # The new version closed by hand while starting: not rolled back, not marked failed.
         Reset-Case; $world.StartFails = 1; $world.StartExit = -1073741510
         Require ((Run-Auto) -ceq 'stop,UPDATE,notice:update-failed' -and -not (Test-Path -LiteralPath $pending)) "Closed while starting: $($world.Steps)"
@@ -3095,7 +3106,7 @@ Write-Host 'Fresh settings checks passed.'
         }
         Cut-Case; $world.Installed = 'new'; Set-Pending 'start'
         Resolve-UpdatePending $root 6>$null
-        Require (-not (Test-Path -LiteralPath $pending) -and (Get-Log).Contains('rollback returns') -and $world.Steps.Count -eq 0) 'Not left to the administrator.'
+        Require (-not (Test-Path -LiteralPath $pending) -and (Get-Log).Contains('rollback returns') -and (Get-Log).Contains('run confirm first') -and $world.Steps.Count -eq 0) 'Not left to the administrator.'
         Cut-Case; Set-Pending
         Resolve-UpdatePending $root -Notify 6>$null
         Require (($world.Steps -join ',') -ceq 'notice:update-failed') 'A timer left an update without saying so.'
