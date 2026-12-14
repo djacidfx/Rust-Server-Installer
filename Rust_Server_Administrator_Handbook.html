@@ -201,7 +201,7 @@ sudo ufw allow from 192.168.1.0/24 to any port 28015,28017 proto udp</code></pre
 <tr><td>Enter, <code>0</code> or <code>q</code></td><td>Leaves the menu.</td></tr>
 </tbody></table></div>
 <p>Where this handbook says "choose <b>verify</b>", type <code>a</code> if the entry is not listed, then type the number beside it. The menu takes numbers, not names.</p>
-<figure><a href="img/ubuntu-help.webp"><img src="img/ubuntu-help.webp" alt="Terminal showing the help screen" width="1348" height="798" loading="lazy"></a><figcaption><span class="os ubu">Ubuntu</span> The built-in help screen.</figcaption></figure>
+<figure><a href="img/ubuntu-help.webp"><img src="img/ubuntu-help.webp" alt="Terminal showing the built-in help: the first steps after installing and the keys used in the menu" width="1348" height="798" loading="lazy"></a><figcaption><span class="os ubu">Ubuntu</span> The built-in help screen.</figcaption></figure>
 <h3>Display modes</h3>
 <p>Choose <b>appearance</b>. <b>auto</b> picks a mode for your window. <b>enhanced</b> uses line borders and full colours. <b>classic</b> uses plain characters and console colours. <b>plain</b> removes artwork, rules and colour, which suits screen readers, narrow windows and logs. You can also turn on arrow keys, keep all entries visible, or turn off the light remarks shown during long waits.</p>
 <p>Redirected output is always plain. <span class="os win">Windows</span> Setting <code>WILDCAT_PLAIN=1</code> forces plain and <code>NO_COLOR=1</code> removes colour. <span class="os ubu">Ubuntu</span> Put these after sudo.</p>
@@ -363,10 +363,10 @@ sudo rustctl logs</code></pre>
 <tr><td>"Use a regular, non-elevated PowerShell window"</td><td>Windows</td><td>Close it and run without "Run as administrator".</td></tr>
 <tr><td>"Free at least 20 GiB"</td><td>Both</td><td>Free disk space. Try <b>cleanup</b> on an existing server.</td></tr>
 <tr><td>"SteamCMD failed", "Check install.log"</td><td>Both</td><td>Check internet, disk space and the clock. Read the download log.</td></tr>
-<tr><td>Checksum or signature rejected</td><td>Both</td><td>Stop. Download the package again from the releases page; report it if it repeats. Never skip the check.</td></tr>
+<tr><td>Checksum or signature rejected</td><td>Windows</td><td>A downloaded SteamCMD, Microsoft, framework or map file did not match what was expected. Stop, never skip the check, try again later, and report it if it repeats.</td></tr>
 <tr><td>Setup stopped part way</td><td>Windows</td><td>Run Setup.bat again with the same folder name and type <code>RESUME</code> plus the identity. If refused, keep the folder and use a new name.</td></tr>
-<tr><td>Setup stopped during the download</td><td>Ubuntu</td><td>Run <code>sudo bash ubuntu-install.sh</code> again from the same package and type <code>FINISH</code>.</td></tr>
-<tr><td>Setup stopped during the final questions</td><td>Ubuntu</td><td>If you chose to start after setup, run <code>sudo rustctl start</code>, then <code>sudo rustctl finish</code>.</td></tr>
+<tr><td>Setup stopped during the download</td><td>Ubuntu</td><td>Run <code>sudo bash ubuntu-install.sh</code> again from the same package and type <code>FINISH</code>. This is for the first server; for an added server follow the steps in <code>ubuntu/README.md</code>.</td></tr>
+<tr><td>Setup stopped during the final questions</td><td>Ubuntu</td><td>If you chose to start after setup, run <code>sudo rustctl start</code>, then <code>sudo rustctl finish</code>. Otherwise run <code>sudo rustctl finish</code>.</td></tr>
 <tr><td>"Preserving ... See ubuntu/README.md"</td><td>Ubuntu</td><td>Something from an earlier or different installation is there. Nothing was overwritten. Read the guide before removing anything.</td></tr>
 <tr><td>"A selected UDP port is busy" (Windows) or "Address already in use" (Ubuntu)</td><td>Both</td><td>Another program or server uses it. Stop that, or choose other ports in advanced settings.</td></tr>
 <tr><td>Startup timed out or unconfirmed</td><td>Both</td><td>It may still be loading. Check status and the log before starting again. Check memory and ports.</td></tr>
