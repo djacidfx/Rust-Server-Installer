@@ -197,11 +197,13 @@ MENU = (
     ('ADMIN', 'console', 'Server console', 'Type one command into the running game'),
     ('ADMIN', 'framework', 'Plugin framework', 'Install, update or remove Oxide/uMod or Carbon'),
     ('ADMIN', 'plugins', 'Plugins', 'List plugins, turn them off or on, or copy them to the other framework'),
-    ('ADMIN', 'map', 'Custom map', 'Use a custom map link or return to a procedural map'),
+    ('ADMIN', 'map', 'Maps and rotation', 'Saved maps, a new or custom map, and rotation at wipes'),
+    ('ADMIN', 'config', 'Settings editor', 'Change settings with a preview, history and undo'),
+    ('ADMIN', 'presets', 'Presets', 'Ready-made settings for group size and rules'),
 )
 COMMON = ('start', 'stop', 'restart', 'status', 'logs', 'backup', 'restore', 'update', 'admin', 'edit', 'wipe',
           'wipes', 'appearance', 'about', 'help', 'handbook', 'support', 'doctor', 'network', 'support-report',
-          'players', 'say')
+          'players', 'say', 'config', 'presets', 'map')
 
 
 def small_text(path, parent=None):
@@ -750,9 +752,17 @@ def read_settings(path):
     require(isinstance(c, dict) and isinstance(c.get('launch', True), bool), 'Invalid settings file.')
     for k in ('description', 'ip'):
         c.setdefault(k, FIELDS[k][1])
-    require(all(valid(k, c[k]) for k in FIELDS) and len({c[k] for k in PORTS}) == 3 and valid_map(c),
-            'Invalid installation settings.')
+    require(all(valid(k, c[k]) for k in FIELDS) and len({c[k] for k in PORTS}) == 3 and valid_map(c)
+            and all(valid_option(k, c[k]) for k in OPTIONS if k in c), 'Invalid installation settings.')
     return c
+
+
+def load_settings():
+    """The selected server's settings, saying what to do when the file is damaged."""
+    try:
+        return read_settings(SETTINGS)
+    except (ValueError, KeyError, TypeError) as error:
+        raise ValueError(f'The settings cannot be read ({error}). Run {command()} config repair.') from None
 
 
 def valid_map(c):
@@ -847,13 +857,14 @@ def help_text():
     say('INFO', 'First time: start, wait until status reports Ready, then join from Rust.', 'info')
     say('INFO', 'Stop before maintenance. Verify backups before restore.', 'info')
     say('INFO', 'Something wrong? Run doctor. To ask for help, run support-report and share that file.', 'info')
+    say('INFO', 'Change settings with config or presets. You never need to edit a file.', 'info')
     say('INFO', 'While the server runs: players, say, kick, ban, unban and console talk to the game.', 'info')
     say('INFO', 'rename, clone, archive and uninstall manage whole servers. Each asks you to type a phrase.', 'info')
     say('INFO', '?N explains one item, ? explains all, /word searches, a shows all, b goes back.', 'info')
     print('Commands: sudo rustctl [--instance NAME] doctor | network | support-report [FOLDER] |')
     print('          rename NEWNAME | clone NEWNAME | archive FOLDER | uninstall |')
     print('          players | say MESSAGE | kick ID [REASON] | ban ID [REASON] | unban ID | console COMMAND |')
-    print('          framework [oxide|carbon|vanilla] | plugins | map [LINK|procedural]')
+    print('          framework [oxide|carbon|vanilla] | plugins | config | presets | map')
     print('Guide: ubuntu/README.md in the installer folder, or', SITE)
 
 
@@ -1085,7 +1096,7 @@ def menu(c):
             if action in MANAGE and not SETTINGS.is_file():
                 print('This server is no longer here under that name. Leaving its menu.')
                 return
-            if action == 'edit':
+            if action in ('edit', 'config', 'presets', 'map', 'wipe'):
                 c = read_settings(SETTINGS)
         except (KeyboardInterrupt, subprocess.CalledProcessError, ValueError, OSError):
             print('Returned to management.')
@@ -1131,26 +1142,28 @@ def roles(identity, remove=None):
     os.replace(out.name, path)
 
 
-def wipe(c, scope, approved=False):
+def wipe(c, scope, approved=False, incoming=None):
     require(scope in ('map', 'blueprints', 'both'), 'Choose map, blueprints or both.')
     identity = c['identity']
     live = GAME / 'server' / identity
     # restore refuses a copy that holds an edited server.cfg, so the safety copy would be useless.
     check_credentials(live / 'cfg/server.cfg')
     before = manifest(live)
-    # Only saves of the current map. Saves of other worlds stay.
-    if c.get('mapurl'):
-        pattern = rf"(?i:{re.escape(map_stem(c['mapurl']))})(?:\.[0-9]+)+\.sav(?:\.[0-9]+)?"
-    else:
-        pattern = rf"proceduralmap\.{c['worldsize']}\.{c['seed']}\.[0-9]+\.sav(?:\.[0-9]+)?"
+    # Only saves of the current map, and of the next one in a rotation so that it starts fresh.
+    # Saves of other worlds stay.
+    pattern = save_pattern(c)
+    if incoming:
+        pattern = f'(?:{pattern}|{save_pattern(incoming)})'
     bp = r'player\.blueprints\.[0-9]+\.db(?:-wal|-shm|-journal)?'
     targets = sorted(name for name, digest in before.items() if isinstance(digest, str)
                      and ((scope != 'blueprints' and re.fullmatch(pattern, name))
                           or (scope != 'map' and re.fullmatch(bp, name))))
-    require(targets, 'No matching save files.')
+    require(targets or incoming, 'No matching save files.')
     print('Reset world entities and/or learned blueprints. Terrain, other player data and roles stay.')
     for name in targets:
         print(live / name)
+    if incoming:
+        print('Map rotation: after this wipe the server uses', describe_world(incoming))
     phrase = f'WIPE {scope} {identity}'
     require(approved or input(f'Type {phrase}: ') == phrase, 'Cancelled.')
     backup(identity)
@@ -1331,6 +1344,9 @@ def serve(c, lock):
     for key in ('identity', 'hostname', 'port', 'queryport', 'maxplayers', *world):
         args.extend(['+server.' + key, c[key]])
     args += ['+server.levelurl', c['mapurl']] if c.get('mapurl') else ['+server.level', 'Procedural Map']
+    for key, (variable, _) in OPTIONS.items():
+        if c.get(key):
+            args += ['+' + variable, c[key]]
     os.environ['LD_LIBRARY_PATH'] = str(GAME)
     os.environ['SSL_CERT_FILE'] = '/etc/ssl/certs/ca-certificates.crt'
     os.environ['TERM'] = 'xterm'
@@ -2497,14 +2513,653 @@ def map_digest(url):
     return digest.hexdigest()
 
 
+# Settings editor, history, presets, saved configurations, saved maps and map rotation.
+#
+# Every change goes through apply_settings: it is checked, shown, confirmed by a typed phrase and recorded in
+# the history, and a change of map or size makes a checked backup first. Nothing here needs a text editor.
+
+# Game settings that are only passed to the game once chosen: (launch variable, allowed values).
+OPTIONS = {
+    'gamemode': ('server.gamemode', 'vanilla|softcore|hardcore'),
+    'pve': ('server.pve', 'true|false'),
+    'website': ('server.url', r'https://[A-Za-z0-9.-]+(:[0-9]{2,5})?(/[A-Za-z0-9._~%/-]*)?(\?[A-Za-z0-9=&_.-]*)?'),
+    'headerimage': ('server.headerimage', r'https://[A-Za-z0-9.-]+(:[0-9]{2,5})?/[A-Za-z0-9._~%/-]*\.(png|jpg|jpeg)'
+                                          r'(\?[A-Za-z0-9=&_.-]*)?'),
+}
+# (group, setting, label, explanation). The numbers in the editor follow this order.
+EDITABLE = (
+    ('What players see', 'hostname', 'Server name', 'Shown in the server list. Letters, digits, spaces and . , ! ( ) -'),
+    ('What players see', 'description', 'Description', 'Shown when a player looks at your server.'),
+    ('What players see', 'website', 'Website link', 'An https address shown with your server.'),
+    ('What players see', 'headerimage', 'Header image link', 'An https link to a .png or .jpg picture.'),
+    ('Players and rules', 'maxplayers', 'Player limit', 'From 1 to 500. More players need more memory.'),
+    ('Players and rules', 'gamemode', 'Game mode', 'vanilla, softcore or hardcore.'),
+    ('Players and rules', 'pve', 'PvE', 'true stops players from hurting each other. false is normal Rust.'),
+    ('World', 'seed', 'Map seed', 'From 1 to 2147483647. A different number is a different map.'),
+    ('World', 'worldsize', 'Map size', 'From 1000 to 6000. Bigger maps need more memory and disk space.'),
+    ('Network', 'ip', 'Who can join', '127.0.0.1 is this computer only. 0.0.0.0 allows other computers.'),
+    ('Network', 'port', 'Game port (UDP)', 'From 1024 to 65535. Firewall and router rules must match.'),
+    ('Network', 'queryport', 'Server list port (UDP)', 'From 1024 to 65535. Firewall and router rules must match.'),
+    ('Network', 'rcon', 'Reserved local port', 'Kept for local administration. It is not opened to anyone.'),
+)
+LABELS = {key: label for _, key, label, _ in EDITABLE} | {'mapurl': 'Custom map'}
+# What a saved configuration holds: nothing that ties it to one server or its network.
+PORTABLE = ('hostname', 'description', 'maxplayers', 'seed', 'worldsize', 'mapurl', *OPTIONS)
+RESTORABLE = (*PORTABLE, 'ip', *PORTS)
+# name: (description, changes). None returns a game setting to the game's own default.
+PRESETS = {
+    'small': ('A few friends on a compact map', dict(maxplayers='10', worldsize='2500')),
+    'medium': ('Up to 25 players', dict(maxplayers='25', worldsize='3000')),
+    'standard': ('Up to 50 players, the usual starting point', dict(maxplayers='50', worldsize='3500')),
+    'large': ('Up to 100 players on a big map. Needs much more memory', dict(maxplayers='100', worldsize='4250')),
+    'normal-rules': ('Ordinary Rust rules', dict(gamemode=None, pve=None)),
+    'peaceful': ('Players cannot hurt each other (PvE)', dict(pve='true')),
+    'softcore': ('Softcore game mode, gentler on death', dict(gamemode='softcore')),
+    'hardcore': ('Hardcore game mode, fewer helps', dict(gamemode='hardcore')),
+}
+HISTORY_ID = r'[0-9]{8}-[0-9]{6}-[0-9]{9}'
+
+
+def valid_option(key, value):
+    return isinstance(value, str) and len(value) <= 200 and bool(re.fullmatch(OPTIONS[key][1], value))
+
+
+def check_settings(c):
+    require(isinstance(c, dict) and all(valid(k, c.get(k)) for k in FIELDS), 'Invalid settings.')
+    require(len({c[k] for k in PORTS}) == 3, 'Choose three different ports.')
+    require(valid_map(c) and all(valid_option(k, c[k]) for k in OPTIONS if k in c), 'Invalid settings.')
+
+
+def world_of(c):
+    return ('link', c['mapurl']) if c.get('mapurl') else ('seed', c['seed'], c['worldsize'])
+
+
+def describe_world(c):
+    return (f'custom map {c["mapurl"]}' if c.get('mapurl')
+            else f'procedural, seed {c["seed"]}, size {c["worldsize"]}')
+
+
+def shown_value(key, value):
+    if value is None:
+        return 'none' if key == 'mapurl' else 'game default'
+    return value
+
+
+def differences(before, after):
+    return [(key, before.get(key), after.get(key)) for key in RESTORABLE if before.get(key) != after.get(key)]
+
+
+def change_lines(before, after):
+    return [f'  {LABELS[key]}: {shown_value(key, old)} -> {shown_value(key, new)}'
+            for key, old, new in differences(before, after)]
+
+
+def record_change(before, after, reason):
+    """Kept before the settings are written, so no applied change is ever missing from the history."""
+    place = SETTINGS.parent / 'history'
+    public_directory(place, 0o700)
+    now = time.time_ns()
+    # Sorts in the order the changes were made.
+    name = time.strftime('%Y%m%d-%H%M%S-', time.localtime(now // 10**9)) + f'{now % 10**9:09d}'
+    entry = dict(format=1, time=datetime.now().isoformat(timespec='seconds'), reason=reason, before=before,
+                 after=after)
+    write_file(place / (name + '.json'), json.dumps(entry).encode(), 0o600)
+    return name
+
+
+def history():
+    """(ID, entry) newest first. Anything unreadable is left alone and not listed."""
+    place = SETTINGS.parent / 'history'
+    if not place.is_dir() or place.is_symlink():
+        return []
+    found = []
+    for path in sorted(place.glob('*.json'), reverse=True):
+        if not re.fullmatch(HISTORY_ID, path.stem):
+            continue
+        try:
+            entry = json.loads(small_text(path))
+            require(isinstance(entry['before'], dict) and isinstance(entry['after'], dict), 'Incomplete.')
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            continue
+        found.append((path.stem, entry))
+    return found
+
+
+def show_history():
+    entries = history()
+    if not entries:
+        print('No recorded changes yet.')
+    for name, entry in entries[:30]:
+        print(f'{name}  {printable(str(entry.get("time", "")))[:19].replace("T", " ")}  '
+              f'{printable(str(entry.get("reason", "")))[:40]}')
+        for line in known(lambda: change_lines(entry['before'], entry['after'])) or []:
+            print(printable(line))
+    if len(entries) > 30:
+        print(f'{len(entries) - 30} older changes are kept in {SETTINGS.parent / "history"}.')
+    return entries
+
+
+def memory_warning(c):
+    ram = known(measured_ram)
+    if ram and ram < 12 and (int(c['worldsize']) > 3000 or int(c['maxplayers']) > 25):
+        say('INFO', f'This computer has {ram:.1f} GiB of memory, which may be too little for this map size or '
+            'player limit.', 'info')
+
+
+def apply_settings(c, updated, reason):
+    """Show what would change, then apply it after a typed confirmation. True when saved."""
+    check_settings(updated)
+    conflicts(updated)
+    if not differences(c, updated):
+        print('Nothing to change.')
+        return False
+    identity = c['identity']
+    new_world = world_of(c) != world_of(updated)
+    print('Changes:')
+    print('\n'.join(change_lines(c, updated)))
+    print('They take effect the next time the server starts.')
+    memory_warning(updated)
+    if any(c[key] != updated[key] for key in ('ip', *PORTS)):
+        print(f'The network settings change. Check firewall and router rules with {command()} network.')
+    if new_world:
+        print('A different map or size starts a new world. The current saves are kept and a checked backup is made '
+              'first.')
+    with stopped_server():
+        require(read_settings(SETTINGS) == c, 'The settings changed while you were deciding. Start again.')
+        if any(c[key] != updated[key] for key in PORTS):
+            available(updated)
+        confirm(f'{"NEW WORLD" if new_world else "APPLY"} {identity}')
+        require_stopped()
+        if new_world:
+            final_backup(identity)
+        record_change(c, updated, reason)
+        write_file(SETTINGS, json.dumps(updated).encode(), 0o644)
+    if new_world and os.path.lexists(SETTINGS.parent / 'wipe.json'):
+        print(f'The wipe schedule was approved for the old map. Set it up again with {command()} wipes.')
+    print(f'Saved. To undo: {command()} config history, then {command()} config restore ID.')
+    return True
+
+
+def with_value(c, key, value):
+    """`c` with one setting changed. A value of None returns it to its default."""
+    require(key in {item[1] for item in EDITABLE},
+            'Settings that can be changed: ' + ', '.join(item[1] for item in EDITABLE))
+    updated = dict(c)
+    if value is None and key in OPTIONS:
+        updated.pop(key, None)
+        return updated
+    if value is None:
+        require(key not in PORTS, 'A port has no single default. Type the number you want.')
+        value = FIELDS[key][1]
+    ok = valid_option(key, value) if key in OPTIONS else valid(key, value)
+    require(ok, f'Not a valid value for {LABELS[key].lower()}: {next(e[3] for e in EDITABLE if e[1] == key)}')
+    updated[key] = value
+    return updated
+
+
+def show_config(c, updated=None):
+    updated, group = updated or c, None
+    for number, (section, key, label, _) in enumerate(EDITABLE, 1):
+        if section != group:
+            group = section
+            print(paint(section, 'group'))
+        changed = '  (changed, not saved yet)' if c.get(key) != updated.get(key) else ''
+        print(f'  [{number:2}] {label}: {shown_value(key, updated.get(key))}{changed}')
+    print(f'Fixed after installation: save folder {c["identity"]}, build {c["branch"]}.')
+    if updated.get('mapurl'):
+        print(f'A custom map is in use, so seed and size have no effect. See {command()} map.')
+
+
+def edit_one(updated, number):
+    _, key, label, explanation = EDITABLE[number - 1]
+    print(f'\n{label}. {explanation}')
+    print(f'Now: {shown_value(key, updated.get(key))}. Default: '
+          f'{"game default" if key in OPTIONS else "no single default" if key in PORTS else FIELDS[key][1]}.')
+    value = ask('New value, - for the default, or Enter to keep: ')
+    if not value:
+        return updated
+    try:
+        return with_value(updated, key, None if value == '-' else value)
+    except ValueError as error:
+        print(error)
+        return updated
+
+
+def config_editor():
+    c = read_settings(SETTINGS)
+    updated = dict(c)
+    screen('SERVER SETTINGS')
+    if unit_state(UNIT) != 'inactive':
+        print(f'You can look and try values now. To save them, stop the server first: {command()} stop')
+    while True:
+        print()
+        show_config(c, updated)
+        choice = ask('Number to change, h history, u undo to an earlier one, s save as a named configuration, '
+                     'l load one, or Enter when done: ')
+        if choice == '':
+            break
+        if choice in map(str, range(1, len(EDITABLE) + 1)):
+            updated = edit_one(updated, int(choice))
+            continue
+        if choice == 'h':
+            show_history()
+            continue
+        if choice == 's':
+            name = ask('Name for the settings now saved (lowercase letters, digits, hyphens): ')
+            if name:
+                save_configuration(name)
+            continue
+        if choice in ('u', 'l'):
+            if updated != c:
+                print('Save or give up your changes first (Enter).')
+            elif choice == 'u':
+                return restore_configuration(None)
+            else:
+                show_saved_configurations()
+                name = ask('Name to load, or Enter to cancel: ')
+                return load_configuration(name) if name else None
+    if updated != c:
+        apply_settings(c, updated, 'settings editor')
+
+
+def restore_configuration(name):
+    if not name:
+        if not show_history():
+            return
+        name = ask('ID of the change to undo (brings back the settings from before it), or Enter to cancel: ')
+        if not name:
+            return
+    entry = dict(history()).get(name)
+    require(entry, f'No recorded change with that ID. See {command()} config history.')
+    c = read_settings(SETTINGS)
+    updated = {key: value for key, value in c.items() if key not in ('mapurl', *OPTIONS)}
+    updated.update({key: entry['before'][key] for key in RESTORABLE if key in entry['before']})
+    print(f'Brings back the settings from before change {name}.')
+    apply_settings(c, updated, 'restored an earlier configuration')
+
+
+def earlier_settings():
+    """(where from, settings) for every saved copy of this server's settings, newest first."""
+    for name, entry in history():
+        yield f'change {name}', entry['after']
+    for name in reversed(known(snapshot_names) or []):
+        def read():
+            with folder(BACKUPS.name, name) as fd:
+                return json.loads(small_text('settings.json', fd))
+
+        yield f'backup {name}', known(read)
+
+
+def repair_settings():
+    """For a settings file that can no longer be read: put back the newest usable copy."""
+    require(known(lambda: read_settings(SETTINGS)) is None, 'The settings are readable. Nothing to repair. To undo '
+            f'a change, use {command()} config restore.')
+    for source, found in earlier_settings():
+        try:
+            check_settings(found)
+            require((GAME / 'server' / found['identity']).is_dir() and isinstance(found.get('launch', True), bool),
+                    'Not for this server.')
+            conflicts(found)
+        except (ValueError, OSError, KeyError, TypeError):
+            continue
+        break
+    else:
+        raise ValueError('No usable earlier copy of the settings was found. Nothing was changed.')
+    print(f'The settings cannot be read. The newest usable copy is from {source}:')
+    for key in ('identity', 'hostname', 'maxplayers', 'ip', 'port', 'queryport'):
+        print(f'  {LABELS.get(key, "Save folder name")}: {found[key]}')
+    print('  World:', describe_world(found))
+    with stopped_server():
+        confirm(f'REPAIR {found["identity"]}')
+        if os.path.lexists(SETTINGS):
+            write_file(SETTINGS.with_name('settings-damaged-' + secrets.token_hex(4)), SETTINGS.read_bytes(), 0o600)
+        write_file(SETTINGS, json.dumps(found).encode(), 0o644)
+    print(f'Repaired. Check the settings with {command()} config show before starting.')
+
+
+def configuration_path(name):
+    require(instance_name(name), 'Use 1-24 lowercase letters, digits or inner hyphens, starting with a letter.')
+    return CONFIG / 'saved-configurations' / (name + '.json')
+
+
+def read_configuration(name):
+    path = configuration_path(name)
+    require(path.is_file() and not path.is_symlink(), f'No saved configuration named {name}.')
+    data = json.loads(small_text(path))
+    require(isinstance(data, dict) and data.get('format') == 1 and isinstance(data.get('settings'), dict)
+            and set(data['settings']) <= set(PORTABLE), f'The saved configuration {name} is damaged.')
+    return data['settings']
+
+
+def show_saved_configurations():
+    place = CONFIG / 'saved-configurations'
+    names = sorted(path.stem for path in place.glob('*.json') if instance_name(path.stem)) if place.is_dir() else []
+    if not names:
+        print(f'No saved configurations. Make one with {command()} config save NAME.')
+    for name in names:
+        saved = known(lambda: read_configuration(name))
+        print(f'{name}: ' + (f'{saved.get("hostname")}, {saved.get("maxplayers")} players, {describe_world(saved)}'
+                             if saved and {'seed', 'worldsize'} <= set(saved) else 'damaged'))
+
+
+def save_configuration(name):
+    path = configuration_path(name)
+    c = read_settings(SETTINGS)
+    with exclusive(NAME):
+        if os.path.lexists(path):
+            print(f'A saved configuration named {name} already exists and would be replaced.')
+            confirm(f'REPLACE {name}')
+        public_directory(path.parent, 0o755)
+        data = dict(format=1, name=name, saved=datetime.now().isoformat(timespec='seconds'),
+                    settings={key: c[key] for key in PORTABLE if key in c})
+        write_file(path, json.dumps(data).encode(), 0o644)
+    print(f'Saved as {name}. It can be loaded on any server here: {command()} config load {name}')
+
+
+def load_configuration(name):
+    saved = read_configuration(name)
+    c = read_settings(SETTINGS)
+    updated = {key: value for key, value in c.items() if key not in ('mapurl', *OPTIONS)}
+    updated.update(saved)
+    apply_settings(c, updated, f'loaded configuration {name}')
+
+
+def delete_configuration(name):
+    path = configuration_path(name)
+    read_configuration(name)
+    with exclusive(NAME):
+        confirm(f'DELETE {name}')
+        path.unlink()
+    print('Deleted the saved configuration', name)
+
+
+def config_command(args):
+    action, rest = (args[0], args[1:]) if args else ('', ())
+    if not action:
+        return config_editor()
+    if action == 'show' and not rest:
+        return show_config(read_settings(SETTINGS))
+    if action == 'history' and not rest:
+        show_history()
+        return
+    if action == 'restore' and len(rest) <= 1:
+        return restore_configuration(rest[0] if rest else None)
+    if action == 'saved' and not rest:
+        return show_saved_configurations()
+    if action in ('save', 'load', 'delete') and len(rest) == 1:
+        return {'save': save_configuration, 'load': load_configuration, 'delete': delete_configuration}[action](*rest)
+    if (action == 'set' and len(rest) >= 2) or (action == 'reset' and len(rest) == 1):
+        c = read_settings(SETTINGS)
+        value = ' '.join(rest[1:]) if action == 'set' else None
+        apply_settings(c, with_value(c, rest[0], value), f'config {action} {rest[0]}')
+        return
+    raise ValueError('Usage: config | config show | config set NAME VALUE | config reset NAME | config history | '
+                     'config restore [ID] | config repair | config save NAME | config load NAME | config saved | '
+                     'config delete NAME')
+
+
+def presets_command(args):
+    require(len(args) <= 1, 'Usage: presets | presets NAME')
+    name = args[0] if args else None
+    if not name:
+        screen('PRESETS')
+        for number, (key, (text, _)) in enumerate(PRESETS.items(), 1):
+            print(f'[{number}] {key}: {text}.')
+        print('A preset changes only the settings it shows you, and asks before saving.')
+        name = ask('Number or name, or Enter to cancel: ')
+        if not name:
+            return
+        name = dict(zip(map(str, range(1, len(PRESETS) + 1)), PRESETS)).get(name, name)
+    require(name in PRESETS, 'Presets: ' + ', '.join(PRESETS))
+    c = updated = read_settings(SETTINGS)
+    for key, value in PRESETS[name][1].items():
+        updated = with_value(updated, key, value)
+    apply_settings(c, updated, f'preset {name}')
+
+
+# Saved maps and rotation, per server: {"format": 1, "maps": {name: map}, "rotation": [name, ...]}.
+# A map is {"seed": .., "worldsize": ..} or {"mapurl": ..}.
+def with_map(c, saved):
+    updated = {key: value for key, value in c.items() if key != 'mapurl'}
+    updated.update(saved)
+    return updated
+
+
+def read_maps():
+    path = SETTINGS.parent / 'maps.json'
+    if not os.path.lexists(path):
+        return dict(format=1, maps={}, rotation=[])
+    damaged = f'The saved map list is damaged: {path}'
+    try:
+        book = json.loads(small_text(path))
+        require(book['format'] == 1 and isinstance(book['maps'], dict) and isinstance(book['rotation'], list)
+                and all(name in book['maps'] for name in book['rotation']), damaged)
+        for name, saved in book['maps'].items():
+            require(instance_name(name) and (
+                set(saved) == {'mapurl'} and isinstance(saved['mapurl'], str) and valid_map(saved)
+                or set(saved) == {'seed', 'worldsize'} and all(valid(k, saved[k]) for k in saved)), damaged)
+    except (KeyError, TypeError, AttributeError):
+        raise ValueError(damaged) from None
+    return book
+
+
+def write_maps(book):
+    write_file(SETTINGS.parent / 'maps.json', json.dumps(book).encode(), 0o644)
+
+
+def rotation_step(c, scope):
+    """(name, settings) of the map that follows this wipe, or None when the map does not change by rotation."""
+    if scope not in ('map', 'both'):
+        return None
+    book = read_maps()
+    names = book['rotation']
+    if not names:
+        return None
+    at = next((i for i, name in enumerate(names) if world_of(with_map(c, book['maps'][name])) == world_of(c)), -1)
+    name = names[(at + 1) % len(names)]
+    updated = with_map(c, book['maps'][name])
+    check_settings(updated)
+    return name, updated
+
+
+def commit_rotation(c, step):
+    """After a verified wipe: make the next map current, and keep an approved schedule valid for it."""
+    name, updated = step
+    if world_of(updated) == world_of(c):
+        return
+    record_change(c, updated, f'map rotation to {name}')
+    write_file(SETTINGS, json.dumps(updated).encode(), 0o644)
+    path = SETTINGS.parent / 'wipe.json'
+    if os.path.lexists(path):
+        plan = json.loads(path.read_text())
+        if plan.get('server') == plan_world(c):
+            plan['server'] = plan_world(updated)
+            save_plan(plan)
+    print(f'Map rotation: the next start uses {name} ({describe_world(updated)}).', flush=True)
+
+
+def wipe_and_rotate(c, scope, step):
+    # The wipe runs as the server account. Only root can then change the settings, and only if it succeeded.
+    as_account(lambda: offline(c, 'wipe', (scope,), incoming=step[1]))
+    commit_rotation(c, step)
+
+
+def save_pattern(c):
+    """Names of the world save files of the map these settings describe."""
+    if c.get('mapurl'):
+        return rf"(?i:{re.escape(map_stem(c['mapurl']))})(?:\.[0-9]+)+\.sav(?:\.[0-9]+)?"
+    return rf"proceduralmap\.{c['worldsize']}\.{c['seed']}\.[0-9]+\.sav(?:\.[0-9]+)?"
+
+
+def world_inventory(identity):
+    """Worlds that have saves: {description: (newest change, bytes)}."""
+    found = {}
+    try:
+        with folder(GAME.name, 'server', identity) as fd:
+            for name in os.listdir(fd):
+                match = re.fullmatch(r'(.+?)((?:\.[0-9]+)+)\.sav(?:\.[0-9]+)?', name)
+                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                if not match or not stat.S_ISREG(info.st_mode):
+                    continue
+                numbers = match[2].split('.')[1:]
+                world = (f'procedural, seed {numbers[1]}, size {numbers[0]}'
+                         if match[1].lower() == 'proceduralmap' and len(numbers) >= 2
+                         else f'custom map {printable(match[1])[:40]}')
+                newest, size = found.get(world, (0, 0))
+                found[world] = (max(newest, info.st_mtime), size + info.st_size)
+    except FileNotFoundError:
+        pass
+    return found
+
+
+def show_maps():
+    c = read_settings(SETTINGS)
+    book = read_maps()
+    print('Current map:', describe_world(c))
+    print('Saved maps:' if book['maps'] else 'Saved maps: none.')
+    for name, saved in sorted(book['maps'].items()):
+        current = '  (current)' if world_of(with_map(c, saved)) == world_of(c) else ''
+        print(f'  {name}: {describe_world(saved)}{current}')
+    if book['rotation']:
+        print('Rotation at each map wipe:', ' -> '.join(book['rotation']), '-> and round again')
+        print(f'Next map wipe switches to: {rotation_step(c, "map")[0]}')
+    else:
+        print('Rotation: off. A map wipe keeps the same map.')
+    worlds = world_inventory(c['identity'])
+    print('Worlds with saves in this server:' if worlds else 'No world saves yet.')
+    for world, (newest, size) in sorted(worlds.items(), key=lambda item: -item[1][0]):
+        print(f'  {world}: last saved {datetime.fromtimestamp(newest):%Y-%m-%d %H:%M}, {size_text(size)}')
+
+
+def save_map(name, source=()):
+    require(instance_name(name), 'Use 1-24 lowercase letters, digits or inner hyphens, starting with a letter.')
+    c = read_settings(SETTINGS)
+    if not source:
+        saved = {'mapurl': c['mapurl']} if c.get('mapurl') else {key: c[key] for key in ('seed', 'worldsize')}
+    elif len(source) == 2:
+        require(valid('seed', source[0]) and valid('worldsize', source[1]),
+                'Give a seed from 1 to 2147483647 and then a size from 1000 to 6000.')
+        saved = dict(seed=source[0], worldsize=source[1])
+    else:
+        url = source[0]
+        require(len(source) == 1 and len(url) <= 500 and re.fullmatch(MAP_URL, url),
+                'Give SEED SIZE, or a direct https link to a .map file.')
+        print('Downloading the map once to check it.', flush=True)
+        print('Map downloaded. SHA-256', as_account(lambda: map_digest(url)))
+        saved = dict(mapurl=url)
+    with exclusive(NAME):
+        book = read_maps()
+        if name in book['maps'] and book['maps'][name] != saved:
+            print(f'A saved map named {name} already exists and would be replaced.')
+            confirm(f'REPLACE {name}')
+        book['maps'][name] = saved
+        worlds = [world_of(with_map(c, book['maps'][item])) for item in book['rotation']]
+        require(len(set(worlds)) == len(worlds), 'That map is already in the rotation under another name.')
+        write_maps(book)
+    print(f'Saved map {name}: {describe_world(saved)}.')
+
+
+def forget_map(name):
+    with exclusive(NAME):
+        book = read_maps()
+        require(name in book['maps'], f'No saved map named {name}.')
+        if name in book['rotation']:
+            print('It is also removed from the rotation.')
+        print('World saves and backups are not touched.')
+        confirm(f'FORGET {name}')
+        del book['maps'][name]
+        book['rotation'] = [item for item in book['rotation'] if item != name]
+        write_maps(book)
+    print('Forgotten:', name)
+
+
+def use_map(name):
+    book = read_maps()
+    require(name in book['maps'], f'No saved map named {name}.')
+    c = read_settings(SETTINGS)
+    apply_settings(c, with_map(c, book['maps'][name]), f'saved map {name}')
+
+
+def random_map(size=None):
+    c = read_settings(SETTINGS)
+    size = size or c['worldsize']
+    require(valid('worldsize', size), 'Choose a size from 1000 to 6000.')
+    seed = str(secrets.randbelow(2147483647) + 1)
+    if apply_settings(c, with_map(c, dict(seed=seed, worldsize=size)), 'random map'):
+        print(f'To keep this map for later: {command()} map save NAME')
+
+
+def set_rotation(names):
+    c = read_settings(SETTINGS)
+    with exclusive(NAME):
+        book = read_maps()
+        if names == ('off',):
+            names = ()
+        else:
+            missing = [name for name in names if name not in book['maps']]
+            require(not missing, f'Save these maps first: {", ".join(missing)}')
+            worlds = [world_of(with_map(c, book['maps'][name])) for name in names]
+            require(len(set(worlds)) == len(worlds), 'Name each map only once.')
+        if names:
+            print('Every map wipe, by hand or scheduled, then switches to the next map:', ' -> '.join(names))
+            print('A blueprint-only wipe keeps the map. A scheduled wipe you already approved includes this.')
+        else:
+            print('A map wipe will keep the same map.')
+        confirm(f'ROTATE {c["identity"]}')
+        book['rotation'] = list(names)
+        write_maps(book)
+    print('Rotation saved.' if names else 'Rotation is off.')
+
+
+def map_menu():
+    screen('MAPS')
+    show_maps()
+    print('\n[1] Save the current map under a name\n[2] Switch to a saved map\n[3] Start a new random map\n'
+          '[4] Use a custom map link\n[5] Return to a procedural map\n[6] Choose the rotation for map wipes\n'
+          '[7] Forget a saved map')
+    choice = ask('Number, or Enter to leave: ')
+    if choice == '1':
+        name = ask('Name (lowercase letters, digits, hyphens): ')
+        return save_map(name) if name else None
+    if choice in ('2', '7'):
+        name = ask('Saved map name: ')
+        return (use_map if choice == '2' else forget_map)(name) if name else None
+    if choice == '3':
+        return random_map(ask('Map size, or Enter to keep the current size: ') or None)
+    if choice == '4':
+        url = ask('Direct https link to a .map file, or Enter to cancel: ')
+        return change_map(url) if url else None
+    if choice == '5':
+        return change_map('procedural')
+    if choice == '6':
+        names = ask('Saved map names in order, separated by spaces, or off: ').split()
+        return set_rotation(tuple(names)) if names else None
+
+
 def map_command(args):
+    if not args:
+        return map_menu()
+    word, rest = args[0], args[1:]
+    if word == 'list' and not rest:
+        return show_maps()
+    if word == 'save' and 1 <= len(rest) <= 3:
+        return save_map(rest[0], rest[1:])
+    if word in ('use', 'forget') and len(rest) == 1:
+        return (use_map if word == 'use' else forget_map)(*rest)
+    if word == 'random' and len(rest) <= 1:
+        return random_map(*rest)
+    if word == 'rotation':
+        return set_rotation(rest) if rest else show_maps()
+    require(not rest, 'Usage: map | map list | map LINK | map procedural | map save NAME [SEED SIZE | LINK] | '
+            'map use NAME | map random [SIZE] | map rotation [NAME ... | off] | map forget NAME')
+    change_map(word)
+
+
+def change_map(url):
     c = read_settings(SETTINGS)
     with stopped_server():
         current = c.get('mapurl')
-        print('Current map:', current or f'procedural, seed {c["seed"]}, size {c["worldsize"]}')
-        url = args[0] if args else ask('Direct https link to a .map file, the word procedural, or Enter to cancel: ')
-        if not url:
-            return
+        print('Current map:', describe_world(c))
         updated = dict(c)
         if url == 'procedural':
             require(current, 'The server already uses a procedural map.')
@@ -2525,10 +3180,9 @@ def map_command(args):
         final_backup(c['identity'])
         if os.path.lexists(SETTINGS.parent / 'wipe.json'):
             print(f'The wipe schedule was approved for the old map. Set it up again with {command()} wipes.')
-        previous = SETTINGS.with_name('settings-' + secrets.token_hex(8) + '.json')
-        write_file(previous, SETTINGS.read_bytes(), 0o600)
+        record_change(c, updated, 'custom map' if url != 'procedural' else 'procedural map')
         write_file(SETTINGS, json.dumps(updated).encode(), 0o644)
-    print(f'Saved. Previous settings: {previous}. Run {command()} start and check the map before inviting players.')
+    print(f'Saved. Run {command()} start and check the map before inviting players.')
 
 
 def cleanup(identity):
@@ -2653,16 +3307,12 @@ def edit_settings(c):
     state = run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT,
                 capture_output=True, text=True).stdout.strip()
     require(state == 'inactive', 'Stop the server before editing.')
-    prior = SETTINGS.with_name('settings-' + secrets.token_hex(8) + '.json')
-    previous = SETTINGS.read_bytes()
-    with prior.open('xb') as out:
-        out.write(previous)
-    require(prior.read_bytes() == previous, 'Settings backup failed.')
+    record_change(c, updated, 'quick edit')
     with tempfile.NamedTemporaryFile(dir=SETTINGS.parent, delete=False) as out:
         out.write(json.dumps(updated).encode())
     os.chmod(out.name, 0o644)
     os.replace(out.name, SETTINGS)
-    print('Settings saved. Previous file:', prior)
+    print(f'Settings saved. To undo: {command()} config history')
 
 
 def save_plan(plan):
@@ -2726,6 +3376,9 @@ def wipe_menu(c):
         print('Changes replace the current schedule.')
     print('Resets world entities (map), learned recipes (blueprints) or both. Game updates can independently force a reset.')
     print('Requires a verified backup. Missed times are skipped. Repeated times run once. Warn players yourself.')
+    rotation = known(lambda: read_maps()['rotation'])
+    if rotation:
+        print(f'Map rotation is on: each map wipe moves to the next of {", ".join(rotation)}. See {command()} map.')
     choice = input('new, pause, resume, disable, history or Enter to cancel: ').strip()
     if choice == 'history':
         return run('journalctl', '-u', WIPE_UNIT + '.service', '--no-pager', '-n', '60')
@@ -2783,6 +3436,7 @@ def run_due(c):
     require(state in ('active', 'inactive'), 'Inspect the service before retrying manually.')
     # The wipe would be refused, so say so while the server is still running.
     check_credentials(GAME / 'server' / c['identity'] / 'cfg/server.cfg')
+    step = rotation_step(c, plan['scope'])
     if state == 'active':
         control('stop', c)
     run('systemctl', 'is-enabled', '--quiet', WIPE_UNIT + '.timer')
@@ -2792,13 +3446,16 @@ def run_due(c):
     pid = os.fork()
     if pid == 0:
         try:
-            offline(c, 'wipe', (plan['scope'],), approved=True)
+            offline(c, 'wipe', (plan['scope'],), approved=True, incoming=step and step[1])
             sys.stdout.flush()
         except BaseException as exc:
             print('Maintenance stopped:', exc, file=sys.stderr, flush=True)
             os._exit(1)
         os._exit(0)
     require(os.waitpid(pid, 0)[1] == 0, 'Check snapshots and logs before restarting.')
+    if step:
+        commit_rotation(c, step)
+        c = read_settings(SETTINGS)
     if state == 'active' and plan['restart']:
         control('start', c)
     print('Scheduled maintenance finished.')
@@ -3624,6 +4281,7 @@ def clone(new):
         settings, with_world = entry['settings'], entry['world']
         framework, with_plugins = entry.get('framework'), entry.get('plugins', False)
         require(all(valid(k, settings[k]) for k in FIELDS) and valid_map(settings)
+                and all(valid_option(k, settings[k]) for k in OPTIONS if k in settings)
                 and framework in (None, *FRAMEWORKS), 'Unreadable unfinished-operation note.')
     else:
         require_new_name(new)
@@ -3991,7 +4649,7 @@ def checks():
     if entry:
         add('Unfinished operation', lambda: ('FAIL', unfinished(entry), 'Do that before changing this server.'))
     add('Settings', lambda: ('PASS', 'The saved settings are valid.', '') if c else
-        ('FAIL', f'{SETTINGS} is missing or invalid.', 'Restore it from the settings.json inside a backup.'))
+        ('FAIL', f'{SETTINGS} is missing or invalid.', f'Stop the server and run {command()} config repair.'))
 
     def disk():
         free = shutil.disk_usage(HOME).free >> 30
@@ -4895,7 +5553,7 @@ def main(*argv):
             if name is None:
                 return
             select(name)
-        return menu(read_settings(SETTINGS))
+        return menu(load_settings())
     if action in MANAGE and len(args) == (0 if action == 'uninstall' else 1):
         require(os.getuid() == 0, 'Run with sudo.')
         return manage(action, args, explicit)
@@ -4908,15 +5566,19 @@ def main(*argv):
         require(NAME == 'default' or SETTINGS.parent.is_dir(), f'No instance named {NAME}. Run sudo rustctl instances.')
         return support_report(*args)
     require(NAME == 'default' or SETTINGS.is_file(), f'No instance named {NAME}. Run sudo rustctl instances.')
-    c = read_settings(SETTINGS)
+    if action == 'config' and args == ('repair',):
+        require(os.getuid() == 0, 'Run sudo rustctl config repair')
+        return repair_settings()
+    c = load_settings()
     if not args and action == 'support':
         return visit(SUPPORT)
     if action in MODERATION:
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         return moderate(action, args)
-    if action == 'plugins' or (action == 'map' and len(args) <= 1):
+    if action in ('plugins', 'map', 'config', 'presets'):
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
-        return plugins_command(args) if action == 'plugins' else map_command(args)
+        handlers = dict(plugins=plugins_command, map=map_command, config=config_command, presets=presets_command)
+        return handlers[action](args)
     if not args and action == 'network':
         require(os.getuid() == 0, 'Run sudo rustctl network')
         return network(c)
@@ -4961,10 +5623,14 @@ def main(*argv):
         require(state == 'inactive', 'Stop the service cleanly first.')
     if exporting or importing:
         return transfer_action(c, action, args)
+    if action == 'wipe' and len(args) == 1 and os.getuid() == 0:
+        step = rotation_step(c, args[0])
+        if step:
+            return wipe_and_rotate(c, args[0], step)
     offline(c, action, args)
 
 
-def offline(c, action, args, approved=False):
+def offline(c, action, args, approved=False, incoming=None):
     account = pwd.getpwnam(ACCOUNT)
     drop_privileges(account)
     identity = c['identity']
@@ -5020,14 +5686,16 @@ def offline(c, action, args, approved=False):
         elif action == 'wipe' and len(args) == 1:
             screen('WORLD WIPE', danger=True, art=WARNING_BOARD)
             say('DANGER', 'Players lose what this wipe resets. A verified backup is made before anything changes.', 'danger')
-            wipe(c, args[0], approved)
+            wipe(c, args[0], approved, incoming)
         elif action == 'admin' and len(args) == 2:
             add_admin(GAME / 'server' / identity / 'cfg', *args)
         else:
             sys.exit('Usage: rustctl [--instance NAME] instances|start|stop|restart|status|logs|update|rollback|'
                      'backup|retention|resume-pruning|verify ID|restore ID|export ID DIRECTORY|import FOLDER|admin ROLE ID|'
                      'cleanup|doctor|network|support-report [DIRECTORY]|rename NAME|clone NAME|archive DIRECTORY|'
-                     'framework [oxide|carbon|vanilla]|plugins [disable NAME|enable NAME|migrate]|map [LINK|procedural]|'
+                     'framework [oxide|carbon|vanilla]|plugins [disable NAME|enable NAME|migrate]|'
+                     'config [show|set|reset|history|restore|repair|save|load|saved|delete]|presets [NAME]|'
+                     'map [LINK|procedural|list|save|use|random|rotation|forget]|'
                      'uninstall|players|say TEXT|kick ID|ban ID|unban ID|console COMMAND|appearance|about|help|handbook')
 
 
