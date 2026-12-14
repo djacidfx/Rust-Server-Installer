@@ -1834,7 +1834,7 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         # Settings editor, presets, seeds, maps and rotation, through the real manager.
         $gamma = New-Server 'Gamma' 'gamma' 28035
         $file = "$gamma/server-config.json"
-        $live = "$gamma/game/server/gamma"
+        $live = Join-Path $gamma 'game/server/gamma'
         $secret = [IO.File]::ReadAllText("$live/cfg/server.cfg")
         function Now { Get-Content -Raw -LiteralPath $file | ConvertFrom-Json }
         function Count-Backups { if (Test-Path -LiteralPath "$gamma/backups") { @(Get-ChildItem -LiteralPath "$gamma/backups" -Directory).Count } else { 0 } }
