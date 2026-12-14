@@ -1,0 +1,11 @@
+[Unit]
+Description=Record player count and server speed of Rust instance %i
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rustctl --instance %i history sample
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/run /etc/rust-dedicated/instances/%i
+ProtectHome=true
+PrivateTmp=true

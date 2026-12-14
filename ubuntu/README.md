@@ -1,6 +1,6 @@
 # WildCat Studio · Ubuntu setup
 
-> **This guide follows the development version.** The published 2.0.0-rc.1 download does not have frameworks, plugins, custom maps, the server console, settings and presets, `doctor`, `uninstall` and other server care, the network report, or saving on reboot. Use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md) and the [online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+> **This guide follows the development version.** The published 2.0.0-rc.1 download does not have frameworks, plugins, custom maps, the server console, settings and presets, `doctor`, `uninstall` and other server care, the network report, saving on reboot, player history, automatic updates or notifications. Use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md) and the [online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
 
 Free software, release candidate, for Rust servers, vanilla by default. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. A small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
 
@@ -39,7 +39,7 @@ Run `sudo rustctl` to open the menu. Enter returns to the shell. Reopening setup
 | Console | While the server runs: `sudo rustctl players`, `kick ID [REASON]`, `ban ID [REASON]`, `unban ID`, `say MESSAGE` and `console COMMAND`. Changes ask you to confirm and are reported as sent, not confirmed. The console is local and only root can use it. Player IP addresses are left out of the service log. These are new and have not yet been tested on a real system through these commands. |
 | Settings | `sudo rustctl config`, `sudo rustctl presets` and `sudo rustctl map`. Stop the server to save a change. `sudo rustctl edit` remains as a short form for the name, description, limit and game address. See **Settings, presets and maps**. |
 | Permissions | Stop first. Use `sudo rustctl admins`, `sudo rustctl admin moderatorid YOUR_STEAM64_ID` or `sudo rustctl remove YOUR_STEAM64_ID`. Substitute ownerid for full control. Removing a role requires confirmation and backup. |
-| Timing | `sudo rustctl startup` controls boot launch. `sudo rustctl schedule` enables or disables daily 04:00 local snapshots. Running servers are skipped. Inspect `sudo journalctl -u rust-offline-backup.service`. Use `sudo rustctl wipes` for separately approved recurring resets. Updates remain manual. |
+| Timing | `sudo rustctl startup` controls boot launch. `sudo rustctl schedule` enables or disables daily 04:00 local snapshots. Running servers are skipped. Inspect `sudo journalctl -u rust-offline-backup.service`. Use `sudo rustctl wipes` for separately approved recurring resets. Updates are manual unless you turn on **Automatic updates**. |
 | Backup | Stop first. Run `sudo rustctl backup`, `sudo rustctl snapshots` and `sudo rustctl verify ID`. Substitute the printed timestamp and suffix. |
 | Updates | Stop first. `sudo rustctl check` compares Steam build IDs. `sudo rustctl update` stages a fresh validated copy for repair or updating, and reinstalls the plugin framework you chose at its current release. Review the full path, then type the displayed confirmation. Start and verify before allowing players back. |
 | Retention | `sudo rustctl retention`. Off by default. See **Snapshot retention**. |
@@ -88,7 +88,7 @@ Presets are starting points, not performance promises. Under 12 GiB of memory, s
 | `sudo rustctl map rotation NAME NAME ...` | Each wipe of the map, by hand or scheduled, then moves to the next one and round again. `map rotation off` stops this. |
 | `sudo rustctl map forget NAME` | Removes a saved name. World saves and backups stay. |
 
-A rotation changes nothing until a wipe, and a blueprint-only wipe keeps the map. The wipe removes saves of the map you leave and of the map you enter, after a checked backup, so the next map starts fresh. A custom map file named `proceduralmap` is refused, because its saves could not be told from procedural worlds. An approved wipe schedule follows the rotation. Changing the map any other way means setting up the schedule again.
+Saving a map link records its SHA-256. Before a rotation wipe removes anything, the next link is downloaded again; if it cannot be downloaded or has changed, nothing is wiped and the server keeps its map. A current map saved without giving its link has no recorded SHA-256, so only the download is checked. A rotation changes nothing until a wipe, and a blueprint-only wipe keeps the map. The wipe removes saves of the map you leave and of the map you enter, after a checked backup, so the next map starts fresh. A custom map file named `proceduralmap` is refused, because its saves could not be told from procedural worlds. An approved wipe schedule follows the rotation. Changing the map any other way means setting up the schedule again.
 
 ## Manage whole servers
 
@@ -136,6 +136,36 @@ Backups, export, archive and copies include the oxide and carbon plugins, settin
 
 `sudo rustctl map LINK` takes a direct https link to a `.map` file, and `sudo rustctl map procedural` goes back; both are also in the `sudo rustctl map` menu. The file is downloaded once to check it, against the author's SHA-256 if you give one. The server and every player download the link again, and those downloads are not checked, so keep the file online and unchanged. A different map starts a new world; earlier saves are kept. Map wipes then remove only saves named after the current map. Set up any wipe schedule again after changing the map.
 
+## History, automatic updates and notifications
+
+These are new and **have not been tested on a real system**: the timers, the service hooks, the health check, the update and rollback, and delivery to a real webhook are covered only by simulated tests. All of them are off until you turn them on. All are in the menu. Add `--instance NAME` for an added server.
+
+### Player and FPS history
+
+`sudo rustctl history` shows whether recording is on, the numbers right now, the peak and average players and server FPS of each of the last seven days, and a text chart of the last 24 hours. Type `on` or `off` there, or run `history on` and `history off`.
+
+A timer asks the running game through the local console every 5 minutes and keeps player count and server FPS for 30 days. No player names or Steam IDs are stored. While the server is stopped or does not answer, nothing is recorded and the chart says `no data`. The figures describe those samples, not every moment between them.
+
+With recording on, a server that answered before and then misses three checks in a row is reported as not responding. Restarting it is a separate choice: `history health on`. The server is then ended and started again by its service, at most three times in 24 hours; after that it is left alone and the restart limit is reported. Progress since the last automatic save is lost. A server that never finishes starting is not detected this way.
+
+### Automatic updates
+
+`sudo rustctl auto-update` shows the schedule and the last result. Choose `on` to set the start time, window length, time zone and what to do about players, then type `AUTOMATIC UPDATES IDENTITY`. `auto-update off` turns it off.
+
+- Inside the window the server is checked every 10 minutes. It is updated only when Steam has a newer build and, with Oxide/uMod or Carbon installed, a framework release newer than that build. A framework release alone does not trigger an update.
+- A server you stopped is left alone. Nothing runs while a wipe, backup or other management operation is running, or when a scheduled wipe is less than three hours away.
+- With players connected, **wait** (the default) announces the update once and installs it only when everyone has left, or in a later window. **warn** announces a countdown of 1 to 30 minutes and then updates. `stop` cancels the countdown, and `auto-update off` cancels it within a minute. Other management is refused until it ends.
+- The world is saved, the server quits, a checked backup is made, the update is installed and the start is verified, allowing up to 30 minutes for a new world. If the new version does not start, the previous installation changes places with it, which needs no free space, and is started; that build is not tried again. Files of the failed version, its world included, stay in `previous`. A failed download leaves the earlier version running and is tried again in a later window. An update cut off by a power cut or a stopped service is finished or undone at the next check, within 10 minutes; with start at boot on, the new version may already be running and is then checked there. If you run a command that starts, stops or changes the server first, or turn automatic updates on or off, nothing is started or undone for that update; the message says when `rollback` is the way back. `systemctl` commands typed directly do not count, so use `rustctl`.
+- A monthly Rust update can start a new world, as with `update`. Each update keeps an earlier copy of the installation and a backup: watch free disk space and use `cleanup` and `retention`. With less than 20 GiB free nothing is updated.
+
+### Notifications
+
+`sudo rustctl notify set` asks for an https webhook address at a hidden prompt, for example one from Discord. `notify test` sends a test message and `notify off` deletes the address. The message is `{"content": "..."}`, the form Discord accepts; other services may need a different form.
+
+Messages are sent for: a server that stopped unexpectedly, a reached restart limit, a server that stopped answering, an automatic update done or failed, a failed daily, before-start or maintenance backup, and a finished scheduled wipe, and a scheduled wipe skipped because the next rotation map could not be checked (after three tries a minute apart; the next chance is the next scheduled wipe). Manual commands you run yourself send nothing. A message carries the instance name, the server name and what happened. A message that cannot be sent never changes what the server or a maintenance task does.
+
+The address is a password for posting to your channel. It is kept in a file only root can read, is never shown, and is not in backups, exports, copies or support reports. Uninstall deletes it. A rename keeps history, schedule and notifications; a copy made with `clone` starts with all of them off.
+
 ## Snapshot retention
 
 Every snapshot is kept unless you choose otherwise. `sudo rustctl retention` accepts the number of newest verified snapshots to keep, from 3 to 9999, or `off`. Confirm with `KEEP N IDENTITY`.
@@ -157,7 +187,7 @@ An export holds the identity folder, `manifest.json`, `settings.json` and, when 
 
 ## Upgrading from an earlier package
 
-Extract the newer package, stop every server (`sudo rustctl stop`, and `--instance NAME` for others), then run `sudo bash ubuntu-install.sh --upgrade` from the new folder and type `UPGRADE`. It shows the installed and packaged versions, then installs the package's manager, service files and documents. Game files, saves, backups and settings are not touched. The replaced manager and service files are kept in /etc/rust-dedicated; documents are simply replaced. Running it from an older package installs the older manager, so check the versions before typing UPGRADE. Update the game itself with `sudo rustctl update`.
+Extract the newer package, stop every server (`sudo rustctl stop`, and `--instance NAME` for others), then run `sudo bash ubuntu-install.sh --upgrade` from the new folder and type `UPGRADE`. It shows the installed and packaged versions, then installs the package's manager, service files and documents. Game files, saves, backups and settings are not touched. Service files added by a newer version are installed, and nothing new is turned on. The replaced manager and service files are kept in /etc/rust-dedicated; documents are simply replaced. Running it from an older package installs the older manager, so check the versions before typing UPGRADE. Update the game itself with `sudo rustctl update`.
 
 ## Several servers on one host
 
@@ -183,6 +213,8 @@ Install the first server, then either copy it with `clone` (see **Manage whole s
 - Server offline? Check logs for Steam initialization, disk space, busy UDP ports and memory. A Unity TLS certificate error was observed during item definition checks. Do not disable verification. Confirm system time and trusted certificates. Startup and Steam connection alone cannot confirm client access.
 - Preserve the entire /opt/rustserver folder and /etc/rust-dedicated in private, separately verified storage. Backups exclude game and framework program files. A copy of the non-secret settings file sits beside the identity folder in each snapshot. Copies contain private data. Nothing is pruned unless you enable retention. Previous versions, .retained-*, .restore-* and .wipe-* folders consume space; `sudo rustctl cleanup` removes only the .retained-* and .version-* copies. Every wipe, including a scheduled one, leaves a full identity copy in a .wipe-* folder under the game folder; retention does not remove it. Review and delete old .restore-* and .wipe-* folders yourself after checking the server and a separate backup. Do not delete anything under `previous`: rollback checks that folder and refuses if it changed. After interruption stop, verify backups and keep all versions until recovery is confirmed.
 - Rust crashed repeatedly or a stop timed out? The service shows as failed, and backup, restore and update refuse to run. Read `sudo rustctl logs` and check the world first. A stop that timed out can leave the game running: `pgrep -u rustserver RustDedicated` must show nothing. Then run `sudo systemctl reset-failed rust-dedicated`. For an added instance use `sudo rustctl --instance NAME logs`, the account `rust-NAME` and the unit `rust-dedicated@NAME`.
+- A restore cut off by a crash or power failure can leave plugin files half moved. The server then refuses to start or change, and `status` and `doctor` say so. Run `sudo rustctl restore undo` and type `UNDO RESTORE IDENTITY` to put back the files from before that restore, then restore again if you still want to.
+- The limit of three starts in ten minutes is for crashes. `rustctl start` and `restart` reset the count, so your own stops and starts do not use it up. `systemctl` commands typed directly still count.
 - To remove a server, see **Uninstall**.
 
 ## Uninstall

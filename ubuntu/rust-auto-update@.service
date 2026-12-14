@@ -1,0 +1,11 @@
+[Unit]
+Description=Update the Rust server instance %i when its schedule allows
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rustctl --instance %i auto-update run
+UMask=0077
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true

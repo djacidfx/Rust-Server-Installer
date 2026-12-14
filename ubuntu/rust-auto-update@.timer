@@ -1,0 +1,7 @@
+[Unit]
+Description=Check for a Rust server instance %i update inside its time window
+[Timer]
+OnCalendar=*:0/10
+Persistent=false
+[Install]
+WantedBy=timers.target

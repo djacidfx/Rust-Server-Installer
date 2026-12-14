@@ -6,6 +6,10 @@ set -Eeuo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 umask 022
 step='' stages=0 number=0 since=0
+# Service files of an added server, and those of the first server beside its main service.
+templates=(ubuntu/rust-{dedicated@.service,wipe@.service,wipe@.timer,offline-backup@.service,offline-backup@.timer}
+  ubuntu/rust-{history,auto-update}@.{service,timer} ubuntu/rust-alert@.service)
+others=(ubuntu/rust-{wipe,offline-backup,history,auto-update}.{service,timer} ubuntu/rust-alert.service)
 # Stages are reported only as they happen: started, then done or failed.
 finished() {
   if [[ -n $step ]]; then echo "== Stage $number of $stages done: $step ($((SECONDS - since)) s)"; fi
@@ -57,8 +61,7 @@ install_documents() {
   done
   # rustctl clone adds a server without the package, so it needs these.
   install -d -m 755 /etc/rust-dedicated/templates
-  install -m 644 ubuntu/rust-{dedicated@.service,wipe@.service,wipe@.timer,offline-backup@.service,offline-backup@.timer} \
-    /etc/rust-dedicated/templates/
+  install -m 644 "${templates[@]}" /etc/rust-dedicated/templates/
 }
 
 # Replaces the shared manager, keeping the copy that was there.
@@ -98,11 +101,11 @@ add_instance() {
   for path in "$registry" "$parent"; do
     if [[ -L $path || ( -e $path && ! -d $path ) ]]; then echo "Preserving unexpected $path"; exit 1; fi
   done
-  for path in "$registry/$instance" "$home" /etc/systemd/system/rust-{dedicated,wipe,offline-backup}@"$instance".{service,timer}{,.d}; do
+  for path in "$registry/$instance" "$home" /etc/systemd/system/rust-{dedicated,wipe,offline-backup,history,auto-update,alert}@"$instance".{service,timer}{,.d}; do
     if [[ -e $path || -L $path ]]; then echo "Preserving $path. See ubuntu/README.md."; exit 1; fi
   done
   if getent passwd "$account" || getent group "$account"; then echo 'Existing user or group. Refusing to reuse it.'; exit 1; fi
-  for file in ubuntu/rust-{dedicated@.service,wipe@.service,wipe@.timer,offline-backup@.service,offline-backup@.timer}; do
+  for file in "${templates[@]}"; do
     path=/etc/systemd/system/${file#ubuntu/}
     if [[ -L $path ]] || { [[ -e $path ]] && ! cmp -s "$file" "$path"; }; then
       echo "Preserving changed $path. From an older version? Run: sudo bash ubuntu-install.sh --upgrade"; exit 1
@@ -117,7 +120,7 @@ add_instance() {
   stage 'Create the instance account and services'
   install_manager
   install_documents
-  install -m 644 ubuntu/rust-{dedicated@.service,wipe@.service,wipe@.timer,offline-backup@.service,offline-backup@.timer} /etc/systemd/system/
+  install -m 644 "${templates[@]}" /etc/systemd/system/
   install -d -m 755 "$registry" "$registry/$instance" "$parent"
   install -m 644 "$tmp/settings.json" "$registry/$instance/settings.json"
   useradd --system --user-group --create-home --home-dir "$home" --shell /usr/sbin/nologin "$account"
@@ -133,7 +136,8 @@ if [[ -n $instance ]]; then add_instance; exit 0; fi
 busy_servers() {
   local running
   running=$(systemctl list-units --no-legend --state=active,activating,deactivating,reloading \
-    'rust-dedicated.service' 'rust-dedicated@*.service' 'rust-wipe*.service' 'rust-offline-backup*.service')
+    'rust-dedicated.service' 'rust-dedicated@*.service' 'rust-wipe*.service' 'rust-offline-backup*.service' \
+    'rust-auto-update*.service')
   if [[ -n $running ]]; then echo 'Stop every Rust server first (sudo rustctl stop), and let maintenance finish.'; exit 1; fi
 }
 
@@ -145,7 +149,7 @@ manager_version() {
 
 # Newer manager and service files for servers this installer already set up. Game files and saves are not touched.
 upgrade_management() {
-  local file path kept answer=''
+  local file path kept answer='' added=''
   if [[ ! -f /etc/rust-dedicated/settings.json || ! -f $tool || -L $tool || ! -f $root/configured ]]; then
     echo 'No finished installation to upgrade.'; exit 1
   fi
@@ -171,13 +175,21 @@ upgrade_management() {
   kept=/etc/rust-dedicated/units-previous-$(date +%Y%m%d-%H%M%S)-$$
   for file in ubuntu/rust-*.{service,timer}; do
     path=/etc/systemd/system/${file#ubuntu/}
-    # Template files exist only where a second server was added.
-    if [[ ! -e $path ]] || cmp -s "$file" "$path"; then continue; fi
+    if [[ ! -e $path ]]; then
+      # Added by a newer version. Template files exist only where a second server was added.
+      if [[ $file != *@* || -e /etc/systemd/system/rust-dedicated@.service ]]; then
+        install -m 644 "$file" "$path"
+        added=1
+      fi
+      continue
+    fi
+    if cmp -s "$file" "$path"; then continue; fi
     install -d -m 755 "$kept"
     cp -p -- "$path" "$kept/"
     install -m 644 "$file" "$path"
     echo "Updated $path (previous copy in $kept)"
   done
+  if [[ -n $added ]]; then echo 'Added the new service files. Nothing new is turned on until you turn it on.'; fi
   systemctl daemon-reload
   finished
   echo 'Upgrade finished. Check with: sudo rustctl status'
@@ -195,7 +207,7 @@ unfinished() {
 
 resume() {
   local file path answer=''
-  for file in ubuntu/rust-{wipe,offline-backup}.{service,timer}; do
+  for file in "${others[@]}"; do
     path=/etc/systemd/system/${file#ubuntu/}
     if [[ -L $path ]] || { [[ -e $path ]] && ! cmp -s "$file" "$path"; }; then echo "Preserving changed $path"; exit 1; fi
   done
@@ -211,7 +223,7 @@ resume() {
   install_documents
   systemd-analyze verify "$PWD/ubuntu/$unit"
   chmod 700 "$root"
-  install -m 644 ubuntu/rust-wipe.{service,timer} ubuntu/rust-offline-backup.{service,timer} /etc/systemd/system/
+  install -m 644 "${others[@]}" /etc/systemd/system/
   systemctl daemon-reload
   stage 'Download and configure the game server'
   "$tool" download
@@ -220,10 +232,10 @@ resume() {
 }
 if unfinished; then resume; exit 0; fi
 
-for path in /etc/systemd/system/rust-offline-backup.{service,timer} /etc/systemd/system/rust-wipe.{service,timer} "$root" "/etc/systemd/system/$unit" "$tool" /etc/rust-dedicated; do
+for path in "${others[@]/#ubuntu/\/etc\/systemd\/system}" "$root" "/etc/systemd/system/$unit" "$tool" /etc/rust-dedicated; do
   if [[ -e $path || -L $path ]]; then echo "Preserving $path. See ubuntu/README.md."; exit 1; fi
 done
-for name in rust-wipe.timer rust-wipe.service rust-offline-backup.timer rust-offline-backup.service; do
+for name in "${others[@]#ubuntu/}"; do
   if systemctl cat "$name" &>/dev/null; then echo "Preserving $name"; exit 1; fi
 done
 if getent passwd rustserver || getent group rustserver || systemctl cat "$unit" &>/dev/null; then
@@ -246,7 +258,7 @@ systemd-analyze verify "$PWD/ubuntu/$unit"
 useradd --system --user-group --create-home --home-dir "$root" --shell /usr/sbin/nologin rustserver
 chmod 700 "$root"
 install -m 644 "ubuntu/$unit" "/etc/systemd/system/$unit"
-install -m 644 ubuntu/rust-wipe.{service,timer} ubuntu/rust-offline-backup.{service,timer} /etc/systemd/system/
+install -m 644 "${others[@]}" /etc/systemd/system/
 systemctl daemon-reload
 stage 'Download and configure the game server'
 "$tool" download
