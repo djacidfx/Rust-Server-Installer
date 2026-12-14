@@ -2864,6 +2864,8 @@ Write-Host 'Frozen server and monitor checks passed.'
         function Send-ServerCommand($Process,$Command) {
             if ($Command -eq 'server.save') { Add-Content -LiteralPath $logFile -Value 'Saving complete'; Set-Content -LiteralPath $save -Value 'world' }
             else { Set-Content -LiteralPath $save -Value 'world at exit'; $Process.ExitTime = [datetime]::Now; $Process.HasExited = $true }
+            # A file time can read a few milliseconds earlier than the clock the request was timed with.
+            (Get-Item -LiteralPath $save).LastWriteTimeUtc = [datetime]::UtcNow.AddSeconds(1)
         }
         function Disable-CarbonUpdates($Path) {}
         function Start-ServerWindow([string]$Line) { $world.Line = $Line; $world.Process = New-Running }
