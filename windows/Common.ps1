@@ -34,6 +34,23 @@ function Get-MapUrl($Config) {
     return ''
 }
 
+# Game settings passed to the game only once chosen: launch variable and allowed values, as on Ubuntu.
+$GameOptions = [ordered]@{
+    GameMode = @('server.gamemode', 'vanilla|softcore|hardcore')
+    Pve = @('server.pve', 'true|false')
+    Website = @('server.url', 'https://[A-Za-z0-9.-]+(:[0-9]{2,5})?(/[A-Za-z0-9._~%/-]*)?(\?[A-Za-z0-9=&_.-]*)?')
+    HeaderImage = @('server.headerimage', 'https://[A-Za-z0-9.-]+(:[0-9]{2,5})?/[A-Za-z0-9._~%/-]*\.(png|jpg|jpeg)(\?[A-Za-z0-9=&_.-]*)?')
+}
+
+function Get-GameOption($Config,[string]$Name) {
+    if ($Config -is [Collections.IDictionary]) { return $Config[$Name] }
+    if ($Config.PSObject.Properties[$Name]) { return $Config.$Name }
+}
+
+function Test-GameOption([string]$Name,$Value) {
+    return $Value -is [string] -and $Value.Length -le 200 -and $Value -cmatch ('\A(?:' + $GameOptions[$Name][1] + ')\z')
+}
+
 function Assert-Settings($Config) {
     foreach ($value in @($Config.Identity,$Config.Hostname,$Config.Branch)) {
         Require ($value -is [string]) 'Expected a text setting.'
@@ -46,6 +63,10 @@ function Assert-Settings($Config) {
     Require ($Config.Branch -cin @('stable','staging')) 'Invalid branch.'
     $map = Get-MapUrl $Config
     if ($map) { Assert-MapUrl $map }
+    foreach ($name in $GameOptions.get_Keys()) {
+        $value = Get-GameOption $Config $name
+        Require ($null -eq $value -or "$value" -eq '' -or (Test-GameOption $name $value)) "Invalid $name setting."
+    }
     foreach ($item in @(
         @{Value=$Config.Seed; Min=1; Max=2147483647}
         @{Value=$Config.WorldSize; Min=1000; Max=6000}
@@ -149,6 +170,10 @@ function Get-LaunchLine($Config,[string]$Log) {
         '+server.maxplayers',$Config.MaxPlayers,
         '+server.hostname',$Config.Hostname,'+server.identity',$Config.Identity,
         '+rcon.ip','127.0.0.1','+rcon.port',$Config.RconPort,'+rcon.web','1') + $world
+    foreach ($name in $GameOptions.get_Keys()) {
+        $value = Get-GameOption $Config $name
+        if ($value) { $parts += @(('+' + $GameOptions[$name][0]),$value) }
+    }
     return (($parts | ForEach-Object { '"' + $_ + '"' }) -join ' ')
 }
 
@@ -572,8 +597,10 @@ function Import-Snapshot([string]$Root,[string]$Identity,[string]$Source) {
 
 # Every installation is a folder directly under one base, so this list is complete.
 # A reservation holds the identity and ports of a setup that has not finished.
-function Get-Installations([string]$Base) {
+function Get-Installations([string]$Base,[string]$Skip,[switch]$SkipDamaged) {
     foreach ($dir in Get-ChildItem -LiteralPath $Base -Directory -Force -ErrorAction SilentlyContinue) {
+        # A server whose own damaged settings are being repaired is left out.
+        if ($dir.FullName -eq $Skip) { continue }
         $file = Join-Path $dir.FullName 'server-config.json'
         $complete = Test-Path -LiteralPath $file
         if (-not $complete) { $file = Join-Path $dir.FullName 'reservation.json' }
@@ -582,12 +609,14 @@ function Get-Installations([string]$Base) {
             (Test-Path -LiteralPath (Join-Path $dir.FullName 'steamcmd'))
         try { $data = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
         catch {
-            Require (-not $managed) "Cannot read the settings in $($dir.FullName). Repair them first."
+            if ($SkipDamaged) { Write-Warning "Cannot read the settings in $($dir.FullName), so its ports were not compared." }
+            else { Require (-not $managed) "Cannot read the settings in $($dir.FullName). Repair them first." }
             continue
         }
         $names = if ($data -is [pscustomobject]) { @($data.PSObject.Properties | ForEach-Object Name) } else { @() }
         if (@('InstallRoot','Identity','GamePort','QueryPort','RconPort' | Where-Object { $_ -notin $names }).Count) {
-            Require (-not $managed) "Incomplete settings in $($dir.FullName). Repair them first."
+            if ($SkipDamaged) { Write-Warning "Incomplete settings in $($dir.FullName), so its ports were not compared." }
+            else { Require (-not $managed) "Incomplete settings in $($dir.FullName). Repair them first." }
             continue
         }
         [pscustomobject]@{
@@ -728,7 +757,7 @@ function Show-TaskPolicyNotice {
 }
 
 # Raise this whenever the management scripts change, so an older package cannot replace a newer copy.
-$ManagementRevision = 8
+$ManagementRevision = 9
 
 function Get-ManifestEntries($Node,[string]$Prefix) {
     # get_Keys, because a file named Keys would otherwise answer for the property.

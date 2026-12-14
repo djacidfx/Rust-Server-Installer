@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 WildCat Studio
+. "$PSScriptRoot/Config.ps1"
 function Get-Roles([string]$Directory,[string]$Remove) {
     $users = Join-Path $Directory 'users.cfg'
     if (-not (Test-Path -LiteralPath $users)) { Write-Host 'No role file yet.'; return }
@@ -23,28 +24,34 @@ function Get-Roles([string]$Directory,[string]$Remove) {
     [IO.File]::Replace($tmp,$users,($tmp+'.previous'))
 }
 
-function Reset-World($Config,[string]$Live,[string]$Root,[string]$Kind,[switch]$Scheduled) {
+function Reset-World($Config,[string]$Live,[string]$Root,[string]$Kind,[switch]$Scheduled,$NextWorld) {
     Assert-Settings $Config
     Assert-CleanStop $Root
     Require ($Kind -cin @('map','blueprints','both')) 'Choose map, blueprints or both.'
     $id = $Config.Identity
     Require ($Live -eq (Join-Path $Root "game/server/$id")) 'Wrong identity.'
     $before = Get-SnapshotManifest $Live
-    # Only saves named after the current map. Saves from other worlds stay.
-    $url = Get-MapUrl $Config
-    $map = if ($url) {
-        $level = [Uri]::UnescapeDataString([IO.Path]::GetFileNameWithoutExtension(([Uri]$url).AbsolutePath))
-        '(?i)^' + [regex]::Escape($level) + '(\.[0-9]+)+\.sav(\.[0-9]+)?\z'
+    # Only saves named after the current map, and after the world a rotation moves to, so that one
+    # starts fresh too. Saves from other worlds stay.
+    # A blueprint wipe touches no world save, so it needs no save name.
+    $maps = @()
+    if ($Kind -ne 'blueprints') {
+        $maps = @(Get-WorldSavePattern $Config)
+        if ($NextWorld) { $maps += Get-WorldSavePattern $NextWorld }
     }
-        else { '^proceduralmap\.' + $Config.WorldSize + '\.' + $Config.Seed + '\.[0-9]+\.sav(\.[0-9]+)?\z' }
     $bp = '^player\.blueprints\.[0-9]+\.db(-wal|-shm|-journal)?\z'
     $names = @($before.Keys | Where-Object {
-        $before[$_] -is [string] -and (($Kind -ne 'blueprints' -and $_ -cmatch $map) -or
-            ($Kind -ne 'map' -and $_ -cmatch $bp))
+        $file = $_
+        $before[$file] -is [string] -and (($Kind -ne 'blueprints' -and @($maps | Where-Object { $file -cmatch $_ }).Count) -or
+            ($Kind -ne 'map' -and $file -cmatch $bp))
     })
-    Require ($names.Count -gt 0) 'No matching saves.'
+    Require ($names.Count -gt 0 -or $NextWorld) 'No matching saves.'
     Write-Host 'Reset world entities and/or learned blueprints. Terrain, other data and roles stay.'
     foreach ($name in $names) { Write-Host (Join-Path $Live $name) }
+    if ($NextWorld) {
+        Write-Host "Map rotation: after this wipe the server uses $(Format-World $NextWorld)."
+        Write-Host 'Any saves of that map are deleted too, so it starts fresh. They are in the list above and in the backup.'
+    }
     Require ($Scheduled -or (Read-Host "Type WIPE $Kind $id") -ceq "WIPE $Kind $id") 'Cancelled.'
     New-IdentityBackup $Root $Live
     $work = Join-Path $Root ([guid]::NewGuid().ToString())
@@ -93,23 +100,18 @@ function Show-Build([string]$Branch,[string]$Game,[string]$Steam) {
     if ($local -eq $remote) { Write-Host 'Build IDs match.' } else { Write-Host 'Builds differ. Review before updating.' }
 }
 
-function Edit-Settings($Current,[string]$File) {
+function Set-CustomMap($Current,[string]$File,[string]$WorkFolder,[string]$Url) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
-    foreach ($name in @('Hostname','Description','MaxPlayers','Bind','BackupKeep')) {
-        $answer = Read-Host "$name [$($Current.$name)]"
-        if (-not [string]::IsNullOrWhiteSpace($answer)) { $Current.$name = $answer.Trim() }
-    }
-    Save-Settings $Current $File
-}
-
-function Set-CustomMap($Current,[string]$File,[string]$WorkFolder) {
-    Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
-    Write-Host "Current map: $(if ($Current.MapUrl) { $Current.MapUrl } else { 'procedural' })"
-    $url = "$(Read-Host 'Direct https .map link, the word procedural, or Enter to cancel')".Trim()
+    Write-Host "Current map: $(Format-World $Current)"
+    if (-not $Url) { $Url = "$(Read-Host 'Direct https .map link, the word procedural, or Enter to cancel')".Trim() }
     if (-not $url) { return }
-    if ($url -eq 'procedural') { $Current.MapUrl = '' }
-    else {
+    $new = Copy-Settings $Current
+    if ($url -eq 'procedural') {
+        Require ([bool](Get-MapUrl $Current)) 'The server already uses a procedural map.'
+        $new.MapUrl = ''
+    } else {
         Assert-MapUrl $url
+        Assert-OwnSaveName $url
         $digest = Read-Host 'Expected SHA-256 from the map author, or Enter to skip'
         Require ($null -ne $digest) 'Cancelled.'
         $expected = $digest.Trim().ToLowerInvariant()
@@ -117,24 +119,9 @@ function Set-CustomMap($Current,[string]$File,[string]$WorkFolder) {
         Require (-not $expected -or $expected -ceq $digest) 'The map does not match the expected digest.'
         Write-Host "Map downloaded. SHA-256 $digest"
         Write-Warning 'Players download this link too, so keep it online and unchanged. Maps built for the RustEdit extension need it, and this installer does not provide it.'
-        $Current.MapUrl = $url
+        $new.MapUrl = $url
     }
-    Write-Warning 'A different map starts a new world. Take a backup first.'
-    Save-Settings $Current $File
-}
-
-function Save-Settings($Current,[string]$File) {
-    Assert-Settings $Current
-    Write-Host "Name $($Current.Hostname), description $($Current.Description), players $($Current.MaxPlayers), address $($Current.Bind), backups kept $($Current.BackupKeep) (0 keeps all)"
-    Require ((Read-Host 'Type APPLY to save') -ceq 'APPLY') 'Cancelled.'
-    $tmp = $File + '.' + [guid]::NewGuid().ToString()
-    $before = (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash
-    Copy-Item -LiteralPath $File -Destination "$tmp.previous"
-    Require ((Get-FileHash -LiteralPath "$tmp.previous" -Algorithm SHA256).Hash -eq $before) 'Config backup failed.'
-    $Current | ConvertTo-Json | Set-Content -LiteralPath $tmp -Encoding UTF8
-    Assert-Settings (Get-Content -LiteralPath $tmp -Raw | ConvertFrom-Json)
-    [IO.File]::Replace($tmp,$File,"$tmp.old")
-    Write-Host "Previous settings retained in $tmp.previous"
+    Publish-Settings $WorkFolder $File $Current $new $(if ($new.MapUrl) { 'custom map' } else { 'procedural map' }) 'MAP'
 }
 
 function Set-Maintenance([string]$Root,[string]$Script,[string]$Operation) {
@@ -218,7 +205,7 @@ function Invoke-DueWipe($Config,[string]$Live,[datetime]$Now) {
     Add-Content -LiteralPath $history -Value "$record started"
     try {
         Require ($null -eq (Get-ServerProcess)) 'Skipped. Stop the server before scheduled maintenance.'
-        Reset-World $Config $Live $root $plan.Scope -Scheduled
+        Invoke-Wipe $Config $Live $root $plan.Scope -Scheduled
     } catch {
         Add-Content -LiteralPath $history -Value "$record stopped or skipped"
         throw
@@ -301,6 +288,11 @@ function Set-WipeSchedule($Config,[string]$Manager) {
         Require ($first -ge $now.Date -and $first -le $now.Date.AddDays(365)) 'Choose a date in the next year.'
     } elseif ($choice -notin @('next','resume') -or -not $plan) { return }
     Assert-WipePlan $plan $Config
+    $rotation = @((Read-MapBook $root).Rotation)
+    if ($plan.Scope -ne 'blueprints' -and $rotation.Count) {
+        Write-Host "Map rotation is on: each map wipe moves to the next of $($rotation -join ', ')."
+        Write-Host 'Each of those wipes also deletes the saves of the map being switched to, so that it starts fresh.'
+    }
     $time = [datetime]::ParseExact($plan.Time,'HH:mm',[cultureinfo]::InvariantCulture).TimeOfDay
     $day = Get-NextWipeTime $plan $now
     Require ($null -ne $day) 'No valid date in two years.'

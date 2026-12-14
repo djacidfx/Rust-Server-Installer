@@ -24,7 +24,7 @@ PLATFORMS = {
                 'windows/Common.ps1', 'windows/Prerequisites.ps1', 'windows/Update.ps1', 'windows/Lifecycle.ps1',
                 'windows/Maintenance.ps1', 'windows/Interface.ps1', 'windows/ConsoleCommand.ps1',
                 'windows/ServerLaunch.ps1', 'windows/Theme.ps1', 'windows/Frameworks.ps1', 'windows/Plugins.ps1',
-                'windows/Diagnostics.ps1', 'windows/Instances.ps1', 'windows/Doctor.ps1'],
+                'windows/Diagnostics.ps1', 'windows/Instances.ps1', 'windows/Doctor.ps1', 'windows/Config.ps1'],
     'ubuntu': ['ubuntu-install.sh', 'ubuntu/README.md', 'ubuntu/rustctl.py',
                *(f'ubuntu/{unit}' for unit in (
                    'rust-dedicated.service', 'rust-dedicated@.service', 'rust-offline-backup.service',

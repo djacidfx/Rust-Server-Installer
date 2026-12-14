@@ -406,7 +406,7 @@ Write-Host 'Support, menu and targeted wipe tests passed.'
         if ($name -notin @('Help','Open Administrator Handbook','Support WildCat Studio')) { Require ($name -cin $actions) "Menu entry without an action: $name" }
     }
     # Every manager action is reachable except the ones the scheduler and the menu itself use.
-    foreach ($action in $actions) { if ($action -notin @('menu','due','dashboard','watch','diagnose')) { Require ($action -cin $names) "Action missing from menu: $action" } }
+    foreach ($action in $actions) { if ($action -notin @('menu','due','dashboard','watch','diagnose','edit','maps','seeds')) { Require ($action -cin $names) "Action missing from menu: $action" } }
 
     # Plain mode has no art, rules, colour codes or flavour text, and keeps the text tags.
     $env:WILDCAT_PLAIN = '1'
@@ -1830,6 +1830,260 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         $alpha = New-Server 'Alpha' 'alpha' 28015
         $other = New-Server 'Other' 'other' 28025
         $untouched = Get-Tree $other
+
+        # Settings, presets, saved configurations, maps and rotation, through the real manager.
+        $gamma = New-Server 'Gamma' 'gamma' 28035
+        $file = "$gamma/server-config.json"
+        $live = Join-Path $gamma 'game/server/gamma'
+        $secret = [IO.File]::ReadAllText("$live/cfg/server.cfg")
+        function Now { Get-Content -Raw -LiteralPath $file | ConvertFrom-Json }
+        function Count-Backups { if (Test-Path -LiteralPath "$gamma/backups") { @(Get-ChildItem -LiteralPath "$gamma/backups" -Directory).Count } else { 0 } }
+        function Count-History { @(Get-ChildItem -LiteralPath "$gamma/config-history" -File -ErrorAction SilentlyContinue).Count }
+        function Config([string[]]$Words) { & $manager config @Words -InstallRoot $gamma 6>&1 3>&1 | Out-String -Width 4096 }
+        function Map([string[]]$Words) { & $manager map @Words -InstallRoot $gamma 6>&1 3>&1 | Out-String -Width 4096 }
+
+        # The command line: show, set with a preview and phrase, refusal of bad values, reset.
+        $said = Config 'show'
+        Require ($said.Contains('Player limit: 50') -and $said.Contains('Game mode: game default')) "config show: $said"
+        Reject { Config 'set','maxplayers','9999' }
+        Reject { Config 'set','identity','other' }
+        Reject { Config 'set','website','http://example.com' }
+        Say @('APPLY'); Reject { Config 'set','maxplayers','80' }
+        Require ((Now).MaxPlayers -eq 50 -and (Count-History) -eq 0) 'Applied without the phrase.'
+        Say @('APPLY gamma'); $said = Config 'set','maxplayers','80'
+        Require ((Now).MaxPlayers -eq 80 -and (Count-History) -eq 1 -and $said.Contains('Player limit: 50 -> 80')) "config set: $said"
+        Say @('APPLY gamma'); $null = Config 'set','hostname','Fresh','Name'
+        Require ((Now).Hostname -ceq 'Fresh Name') 'Words were not joined.'
+        foreach ($pair in @(@('gamemode','softcore'),@('pve','true'),@('website','https://example.com/a?b=1&c=2'),@('headerimage','https://example.com/h.png'))) {
+            Say @('APPLY gamma'); $null = Config 'set',$pair[0],$pair[1]
+        }
+        & {
+            . "$repo/windows/Common.ps1"
+            $line = Get-LaunchLine (Read-ServerConfig $file) 'C:\log.txt'
+            foreach ($part in '"+server.gamemode" "softcore"','"+server.pve" "true"','"+server.url" "https://example.com/a?b=1&c=2"','"+server.headerimage" "https://example.com/h.png"') {
+                Require ($line.Contains($part)) "Launch line lacks $part : $line"
+            }
+        }
+        Say @('APPLY gamma'); $null = Config 'reset','maxplayers'
+        Say @('APPLY gamma'); $null = Config 'set','pve','-'
+        Require ((Now).MaxPlayers -eq 50 -and -not (Now).PSObject.Properties['Pve']) 'Defaults not restored.'
+        Reject { Config 'reset','port' }
+        Say @('APPLY gamma'); Reject { Config 'set','port','28025' }
+        Require ((Now).GamePort -eq 28035) 'Took a port another server holds.'
+        Reject { Config 'repair' }
+
+        # Looking or cancelling leaves a pending crash restart alone; saving a change cancels it.
+        Set-Content -LiteralPath "$gamma/crash-restart.armed" -Value 'token'
+        $null = Config 'show'; $null = Config 'history'; $null = Map 'list'
+        Say @('no'); Reject { Config 'set','maxplayers','70' }
+        Say @(''); $null = Run presets $gamma
+        Say @(''); $null = Run edit $gamma
+        Require (Test-Path -LiteralPath "$gamma/crash-restart.armed") 'Looking cancelled the crash restart.'
+        Say @('APPLY gamma'); $null = Config 'set','maxplayers','70'
+        Require (-not (Test-Path -LiteralPath "$gamma/crash-restart.armed")) 'A saved change kept the crash restart.'
+        Say @('APPLY gamma'); $null = Config 'set','maxplayers','80'
+
+        # An unquoted comma is refused, not dropped; a quoted one is kept.
+        $message = ''
+        try { $null = & $manager config set hostname Big, Fun -InstallRoot $gamma 6>&1 } catch { $message = $_.Exception.Message }
+        Require ($message.Contains('quotes') -and (Now).Hostname -ceq 'Fresh Name') "Unquoted comma: $message"
+        Say @('APPLY gamma'); $null = & $manager config set hostname 'Big, Fun' -InstallRoot $gamma 6>&1
+        Require ((Now).Hostname -ceq 'Big, Fun') 'Quoted comma lost.'
+        Say @('APPLY gamma'); $null = Config 'set','hostname','Fresh','Name'
+
+        # History and restore: the settings from before the chosen change.
+        $said = Config 'history'
+        $id = [regex]::Match($said,'([0-9]{8}-[0-9]{6}-[0-9]{3}) .*config set gamemode').Groups[1].Value
+        Require ($id.Length -gt 0) "History: $said"
+        Say @('APPLY gamma'); $null = Config 'restore',$id
+        Require (-not (Now).PSObject.Properties['GameMode'] -and -not (Now).PSObject.Properties['Website'] -and (Now).MaxPlayers -eq 80) 'Restore did not return the earlier settings.'
+
+        # Editor: a wrong value is asked again, Enter applies after the phrase, running is view only.
+        Say @('5','9999','60','','APPLY gamma'); $said = Run edit $gamma
+        Require ($said.Contains('From 1 to 500') -and (Now).MaxPlayers -eq 60) "Editor: $said"
+
+        # A new world needs its own phrase, a clean stop and a verified backup, and keeps the old save.
+        Say @('APPLY gamma'); Reject { Config 'set','seed','42' }
+        Set-Content -LiteralPath "$gamma/unverified-session.txt" -Value 'crash'
+        Say @('NEW WORLD gamma'); Reject { Config 'set','seed','42' }
+        Remove-Item -LiteralPath "$gamma/unverified-session.txt"
+        Say @('NEW WORLD gamma'); $null = Config 'set','seed','42'
+        Require ((Now).Seed -eq 42 -and (Count-Backups) -eq 1 -and (Test-Path -LiteralPath "$live/proceduralmap.3500.1337.291.sav")) 'New world not safe.'
+        Say @('NEW WORLD gamma'); $null = Config 'set','seed','1337'
+
+        # Presets and named configurations. Ports never come from either.
+        Say @('NEW WORLD gamma'); $null = Run presets $gamma @{Words=@('small')}
+        Require ((Now).MaxPlayers -eq 10 -and (Now).WorldSize -eq 2500 -and (Now).Hostname -ceq 'Fresh Name') 'Preset not applied.'
+        Say @('APPLY gamma'); $null = Run presets $gamma @{Words=@('hardcore')}
+        Say @('APPLY gamma'); $null = Run presets $gamma @{Words=@('normal-rules')}
+        Require (-not (Now).PSObject.Properties['GameMode']) 'normal-rules kept a game mode.'
+        $null = Config 'save','weekend'
+        Say @('NEW WORLD gamma'); $null = Run presets $gamma @{Words=@('large')}
+        Require ((Now).MaxPlayers -eq 100 -and (Now).WorldSize -eq 4250) 'large preset'
+        Say @('NEW WORLD gamma'); $null = Config 'load','weekend'
+        Require ((Now).MaxPlayers -eq 10 -and (Now).WorldSize -eq 2500 -and (Now).GamePort -eq 28035) 'Saved configuration not applied.'
+        $stored = Join-Path $base 'WildCatRustConfigurations/weekend.json'
+        Require (-not (Get-Content -Raw -LiteralPath $stored).Contains('Port')) 'Ports saved.'
+        Require ((Config 'saved').Contains('weekend: Fresh Name, 10 players')) 'Saved list.'
+        Reject { Config 'save','..\escape' }
+        Say @('no'); Reject { Config 'save','weekend' }
+        Say @('DELETE weekend'); $null = Config 'delete','weekend'
+        Require (-not (Test-Path -LiteralPath $stored)) 'Not deleted.'
+        Say @('NEW WORLD gamma'); $null = Config 'set','worldsize','3500'
+
+        # Saved maps.
+        $null = Map 'save','home'
+        $null = Map 'save','isle','555','4000'
+        $null = Map 'save','other','999','3000'
+        $null = Map 'save','last','777','4500'
+        Say @('NEW WORLD gamma'); $null = Map 'use','isle'
+        Require ((Now).Seed -eq 555 -and (Now).WorldSize -eq 4000) 'Saved map not used.'
+        Say @('NEW WORLD gamma'); $null = Map 'use','home'
+        Say @('NEW WORLD gamma'); $null = & $manager maps random 3000 -InstallRoot $gamma 6>&1
+        Require ((Now).WorldSize -eq 3000 -and (Now).Seed -ne 1337) 'Random map.'
+        Say @('NEW WORLD gamma'); $null = Map 'use','home'
+        Say @('FORGET isle'); $null = Map 'forget','isle'
+        Reject { Map 'use','isle' }
+        Reject { Map 'save','bad','https://example.com/proceduralMap.map' }
+        Reject { Map 'https://example.com/proceduralmap.3500.1.map' }
+
+        # Inventory and rotation; each map wipe moves to the next map and starts it fresh.
+        Set-Content -LiteralPath "$live/proceduralmap.3000.999.291.sav" -Value 'stale world of the next map'
+        Reject { Map 'rotation','home','missing' }
+        Say @('no'); Reject { Map 'rotation','home','other','last' }
+        Say @('ROTATE gamma'); $said = Map 'rotation','home','other','last'
+        Require ($said.Contains('deletes the saves of the map being switched to')) "Rotation confirmation: $said"
+        $said = Map 'list'
+        Require ($said.Contains('Next map wipe switches to: other') -and $said.Contains('procedural, seed 999, size 3000: last saved')) "map list: $said"
+        & {
+            . "$repo/windows/Common.ps1"; . "$repo/windows/Lifecycle.ps1"; . "$repo/windows/Maintenance.ps1"
+            function Assert-Private($Path) { $null = Get-Item -LiteralPath $Path -Force -ErrorAction Stop }
+            Save-WipePlan ([pscustomobject]@{First='2026-01-31'; Days=0; Last=''; Enabled=$true; Time='04:05'; Zone=[TimeZoneInfo]::Local.Id
+                Scope='map'; Identity='gamma'; Seed=1337; Root=$gamma; Branch='stable'; WorldSize=3500; Map=''}) "$gamma/wipe.json"
+        }
+        Say @('no'); Reject { Run wipe $gamma @{Scope='map'} }
+        Require ((Now).Seed -eq 1337 -and (Test-Path -LiteralPath "$live/proceduralmap.3500.1337.291.sav")) 'Cancelled wipe rotated.'
+        Set-Content -LiteralPath "$live/player.blueprints.5.db" -Value 'learned'
+        Say @('WIPE blueprints gamma'); $null = Run wipe $gamma @{Scope='blueprints'}
+        Require ((Now).Seed -eq 1337) 'A blueprint wipe rotated.'
+        Say @('WIPE map gamma'); $said = Run wipe $gamma @{Scope='map'}
+        Require ($said.Contains('Any saves of that map are deleted too') -and (Now).Seed -eq 999 -and (Now).WorldSize -eq 3000) "No rotation: $said"
+        Require (-not (Test-Path -LiteralPath "$live/proceduralmap.3500.1337.291.sav") -and -not (Test-Path -LiteralPath "$live/proceduralmap.3000.999.291.sav")) 'Old saves left.'
+        $after = Get-Content -Raw -LiteralPath "$gamma/wipe.json" | ConvertFrom-Json
+        Require ($after.Seed -eq 999 -and $after.WorldSize -eq 3000) 'Wipe plan not carried forward.'
+        # The scheduled path rotates too, wraps round, and needs no save of its own.
+        & {
+            . "$repo/windows/Common.ps1"; . "$repo/windows/Frameworks.ps1"; . "$repo/windows/Lifecycle.ps1"; . "$repo/windows/Maintenance.ps1"
+            function Assert-Private($Path) { $null = Get-Item -LiteralPath $Path -Force -ErrorAction Stop }
+            function Get-ServerProcess {}
+            function Read-Host { throw 'Unexpected prompt' }
+            Set-Content -LiteralPath "$live/proceduralmap.3000.999.291.sav" -Value 'played'
+            Invoke-DueWipe (Read-ServerConfig $file) $live ([datetime]::new(2026,3,31,4,5,0)) 6>$null
+            Require ((Now).Seed -eq 777 -and (Now).WorldSize -eq 4500) 'Scheduled wipe did not rotate.'
+            Invoke-Wipe (Read-ServerConfig $file) $live $gamma 'map' -Scheduled 6>$null
+            Require ((Now).Seed -eq 1337) 'Rotation did not wrap.'
+            Assert-WipePlan (Get-Content -Raw -LiteralPath "$gamma/wipe.json" | ConvertFrom-Json) (Now)
+
+            # A setting that the plan records but the world does not use keeps the plan valid.
+            $custom = Copy-Settings (Now); $custom.MapUrl = 'https://example.com/Town.map'
+            Write-StoreFile $file $custom
+            Write-StoreFile "$gamma/wipe.json" ([pscustomobject]@{First='2026-01-31'; Days=0; Last=''; Enabled=$true; Time='04:05'; Zone=[TimeZoneInfo]::Local.Id
+                Scope='map'; Identity='gamma'; Seed=1337; Root=$gamma; Branch='stable'; WorldSize=3500; Map=$custom.MapUrl})
+            function Read-Host { 'APPLY gamma' }
+            $changed = Get-ChangedSettings (Now) 'seed' '5'
+            Publish-Settings $gamma $file (Now) $changed 'test' 6>$null
+            Assert-WipePlan (Get-Content -Raw -LiteralPath "$gamma/wipe.json" | ConvertFrom-Json) (Now)
+
+            # Returning to a procedural map through map uses its own phrase.
+            function Read-Host { 'MAP gamma' }
+            Invoke-MapCommand $gamma $file @('procedural') 6>$null
+            Require (-not (Get-MapUrl (Now))) 'map procedural not applied.'
+
+            # Running server: nothing is saved.
+            function Get-ServerProcess { 'running' }
+            function Read-Host { throw 'Unexpected prompt' }
+            $held = Get-Content -Raw -LiteralPath $file
+            Reject { Publish-Settings $gamma $file (Now) (Get-ChangedSettings (Now) 'maxplayers' '90') 'test' }
+            Require ((Get-Content -Raw -LiteralPath $file) -ceq $held) 'Changed a running server.'
+            function Get-ServerProcess {}
+
+            # A changed custom map in the rotation stops the wipe before anything is removed.
+            $book = Read-MapBook $gamma
+            $book.Maps['isle'] = [pscustomobject]@{MapUrl='https://example.com/Isle.map'; Sha256=('0' * 64)}
+            $book.Rotation = @('isle')
+            Write-MapBook $gamma $book
+            function Get-MapDigest($Url,$WorkFolder) { return ('1' * 64) }
+            Set-Content -LiteralPath "$live/Town.5.291.sav" -Value 'played'
+            Reject { Invoke-Wipe (Read-ServerConfig $file) $live $gamma 'map' -Scheduled 6>$null }
+            Require (Test-Path -LiteralPath "$live/Town.5.291.sav") 'Wiped toward a changed map.'
+        }
+        Say @('ROTATE gamma'); $null = Map 'rotation','off'
+        Require (@((Get-Content -Raw -LiteralPath "$gamma/maps.json" | ConvertFrom-Json).rotation | Where-Object { $_ }).Count -eq 0) 'Rotation not cleared.'
+
+        # A saved map without both numbers is reported as damage, not half used.
+        $book = Get-Content -Raw -LiteralPath "$gamma/maps.json"
+        Set-Content -LiteralPath "$gamma/maps.json" -Value '{"format":1,"maps":{"half":{"Seed":5}},"rotation":[]}'
+        foreach ($words in @(@('list'),@('use','half'))) {
+            $message = ''
+            try { $null = Map $words } catch { $message = $_.Exception.Message }
+            Require ($message.Contains('saved map list is damaged')) "Half a map: $message"
+        }
+        Set-Content -LiteralPath "$gamma/maps.json" -Value $book
+
+        # A custom map named proceduralmap, set up by an earlier version: blueprints can still be wiped,
+        # by hand and on schedule, other settings can change, and the world saves are not touched.
+        $held = Get-Content -Raw -LiteralPath $file
+        $legacy = Now
+        $legacy | Add-Member NoteProperty MapUrl 'https://example.com/proceduralmap.map' -Force
+        $legacy | ConvertTo-Json | Set-Content -LiteralPath $file
+        Set-Content -LiteralPath "$live/proceduralmap.5.291.sav" -Value 'played'
+        Set-Content -LiteralPath "$live/player.blueprints.5.db" -Value 'learned'
+        Say @('WIPE blueprints gamma'); $null = Run wipe $gamma @{Scope='blueprints'}
+        Require (-not (Test-Path -LiteralPath "$live/player.blueprints.5.db") -and (Test-Path -LiteralPath "$live/proceduralmap.5.291.sav")) 'Blueprint wipe.'
+        Reject { Run wipe $gamma @{Scope='map'} }
+        Set-Content -LiteralPath "$live/player.blueprints.5.db" -Value 'learned'
+        & {
+            . "$repo/windows/Common.ps1"; . "$repo/windows/Frameworks.ps1"; . "$repo/windows/Lifecycle.ps1"; . "$repo/windows/Maintenance.ps1"
+            function Assert-Private($Path) { $null = Get-Item -LiteralPath $Path -Force -ErrorAction Stop }
+            function Get-ServerProcess {}
+            function Read-Host { throw 'Unexpected prompt' }
+            Invoke-Wipe (Read-ServerConfig $file) $live $gamma 'blueprints' -Scheduled 6>$null
+        }
+        Require (-not (Test-Path -LiteralPath "$live/player.blueprints.5.db")) 'Scheduled blueprint wipe.'
+        Say @('APPLY gamma'); $null = Config 'set','maxplayers','40'
+        Require ((Now).MaxPlayers -eq 40) 'Settings blocked by the earlier map.'
+        Remove-Item -LiteralPath "$live/proceduralmap.5.291.sav"
+        Set-Content -LiteralPath $file -Value $held
+
+        # No stored file holds the password.
+        $password = [regex]::Match($secret,'"([a-f0-9]+)"').Groups[1].Value
+        Require ($password.Length -gt 0) 'No password to look for.'
+        foreach ($stored in Get-ChildItem -LiteralPath "$gamma/config-history","$gamma/maps.json" -File) {
+            Require (-not (Get-Content -Raw -LiteralPath $stored.FullName).Contains($password)) "Password in $($stored.Name)"
+        }
+
+        # A damaged settings file is repaired from history, never by hand.
+        Set-Content -LiteralPath $file -Value '{ broken'
+        $message = ''
+        try { $null = Run status $gamma } catch { $message = $_.Exception.Message }
+        Require ($message.Contains('config repair')) "No way out offered: $message"
+        Reject { Config 'show' }
+        Say @('no'); Reject { Config 'repair' }
+        # Another server whose settings are damaged too does not stop the repair.
+        $broken = Join-Path $base 'Broken'
+        New-Item -ItemType Directory -Path "$broken/management" | Out-Null
+        Set-Content -LiteralPath "$broken/server-config.json" -Value '{ broken'
+        Say @('REPAIR gamma'); $said = Config 'repair'
+        Require ((Now).Identity -ceq 'gamma' -and (Now).InstallRoot -eq $gamma -and $said.Contains('from change ')) "Settings not repaired: $said"
+        Require (@(Get-ChildItem -LiteralPath $gamma -Filter 'server-config.json.damaged-*').Count -eq 1) 'Damaged file not kept.'
+        Require ((Get-Content -Raw -LiteralPath "$live/cfg/server.cfg") -ceq $secret) 'Credential changed.'
+        # From a backup, the build is asked for and nothing about retention is taken.
+        Remove-Item -LiteralPath "$gamma/config-history" -Recurse -Force
+        Set-Content -LiteralPath $file -Value '{ broken'
+        Say @('','REPAIR gamma'); $said = Run edit $gamma
+        Require ($said.Contains('from backup ') -and (Now).Identity -ceq 'gamma' -and (Now).Branch -ceq 'stable' -and (Now).BackupKeep -eq 0 -and (Now).CrashRestart -eq $false) "Backup repair: $said"
+        Require ((Get-Tree $other) -ceq $untouched) 'Another server changed.'
+        Remove-Item -LiteralPath $gamma,$broken -Recurse -Force
 
         # Doctor and support report: read only, and nothing private in the report.
         $before = Get-Tree $alpha

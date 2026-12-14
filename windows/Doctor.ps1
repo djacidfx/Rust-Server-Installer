@@ -41,7 +41,7 @@ function Get-DoctorChecks([string]$Root,[string]$Manager) {
             New-Check 'FAIL' 'Settings' 'This server was uninstalled. Its world and backups were kept.' 'To remove the data too, open Setup.bat, choose Manage and enter this folder name.'
         } elseif (Test-Path -LiteralPath (Join-Path $Root 'clone-unfinished.json')) {
             New-Check 'FAIL' 'Settings' 'A clone into this folder did not finish.' 'Run uninstall for this folder to remove it, then clone again.'
-        } else { New-Check 'FAIL' 'Settings' 'server-config.json is missing, unreadable or has a value that is not allowed.' 'Compare it with the newest server-config.json.*.previous or a backup settings.json.' }
+        } else { New-Check 'FAIL' 'Settings' 'server-config.json is missing, unreadable or has a value that is not allowed.' 'Run config to restore an earlier configuration.' }
         return
     }
     New-Check 'PASS' 'Settings' 'The settings are valid.'
