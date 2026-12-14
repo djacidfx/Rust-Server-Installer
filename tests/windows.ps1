@@ -2334,6 +2334,43 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Require (Test-Path -LiteralPath "$late/notify-last-wipe-failed.txt") 'A missed wipe was silent.'
         Remove-Item -LiteralPath $late -Recurse -Force
 
+        # A power cut between the two moves of a wipe leaves no world folder. wipe puts it back.
+        $bare = New-Server 'Bare' 'bare' 28085
+        $live = "$bare/game/server/bare"
+        $record = Get-Tree $live
+        $aside = [guid]::NewGuid().ToString()
+        New-Item -ItemType Directory -Path "$bare/$aside" | Out-Null
+        [IO.Directory]::Move($live,"$bare/$aside/previous")
+        [ordered]@{Identity='bare'; Work=$aside} | ConvertTo-Json | Set-Content -LiteralPath "$bare/wipe-pending.json"
+        foreach ($action in 'status','start','backup','update','uninstall','players') {
+            $message = ''
+            try { $null = Run $action $bare } catch { $message = $_.Exception.Message }
+            Require ($message.Contains('Run wipe')) "$action on an interrupted wipe: $message"
+        }
+        Require ((Run doctor $bare).Contains('[FAIL] Wipe')) 'Doctor misses the interrupted wipe.'
+        Say @('no'); Reject { Run wipe $bare }
+        Require (-not (Test-Path -LiteralPath $live)) 'Recovered without the phrase.'
+        Say @('RECOVER bare'); $null = Run wipe $bare
+        Require ((Get-Tree $live) -ceq $record -and -not (Test-Path -LiteralPath "$bare/wipe-pending.json")) 'World not put back.'
+
+        # A command that acts on the server takes over from an unfinished update; reading does not,
+        # and nothing is touched while the server is busy.
+        $unfinished = "$bare/auto-update-pending.json"
+        function Set-Unfinished { [ordered]@{From='x'; Key='1'; Phase='stop'; Attempts=0; Written=[datetime]::UtcNow.Ticks} | ConvertTo-Json | Set-Content -LiteralPath $unfinished }
+        Set-Unfinished
+        $null = Run status $bare; $null = Run config $bare @{Words=@('show')}
+        Require (Test-Path -LiteralPath $unfinished) 'Reading took over.'
+        $held = [IO.File]::Open("$bare/manager.lock",'OpenOrCreate','ReadWrite','None')
+        try { Reject { Run confirm $bare } } finally { $held.Dispose() }
+        Require (Test-Path -LiteralPath $unfinished) 'Settled while busy.'
+        foreach ($action in 'confirm','wipe') {
+            Set-Unfinished
+            Say @('no','no')
+            try { $null = Run $action $bare @{Scope='map'} } catch {}
+            Require (-not (Test-Path -LiteralPath $unfinished)) "$action did not take over."
+        }
+        Remove-Item -LiteralPath $bare -Recurse -Force
+
         # History and notifications through the manager, and nothing of them left after uninstall.
         $delta = New-Server 'Delta' 'delta' 28055
         $null = Run history $delta @{Words=@('on')}
@@ -2480,7 +2517,7 @@ Write-Host 'Notification checks passed.'
     $found = Find-ConsoleJson $playerJson 'playerlist'
     Require ($found -and @($found.Items).Count -eq 1 -and $found.Items[0].SteamID -ceq '76561198000000001') 'Player list not read.'
     $found = Find-ConsoleJson "> playerlist`n[]`n" 'playerlist'
-    Require ($found -and @($found.Items).Count -eq 0) 'Empty player list not read.'
+    Require ($null -eq $found -and $null -eq (Find-ConsoleJson "> playerlist`n[`n]`n" 'playerlist')) 'A bare [] in the log counted as a reply.'
     Require ($null -eq (Find-ConsoleJson "[CHAT] a : []`nSaved 5 ents`n[ 1, 2 ]" 'playerlist')) 'Read a player list from other text.'
     $info = Find-ConsoleJson "{`n  `"Hostname`": `"x`",`n  `"Framerate`": 57.5`n}" 'serverinfo'
     Require ($info.Items[0].Framerate -eq 57.5) 'serverinfo not read.'
@@ -2527,7 +2564,7 @@ Write-Host 'Notification checks passed.'
         Say @("UNBAN $id"); Invoke-Moderation 'unban' $cfg @($id) 6>$null
         Require ($script:backups -eq 1 -and [IO.File]::ReadAllText($bans) -ceq "// kept`r`nbanid 76561198000000005 `"a`" `"b`"`r`n") 'Wrong unban.'
         Say @("UNBAN $id"); Reject { Invoke-Moderation 'unban' $cfg @($id) 6>$null }
-        foreach ($bad in @(@('123'),@($id,'say "x"'),@($id,'a;quit'))) { Reject { Invoke-Moderation 'ban' $cfg $bad 6>$null } }
+        foreach ($bad in @(@('123'),@($id,'say "x"'),@($id,'a;quit'),@($id,'a\b'))) { Reject { Invoke-Moderation 'ban' $cfg $bad 6>$null } }
         Require ($script:sent.Count -eq 0) 'Typed into a stopped server.'
 
         # Running: success is claimed only when the saved ban list shows it.
@@ -2552,6 +2589,10 @@ Write-Host 'Notification checks passed.'
         $script:effect = {}
         $said = & { Show-Players $conf } 6>&1 3>&1 | Out-String
         Require ($said.Contains('2/50') -and $said.Contains('Sent, not confirmed')) "Unreadable list: $said"
+        function Get-PlayerCount { '0/50' }
+        $script:sent.Clear()
+        Require ((Show-Players $conf 6>&1 | Out-String).Contains('Nobody is connected') -and -not $script:sent.Count) 'Asked an empty server.'
+        function Get-PlayerCount { '2/50' }
         $script:effect = { param($Line) Add-Content -LiteralPath $logFile -Value $playerJson }
         $said = & { Show-Players $conf } 6>&1 3>&1 | Out-String
         Require ($said.Contains('Ann [x]') -and $said -match '76561198000000001\s+12\s+2\s') "Player table: $said"
@@ -2590,7 +2631,7 @@ Write-Host 'Player, moderation and history checks passed.'
     Require (-not (Test-ServerHung $state $false 11)) 'A server still writing its log counted as frozen.'
     foreach ($i in 1..($HangChecks-1)) { Require (-not (Test-ServerHung $state $false 11)) 'Too soon after activity.' }
     Require (Test-ServerHung $state $false 11) 'Frozen server missed.'
-    Require (-not (Test-ServerHung $state $false 11)) 'Reported twice.'
+    Require (Test-ServerHung $state $false 11) 'Only one chance to close a frozen server.'
 
     $root = Join-Path ([IO.Path]::GetTempPath()) ('Hang ' + [guid]::NewGuid())
     try {
@@ -2646,6 +2687,24 @@ Write-Host 'Player, moderation and history checks passed.'
         Invoke-CrashWatch $root 6>$null
         Require (($script:notices -join ',') -ceq 'crash,crash,crash,crash,restart-limit') "Notices: $($script:notices -join ',')"
 
+        # A frozen server that cannot be closed at once is tried again at every check, and reported once.
+        & {
+            $HealthSeconds = 0
+            $script:notices = @(); $script:tries = 0; $script:checks = 0; $script:watching = $true
+            function Test-NotifyEnabled($Root) { $true }
+            function Get-PlayerCount { $script:checks++; if ($script:checks -eq 1) { '0/50' } }
+            function Get-LogLength { 5L }
+            function Stop-HungServer($Root,$Process,[switch]$Quiet) { $script:tries++; return $false }
+            function Get-ServerProcess {
+                $fake = [pscustomobject]@{Id=1; Handle=1; ExitCode=0; Waits=0}
+                $fake | Add-Member ScriptMethod WaitForExit { param($timeout) $this.Waits++; return $this.Waits -gt ($HangChecks + 5) }
+                return $fake
+            }
+            Set-Content -LiteralPath "$root/observer.armed" -Value 'token'
+            Invoke-Observer $root 6>$null
+            Require ($script:tries -ge 4 -and ($script:notices -join ',') -ceq 'hang') "Frozen retries: $($script:tries), $($script:notices -join ',')"
+        }
+
         # The monitor itself: an unexpected end is reported unless the watch handles it.
         function Test-NotifyEnabled($Root) { $true }
         foreach ($case in @(@(5,$false,'crash'),@(5,$true,''),@(0,$false,''),@(-1,$false,''))) {
@@ -2664,10 +2723,73 @@ Write-Host 'Player, moderation and history checks passed.'
 }
 Write-Host 'Frozen server and monitor checks passed.'
 
+# An update started long after its task reads the settings as they are now, in the real start and stop.
+& {
+    foreach ($name in 'Common','Interface','Frameworks','Plugins','Lifecycle','Maintenance','Update','Instances','AutoUpdate') { . "$PSScriptRoot/../windows/$name.ps1" }
+    function Assert-Private($Path) {}
+    $root = Join-Path ([IO.Path]::GetTempPath()) ('Fresh ' + [guid]::NewGuid())
+    try {
+        $InstallRoot = $root
+        $gameDir = Join-Path $root 'game'
+        $identityDir = Join-Path $gameDir 'server/rustserver'
+        $logFile = Join-Path $root 'server.log'
+        $exe = 'example.exe'
+        New-Item -ItemType Directory -Path "$identityDir/cfg" | Out-Null
+        Set-Content -LiteralPath $logFile -Value 'start'
+        $now = $c.Clone(); $now.InstallRoot = $root; $now.CrashRestart = $false
+        $now.Seed = 4242; $now.GamePort = 29015; $now.QueryPort = 29017; $now.RconPort = 29016
+        Write-JsonFile (Join-Path $root 'server-config.json') $now
+        Write-JsonFile (Join-Path $root 'auto-update.json') ([ordered]@{Start='04:00'; End='06:00'; WithPlayers=$true})
+        # What the task read when it began, before a wipe or an edit changed it.
+        $c = [pscustomobject]$now.Clone(); $c.Seed = 1; $c.GamePort = 28015; $c.QueryPort = 28017; $c.RconPort = 28016
+        $save = Join-Path $identityDir "proceduralmap.$($now.WorldSize).4242.250.sav"
+        $world = @{Process=$null; Line=''}
+        function New-Running {
+            $fake = [pscustomobject]@{Id=5; Handle=1; HasExited=$false; ExitCode=0; ExitTime=[datetime]::Now}
+            $fake | Add-Member ScriptMethod WaitForExit { param($timeout) return $this.HasExited }
+            return $fake
+        }
+        $world.Process = New-Running
+        function Get-Date { param($Format) $at = [datetime]::new(2026,1,1,4,0,0); if ($Format) { $at.ToString($Format) } else { $at } }
+        function Start-Sleep { param($Seconds,$Milliseconds) }
+        function Assert-TaskPolicy {}
+        function Assert-ServerCredential($File) {}
+        function Test-ManagementCurrent($Root,$Manager) { $true }
+        function Assert-UpdateSpace($Root) {}
+        function Assert-StartIsolated($Config,$Installations) {}
+        function Get-Installations($Parent) {}
+        function Get-UpdateNeed($Config,$Root) { [pscustomobject]@{What='game build 2'; Key='2'; Waiting=$false; Framework='none'} }
+        function Switch-Game($Root,$Config,$Mode,$Framework,[switch]$Approved) {}
+        function Get-ServerProcess { if ($world.Process -and -not $world.Process.HasExited) { $world.Process } }
+        function Send-ServerCommand($Process,$Command) {
+            if ($Command -eq 'server.save') { Add-Content -LiteralPath $logFile -Value 'Saving complete'; Set-Content -LiteralPath $save -Value 'world' }
+            else { Set-Content -LiteralPath $save -Value 'world at exit'; $Process.ExitTime = [datetime]::Now; $Process.HasExited = $true }
+        }
+        function Disable-CarbonUpdates($Path) {}
+        function Start-ServerWindow([string]$Line) { $world.Line = $Line; $world.Process = New-Running }
+        function Get-NetTCPConnection { }
+        function Get-NetUDPEndpoint { foreach ($port in 29015,29017) { [pscustomobject]@{OwningProcess=5; LocalPort=$port} } }
+        Invoke-AutoUpdate $root 'manager' 6>$null 3>$null
+        $log = Get-Content -Raw -LiteralPath (Join-Path $root 'auto-update.log')
+        Require ($log.Contains('game ports are open') -and $world.Line.Contains('4242') -and $world.Line.Contains('29015') -and -not $world.Line.Contains('28015')) "Stale settings: $log $($world.Line)"
+        # The same when a later run finishes the job.
+        $world.Process = $null; $world.Line = ''
+        Remove-Item -LiteralPath (Get-SessionMarker $root)
+        Write-UpdatePending $root 'x' '2' 'stop' 0 ([datetime]::UtcNow.Ticks)
+        Invoke-AutoUpdate $root 'manager' 6>$null 3>$null
+        Require ($world.Line.Contains('29015') -and -not (Test-Path -LiteralPath (Join-Path $root 'auto-update-pending.json'))) "Stale settings in recovery: $($world.Line)"
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Fresh settings checks passed.'
+
 # Automatic updates: every reason to leave the server alone, rollback, and the task.
 & {
     foreach ($name in 'Common','Interface','Frameworks','Plugins','Lifecycle','Maintenance','Update','Instances','AutoUpdate') { . "$PSScriptRoot/../windows/$name.ps1" }
     function Assert-Private($Path) {}
+    if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+        $booted = Get-BootTime
+        Require ($booted -is [datetime] -and $booted.Kind -eq 'Utc' -and $booted -lt [datetime]::UtcNow -and $booted.Year -gt 2000) "Boot time: $booted"
+    }
     $window = [pscustomobject]@{Start='23:00'; End='02:00'}
     foreach ($case in @(@('23:30',$true),@('01:59',$true),@('02:00',$false),@('12:00',$false))) {
         Require ((Test-UpdateWindow $window ([datetime]::ParseExact($case[0],'HH:mm',$null))) -eq $case[1]) "Window at $($case[0])"
@@ -2681,7 +2803,10 @@ Write-Host 'Frozen server and monitor checks passed.'
         $world = @{}
         function Reset-Case {
             $world.Running = $true; $world.Count = '0/50'; $world.Need = [pscustomobject]@{What='game build 2'; Key='2'; Waiting=$false; Framework='none'}
-            $world.Interrupted = $false; $world.Installed = 'old'; $world.StopExits = $false
+            $world.Interrupted = $false; $world.Installed = 'old'; $world.StopExits = $false; $world.QuitTyped = $false
+            $world.ExitCode = 0; $world.Boot = [datetime]::UtcNow.AddDays(-1); $world.LateEnds = $false; $world.TakeOver = $false
+            $world.Vanishes = ''; $world.Unlocked = $null
+            Remove-Item -LiteralPath (Get-SessionMarker $root) -ErrorAction SilentlyContinue
             Clear-UpdatePending $root
             $world.StopFails = $false; $world.SwitchFails = $false; $world.StartFails = 0; $world.Steps = @(); $world.Hours = 0
             Write-JsonFile (Join-Path $root 'auto-update.json') ([ordered]@{Start='04:00'; End='06:00'; WithPlayers=$false})
@@ -2694,18 +2819,45 @@ Write-Host 'Frozen server and monitor checks passed.'
         function Get-RestoreNotice($Root) {}
         function Test-ManagementCurrent($Root,$Manager) { $true }
         function Get-ServerProcess {
-            if ($world.Running) { [pscustomobject]@{Id=1} | Add-Member -PassThru ScriptMethod WaitForExit { param($timeout) $true } }
+            if (-not $world.Running) { return }
+            $fake = [pscustomobject]@{Id=1; Handle=1}
+            $fake | Add-Member ScriptProperty HasExited { -not $world.Running }
+            $fake | Add-Member ScriptProperty ExitCode { $world.ExitCode }
+            $fake | Add-Member ScriptMethod WaitForExit {
+                param($timeout)
+                # A late quit lands only during the long wait.
+                if ($world.LateEnds -and $timeout -gt 300000) {
+                    if ($world.TakeOver) { Resolve-UpdatePending $root }
+                    $world.Running = $false
+                }
+                return -not $world.Running
+            }
+            return $fake
         }
+        function Get-BootTime { $world.Boot }
         function Get-PlayerCount { $world.Count }
-        function Get-UpdateNeed($Config,$Root) { $world.Need }
+        function Get-UpdateNeed($Config,$Root) {
+            try { [IO.File]::Open((Join-Path $Root 'manager.lock'),'OpenOrCreate','ReadWrite','None').Dispose(); $world.Unlocked = $true }
+            catch { $world.Unlocked = $false }
+            if ($world.Vanishes -eq 'check') { $world.Running = $false }
+            $world.Need
+        }
         function Assert-UpdateSpace($Root) {}
-        function Assert-StartIsolated($Config,$Installations) {}
+        function Assert-StartIsolated($Config,$Installations) { if ($world.Vanishes -eq 'isolation') { $world.Running = $false } }
         function Send-Notice($Root,$Kind) { $world.Steps += "notice:$Kind" }
         function Stop-CrashWatch($Root) {}
         function Start-Observer($Root) {}
         function Stop-Game([switch]$UseConsole) {
             Require $UseConsole 'The automatic stop must type the save itself.'
+            # Closed by hand just as the stop began: Stop-Game finds no process and returns.
+            if ($world.Vanishes -eq 'stop') { $world.Running = $false; return }
+            if ($world.QuitTyped) {
+                $script:QuitTyped = $true
+                Set-Content -LiteralPath (Get-SessionMarker $root) -Value 'rustserver quit sent'
+            }
             if ($world.StopFails) { if ($world.StopExits) { $world.Running = $false }; throw 'No new save confirmed.' }
+            $script:QuitTyped = $true
+            Remove-Item -LiteralPath (Get-SessionMarker $root) -ErrorAction SilentlyContinue
             $world.Running = $false; $world.Steps += 'stop'
         }
         function Switch-Game($Root,$Config,$Mode,$Framework,[switch]$Approved) {
@@ -2752,31 +2904,80 @@ Write-Host 'Frozen server and monitor checks passed.'
 
         # A server the run itself took down is always started again.
         $pending = Join-Path $root 'auto-update-pending.json'
-        Reset-Case; $world.StopFails = $true; $world.StopExits = $true
+        $marker = Get-SessionMarker $root
+        Reset-Case; $world.StopFails = $true; $world.StopExits = $true; $world.QuitTyped = $true; $world.ExitCode = 3
         Require ((Run-Auto) -ceq 'notice:update-failed,start' -and $world.Running) "Left stopped after a failed stop: $($world.Steps)"
         Require (-not (Test-Path -LiteralPath $pending)) 'Journal left behind.'
-        # A rollback whose first start fails is still reported and can be finished later.
+        Reset-Case; $world.StopFails = $true; $world.StopExits = $true; $world.ExitCode = 3
+        Require ((Run-Auto) -ceq 'notice:update-failed,start') "A crash during the save: $($world.Steps)"
+        # Closed by hand at any point before the update typed its own quit: left alone.
+        Reset-Case; $world.StopFails = $true; $world.StopExits = $true; $world.ExitCode = -1
+        Require ((Run-Auto) -ceq 'notice:update-failed' -and -not $world.Running -and -not (Test-Path -LiteralPath $pending)) "Closed during the save: $($world.Steps)"
+        foreach ($when in 'check','isolation','stop') {
+            Reset-Case; $world.Vanishes = $when
+            Require ((Run-Auto) -ceq '' -and -not $world.Running -and -not (Test-Path -LiteralPath $pending)) "Closed at $when`: $($world.Steps)"
+        }
+        # A quit that lands late still ends with the server running, unless someone takes over meanwhile.
+        Reset-Case; $world.StopFails = $true; $world.QuitTyped = $true; $world.LateEnds = $true; $world.ExitCode = -1
+        Require ((Run-Auto) -ceq 'notice:update-failed,start,notice:update-failed' -and $world.Running) "Late quit: $($world.Steps)"
+        Require (-not (Test-Path -LiteralPath $pending)) 'Journal left after a late quit.'
+        Reset-Case; $world.StopFails = $true; $world.QuitTyped = $true; $world.LateEnds = $true; $world.TakeOver = $true
+        Require ((Run-Auto) -ceq 'notice:update-failed' -and -not $world.Running) "Took back control: $($world.Steps)"
+        # The check for something newer does not hold the server.
+        Reset-Case; $null = Run-Auto; Require ($world.Unlocked -eq $true) 'The lock was held during the update check.'
+        # A rollback that also fails to start is reported and left, not retried for ever.
         Reset-Case; $world.StartFails = 2
         $null = Run-Auto
-        Require (-not $world.Running -and (Test-Path -LiteralPath $pending) -and (Get-Log).Contains('needs attention')) 'Not kept for the next run.'
-        $world.Hours = 12; $world.Steps = @()
-        Require ((Run-Auto) -ceq 'start,notice:update-failed' -and $world.Running) "Next run, outside the hours: $($world.Steps)"
-        Require (-not (Test-Path -LiteralPath $pending)) 'Journal not cleared.'
+        Require (-not $world.Running -and -not (Test-Path -LiteralPath $pending) -and (Get-Log).Contains('needs attention')) 'Failed rollback not reported.'
+        $world.Steps = @(); Require ((Run-Auto) -ceq '') 'Acted on a server left for the administrator.'
 
         # A power cut or killed task at each point is finished by the next run, whatever the hour.
-        function Set-Pending([int]$Attempts=0) { Write-JsonFile $pending ([ordered]@{From='old'; Key='2'; Attempts=$Attempts}) }
-        Reset-Case; $world.Running = $false; $world.Hours = 12; Set-Pending
+        function Set-Pending([string]$Phase='stop',[int]$Attempts=0,[double]$HoursAgo=0.1) {
+            Write-UpdatePending $root 'old' '2' $Phase $Attempts ([datetime]::UtcNow.AddHours(-$HoursAgo).Ticks)
+        }
+        function Cut-Case { Reset-Case; $world.Running = $false; $world.Hours = 12 }
+        Cut-Case; Set-Pending
         Require ((Run-Auto) -ceq 'start,notice:update-failed') "Cut off before the switch: $($world.Steps)"
-        Reset-Case; $world.Running = $false; $world.Interrupted = $true; Set-Pending
+        Cut-Case; $world.Interrupted = $true; Set-Pending
         Require ((Run-Auto) -ceq 'ROLLBACK,start,notice:update-failed') "Cut off between the moves: $($world.Steps)"
-        Reset-Case; $world.Running = $false; $world.Installed = 'new'; Set-Pending
+        Cut-Case; $world.Installed = 'new'; Set-Pending
         Require ((Run-Auto) -ceq 'start,notice:update-done') "Cut off before the start: $($world.Steps)"
-        Reset-Case; $world.Running = $false; $world.Installed = 'new'; $world.StartFails = 1; Set-Pending
+        Cut-Case; $world.Installed = 'new'; $world.StartFails = 1; Set-Pending
         Require ((Run-Auto) -ceq 'notice:update-failed,ROLLBACK,start') "Cut off, new version broken: $($world.Steps)"
         Reset-Case; Set-Pending
         Require ((Run-Auto) -ceq '' -and -not (Test-Path -LiteralPath $pending)) 'A running server was touched.'
-        Reset-Case; $world.Running = $false; Set-Pending 3
+        Cut-Case; Set-Pending 'stop' 3
         Require ((Run-Auto) -ceq 'notice:update-failed' -and -not (Test-Path -LiteralPath $pending)) 'Tried for ever.'
+        # Old, or ended after it had run again: nothing is started or undone.
+        Cut-Case; Set-Pending 'stop' 0 13
+        Require ((Run-Auto) -ceq 'notice:update-failed' -and -not $world.Running -and (Get-Log).Contains('hours old')) "An old record: $($world.Steps)"
+        foreach ($phase in 'start','stop') {
+            Cut-Case; $world.Installed = 'new'; $world.StartFails = 1; Set-Pending $phase
+            Set-Content -LiteralPath $marker -Value 'rustserver 2026-01-01T04:00:00Z'
+            Require ((Run-Auto) -ceq 'notice:update-failed' -and -not $world.Running -and $world.StartFails -eq 1) "Started or undid after a later end ($phase): $($world.Steps)"
+        }
+        Cut-Case; Set-Pending 'start'; Set-Content -LiteralPath $marker -Value 'rustserver 2026-01-01T04:00:00Z'
+        $world.Boot = [datetime]::UtcNow
+        Require ((Run-Auto) -ceq 'start,notice:update-failed') "A power cut during the start: $($world.Steps)"
+        Cut-Case; Set-Pending; Set-Content -LiteralPath $marker -Value 'rustserver quit sent'
+        Require ((Run-Auto) -ceq 'start,notice:update-failed') "The update's own quit: $($world.Steps)"
+        # A damaged or empty record is removed and reported once.
+        foreach ($damage in '','{','{"From":"old"}') {
+            Cut-Case; Set-Content -LiteralPath $pending -Value $damage
+            Require ((Run-Auto) -ceq 'notice:update-failed' -and -not (Test-Path -LiteralPath $pending)) "Damaged record '$damage': $($world.Steps)"
+            $world.Steps = @(); Require ((Run-Auto) -ceq '') 'Reported again.'
+        }
+        # Taking over: what counts, and that a new version left unchecked is named.
+        foreach ($case in @(@('confirm',@(),$true),@('wipe',@(),$true),@('config',@(),$true),@('config',@('show'),$false),@('map',@('list'),$false),
+                @('status',@(),$false),@('players',@(),$false),@('doctor',@(),$false),@('history',@(),$false))) {
+            Require ((Test-TakesOver $case[0] ([string[]]$case[1])) -eq $case[2]) "Takes over: $($case[0]) $($case[1])"
+        }
+        Cut-Case; $world.Installed = 'new'; Set-Pending 'start'
+        Resolve-UpdatePending $root 6>$null
+        Require (-not (Test-Path -LiteralPath $pending) -and (Get-Log).Contains('rollback returns') -and $world.Steps.Count -eq 0) 'Not left to the administrator.'
+        Cut-Case; Set-Pending
+        Resolve-UpdatePending $root -Notify 6>$null
+        Require (($world.Steps -join ',') -ceq 'notice:update-failed') 'A timer left an update without saying so.'
 
         # A scheduled wipe that does not happen is announced, whatever stopped it, and only on its day.
         & {

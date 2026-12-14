@@ -73,7 +73,7 @@ function Find-ConsoleJson([string]$Text,[ValidateSet('playerlist','serverinfo')]
     $lines = $Text -split '\r?\n'
     for ($first=0; $first -lt $lines.Count; $first++) {
         # A chat line also starts with a bracket, so only the shapes JSON takes are tried.
-        if (($lines[$first] -replace '^> ','') -cnotmatch '\A(\[\]?|\{|\[\{.*|\{".*)\s*\z') { continue }
+        if (($lines[$first] -replace '^> ','') -cnotmatch '\A(\[|\{|\[\{.*|\{".*)\s*\z') { continue }
         $json = ''
         for ($last=$first; $last -lt $lines.Count -and $last -lt $first + 5000; $last++) {
             $line = if ($last -eq $first) { $lines[$last] -replace '^> ','' } else { $lines[$last] }
@@ -82,7 +82,7 @@ function Find-ConsoleJson([string]$Text,[ValidateSet('playerlist','serverinfo')]
             try { $parsed = ConvertFrom-Json $json } catch { continue }
             $items = @($parsed | ForEach-Object { $_ } | Where-Object { $null -ne $_ })
             $names = { param($Item) @($Item.PSObject.Properties | ForEach-Object Name) }
-            if ($Wanted -eq 'playerlist' -and $json.TrimStart().StartsWith('[') -and
+            if ($Wanted -eq 'playerlist' -and $items.Count -and $json.TrimStart().StartsWith('[') -and
                 -not @($items | Where-Object { 'SteamID' -notin (& $names $_) }).Count) { return [pscustomobject]@{Items=$items} }
             if ($Wanted -eq 'serverinfo' -and $items.Count -eq 1 -and 'Framerate' -in (& $names $items[0])) { return [pscustomobject]@{Items=$items} }
             break

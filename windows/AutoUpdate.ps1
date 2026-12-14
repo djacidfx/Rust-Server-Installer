@@ -28,13 +28,76 @@ function Write-UpdateLog([string]$Root,[string]$Text) {
     try { Write-BoundedLog (Join-Path $Root 'auto-update.log') $Text } catch {}
 }
 
-# Written before the server is stopped and removed once it is back. While it exists the next run,
-# also the one at sign-in, finishes the job after a power cut or a killed task.
+# Written before the server is stopped and removed once the run has settled the server. It is left over
+# only when a run was cut off (power cut, killed task) or a quit has not taken effect yet.
+$UpdateRecoveryHours = 12
+
 function Get-UpdatePendingFile([string]$Root) { return Join-Path $Root 'auto-update-pending.json' }
 
 function Clear-UpdatePending([string]$Root) {
     $file = Get-UpdatePendingFile $Root
     if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
+}
+
+function Write-UpdatePending([string]$Root,[string]$From,[string]$Key,[string]$Phase,[int]$Attempts,[long]$Written) {
+    Write-JsonFile (Get-UpdatePendingFile $Root) ([ordered]@{From=$From; Key=$Key; Phase=$Phase; Attempts=$Attempts; Written=$Written})
+}
+
+# A damaged record is removed and reported once, so it cannot fail every later run.
+function Read-UpdatePending([string]$Root) {
+    $file = Get-UpdatePendingFile $Root
+    if (-not (Test-Path -LiteralPath $file)) { return }
+    Assert-Private $file
+    try {
+        $pending = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
+        Require ($pending.From -is [string] -and $pending.Key -is [string] -and $pending.Phase -cin @('stop','start') -and
+            "$($pending.Attempts)" -cmatch '\A[0-9]\z' -and "$($pending.Written)" -cmatch '\A[0-9]{1,19}\z') 'Damaged.'
+        return $pending
+    } catch {
+        Clear-UpdatePending $Root
+        Write-UpdateLog $Root 'The record of an unfinished update was damaged and has been removed. Check the server.'
+        Send-Notice $Root 'update-failed'
+    }
+}
+
+# The administrator has taken the server in hand: nothing of an unfinished update is started or undone.
+function Resolve-UpdatePending([string]$Root,[switch]$Notify) {
+    $file = Get-UpdatePendingFile $Root
+    if (-not (Test-Path -LiteralPath $file)) { return }
+    $unchecked = $false
+    try {
+        $pending = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
+        $unchecked = $pending.Phase -ceq 'start' -and (Get-InstalledState $Root) -cne [string]$pending.From
+    } catch {}
+    Clear-UpdatePending $Root
+    Write-UpdateLog $Root ('An unfinished automatic update is now left to you.' + $(if ($unchecked) { ' Its new version was installed but not checked. rollback returns to the previous one.' }))
+    if ($Notify) { Send-Notice $Root 'update-failed' }
+}
+
+# Which commands mean that the administrator has taken over. Reading does not.
+function Test-TakesOver([string]$Action,[string[]]$Words) {
+    $first = if ($Words -and $Words.Count) { $Words[0] } else { '' }
+    if ($Action -eq 'config' -and $first -cin @('show','history','saved')) { return $false }
+    if ($Action -in @('map','maps','seeds') -and $first -ceq 'list') { return $false }
+    return $Action -in @('start','stop','restart','update','rollback','framework','restore','backup','confirm','wipe',
+        'admin','remove','edit','config','presets','map','maps','seeds','plugins','import','cleanup','upgrade',
+        'crash-restart','uninstall','rename','clone','archive','say','kick','ban','unban','console')
+}
+
+function Get-BootTime { return (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime() }
+
+# Why an unfinished update must not start the server now, or nothing when it may.
+function Get-LeaveReason([string]$Root,$Pending) {
+    if ([datetime]::UtcNow.Ticks - [long]$Pending.Written -gt [TimeSpan]::FromHours($UpdateRecoveryHours).Ticks) {
+        return "it is more than $UpdateRecoveryHours hours old."
+    }
+    $marker = Get-SessionMarker $Root
+    if (-not (Test-Path -LiteralPath $marker)) { return }
+    # A restart of the PC since the last step ended the run, not the administrator.
+    if ((Get-BootTime).Ticks -gt [long]$Pending.Written) { return }
+    # The update's own quit can take effect after the run has gone.
+    if ($Pending.Phase -ceq 'stop' -and "$(Get-Content -Raw -LiteralPath $marker)" -match ' quit sent\s*\Z') { return }
+    return 'the server has ended since without a confirmed save.'
 }
 
 # Tells whether the installation was switched.
@@ -89,8 +152,21 @@ function Resume-AfterRefusedStop([string]$Root,$Config) {
 
 # True when the server is back with its ports open. Never throws.
 function Start-AfterUpdate([string]$Root) {
-    try { Start-Game -SkipBackup -Unattended; return $true }
-    catch { Write-UpdateLog $Root "The server did not start: $($_.Exception.Message)"; return $false }
+    try {
+        $pending = Read-UpdatePending $Root
+        if ($pending) { Write-UpdatePending $Root $pending.From $pending.Key 'start' $pending.Attempts ([datetime]::UtcNow.Ticks) }
+        Start-Game -SkipBackup -Unattended
+        return $true
+    } catch { Write-UpdateLog $Root "The server did not start: $($_.Exception.Message)"; return $false }
+}
+
+# Starts the server as the last step: whether it works or not, nothing is left to resume.
+function Restart-AfterUpdate([string]$Root,[string]$Said) {
+    $started = Start-AfterUpdate $Root
+    Clear-UpdatePending $Root
+    if ($started) { Write-UpdateLog $Root $Said }
+    elseif (Get-ServerProcess) { Write-UpdateLog $Root 'The server is running but its game ports are not confirmed. Check its window.' }
+    else { Write-UpdateLog $Root 'The server is stopped and needs attention.' }
 }
 
 # The new version did not start. The previous one goes back without copying anything, so free space
@@ -100,6 +176,8 @@ function Undo-Update([string]$Root,[string]$Key) {
     Send-Notice $Root 'update-failed'
     try { Stop-CrashWatch $Root } catch { Write-UpdateLog $Root $_.Exception.Message }
     if (Get-ServerProcess) {
+        # Seen running, so no later run may undo what may still be starting.
+        Clear-UpdatePending $Root
         Write-UpdateLog $Root 'The new version is still running without open ports. Nothing was forced. Stop it by hand, then use rollback.'
         return
     }
@@ -110,30 +188,44 @@ function Undo-Update([string]$Root,[string]$Key) {
         if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
         Write-UpdateLog $Root 'Rolled back to the previous version. Players with a newer game may not be able to join it.'
     } catch { Write-UpdateLog $Root "Rollback failed: $($_.Exception.Message)" }
-    if (Start-AfterUpdate $Root) { Clear-UpdatePending $Root; Write-UpdateLog $Root 'The server is running again.' }
-    else { Write-UpdateLog $Root 'The server is stopped and needs attention.' }
+    Restart-AfterUpdate $Root 'The server is running again.'
 }
 
 # Called with the manager lock held and the server running.
 function Invoke-LockedUpdate([string]$Root,$Config,$Need) {
+    # Start-Game, Stop-Game and their checks read these settings, not those of when the task began.
+    $c = $Config
     # Everything that can be checked is checked before the server is stopped.
     Assert-UpdateSpace $Root
     Assert-StartIsolated $Config @(Get-Installations (Split-Path $Root))
+    # Looked at again: closed since the run last looked is the administrator's choice.
+    $running = Get-ServerProcess
+    if (-not $running) { Write-UpdateLog $Root 'Nothing done: the server is not running.'; return }
+    $null = $running.Handle
     Write-UpdateLog $Root "Updating to $($Need.What). Saving and stopping the server."
-    Write-JsonFile (Get-UpdatePendingFile $Root) ([ordered]@{From=(Get-InstalledState $Root); Key=$Need.Key; Attempts=0})
-    try { Stop-Game -UseConsole }
-    catch {
+    Write-UpdatePending $Root (Get-InstalledState $Root) $Need.Key 'stop' 0 ([datetime]::UtcNow.Ticks)
+    $script:QuitTyped = $false
+    try {
+        Stop-Game -UseConsole
+        if (-not $script:QuitTyped) {
+            Clear-UpdatePending $Root
+            Write-UpdateLog $Root 'The server was closed before the update could stop it. It is left stopped.'
+            return
+        }
+    } catch {
         Write-UpdateLog $Root "Not updated: the stop was not confirmed. $($_.Exception.Message)"
         Send-Notice $Root 'update-failed'
         # A quit already typed may still take effect.
-        $process = Get-ServerProcess
-        if ($process) { $null = $process.WaitForExit(300000) }
-        if (Get-ServerProcess) {
-            Clear-UpdatePending $Root
+        if ($script:QuitTyped -and -not $running.HasExited) { $null = $running.WaitForExit(300000) }
+        if (-not $running.HasExited) {
+            # Kept when the quit is still on its way, so that the server is started again after it.
+            if ($script:QuitTyped) { $script:LateQuit = $running } else { Clear-UpdatePending $Root }
             Resume-AfterRefusedStop $Root $Config
-        } elseif (Start-AfterUpdate $Root) {
+        } elseif (-not $script:QuitTyped -and $running.ExitCode -in $DeliberateExitCodes) {
             Clear-UpdatePending $Root
-            Write-UpdateLog $Root 'The server was started again. Check the world, then stop it normally to confirm a save.'
+            Write-UpdateLog $Root 'The server was closed while it was being saved. It is left stopped.'
+        } else {
+            Restart-AfterUpdate $Root 'The server was started again. Check the world, then stop it normally to confirm a save.'
         }
         return
     }
@@ -142,7 +234,7 @@ function Invoke-LockedUpdate([string]$Root,$Config,$Need) {
         Write-UpdateLog $Root "Not updated: $($_.Exception.Message) Starting the server again."
         Send-Notice $Root 'update-failed'
         if (Test-SwitchInterrupted $Root) { Restore-PreviousGame $Root }
-        if (Start-AfterUpdate $Root) { Clear-UpdatePending $Root; Write-UpdateLog $Root 'The previous version is running again.' }
+        Restart-AfterUpdate $Root 'The previous version is running again.'
         return
     }
     if (Start-AfterUpdate $Root) {
@@ -156,29 +248,25 @@ function Invoke-LockedUpdate([string]$Root,$Config,$Need) {
 
 # Finishes an update that was cut off. Called with the manager lock held.
 function Complete-PendingUpdate([string]$Root) {
-    $file = Get-UpdatePendingFile $Root
-    if (-not (Test-Path -LiteralPath $file)) { return }
-    Assert-Private $file
-    $pending = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
-    $process = Get-ServerProcess
-    if ($process) {
-        if (Test-Listening $process) { Clear-UpdatePending $Root; Write-UpdateLog $Root 'An unfinished update: the server is running.' }
-        return
-    }
-    if ([int]$pending.Attempts -ge 3) {
+    $pending = Read-UpdatePending $Root
+    if (-not $pending) { return }
+    # Seen running: whatever the update still had to do is over.
+    if (Get-ServerProcess) { Clear-UpdatePending $Root; Write-UpdateLog $Root 'An unfinished update: the server is running.'; return }
+    $reason = Get-LeaveReason $Root $pending
+    if (-not $reason -and [int]$pending.Attempts -ge 3) { $reason = 'bringing the server back failed three times.' }
+    if ($reason) {
         Clear-UpdatePending $Root
-        Write-UpdateLog $Root 'Gave up bringing the server back after an unfinished update. It needs attention.'
+        Write-UpdateLog $Root "An unfinished automatic update is left to you: $reason"
         Send-Notice $Root 'update-failed'
         return
     }
-    $pending.Attempts = [int]$pending.Attempts + 1
-    Write-JsonFile $file $pending
+    Write-UpdatePending $Root $pending.From $pending.Key $pending.Phase ([int]$pending.Attempts + 1) $pending.Written
     Write-UpdateLog $Root 'An automatic update did not finish. Bringing the server back.'
     if (Test-SwitchInterrupted $Root) { Restore-PreviousGame $Root }
     # The same checks as any unattended start: files may have changed since the update began.
-    $config = Read-ServerConfig (Join-Path $Root 'server-config.json')
-    Assert-ServerCredential (Join-Path $Root "game/server/$($config.Identity)/cfg/server.cfg")
-    Assert-StartIsolated $config @(Get-Installations (Split-Path $Root))
+    $c = Read-ServerConfig (Join-Path $Root 'server-config.json')
+    Assert-ServerCredential (Join-Path $Root "game/server/$($c.Identity)/cfg/server.cfg")
+    Assert-StartIsolated $c @(Get-Installations (Split-Path $Root))
     $switched = (Get-InstalledState $Root) -cne [string]$pending.From
     if (Start-AfterUpdate $Root) {
         Clear-UpdatePending $Root
@@ -186,7 +274,34 @@ function Complete-PendingUpdate([string]$Root) {
         Send-Notice $Root $(if ($switched) { 'update-done' } else { 'update-failed' })
         return
     }
-    if ($switched) { Undo-Update $Root ([string]$pending.Key) } else { Send-Notice $Root 'update-failed' }
+    if ($switched -and -not (Get-ServerProcess)) { Undo-Update $Root ([string]$pending.Key); return }
+    Clear-UpdatePending $Root
+    Write-UpdateLog $Root 'The server could not be brought back. It needs attention.'
+    Send-Notice $Root 'update-failed'
+}
+
+# The manager lock, or nothing while other maintenance holds it.
+function Open-ManagerLock([string]$Root,[int]$Attempts = 1) {
+    for ($attempt=1; $attempt -le $Attempts; $attempt++) {
+        try { return [IO.File]::Open((Join-Path $Root 'manager.lock'),'OpenOrCreate','ReadWrite','None') }
+        catch [IO.IOException] { if ($attempt -lt $Attempts) { Start-Sleep -Seconds 30 } }
+    }
+}
+
+# A quit that was typed but has not taken effect: wait for it without holding the server, then start
+# it again, unless the administrator has taken over meanwhile.
+function Wait-LateQuit([string]$Root,$Process) {
+    Write-UpdateLog $Root 'Waiting for the typed quit to take effect.'
+    $ended = $Process.WaitForExit(3600000)
+    $held = Open-ManagerLock $Root 60
+    if (-not $held) { Write-UpdateLog $Root 'An unfinished update waits: other maintenance is running.'; return }
+    try {
+        if ($ended) { Complete-PendingUpdate $Root }
+        elseif (Test-Path -LiteralPath (Get-UpdatePendingFile $Root)) {
+            Clear-UpdatePending $Root
+            Write-UpdateLog $Root 'The server is still running. It was left alone.'
+        }
+    } finally { $held.Dispose() }
 }
 
 function Set-AutoUpdateFailed([string]$Root,[string]$Key) {
@@ -203,11 +318,7 @@ function Invoke-AutoUpdate([string]$Root,[string]$Manager) {
     # An unfinished update is dealt with at once, whatever the hour.
     if (Test-Path -LiteralPath (Get-UpdatePendingFile $Root)) {
         Assert-TaskPolicy
-        $held = $null
-        for ($attempt=0; $attempt -lt 60 -and -not $held; $attempt++) {
-            try { $held = [IO.File]::Open((Join-Path $Root 'manager.lock'),'OpenOrCreate','ReadWrite','None') }
-            catch [IO.IOException] { Start-Sleep -Seconds 30 }
-        }
+        $held = Open-ManagerLock $Root 60
         if (-not $held) { Write-UpdateLog $Root 'An unfinished update waits: other maintenance is running.'; return }
         try {
             Require (Test-ManagementCurrent $Root $Manager) 'The installed management scripts differ. Run upgrade.'
@@ -220,21 +331,19 @@ function Invoke-AutoUpdate([string]$Root,[string]$Manager) {
     }
     if (-not (Test-UpdateWindow $plan (Get-Date))) { Write-Host 'Outside the update hours.'; return }
     Assert-TaskPolicy
+    $script:LateQuit = $null
     $waited = ''
+    $attempted = $false
     while (Test-UpdateWindow $plan (Get-Date)) {
-        $held = $null
-        try { $held = [IO.File]::Open((Join-Path $Root 'manager.lock'),'OpenOrCreate','ReadWrite','None') }
-        catch [IO.IOException] { $waited = 'other maintenance was running' }
-        if ($held) {
-            try {
-                $plan = Read-AutoUpdate $Root
-                if (-not $plan) { return }
+        try {
+            $held = Open-ManagerLock $Root
+            if ($held) {
+                $held.Dispose()
                 # A stopped server stays stopped: the administrator, or a failure, left it that way.
                 if (-not (Get-ServerProcess)) { Write-UpdateLog $Root 'Nothing done: the server is not running.'; return }
+                # Asking Steam takes a while, so it is done without holding up a wipe or crash restart.
                 $config = Read-ServerConfig (Join-Path $Root 'server-config.json')
-                Require (-not (Get-RestoreNotice $Root)) 'A restore did not finish.'
-                Require (Test-ManagementCurrent $Root $Manager) 'The installed management scripts differ. Run upgrade.'
-                Assert-ServerCredential (Join-Path $Root "game/server/$($config.Identity)/cfg/server.cfg")
+                $seen = Get-InstalledState $Root
                 $need = Get-UpdateNeed $config $Root
                 if (-not $need) { Write-UpdateLog $Root 'Nothing done: no newer build or framework release.'; return }
                 if ($plan.PSObject.Properties['Failed'] -and $plan.Failed -ceq $need.Key) {
@@ -242,20 +351,45 @@ function Invoke-AutoUpdate([string]$Root,[string]$Manager) {
                     return
                 }
                 if ($need.Waiting) { Write-UpdateLog $Root "Nothing done: waiting for a $($need.Framework) release made after the new game build."; return }
-                if (Test-UpdateAllowed $config $plan) { Invoke-LockedUpdate $Root $config $need; return }
-                $waited = 'players were connected, or their number could not be read'
-            } catch {
-                Write-UpdateLog $Root "Automatic update failed: $($_.Exception.Message)"
-                Send-Notice $Root 'update-failed'
-                # Whatever failed, a server this run took down is brought back.
-                try { Complete-PendingUpdate $Root } catch { Write-UpdateLog $Root "Recovery failed: $($_.Exception.Message)" }
-                return
-            } finally { $held.Dispose() }
+                $held = Open-ManagerLock $Root
+            }
+            if (-not $held) { $waited = 'other maintenance was running' }
+            else {
+                try {
+                    $plan = Read-AutoUpdate $Root
+                    if (-not $plan) { return }
+                    if (-not (Get-ServerProcess)) { Write-UpdateLog $Root 'Nothing done: the server is not running.'; return }
+                    $config = Read-ServerConfig (Join-Path $Root 'server-config.json')
+                    Require (-not (Get-RestoreNotice $Root)) 'A restore did not finish.'
+                    Require (Test-ManagementCurrent $Root $Manager) 'The installed management scripts differ. Run upgrade.'
+                    Assert-ServerCredential (Join-Path $Root "game/server/$($config.Identity)/cfg/server.cfg")
+                    # Maintenance in between changes what is installed; the next round looks again.
+                    if ((Get-InstalledState $Root) -cne $seen) { $waited = 'other maintenance was running' }
+                    elseif (Test-UpdateAllowed $config $plan) {
+                        $attempted = $true
+                        Invoke-LockedUpdate $Root $config $need
+                        break
+                    } else { $waited = 'players were connected, or their number could not be read' }
+                } finally { $held.Dispose() }
+            }
+        } catch {
+            Write-UpdateLog $Root "Automatic update failed: $($_.Exception.Message)"
+            Send-Notice $Root 'update-failed'
+            # Whatever failed, a server this run took down is brought back.
+            if (Test-Path -LiteralPath (Get-UpdatePendingFile $Root)) {
+                $held = Open-ManagerLock $Root 60
+                if ($held) {
+                    try { Complete-PendingUpdate $Root } catch { Write-UpdateLog $Root "Recovery failed: $($_.Exception.Message)" }
+                    finally { $held.Dispose() }
+                }
+            }
+            return
         }
         Write-Host "Waiting: $waited."
         Start-Sleep -Seconds 300
     }
-    Write-UpdateLog $Root "Not updated today: $waited until the update hours ended."
+    if ($attempted) { if ($script:LateQuit) { Wait-LateQuit $Root $script:LateQuit } }
+    else { Write-UpdateLog $Root "Not updated today: $waited until the update hours ended." }
 }
 
 function Get-AutoUpdateTask([string]$Root) {

@@ -46,6 +46,7 @@ function Get-DoctorChecks([string]$Root,[string]$Manager) {
     }
     New-Check 'PASS' 'Settings' 'The settings are valid.'
     if (Test-SwitchInterrupted $Root) { New-Check 'FAIL' 'Version switch' 'An update or rollback was interrupted and the game folder is missing.' 'Run rollback to put the earlier installation back.' }
+    if (Get-WipeRecord $Root) { New-Check 'FAIL' 'Wipe' 'A wipe was interrupted and the world folder is missing.' 'Run wipe to put back the world from before it.' }
     $gameDir = Join-Path $Root 'game'
     $identityDir = Join-Path $gameDir "server/$($c.Identity)"
     Invoke-Check 'Files' {
@@ -152,7 +153,7 @@ function Get-DoctorChecks([string]$Root,[string]$Manager) {
         else { New-Check 'PASS' 'Crash restart' 'On, while you stay signed in.' }
     }
     if (Test-Path -LiteralPath (Join-Path $Root 'auto-update-pending.json')) {
-        New-Check 'WARN' 'Automatic update' 'An automatic update did not finish.' 'The next scheduled run or sign-in finishes it. Or start the server yourself.'
+        New-Check 'WARN' 'Automatic update' 'An automatic update did not finish.' 'The next scheduled run or sign-in deals with it. Any command you give the server takes over instead.'
     }
     Invoke-Check 'Restore' {
         if (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json')) {

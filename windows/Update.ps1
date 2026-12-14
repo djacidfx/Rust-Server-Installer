@@ -23,15 +23,18 @@ function Install-Game([string]$InstallRoot,[string]$gameDir,$Config) {
     Write-Host 'Installing Rust Dedicated Server; this can take considerable time.'
     Show-Quip -Download
     $installLog = Join-Path $InstallRoot 'install.log'
-    Push-Location -LiteralPath $steamDir
-    try {
-        $code = Invoke-Steam $steamExe $steamArgs $installLog
-        # A new SteamCMD can report 7 on its first run even after installing. Check the files once more.
-        if ($code -eq 7) {
-            Write-Host 'SteamCMD asked to be run again. Checking the download once more.'
-            $code = Invoke-Steam $steamExe $steamArgs $installLog
-        }
-    } finally { Pop-Location }
+    $code = Use-SteamLock $steamDir {
+        Push-Location -LiteralPath $steamDir
+        try {
+            $result = Invoke-Steam $steamExe $steamArgs $installLog
+            # A new SteamCMD can report 7 on its first run even after installing. Check the files once more.
+            if ($result -eq 7) {
+                Write-Host 'SteamCMD asked to be run again. Checking the download once more.'
+                $result = Invoke-Steam $steamExe $steamArgs $installLog
+            }
+            $result
+        } finally { Pop-Location }
+    }
     Require ($code -eq 0) "SteamCMD failed with exit code $code"
     Require (Test-Path -LiteralPath $gameExe) 'RustDedicated.exe missing after SteamCMD completed.'
     Require (Select-String -LiteralPath $installLog -Quiet -Pattern "Success! App '258550' (fully installed|already up to date)") 'Check install.log for Steam errors.'

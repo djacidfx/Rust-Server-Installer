@@ -6,7 +6,7 @@
 function Assert-RunningServer($Process) { Require ($null -ne $Process) 'The server is not running.' }
 
 function Assert-QuotedText([string]$Value,[string]$What) {
-    Require ($Value.Length -gt 0 -and $Value.Length -le 200 -and $Value -notmatch '["\;]|\p{C}|\p{Zl}|\p{Zp}') "$What`: up to 200 ordinary characters, without double quotes, backslashes or semicolons."
+    Require ($Value.Length -gt 0 -and $Value.Length -le 200 -and $Value -notmatch '["\\;]|\p{C}|\p{Zl}|\p{Zp}') "$What`: up to 200 ordinary characters, without double quotes, backslashes or semicolons."
 }
 
 function Show-Players($Config) {
@@ -14,6 +14,8 @@ function Show-Players($Config) {
     if (-not $process) { Write-Host 'The server is not running, so nobody is connected.'; return }
     $count = Get-PlayerCount $Config.Bind $Config.QueryPort
     if ($count) { Write-Host "The server reports $count players." } else { Write-Host 'The player count is not available yet.' }
+    # An empty list in the log could come from anything, so only the server's own count says nobody is there.
+    if ($count -cmatch '\A0/') { Write-Host 'Nobody is connected.'; return }
     Write-Host 'Typing playerlist into the server window and reading the reply from server.log.'
     $reply = Invoke-ConsoleQuery $process 'playerlist' { param($Text) Find-ConsoleJson $Text 'playerlist' }
     if ($null -eq $reply.Value) {
@@ -21,7 +23,6 @@ function Show-Players($Config) {
         return
     }
     $players = @($reply.Value.Items)
-    if (-not $players.Count) { Write-Host 'The player list is empty.'; return }
     Write-Host ('{0,-19}{1,6}{2,9}  Name' -f 'Steam64 ID','Ping','Minutes')
     foreach ($player in $players) {
         $field = @{}

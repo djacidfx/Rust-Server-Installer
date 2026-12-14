@@ -216,7 +216,7 @@ function Show-Management([string]$Root,[string]$Manager) {
             }
             if ($op -eq 'admin') { $params.Role = Read-Host 'Full control (ownerid) or limited (moderatorid)' }
             if ($op -in @('admin','remove')) { $params.SteamId = Read-Host 'Steam64 ID' }
-            if ($op -eq 'wipe') { $params.Scope = Read-Host 'Reset map, blueprints or both' }
+            if ($op -eq 'wipe' -and -not (Get-WipeRecord $Root)) { $params.Scope = Read-Host 'Reset map, blueprints or both' }
             $env:WILDCAT_FROM_MENU = '1'
             try { & $Manager @params } finally { $env:WILDCAT_FROM_MENU = $null }
             if ($op -eq 'appearance') { $preference = Get-UiPreference; $view = $preference.view }
@@ -371,6 +371,7 @@ function Show-Dashboard($Config,[string]$Root) {
     foreach ($entry in $rows.GetEnumerator()) { Write-Host ('  {0,-14}{1}' -f $entry.Key,$entry.Value) }
     if ((Test-Path -LiteralPath (Join-Path $Root 'previous/game')) -and -not (Test-Path -LiteralPath $game)) { Write-Caution 'An update or rollback was interrupted. Run rollback to recover.' }
     if (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json')) { Write-Caution 'A restore did not finish. Run status to see where the earlier files are.' }
+    if (Get-WipeRecord $Root) { Write-Caution 'A wipe was interrupted and the world folder is missing. Run wipe to put it back.' }
     if ($rows['Crash restart'] -like '*NOT watching*') { Write-Caution 'Crash restart is on but nothing is watching. Restart the server, or turn crash-restart off and on.' }
     try { if (Test-MaintenanceRunning $Root) { Write-Caution 'Maintenance is running in another window or task. Wait for it to finish.' } } catch {}
     if ($free -ne 'unknown' -and [int]$free -lt 20) { Write-Caution 'Under 20 GiB free. Updates need that much. See cleanup.' }

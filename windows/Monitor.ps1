@@ -23,7 +23,8 @@ function Test-HangRestartChosen([string]$Root) {
     catch { return $false }
 }
 
-# True once, when the checks reach the limit. Loading a world never counts: it has to have answered first.
+# True from the check that reaches the limit until the server answers or writes again. Loading a world
+# never counts: it has to have answered first.
 function Test-ServerHung($State,[bool]$Answered,[long]$LogLength) {
     $grew = $LogLength -ne $State.LogLength
     $State.LogLength = $LogLength
@@ -31,14 +32,17 @@ function Test-ServerHung($State,[bool]$Answered,[long]$LogLength) {
     if (-not $State.Answered) { return $false }
     if ($grew) { $State.Misses = 0; return $false }
     $State.Misses++
-    return $State.Misses -eq $HangChecks
+    return $State.Misses -ge $HangChecks
 }
 
 # Ends a frozen server so that the crash restart watch starts it again, inside the watch's own limits.
 # Returns false, and leaves the process alone, unless every condition holds.
-function Stop-HungServer([string]$Root,$Process) {
+function Stop-HungServer([string]$Root,$Process,[switch]$Quiet) {
     if (-not (Test-HangRestartChosen $Root) -or -not (Test-CrashWatching $Root)) { return $false }
-    if (@(Get-RecentRestarts $Root).Count -ge $CrashLimit) { Write-CrashLog $Root 'The server is not answering. Not closed: the restart limit is reached.'; return $false }
+    if (@(Get-RecentRestarts $Root).Count -ge $CrashLimit) {
+        if (-not $Quiet) { Write-CrashLog $Root 'The server is not answering. Not closed: the restart limit is reached.' }
+        return $false
+    }
     $held = $null
     # Maintenance, including a stop, holds this lock and is left to finish.
     try { $held = [IO.File]::Open((Join-Path $Root 'manager.lock'),'OpenOrCreate','ReadWrite','None') }
@@ -174,7 +178,7 @@ function Invoke-Observer([string]$Root) {
         $process = Get-ServerProcess
         if (-not $token -or -not $process) { return }
         $null = $process.Handle
-        $state = @{FpsMisses=0; Answered=$false; Misses=0; LogLength=-1L}
+        $state = @{FpsMisses=0; Answered=$false; Misses=0; LogLength=-1L; Told=$false}
         $restarting = $false
         $next = [datetime]::UtcNow.AddSeconds(60)
         $check = [datetime]::UtcNow.AddSeconds($HealthSeconds)
@@ -187,9 +191,14 @@ function Invoke-Observer([string]$Root) {
                 try {
                     $config = Read-ServerConfig (Join-Path $Root 'server-config.json')
                     if (Test-ServerHung $state ([bool](Get-PlayerCount $config.Bind $config.QueryPort)) (Get-LogLength)) {
-                        Send-Notice $Root 'hang'
-                        if (-not (Stop-HungServer $Root $process)) { Write-Host 'The server is not answering. It was left running; check its window.' }
-                    }
+                        # Reported once; closing it is tried again at each check until it can be.
+                        $told = $state.Told
+                        $state.Told = $true
+                        if (-not $told) { Send-Notice $Root 'hang' }
+                        if (-not (Stop-HungServer $Root $process -Quiet:$told) -and -not $told) {
+                            Write-Host 'The server is not answering. It was left running; check its window.'
+                        }
+                    } elseif ($state.Misses -eq 0) { $state.Told = $false }
                 } catch { Write-Host "No health check this time: $($_.Exception.Message)" }
             }
             if ([datetime]::UtcNow -lt $next) { continue }

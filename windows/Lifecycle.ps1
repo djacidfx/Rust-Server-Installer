@@ -162,7 +162,10 @@ function Stop-Game([switch]$UseConsole) {
             $saved = Test-SaveEvidence $offset $since
         }
         Require $saved 'No new save confirmed. The server is still running. Use its console.'
+        # An automatic update tells its own quit apart from one the administrator typed.
+        $script:QuitTyped = $true
         Send-ServerCommand $p 'quit'
+        Set-Content -LiteralPath $marker -Value "$($c.Identity) quit sent" -Encoding ASCII
     } else {
         Write-Host 'In the Rust server window enter server.save, wait for Saving complete, then enter quit within 30 seconds.'
     }

@@ -372,6 +372,42 @@ function Get-RestoreNotice([string]$Root) {
     return $lines -join [Environment]::NewLine
 }
 
+# Two SteamCMD runs in one folder disturb each other. The update check runs without the manager lock,
+# so whoever uses SteamCMD waits its turn here.
+function Use-SteamLock([string]$Steam,[scriptblock]$Use) {
+    $held = $null
+    for ($attempt=1; -not $held; $attempt++) {
+        try { $held = [IO.File]::Open((Join-Path $Steam 'wildcat.lock'),'OpenOrCreate','ReadWrite','None') }
+        catch [IO.IOException] { if ($attempt -ge 1800) { throw 'SteamCMD is busy. Try again.' }; [Threading.Thread]::Sleep(1000) }
+    }
+    try { & $Use } finally { $held.Dispose() }
+}
+
+# Reset-World swaps the world folder with two moves, noted here. A power cut between them leaves no
+# world folder. Nothing is lost: the one from before the wipe is complete beside the new one.
+function Get-WipeRecord([string]$Root) {
+    $file = Join-Path $Root 'wipe-pending.json'
+    if (-not (Test-Path -LiteralPath $file)) { return }
+    try {
+        $record = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
+        if ($record.Identity -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9_-]{0,31}\z' -or $record.Work -cnotmatch '\A[0-9a-f-]{36}\z') { return }
+        $live = Join-Path $Root "game/server/$($record.Identity)"
+        $old = Join-Path $Root "$($record.Work)/previous"
+        if ((Test-Path -LiteralPath $live) -or -not (Test-Path -LiteralPath $old)) { return }
+        return [pscustomobject]@{File=$file; Live=$live; Old=$old}
+    } catch {}
+}
+
+function Get-WipeNotice([string]$Root) {
+    if (-not (Get-WipeRecord $Root)) { return }
+    $lock = Join-Path $Root 'manager.lock'
+    if (Test-Path -LiteralPath $lock) {
+        try { [IO.File]::Open($lock,'Open','ReadWrite','None').Dispose() }
+        catch [IO.IOException] { return 'Another management operation is running for this server.' }
+    }
+    return 'A wipe was interrupted, so the world folder is missing. Nothing is lost. Run wipe to put back the world from before it.'
+}
+
 # Switch-Game moves the old installation into previous and then the new one into place. A power cut
 # between the two leaves no game folder. Nothing is lost: the old one is complete in previous.
 function Test-SwitchInterrupted([string]$Root) {

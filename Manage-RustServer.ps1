@@ -73,10 +73,16 @@ if ($interrupted -and $Action -notin @('menu','dashboard','list','logs','about',
 $switching = Get-SwitchNotice $InstallRoot
 if ($switching) {
     # The scheduled update run recovers a switch of its own.
-    $unattended = $Action -eq 'auto-update' -and $Words.Count -eq 1 -and $Words[0] -eq 'run'
-    if (-not $unattended -and $Action -notin @('rollback','menu','dashboard','list','logs','about','appearance','history','notify','observe')) { throw $switching }
+    $recovering = $Action -eq 'auto-update' -and $Words.Count -eq 1 -and $Words[0] -eq 'run'
+    if (-not $recovering -and $Action -notin @('rollback','menu','dashboard','list','logs','about','appearance','history','notify','observe')) { throw $switching }
     # The files under the game folder are not there to be checked until it is recovered.
     $interrupted = $switching
+}
+# And so may a wipe. wipe recovers from that.
+$wiping = Get-WipeNotice $InstallRoot
+if ($wiping) {
+    if ($Action -notin @('wipe','menu','dashboard','list','logs','about','appearance','history','notify','observe')) { throw $wiping }
+    $interrupted = $wiping
 }
 # A damaged settings file is repaired from the recorded history, never by hand.
 try {
@@ -113,8 +119,18 @@ if ($switching -and $Action -eq 'rollback') {
     $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
     try {
         Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+        Resolve-UpdatePending $InstallRoot
         Repair-Switch $InstallRoot $c.Identity
-        Clear-UpdatePending $InstallRoot
+    }
+    finally { $lock.Dispose() }
+    return
+}
+if ($wiping -and $Action -eq 'wipe') {
+    $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
+    try {
+        Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+        Resolve-UpdatePending $InstallRoot
+        Repair-Wipe $InstallRoot $c.Identity
     }
     finally { $lock.Dispose() }
     return
@@ -187,6 +203,10 @@ try {
     if ($Action -in @('start','restart')) {
         Assert-StartIsolated $c @(Get-Installations (Split-Path $InstallRoot))
     }
+    # From here the administrator has the server: an unfinished automatic update is neither resumed nor
+    # undone. The startup and backup tasks run unattended and do not count.
+    $unattended = [Environment]::GetCommandLineArgs() -contains '-NonInteractive'
+    if ((Test-TakesOver $Action $Words) -and -not ($unattended -and $Action -in @('start','backup'))) { Resolve-UpdatePending $InstallRoot }
     # Maintenance on a stopped server cancels a pending crash restart. Settings and maps can be
     # only looked at, so they cancel it when something is saved.
     if ($Action -in @('backup','restore','confirm','wipe','admin','remove','update','rollback','framework',
@@ -215,7 +235,11 @@ try {
             if (-not $Destination) { $Destination = Read-Host 'Exported backup folder' }
             Import-Snapshot $InstallRoot $c.Identity $Destination
         }
-        'due' { Invoke-DueWipe $c $identityDir (Get-Date) }
+        'due' {
+            # Undoing an update after a wipe would undo the wipe too. No one is watching, so say it was left.
+            if (Test-WipeDueOn $InstallRoot) { Resolve-UpdatePending $InstallRoot -Notify }
+            Invoke-DueWipe $c $identityDir (Get-Date)
+        }
         'wipes' { Set-WipeSchedule $c (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') }
         'launchers' { Install-Launchers $InstallRoot $PSCommandPath }
         'edit' { Open-ConfigEditor $InstallRoot $cfgPath }
@@ -317,6 +341,6 @@ try {
             Switch-Game $InstallRoot $c 'ROLLBACK'
         }
     }
-    # The administrator has taken over, so an unfinished automatic update is no longer brought up again.
-    if ($Action -in @('start','stop','restart','update','rollback','framework','restore')) { Clear-UpdatePending $InstallRoot }
+    # A startup task that got the server running has settled an unfinished update too.
+    if ($Action -eq 'start') { Clear-UpdatePending $InstallRoot }
 } finally { $lock.Dispose() }
