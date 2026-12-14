@@ -40,7 +40,7 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 | start, status, logs | Start checks the server's actual executable and UDP listeners. From the menu, logs shows the last 100 lines, optionally filtered by a word. Run `./Manage-RustServer.ps1 logs` to follow the log until Ctrl+C. The last five earlier logs are kept as `server-DATE-TIME.log`. If startup times out, check status before retrying. |
 | stop, restart | The server has its own window, titled with the path of RustDedicated.exe. In that window enter `server.save`, wait for `Saving complete`, then enter `quit`. Enter `quit` within 30 seconds of the save. Management reports success only when the log records a new save after your request and the world file was rewritten no more than 30 seconds before exit. An automatic save can satisfy this, even if something else then ended the server. It waits five minutes and never forces termination. |
 | confirm | Use after a crash, a closed console window, a restart of Windows or a failed stop. Check the world first. Until you confirm, wipes, updates and rollback are blocked and start asks for confirmation, so sign-in startup does not relaunch. Backup and restore stay available. |
-| edit | Stop first. Review the name, description, player limit and bind address. APPLY retains a copy of the previous settings. |
+| config | Stop first. The settings editor, also opened by `edit` and ConfigureServer.bat. See Settings, presets and maps below. |
 | admins, admin, remove | Review roles. While stopped, add a limited moderator with `./Manage-RustServer.ps1 admin -Role moderatorid -SteamId YOUR_STEAM64_ID`. Use ownerid only for trusted operators. Removing a role requires confirmation and backup. |
 | backup, snapshots, verify | A stopped server can create a SHA-256 verified identity snapshot. Copy the timestamp from snapshots. Check with `./Manage-RustServer.ps1 verify -Snapshot TIMESTAMP`. Backups include private files. |
 | restore | While stopped, select a timestamp. This verifies the snapshot, makes a safety copy, asks for confirmation, then replaces the whole identity including permissions in users.cfg. Global setup settings are separate. |
@@ -48,6 +48,24 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 | check, update, rollback | Compare Steam build IDs. Stop first for changes. Update also repairs by staging a new validated vanilla server. Update needs 20 GiB free and keeps older copies of the game; `cleanup` lists them with their size and deletes them after a typed confirmation, keeping the rollback copy and your backups. Backups made before this version do not hold plugins, so those copies may be the only copy of some plugin data. Save what you need first. Rollback restores the previous version **and its saves**. Start manually and confirm the world before inviting players. |
 | wipe | Choose map, blueprints or both. Review every file. Map resets the world save, retaining terrain and other player databases. Learned items are separate. The tool requires the exact phrase and a verified safety backup. |
 | schedule, startup | Optional per-user Task Scheduler tasks run a daily offline backup at 04:00 or start the server on sign-in. They run only while signed in. A running server blocks offline backup. Choose the option again to remove the matching task. Review Last Run Result in Task Scheduler. Keep the trusted script folder at the same path. |
+
+## Settings, presets and maps
+
+These commands are new and have not yet been qualified on a real system. You do not need to edit any file.
+
+| Command | What to expect |
+|---|---|
+| config | Lists name, description, players, who can join, world size, seed, backups kept, backup before start and both ports. Choose a number to see what it means, what is allowed and the suggested default; type `default` to return one setting to it. Nothing is written until `s`, which shows old and new values and asks for `APPLY`. |
+| history | Inside `config`, `h` lists what the settings were before each change. `1` undoes the last one, with the same preview. If the settings file is ever damaged, open ConfigureServer.bat: it offers the recorded and backed-up settings and keeps the damaged file. |
+| presets | Friends (10 players, world 3000), Community (50, 3500) and Large (100, 4500) change only players and world size. They are starting points, not tested performance claims. You can also save the current settings under a name and apply them later. Ports are never part of either. |
+| seeds | Save the current seed and size, or another, under a name, and use it again. |
+| maps | Lists the worlds that have a save in this server folder, marks the one that starts now, and sets the map rotation. |
+
+A different seed, world size or custom map link is a new world. It asks for `NEW WORLD` and your save folder name, makes a verified backup first and leaves the old save in the server folder. A saved wipe plan stops matching after such a change, so disable it and create it again with `wipes`.
+
+With a rotation set, each map wipe, manual or scheduled, moves to the next world in the list and keeps a matching wipe plan valid. The wipe lists every save it removes, including an earlier save of the next world so that it starts fresh, and makes a verified backup first. A blueprint wipe does not rotate. A custom map in the rotation is downloaded and compared before anything is removed; if the link fails or the file changed, nothing is wiped.
+
+The password for the remote console is not part of any of this and is never stored with settings.
 
 ## Oxide/uMod, Carbon and custom maps
 
@@ -65,7 +83,7 @@ The manager switches Carbon's own self-update off in `carbon/config.json` before
 
 Backups, `export`, `archive` and `clone` include these files, and each backup says what it holds. Carbon's own program folders are left out. `restore` offers everything or, with `RESTORE WORLD`, the world and settings only. An `oxide` or `carbon` folder the backup does not hold is left as it is; Harmony mods and extensions added since are set aside. Replaced files are kept beside the safety backup. Plugin files made with one framework are not restored while the other is installed, or over a framework added by hand. If a restore is cut off, the next command says where the earlier files are and waits until you have dealt with them. A link inside a plugin folder makes a backup stop with an error, so remove links before relying on backups or backup before each start.
 
-Choose `map` for a direct https link to a `.map` file, or `procedural` to return. The link is downloaded once to check it, optionally against the author's SHA-256. The game and players download it again, so keep it online and unchanged. The RustEdit extension is not provided.
+Choose `map` for a direct https link to a `.map` file, or `procedural` to return. Either is a new world, previewed and backed up as above. The link is downloaded once to check it, optionally against the author's SHA-256. The game and players download it again, so keep it online and unchanged. The RustEdit extension is not provided.
 
 ## Other management commands
 
@@ -91,7 +109,7 @@ Each server is its own folder directly under LocalAppData, with separate setting
 
 ## Retention and off-machine copies
 
-Choose `edit` to keep the newest 3 to 999 backups, or 0 to keep all (the default). Old copies are removed only after a new explicit, scheduled or pre-start backup. Damaged and unfinished copies are never removed. `export -Snapshot TIMESTAMP -Destination FOLDER` writes a verified copy, for example to an external disk. `import -Destination EXPORTED_FOLDER` brings it back for `restore`. Exports contain private credentials.
+Choose `config` to keep the newest 3 to 999 backups, or 0 to keep all (the default). Old copies are removed only after a new explicit, scheduled or pre-start backup. Damaged and unfinished copies are never removed. `export -Snapshot TIMESTAMP -Destination FOLDER` writes a verified copy, for example to an external disk. `import -Destination EXPORTED_FOLDER` brings it back for `restore`. Exports contain private credentials.
 
 ## Upgrading the management scripts
 

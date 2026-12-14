@@ -4,7 +4,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup','crash-restart','watch','uninstall','rename','clone','archive','doctor','support-report','network','plugins')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup','crash-restart','watch','uninstall','rename','clone','archive','doctor','support-report','network','plugins','config','presets','seeds','maps')]
     [string]$Action = 'menu',
     [string]$Scope,
     [string]$Role,
@@ -54,8 +54,14 @@ if (-not (Test-Path -LiteralPath $cfgPath) -and (Test-Path -LiteralPath (Join-Pa
 # A restore that stopped part way may have moved the world or plugin folders aside.
 $interrupted = Get-RestoreNotice $InstallRoot
 if ($interrupted -and $Action -notin @('menu','dashboard','list','logs','about','appearance')) { throw $interrupted }
-Assert-Private $cfgPath
-$c = Read-ServerConfig $cfgPath
+# A damaged settings file is repaired from the recorded history, never by hand.
+try {
+    Assert-Private $cfgPath
+    $c = Read-ServerConfig $cfgPath
+} catch {
+    if ($Action -in @('config','edit')) { Repair-Settings $InstallRoot $cfgPath; return }
+    throw "The settings of this server cannot be used: $($_.Exception.Message) Open ConfigureServer.bat, or run config, to restore an earlier configuration."
+}
 Require ($c.InstallRoot -eq $InstallRoot) 'Configuration belongs to another folder.'
 $gameDir = Join-Path $InstallRoot 'game'
 $server = Join-Path $gameDir 'server'
@@ -129,7 +135,7 @@ try {
     }
     # Maintenance on a stopped server cancels a pending crash restart.
     if ($Action -in @('backup','restore','confirm','wipe','edit','admin','remove','update','rollback','framework','map',
-            'upgrade','cleanup','import','uninstall','rename','clone','archive') -and $null -eq (Get-ServerProcess)) {
+            'upgrade','cleanup','import','uninstall','rename','clone','archive','config','presets','seeds','maps') -and $null -eq (Get-ServerProcess)) {
         Disable-CrashWatch $InstallRoot
     }
     # Uninstall and rename must let go of the lock file before the folder itself changes.
@@ -157,7 +163,10 @@ try {
         'due' { Invoke-DueWipe $c $identityDir (Get-Date) }
         'wipes' { Set-WipeSchedule $c (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') }
         'launchers' { Install-Launchers $InstallRoot $PSCommandPath }
-        'edit' { Edit-Settings $c $cfgPath }
+        { $_ -in @('config','edit') } { Open-ConfigEditor $InstallRoot $cfgPath }
+        'presets' { Open-Presets $InstallRoot $cfgPath }
+        'seeds' { Open-Seeds $InstallRoot $cfgPath }
+        'maps' { Open-Maps $InstallRoot $cfgPath }
         'schedule' { Set-Maintenance $InstallRoot (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') 'backup' }
         'startup' { Set-Maintenance $InstallRoot (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') 'start' }
         'check' { Show-Build $c.Branch $gameDir (Join-Path $InstallRoot 'steamcmd') }
@@ -176,7 +185,7 @@ try {
             Show-Art 'warning'
             Write-Host "$($c.Hostname) | $($c.Identity) | $InstallRoot"
             if (-not $Scope) { $Scope = Read-Host 'Reset map, blueprints or both' }
-            Reset-World $c $identityDir $InstallRoot $Scope
+            Invoke-Wipe $c $identityDir $InstallRoot $Scope
         }
         'admins' { Get-Roles $cfg }
         'remove' {

@@ -42,12 +42,15 @@ function Get-MenuItems {
         'ADMIN|admins|0|List owners and moderators',
         'ADMIN|admin|1|Add an owner (full control) or moderator',
         'ADMIN|remove|0|Remove an owner or moderator',
-        'ADMIN|edit|1|Change name, description, players, address and backups kept',
+        'ADMIN|config|1|Change settings with explanations, a preview, history and undo',
+        'ADMIN|presets|1|Ready-made sizes, and your own saved configurations',
         'ADMIN|startup|0|Start the server when you sign in',
         'ADMIN|schedule|0|Back up daily while the server is stopped',
         'ADMIN|framework|0|Switch between vanilla, Oxide/uMod and Carbon',
         'ADMIN|plugins|0|List plugins, or disable and enable one without deleting anything',
         'ADMIN|map|0|Use a custom map link or return to a procedural map',
+        'ADMIN|maps|0|See the worlds on disk and set the map rotation for wipes',
+        'ADMIN|seeds|0|Save world seeds and use one again',
         'ADMIN|launchers|0|Create the double-click launchers again',
         'ADMIN|list|0|Show every server installed for this account',
         'ADMIN|crash-restart|0|Opt in to restarting the server after a crash, with limits',
@@ -424,7 +427,7 @@ function Get-ManagementFiles([string]$Source) {
     $files = @('Manage-RustServer.ps1','windows/Common.ps1','windows/Interface.ps1',
         'windows/Maintenance.ps1','windows/Lifecycle.ps1','windows/Update.ps1',
         'windows/ConsoleCommand.ps1','windows/ServerLaunch.ps1','windows/Theme.ps1','windows/Frameworks.ps1','windows/Plugins.ps1','windows/Diagnostics.ps1',
-        'windows/Instances.ps1','windows/Doctor.ps1')
+        'windows/Instances.ps1','windows/Doctor.ps1','windows/Config.ps1')
     foreach ($extra in @('Rust_Server_Administrator_Handbook.html','LICENSE','THIRD_PARTY.md')) {
         if (Test-Path -LiteralPath (Join-Path $Source $extra)) { $files += $extra }
     }

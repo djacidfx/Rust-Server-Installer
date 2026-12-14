@@ -572,8 +572,10 @@ function Import-Snapshot([string]$Root,[string]$Identity,[string]$Source) {
 
 # Every installation is a folder directly under one base, so this list is complete.
 # A reservation holds the identity and ports of a setup that has not finished.
-function Get-Installations([string]$Base) {
+function Get-Installations([string]$Base,[string]$Skip) {
     foreach ($dir in Get-ChildItem -LiteralPath $Base -Directory -Force -ErrorAction SilentlyContinue) {
+        # A server whose own damaged settings are being repaired is left out.
+        if ($dir.FullName -eq $Skip) { continue }
         $file = Join-Path $dir.FullName 'server-config.json'
         $complete = Test-Path -LiteralPath $file
         if (-not $complete) { $file = Join-Path $dir.FullName 'reservation.json' }
@@ -728,7 +730,7 @@ function Show-TaskPolicyNotice {
 }
 
 # Raise this whenever the management scripts change, so an older package cannot replace a newer copy.
-$ManagementRevision = 8
+$ManagementRevision = 9
 
 function Get-ManifestEntries($Node,[string]$Prefix) {
     # get_Keys, because a file named Keys would otherwise answer for the property.
