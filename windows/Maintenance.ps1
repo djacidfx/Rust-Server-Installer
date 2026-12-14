@@ -33,8 +33,12 @@ function Reset-World($Config,[string]$Live,[string]$Root,[string]$Kind,[switch]$
     $before = Get-SnapshotManifest $Live
     # Only saves named after the current map, and after the world a rotation moves to, so that one
     # starts fresh too. Saves from other worlds stay.
-    $maps = @(Get-WorldSavePattern $Config)
-    if ($NextWorld) { $maps += Get-WorldSavePattern $NextWorld }
+    # A blueprint wipe touches no world save, so it needs no save name.
+    $maps = @()
+    if ($Kind -ne 'blueprints') {
+        $maps = @(Get-WorldSavePattern $Config)
+        if ($NextWorld) { $maps += Get-WorldSavePattern $NextWorld }
+    }
     $bp = '^player\.blueprints\.[0-9]+\.db(-wal|-shm|-journal)?\z'
     $names = @($before.Keys | Where-Object {
         $file = $_

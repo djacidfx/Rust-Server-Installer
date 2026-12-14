@@ -60,7 +60,7 @@ Run these as `./Manage-RustServer.ps1 COMMAND`. The menu opens `config`, `preset
 | Command | What it does |
 |---|---|
 | `config show` | Lists the current settings. |
-| `config set NAME VALUE` | Changes one, for example `config set maxplayers 20`. Names: hostname, description, website, headerimage, maxplayers, gamemode, pve, seed, worldsize, ip, port, queryport, rcon, backupkeep, backupbeforestart. |
+| `config set NAME VALUE` | Changes one, for example `config set maxplayers 20`. Put quotes around a value that contains commas. Names: hostname, description, website, headerimage, maxplayers, gamemode, pve, seed, worldsize, ip, port, queryport, rcon, backupkeep, backupbeforestart. |
 | `config reset NAME` | Returns one to the default. Ports have no single default. |
 | `config history` | Lists recorded changes, newest first. |
 | `config restore ID` | Brings back the settings from before that change. |

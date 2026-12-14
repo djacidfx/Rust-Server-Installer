@@ -212,7 +212,8 @@ function Publish-Settings([string]$Root,[string]$File,$Old,$New,[string]$Reason,
     if (-not $changes.Count) { Write-Host 'Nothing to change.'; return }
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     Assert-Settings $New
-    Assert-OwnSaveName (Get-MapUrl $New)
+    # A map already in use, set up by an earlier version, does not block other changes.
+    if ((Get-MapUrl $Old) -cne (Get-MapUrl $New)) { Assert-OwnSaveName (Get-MapUrl $New) }
     $ports = @($changes | Where-Object { $_.Key -in @('GamePort','QueryPort','RconPort') })
     if ($ports.Count) {
         Assert-Isolated $New @(Get-Installations (Split-Path $Root))
@@ -243,6 +244,7 @@ function Publish-Settings([string]$Root,[string]$File,$Old,$New,[string]$Reason,
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     if ($world) { New-IdentityBackup $Root (Join-Path $Root "game/server/$($Old.Identity)") }
     Add-ConfigHistory $Root $Old $New $Reason
+    Disable-CrashWatch $Root
     Write-StoreFile $File $New
     # A custom map server can change its unused seed or size. The approval still covers the same world.
     if (-not $world) { Update-WipePlan $Root $Old $New }
@@ -410,6 +412,8 @@ function Repair-Settings([string]$Root,[string]$File) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     $lock = [IO.File]::Open((Join-Path $Root 'manager.lock'),'OpenOrCreate','ReadWrite','None')
     try {
+        # Another server with damaged settings must not stop this one from being repaired.
+        $others = @(Get-Installations (Split-Path $Root) $Root -SkipDamaged)
         $source = $null
         foreach ($copy in @(Get-EarlierSettings $Root)) {
             try {
@@ -417,9 +421,8 @@ function Repair-Settings([string]$Root,[string]$File) {
                 $new | Add-Member NoteProperty InstallRoot $Root -Force
                 $new | Add-Member NoteProperty CrashRestart $false -Force
                 Assert-Settings $new
-                Assert-OwnSaveName (Get-MapUrl $new)
                 Require (Test-Path -LiteralPath (Join-Path $Root "game/server/$($new.Identity)/cfg/server.cfg")) 'Not for this server.'
-                Assert-Isolated $new @(Get-Installations (Split-Path $Root) $Root)
+                Assert-Isolated $new $others
             } catch { continue }
             $source = $copy
             break
@@ -435,6 +438,7 @@ function Repair-Settings([string]$Root,[string]$File) {
         Write-Host "  World: $(Format-World $new)"
         Require ("$(Read-Host "Type REPAIR $($new.Identity)")" -ceq "REPAIR $($new.Identity)") 'Cancelled. Nothing was changed.'
         if (Test-Path -LiteralPath $File) { [IO.File]::Copy($File,"$File.damaged-$(Get-TimeStamp)",$false) }
+        Disable-CrashWatch $Root
         Write-StoreFile $File $new
         if (Test-Path -LiteralPath (Join-Path $Root 'wipe.json')) { Write-Host 'Check the wipe schedule with wipes.' }
         Write-Host 'Repaired. Check the settings with config show before starting.'
@@ -570,7 +574,13 @@ function Read-MapBook([string]$Root) {
     Require ($data.PSObject.Properties['maps'] -and $data.PSObject.Properties['rotation'] -and $data.format -eq 1) $damaged
     foreach ($property in $data.maps.PSObject.Properties) {
         Require (Test-StoreName $property.Name) $damaged
-        $book.Maps[$property.Name] = $property.Value
+        $map = $property.Value
+        Require ($map -is [pscustomobject]) $damaged
+        if (-not ($map.PSObject.Properties['MapUrl'] -and $map.MapUrl)) {
+            Require ($map.PSObject.Properties['Seed'] -and "$($map.Seed)" -cmatch '\A[0-9]{1,10}\z' -and
+                $map.PSObject.Properties['WorldSize'] -and "$($map.WorldSize)" -cmatch '\A[0-9]{4}\z') $damaged
+        }
+        $book.Maps[$property.Name] = $map
     }
     $book.Rotation = @(@($data.rotation) | Where-Object { $_ })
     Require (-not @($book.Rotation | Where-Object { -not $book.Maps.Contains([string]$_) }).Count) $damaged
@@ -766,6 +776,7 @@ function Set-Rotation([string]$Root,[string]$File,[string[]]$Names) {
     } else { Write-Host 'A map wipe will keep the same map.' }
     Require ("$(Read-Host "Type ROTATE $($current.Identity)")" -ceq "ROTATE $($current.Identity)") 'Cancelled.'
     $book.Rotation = $chosen
+    Disable-CrashWatch $Root
     Write-MapBook $Root $book
     Write-Host $(if ($chosen.Count) { 'Rotation saved.' } else { 'Rotation is off.' })
 }

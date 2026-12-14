@@ -8,7 +8,7 @@ param(
     [string]$Action = 'menu',
     # What follows config, presets and map, for example: config set maxplayers 20
     [Parameter(Position=1,ValueFromRemainingArguments=$true)]
-    [string[]]$Words,
+    [object[]]$Words,
     [string]$Scope,
     [string]$Role,
     [string]$SteamId,
@@ -34,7 +34,9 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Update.ps1"
 . "$PSScriptRoot/windows/Instances.ps1"
 . "$PSScriptRoot/windows/Doctor.ps1"
-$Words = @($Words | Where-Object { $null -ne $_ })
+# PowerShell splits an unquoted comma into a list, which would otherwise lose the comma.
+Require (-not @($Words | Where-Object { $_ -is [array] }).Count) 'Put quotes around a value that contains commas.'
+$Words = [string[]]@($Words | Where-Object { $null -ne $_ })
 Require (-not $Words.Count -or $Action -in @('config','presets','map','maps','seeds')) "$Action takes no further words."
 if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
 Assert-Root $InstallRoot
@@ -141,9 +143,10 @@ try {
     if ($Action -in @('start','restart')) {
         Assert-StartIsolated $c @(Get-Installations (Split-Path $InstallRoot))
     }
-    # Maintenance on a stopped server cancels a pending crash restart.
-    if ($Action -in @('backup','restore','confirm','wipe','edit','admin','remove','update','rollback','framework','map',
-            'upgrade','cleanup','import','uninstall','rename','clone','archive','config','presets','seeds','maps') -and $null -eq (Get-ServerProcess)) {
+    # Maintenance on a stopped server cancels a pending crash restart. Settings and maps can be
+    # only looked at, so they cancel it when something is saved.
+    if ($Action -in @('backup','restore','confirm','wipe','admin','remove','update','rollback','framework',
+            'upgrade','cleanup','import','uninstall','rename','clone','archive') -and $null -eq (Get-ServerProcess)) {
         Disable-CrashWatch $InstallRoot
     }
     # Uninstall and rename must let go of the lock file before the folder itself changes.

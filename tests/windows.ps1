@@ -1872,6 +1872,25 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Require ((Now).GamePort -eq 28035) 'Took a port another server holds.'
         Reject { Config 'repair' }
 
+        # Looking or cancelling leaves a pending crash restart alone; saving a change cancels it.
+        Set-Content -LiteralPath "$gamma/crash-restart.armed" -Value 'token'
+        $null = Config 'show'; $null = Config 'history'; $null = Map 'list'
+        Say @('no'); Reject { Config 'set','maxplayers','70' }
+        Say @(''); $null = Run presets $gamma
+        Say @(''); $null = Run edit $gamma
+        Require (Test-Path -LiteralPath "$gamma/crash-restart.armed") 'Looking cancelled the crash restart.'
+        Say @('APPLY gamma'); $null = Config 'set','maxplayers','70'
+        Require (-not (Test-Path -LiteralPath "$gamma/crash-restart.armed")) 'A saved change kept the crash restart.'
+        Say @('APPLY gamma'); $null = Config 'set','maxplayers','80'
+
+        # An unquoted comma is refused, not dropped; a quoted one is kept.
+        $message = ''
+        try { $null = & $manager config set hostname Big, Fun -InstallRoot $gamma 6>&1 } catch { $message = $_.Exception.Message }
+        Require ($message.Contains('quotes') -and (Now).Hostname -ceq 'Fresh Name') "Unquoted comma: $message"
+        Say @('APPLY gamma'); $null = & $manager config set hostname 'Big, Fun' -InstallRoot $gamma 6>&1
+        Require ((Now).Hostname -ceq 'Big, Fun') 'Quoted comma lost.'
+        Say @('APPLY gamma'); $null = Config 'set','hostname','Fresh','Name'
+
         # History and restore: the settings from before the chosen change.
         $said = Config 'history'
         $id = [regex]::Match($said,'([0-9]{8}-[0-9]{6}-[0-9]{3}) .*config set gamemode').Groups[1].Value
@@ -1937,7 +1956,7 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         $said = Map 'list'
         Require ($said.Contains('Next map wipe switches to: other') -and $said.Contains('procedural, seed 999, size 3000: last saved')) "map list: $said"
         & {
-            . "$repo/windows/Common.ps1"; . "$repo/windows/Maintenance.ps1"
+            . "$repo/windows/Common.ps1"; . "$repo/windows/Lifecycle.ps1"; . "$repo/windows/Maintenance.ps1"
             function Assert-Private($Path) { $null = Get-Item -LiteralPath $Path -Force -ErrorAction Stop }
             Save-WipePlan ([pscustomobject]@{First='2026-01-31'; Days=0; Last=''; Enabled=$true; Time='04:05'; Zone=[TimeZoneInfo]::Local.Id
                 Scope='map'; Identity='gamma'; Seed=1337; Root=$gamma; Branch='stable'; WorldSize=3500; Map=''}) "$gamma/wipe.json"
@@ -1954,7 +1973,7 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Require ($after.Seed -eq 999 -and $after.WorldSize -eq 3000) 'Wipe plan not carried forward.'
         # The scheduled path rotates too, wraps round, and needs no save of its own.
         & {
-            . "$repo/windows/Common.ps1"; . "$repo/windows/Frameworks.ps1"; . "$repo/windows/Maintenance.ps1"
+            . "$repo/windows/Common.ps1"; . "$repo/windows/Frameworks.ps1"; . "$repo/windows/Lifecycle.ps1"; . "$repo/windows/Maintenance.ps1"
             function Assert-Private($Path) { $null = Get-Item -LiteralPath $Path -Force -ErrorAction Stop }
             function Get-ServerProcess {}
             function Read-Host { throw 'Unexpected prompt' }
@@ -2001,6 +2020,41 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Say @('ROTATE gamma'); $null = Map 'rotation','off'
         Require (@((Get-Content -Raw -LiteralPath "$gamma/maps.json" | ConvertFrom-Json).rotation | Where-Object { $_ }).Count -eq 0) 'Rotation not cleared.'
 
+        # A saved map without both numbers is reported as damage, not half used.
+        $book = Get-Content -Raw -LiteralPath "$gamma/maps.json"
+        Set-Content -LiteralPath "$gamma/maps.json" -Value '{"format":1,"maps":{"half":{"Seed":5}},"rotation":[]}'
+        foreach ($words in @(@('list'),@('use','half'))) {
+            $message = ''
+            try { $null = Map $words } catch { $message = $_.Exception.Message }
+            Require ($message.Contains('saved map list is damaged')) "Half a map: $message"
+        }
+        Set-Content -LiteralPath "$gamma/maps.json" -Value $book
+
+        # A custom map named proceduralmap, set up by an earlier version: blueprints can still be wiped,
+        # by hand and on schedule, other settings can change, and the world saves are not touched.
+        $held = Get-Content -Raw -LiteralPath $file
+        $legacy = Now
+        $legacy | Add-Member NoteProperty MapUrl 'https://example.com/proceduralmap.map' -Force
+        $legacy | ConvertTo-Json | Set-Content -LiteralPath $file
+        Set-Content -LiteralPath "$live/proceduralmap.5.291.sav" -Value 'played'
+        Set-Content -LiteralPath "$live/player.blueprints.5.db" -Value 'learned'
+        Say @('WIPE blueprints gamma'); $null = Run wipe $gamma @{Scope='blueprints'}
+        Require (-not (Test-Path -LiteralPath "$live/player.blueprints.5.db") -and (Test-Path -LiteralPath "$live/proceduralmap.5.291.sav")) 'Blueprint wipe.'
+        Reject { Run wipe $gamma @{Scope='map'} }
+        Set-Content -LiteralPath "$live/player.blueprints.5.db" -Value 'learned'
+        & {
+            . "$repo/windows/Common.ps1"; . "$repo/windows/Frameworks.ps1"; . "$repo/windows/Lifecycle.ps1"; . "$repo/windows/Maintenance.ps1"
+            function Assert-Private($Path) { $null = Get-Item -LiteralPath $Path -Force -ErrorAction Stop }
+            function Get-ServerProcess {}
+            function Read-Host { throw 'Unexpected prompt' }
+            Invoke-Wipe (Read-ServerConfig $file) $live $gamma 'blueprints' -Scheduled 6>$null
+        }
+        Require (-not (Test-Path -LiteralPath "$live/player.blueprints.5.db")) 'Scheduled blueprint wipe.'
+        Say @('APPLY gamma'); $null = Config 'set','maxplayers','40'
+        Require ((Now).MaxPlayers -eq 40) 'Settings blocked by the earlier map.'
+        Remove-Item -LiteralPath "$live/proceduralmap.5.291.sav"
+        Set-Content -LiteralPath $file -Value $held
+
         # No stored file holds the password.
         $password = [regex]::Match($secret,'"([a-f0-9]+)"').Groups[1].Value
         Require ($password.Length -gt 0) 'No password to look for.'
@@ -2015,6 +2069,10 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Require ($message.Contains('config repair')) "No way out offered: $message"
         Reject { Config 'show' }
         Say @('no'); Reject { Config 'repair' }
+        # Another server whose settings are damaged too does not stop the repair.
+        $broken = Join-Path $base 'Broken'
+        New-Item -ItemType Directory -Path "$broken/management" | Out-Null
+        Set-Content -LiteralPath "$broken/server-config.json" -Value '{ broken'
         Say @('REPAIR gamma'); $said = Config 'repair'
         Require ((Now).Identity -ceq 'gamma' -and (Now).InstallRoot -eq $gamma -and $said.Contains('from change ')) "Settings not repaired: $said"
         Require (@(Get-ChildItem -LiteralPath $gamma -Filter 'server-config.json.damaged-*').Count -eq 1) 'Damaged file not kept.'
@@ -2025,7 +2083,7 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Say @('','REPAIR gamma'); $said = Run edit $gamma
         Require ($said.Contains('from backup ') -and (Now).Identity -ceq 'gamma' -and (Now).Branch -ceq 'stable' -and (Now).BackupKeep -eq 0 -and (Now).CrashRestart -eq $false) "Backup repair: $said"
         Require ((Get-Tree $other) -ceq $untouched) 'Another server changed.'
-        Remove-Item -LiteralPath $gamma -Recurse -Force
+        Remove-Item -LiteralPath $gamma,$broken -Recurse -Force
 
         # Doctor and support report: read only, and nothing private in the report.
         $before = Get-Tree $alpha

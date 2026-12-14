@@ -597,7 +597,7 @@ function Import-Snapshot([string]$Root,[string]$Identity,[string]$Source) {
 
 # Every installation is a folder directly under one base, so this list is complete.
 # A reservation holds the identity and ports of a setup that has not finished.
-function Get-Installations([string]$Base,[string]$Skip) {
+function Get-Installations([string]$Base,[string]$Skip,[switch]$SkipDamaged) {
     foreach ($dir in Get-ChildItem -LiteralPath $Base -Directory -Force -ErrorAction SilentlyContinue) {
         # A server whose own damaged settings are being repaired is left out.
         if ($dir.FullName -eq $Skip) { continue }
@@ -609,12 +609,14 @@ function Get-Installations([string]$Base,[string]$Skip) {
             (Test-Path -LiteralPath (Join-Path $dir.FullName 'steamcmd'))
         try { $data = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json }
         catch {
-            Require (-not $managed) "Cannot read the settings in $($dir.FullName). Repair them first."
+            if ($SkipDamaged) { Write-Warning "Cannot read the settings in $($dir.FullName), so its ports were not compared." }
+            else { Require (-not $managed) "Cannot read the settings in $($dir.FullName). Repair them first." }
             continue
         }
         $names = if ($data -is [pscustomobject]) { @($data.PSObject.Properties | ForEach-Object Name) } else { @() }
         if (@('InstallRoot','Identity','GamePort','QueryPort','RconPort' | Where-Object { $_ -notin $names }).Count) {
-            Require (-not $managed) "Incomplete settings in $($dir.FullName). Repair them first."
+            if ($SkipDamaged) { Write-Warning "Incomplete settings in $($dir.FullName), so its ports were not compared." }
+            else { Require (-not $managed) "Incomplete settings in $($dir.FullName). Repair them first." }
             continue
         }
         [pscustomobject]@{
