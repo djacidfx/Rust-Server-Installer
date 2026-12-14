@@ -101,7 +101,7 @@ def build(output, commit='HEAD'):
     for platform in PLATFORMS:
         package = archive(output, commit, platform, stamp)
         sums += f'{hashlib.sha256(package.read_bytes()).hexdigest()}  {package.name}\n'
-    # Bytes, so that a build on Windows writes LF too: sha256sum -c rejects CRLF names.
+    # Bytes, so that a Windows build writes the same LF file as a Linux one.
     (output / 'SHA256SUMS').write_bytes(sums.encode())
     print(sums, end='')
 
