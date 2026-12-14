@@ -829,6 +829,12 @@ Write-Host 'Framework integrity, extraction, update and map checks passed.'
     $owner = 7; $rcon = '0.0.0.0'
     $report = @(Get-PortReport $c $null) -join '|'
     Require ($report -match 'used by process 7' -and $report -match 'Query UDP 28017: free' -and $report -match 'Block it') 'Stopped report'
+    # No rule for the program is an answer; being refused is not.
+    function Get-NetFirewallApplicationFilter { param($Program,$ErrorAction) Write-Error -Message 'none' -Category $category -ErrorAction Stop }
+    $category = 'ObjectNotFound'
+    Require (@(Get-InboundRules 'x').Count -eq 0) 'No rule was not an empty answer.'
+    $category = 'PermissionDenied'
+    Reject { Get-InboundRules 'x' }
 }
 Write-Host 'Network report checks passed.'
 

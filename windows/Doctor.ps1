@@ -93,8 +93,7 @@ function Get-DoctorChecks([string]$Root,[string]$Manager) {
     }
     Invoke-Check 'Firewall' {
         if ($c.Bind -eq '127.0.0.1') { return New-Check 'PASS' 'Firewall' 'Only this computer can join, so no rule is needed.' }
-        $rules = @(Get-NetFirewallApplicationFilter -Program $exe -ErrorAction Stop | Get-NetFirewallRule -ErrorAction Stop |
-            Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' })
+        $rules = @(Get-InboundRules $exe)
         if (@($rules | Where-Object { "$($_.Action)" -eq 'Block' }).Count) { New-Check 'FAIL' 'Firewall' 'An inbound rule blocks the server program.' 'Ask an administrator to remove the Block rule. See network.' }
         elseif (-not $rules.Count) { New-Check 'WARN' 'Firewall' 'No inbound rule names this server.' 'For LAN or internet play, run network for the rule to add.' }
         else { New-Check 'PASS' 'Firewall' 'An inbound rule allows the server program. Reachability from outside is not tested.' }
