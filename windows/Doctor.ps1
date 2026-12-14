@@ -45,6 +45,8 @@ function Get-DoctorChecks([string]$Root,[string]$Manager) {
         return
     }
     New-Check 'PASS' 'Settings' 'The settings are valid.'
+    if (Test-SwitchInterrupted $Root) { New-Check 'FAIL' 'Version switch' 'An update or rollback was interrupted and the game folder is missing.' 'Run rollback to put the earlier installation back.' }
+    if (Get-WipeRecord $Root) { New-Check 'FAIL' 'Wipe' 'A wipe was interrupted and the world folder is missing.' 'Run wipe to put back the world from before it.' }
     $gameDir = Join-Path $Root 'game'
     $identityDir = Join-Path $gameDir "server/$($c.Identity)"
     Invoke-Check 'Files' {
@@ -150,6 +152,9 @@ function Get-DoctorChecks([string]$Root,[string]$Manager) {
         elseif (@(Get-RecentRestarts $Root).Count -ge $CrashLimit) { New-Check 'WARN' 'Crash restart' 'On, and the restart limit was just reached.' 'Read server.log before starting again.' }
         else { New-Check 'PASS' 'Crash restart' 'On, while you stay signed in.' }
     }
+    if (Test-Path -LiteralPath (Join-Path $Root 'auto-update-pending.json')) {
+        New-Check 'WARN' 'Automatic update' 'An automatic update did not finish.' 'The next scheduled run or sign-in deals with it. Any command you give the server takes over instead.'
+    }
     Invoke-Check 'Restore' {
         if (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json')) {
             New-Check 'FAIL' 'Restore' 'A restore did not finish.' 'Run status to see where the earlier files are.'
@@ -227,6 +232,9 @@ function Get-SupportReport([string]$Root,[string]$Manager) {
         & $add 'Player limit' { $c.MaxPlayers }
         & $add 'Ports' { "game $($c.GamePort)/UDP, query $($c.QueryPort)/UDP, reserved $($c.RconPort)/TCP, listening address setting $($c.Bind)" }
         & $add 'Crash restart' { if (Test-CrashRestart $c) { 'on' } else { 'off' } }
+        & $add 'History recording' { if (Test-HistoryEnabled $Root) { 'on' } else { 'off' } }
+        & $add 'Notifications' { if (Test-NotifyEnabled $Root) { 'on' } else { 'off' } }
+        & $add 'Automatic updates' { if (Test-Path -LiteralPath (Join-Path $Root 'auto-update.json')) { 'on' } else { 'off' } }
         & $add 'Backups kept' { "$($c.BackupKeep) (0 keeps all), before each start: $($c.PSObject.Properties['BackupBeforeStart'] -and $c.BackupBeforeStart -eq $true)" }
         & $add 'Backups' {
             $names = @(Get-ChildItem -LiteralPath (Join-Path $Root 'backups') -Directory -ErrorAction SilentlyContinue |

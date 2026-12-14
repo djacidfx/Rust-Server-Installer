@@ -4,9 +4,9 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup','crash-restart','watch','uninstall','rename','clone','archive','doctor','support-report','network','plugins','config','presets','seeds','maps')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup','crash-restart','watch','uninstall','rename','clone','archive','doctor','support-report','network','plugins','config','presets','seeds','maps','players','say','kick','ban','unban','console','history','auto-update','notify','observe')]
     [string]$Action = 'menu',
-    # What follows config, presets and map, for example: config set maxplayers 20
+    # What follows a command, for example: config set maxplayers 20, or say Restart at nine
     [Parameter(Position=1,ValueFromRemainingArguments=$true)]
     [object[]]$Words,
     [string]$Scope,
@@ -34,10 +34,18 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Update.ps1"
 . "$PSScriptRoot/windows/Instances.ps1"
 . "$PSScriptRoot/windows/Doctor.ps1"
+. "$PSScriptRoot/windows/Players.ps1"
+. "$PSScriptRoot/windows/AutoUpdate.ps1"
+# A scheduled wipe runs unseen, so anything that stops it is announced.
+trap {
+    if ($Action -eq 'due') { Send-MissedWipeNotice $InstallRoot }
+    break
+}
 # PowerShell splits an unquoted comma into a list, which would otherwise lose the comma.
 Require (-not @($Words | Where-Object { $_ -is [array] }).Count) 'Put quotes around a value that contains commas.'
 $Words = [string[]]@($Words | Where-Object { $null -ne $_ })
-Require (-not $Words.Count -or $Action -in @('config','presets','map','maps','seeds')) "$Action takes no further words."
+Require (-not $Words.Count -or $Action -in @('config','presets','map','maps','seeds','say','kick','ban','unban','console',
+    'history','auto-update','notify')) "$Action takes no further words."
 if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
 Assert-Root $InstallRoot
 Assert-Private $InstallRoot
@@ -60,7 +68,22 @@ if (-not (Test-Path -LiteralPath $cfgPath) -and (Test-Path -LiteralPath (Join-Pa
 }
 # A restore that stopped part way may have moved the world or plugin folders aside.
 $interrupted = Get-RestoreNotice $InstallRoot
-if ($interrupted -and $Action -notin @('menu','dashboard','list','logs','about','appearance')) { throw $interrupted }
+if ($interrupted -and $Action -notin @('menu','dashboard','list','logs','about','appearance','history','notify','observe')) { throw $interrupted }
+# So may an update or rollback that lost power between its two moves. rollback recovers from that.
+$switching = Get-SwitchNotice $InstallRoot
+if ($switching) {
+    # The scheduled update run recovers a switch of its own.
+    $recovering = $Action -eq 'auto-update' -and $Words.Count -eq 1 -and $Words[0] -eq 'run'
+    if (-not $recovering -and $Action -notin @('rollback','menu','dashboard','list','logs','about','appearance','history','notify','observe')) { throw $switching }
+    # The files under the game folder are not there to be checked until it is recovered.
+    $interrupted = $switching
+}
+# And so may a wipe. wipe recovers from that.
+$wiping = Get-WipeNotice $InstallRoot
+if ($wiping) {
+    if ($Action -notin @('wipe','menu','dashboard','list','logs','about','appearance','history','notify','observe')) { throw $wiping }
+    $interrupted = $wiping
+}
 # A damaged settings file is repaired from the recorded history, never by hand.
 try {
     Assert-Private $cfgPath
@@ -92,6 +115,27 @@ function Get-SnapshotNames([string]$Root) {
         Sort-Object Name -Descending | Select-Object -ExpandProperty Name
 }
 
+if ($switching -and $Action -eq 'rollback') {
+    $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
+    try {
+        Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+        Resolve-UpdatePending $InstallRoot
+        Repair-Switch $InstallRoot $c.Identity
+    }
+    finally { $lock.Dispose() }
+    return
+}
+if ($wiping -and $Action -eq 'wipe') {
+    $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
+    try {
+        Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+        Resolve-UpdatePending $InstallRoot
+        Repair-Wipe $InstallRoot $c.Identity
+    }
+    finally { $lock.Dispose() }
+    return
+}
+
 # Read only, so it needs no lock and works while another window runs an operation.
 if ($Action -eq 'dashboard') {
     Show-Dashboard $c $InstallRoot
@@ -108,6 +152,22 @@ if ($Action -eq 'watch') {
     Invoke-CrashWatch $InstallRoot
     return
 }
+if ($Action -eq 'observe') {
+    $Host.UI.RawUI.WindowTitle = "Server monitor - $($c.Identity)"
+    Write-Host 'Recording history and watching for an unexpected stop. Closing this window turns both off for this run.'
+    Invoke-Observer $InstallRoot
+    return
+}
+# History and notifications change only their own small files, so they need no lock.
+if ($Action -eq 'history') { Invoke-HistoryCommand $InstallRoot $Words (Test-ManagementCurrent $InstallRoot $PSCommandPath); return }
+if ($Action -eq 'notify') {
+    Invoke-NotifyCommand $InstallRoot $Words
+    if ((Test-NotifyEnabled $InstallRoot) -and (Get-ServerProcess) -and -not (Test-ObserverProcess $InstallRoot) -and
+        (Test-ManagementCurrent $InstallRoot $PSCommandPath)) { Start-Observer $InstallRoot }
+    return
+}
+# The scheduled run takes the manager lock only while it looks or works.
+if ($Action -eq 'auto-update' -and $Words.Count -eq 1 -and $Words[0] -eq 'run') { Invoke-AutoUpdate $InstallRoot $PSCommandPath; return }
 if ($Action -eq 'about') { Show-About $PSScriptRoot; return }
 if ($Action -eq 'appearance') { Set-UiAppearance; return }
 if ($Action -eq 'logs') {
@@ -143,10 +203,14 @@ try {
     if ($Action -in @('start','restart')) {
         Assert-StartIsolated $c @(Get-Installations (Split-Path $InstallRoot))
     }
+    # From here the administrator has the server: an unfinished automatic update is neither resumed nor
+    # undone. The startup and backup tasks run unattended and do not count.
+    $unattended = [Environment]::GetCommandLineArgs() -contains '-NonInteractive'
+    if ((Test-TakesOver $Action $Words) -and -not ($unattended -and $Action -in @('start','backup'))) { Resolve-UpdatePending $InstallRoot }
     # Maintenance on a stopped server cancels a pending crash restart. Settings and maps can be
     # only looked at, so they cancel it when something is saved.
     if ($Action -in @('backup','restore','confirm','wipe','admin','remove','update','rollback','framework',
-            'upgrade','cleanup','import','uninstall','rename','clone','archive') -and $null -eq (Get-ServerProcess)) {
+            'upgrade','cleanup','import','uninstall','rename','clone','archive','ban','unban') -and $null -eq (Get-ServerProcess)) {
         Disable-CrashWatch $InstallRoot
     }
     # Uninstall and rename must let go of the lock file before the folder itself changes.
@@ -171,7 +235,11 @@ try {
             if (-not $Destination) { $Destination = Read-Host 'Exported backup folder' }
             Import-Snapshot $InstallRoot $c.Identity $Destination
         }
-        'due' { Invoke-DueWipe $c $identityDir (Get-Date) }
+        'due' {
+            # Undoing an update after a wipe would undo the wipe too. No one is watching, so say it was left.
+            if (Test-WipeDueOn $InstallRoot) { Resolve-UpdatePending $InstallRoot -Notify }
+            Invoke-DueWipe $c $identityDir (Get-Date)
+        }
         'wipes' { Set-WipeSchedule $c (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') }
         'launchers' { Install-Launchers $InstallRoot $PSCommandPath }
         'edit' { Open-ConfigEditor $InstallRoot $cfgPath }
@@ -222,6 +290,8 @@ try {
             Confirm-Save $InstallRoot $c.Identity
         }
         'backup' {
+            # Only the scheduled task runs without prompts; its skipped backup is worth a notice.
+            if ((Get-ServerProcess) -and [Environment]::GetCommandLineArgs() -contains '-NonInteractive') { Send-Notice $InstallRoot 'backup-failed' }
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
             Show-Screen 'BACKUP' -Art 'cache'
             New-IdentityBackup $InstallRoot $identityDir
@@ -244,7 +314,20 @@ try {
             }
             Restore-Snapshot $identityDir (Join-Path $InstallRoot 'backups') $Snapshot $c.Identity $InstallRoot
         }
-        'update' { Show-Screen 'UPDATE' -Art 'bench'; Switch-Game $InstallRoot $c 'UPDATE' }
+        'update' {
+            Show-Screen 'UPDATE' -Art 'bench'
+            try { Switch-Game $InstallRoot $c 'UPDATE' }
+            catch {
+                if ($_.Exception.Message -notin @('Cancelled.','Stop the server first.')) { Send-Notice $InstallRoot 'update-failed' }
+                throw
+            }
+            Send-Notice $InstallRoot 'update-done'
+        }
+        'auto-update' { Invoke-AutoUpdateCommand $c (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') $Words }
+        'players' { Show-Players $c }
+        'say' { Send-Announcement $Words }
+        { $_ -in @('kick','ban','unban') } { Invoke-Moderation $_ $cfg $Words }
+        'console' { Invoke-ConsoleCommandLine $Words }
         'cleanup' { Show-Screen 'OLD VERSION COPIES' -Danger -Art 'bench'; Remove-OldVersionCopies $InstallRoot $c.Identity }
         'framework' {
             if (-not $Framework) { $Framework = Read-Host "Installed: $(Get-InstalledFramework $gameDir). Choose none, oxide or carbon" }
@@ -258,4 +341,6 @@ try {
             Switch-Game $InstallRoot $c 'ROLLBACK'
         }
     }
+    # A startup task that got the server running has settled an unfinished update too.
+    if ($Action -eq 'start') { Clear-UpdatePending $InstallRoot }
 } finally { $lock.Dispose() }

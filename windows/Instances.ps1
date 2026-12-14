@@ -53,7 +53,7 @@ function Get-TaskPrefix([string]$Root) {
 function Get-ServerTasks([string]$Root) {
     $prefix = Get-TaskPrefix $Root
     $all = @(Get-ScheduledTask -ErrorAction Stop)
-    foreach ($operation in @('start','backup','due')) {
+    foreach ($operation in @('start','backup','due','autoupdate')) {
         foreach ($task in @($all | Where-Object { $_.TaskName -eq ($prefix + $operation) })) {
             [pscustomobject]@{Operation=$operation; Task=$task}
         }
@@ -63,7 +63,8 @@ function Get-ServerTasks([string]$Root) {
 # True only for a task exactly as this manager registers it for this folder.
 function Test-OwnTask([string]$Root,$Entry) {
     $script = Join-Path $Root 'management/Manage-RustServer.ps1'
-    $tail = '-File "' + $script + '" ' + $Entry.Operation + ' -InstallRoot "' + $Root + '"'
+    $command = if ($Entry.Operation -eq 'autoupdate') { 'auto-update run' } else { $Entry.Operation }
+    $tail = '-File "' + $script + '" ' + $command + ' -InstallRoot "' + $Root + '"'
     $actions = @($Entry.Task.Actions)
     return ($actions.Count -eq 1 -and $actions[0].Execute -in @(Get-KnownTaskPrograms) -and
         $actions[0].Arguments -in @(Get-KnownTaskArguments $tail))
@@ -135,7 +136,9 @@ function Get-ProgramItems([string]$Root) {
         Get-ChildItem -LiteralPath $game -Force |
             Where-Object { $_.Name -notin @('server','oxide','carbon','HarmonyMods','HarmonyConfig') } | ForEach-Object FullName
     }
-    $others = @('steamcmd','management','install.log','update-check.json','previous/manifest.json')
+    # The webhook address and the opt-ins go; history numbers and logs stay with the world.
+    $others = @('steamcmd','management','install.log','update-check.json','previous/manifest.json',
+        'notify.json','history.on','auto-update.json','auto-update-pending.json','wipe-pending.json')
     $others += @($copies | ForEach-Object { "$($_.Name)/manifest.json" })
     $others += @(Get-ChildItem -LiteralPath $Root -Directory -Force |
         Where-Object Name -CMatch '\Amanagement-previous-[0-9]{8}-[0-9]{6}-[0-9]{3}(-incomplete)?\z' | ForEach-Object Name)
@@ -175,6 +178,7 @@ function Uninstall-Server($Config,[string]$Source,[string]$Destination,[scriptbl
     $setup = if (Test-Path -LiteralPath (Join-Path $root 'setup.lock')) { Open-SetupLock $root }
     try {
         Stop-CrashWatch $root
+        Stop-Observer $root
         Assert-ServerIdle $root
         New-IdentityBackup $root $live
         foreach ($entry in $tasks) {
@@ -298,12 +302,13 @@ function Rename-Server($Config,[string]$Source,[string]$NewName,[scriptblock]$Re
     Write-Host "$($Config.Hostname) | $($Config.Identity) | $root"
     Write-Host 'The world, backups, ports, save folder name and the name players see stay the same.'
     $tasks = @(Get-ServerTasks $root)
-    Require (-not $tasks.Count) 'This server has scheduled tasks that point at the old name. Turn them off with startup, schedule and wipes, rename, then create them again.'
+    Require (-not $tasks.Count) 'This server has scheduled tasks that point at the old name. Turn them off with startup, schedule, wipes and auto-update, rename, then create them again.'
     if (-not $NewName) { $NewName = "$(Read-Host "New folder name (now $old)")".Trim() }
     $target = Get-NewServerRoot $root $NewName
     $phrase = "RENAME $($Config.Identity) TO $NewName"
     Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled.'
     Stop-CrashWatch $root
+    Stop-Observer $root
     Assert-ServerIdle $root
     Write-JsonFile (Join-Path $root 'rename-pending.json') ([ordered]@{From=$root; To=$target})
     # Windows will not rename a folder while a file in it is open.
@@ -425,7 +430,7 @@ function Copy-Server($Config,[string]$Manager,[string]$NewName,[bool]$WithWorld)
         throw
     }
     Write-Good "Cloned into $target"
-    Write-Host 'No scheduled tasks, wipe plan, backups or crash restart were copied. Manage it with -InstallRoot or its own launchers.'
+    Write-Host 'No scheduled tasks, wipe plan, backups, crash restart, history or notification address were copied. Manage it with -InstallRoot or its own launchers.'
 }
 
 # What a clone leaves behind when its window is closed. It holds only copies; the source is untouched.

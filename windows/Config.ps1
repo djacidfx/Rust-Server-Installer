@@ -665,6 +665,7 @@ function Invoke-Wipe($Config,[string]$Live,[string]$Root,[string]$Kind,[switch]$
         Reset-World $Config $Live $Root $Kind -Scheduled:$Scheduled -NextWorld $step.Settings
         Complete-RotationStep $Root $Config $step
     } else { Reset-World $Config $Live $Root $Kind -Scheduled:$Scheduled }
+    Send-Notice $Root 'wipe-done'
 }
 
 function Show-Maps([string]$Root,[string]$File) {

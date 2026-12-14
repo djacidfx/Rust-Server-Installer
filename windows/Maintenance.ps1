@@ -69,13 +69,17 @@ function Reset-World($Config,[string]$Live,[string]$Root,[string]$Kind,[switch]$
     Require ((Get-SnapshotManifest $stage | ConvertTo-Json -Depth 100 -Compress) -ceq $expected) 'Reset failed.'
     Require ((Get-SnapshotManifest $Live | ConvertTo-Json -Depth 100 -Compress) -ceq $original) 'Live data changed.'
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+    $record = Join-Path $Root 'wipe-pending.json'
+    Write-JsonFile $record ([ordered]@{Identity=$id; Work=(Split-Path $work -Leaf)})
     [IO.Directory]::Move($Live,$old)
     try { [IO.Directory]::Move($stage,$Live) }
-    catch { [IO.Directory]::Move($old,$Live); throw }
+    catch { [IO.Directory]::Move($old,$Live); Remove-Item -LiteralPath $record -Force; throw }
+    Remove-Item -LiteralPath $record -Force
     Write-Host "Reset verified. Prior data retained at $old"
 }
 
-function Show-Build([string]$Branch,[string]$Game,[string]$Steam) {
+# Asks Steam for the published build and records the answer for the dashboard.
+function Get-BuildState([string]$Branch,[string]$Game,[string]$Steam) {
     $manifest = Join-Path $Game 'steamapps/appmanifest_258550.acf'
     Assert-Private $manifest
     $local = [regex]::Match((Get-Content -Raw -LiteralPath $manifest),'"buildid"\s+"([0-9]+)"').Groups[1].Value
@@ -83,19 +87,30 @@ function Show-Build([string]$Branch,[string]$Game,[string]$Steam) {
     Assert-Private $Steam
     $program = Join-Path $Steam 'steamcmd.exe'
     Assert-Private $program
-    Push-Location -LiteralPath $Steam
-    try {
-        $data = & $program '+login' 'anonymous' '+app_info_update' '1' '+app_info_print' '258550' '+quit' | Out-String
-        Require ($LASTEXITCODE -eq 0) 'Steam metadata unavailable.'
-    } finally { Pop-Location }
+    $data = Use-SteamLock $Steam {
+        Push-Location -LiteralPath $Steam
+        try {
+            $text = & $program '+login' 'anonymous' '+app_info_update' '1' '+app_info_print' '258550' '+quit' | Out-String
+            Require ($LASTEXITCODE -eq 0) 'Steam metadata unavailable.'
+            $text
+        } finally { Pop-Location }
+    }
     $key = if ($Branch -eq 'stable') { 'public' } else { 'staging' }
     $remote = [regex]::Match($data,('"' + $key + '"\s*\{[^{}]*?"buildid"\s*"([0-9]+)"')).Groups[1].Value
     Require ($remote.Length -gt 0) 'No published build information for this branch.'
+    $updated = [regex]::Match($data,('"' + $key + '"\s*\{[^{}]*?"timeupdated"\s*"([0-9]+)"')).Groups[1].Value
     # The dashboard shows this result with its date instead of asking Steam on every screen.
     $note = Join-Path (Split-Path $Game) 'update-check.json'
     if (Test-Path -LiteralPath $note) { Assert-Private $note }
     [ordered]@{Checked=(Get-Date -Format 'yyyy-MM-dd'); Installed=$local; Latest=$remote} |
         ConvertTo-Json | Set-Content -LiteralPath $note -Encoding ASCII
+    return [pscustomobject]@{Installed=$local; Latest=$remote; Updated=$updated}
+}
+
+function Show-Build([string]$Branch,[string]$Game,[string]$Steam) {
+    $state = Get-BuildState $Branch $Game $Steam
+    $local = $state.Installed
+    $remote = $state.Latest
     Write-Host "Installed build $local. Steam $Branch build $remote."
     if ($local -eq $remote) { Write-Host 'Build IDs match.' } else { Write-Host 'Builds differ. Review before updating.' }
 }
@@ -213,6 +228,36 @@ function Invoke-DueWipe($Config,[string]$Live,[datetime]$Now) {
     Add-Content -LiteralPath $history -Value "$record completed"
 }
 
+# The guided recovery for an interrupted wipe.
+function Repair-Wipe([string]$Root,[string]$Identity) {
+    $record = Get-WipeRecord $Root
+    Require ($null -ne $record) 'No interrupted wipe to recover.'
+    Assert-Private $record.Old
+    Write-Host 'A wipe was interrupted. The world folder from before it, with its saves, can go back to'
+    Write-Host "$($record.Live). The wipe then has not happened; run it again if you still want it."
+    Require ("$(Read-Host "Type RECOVER $Identity")" -ceq "RECOVER $Identity") 'Cancelled.'
+    [IO.Directory]::Move($record.Old,$record.Live)
+    Remove-Item -LiteralPath $record.File -Force
+    Write-Good 'Recovered. Start the server and check the world.'
+}
+
+# True when a scheduled wipe belongs to this day. Unreadable settings count as due.
+function Test-WipeDueOn([string]$Root,[datetime]$Now = (Get-Date)) {
+    $path = Join-Path $Root 'wipe.json'
+    if (-not (Test-Path -LiteralPath $path)) { return $false }
+    try {
+        $plan = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+        # The attempt records its date before it can fail, so that is not what decides here.
+        $plan.Last = ''
+        return [bool]($plan.Enabled -and (Test-WipeDay $plan $Now))
+    } catch { return $true }
+}
+
+# For the scheduled run: whatever stopped it, a wipe due today that did not happen is announced.
+function Send-MissedWipeNotice([string]$Root,[datetime]$Now = (Get-Date)) {
+    if (Test-WipeDueOn $Root $Now) { Send-Notice $Root 'wipe-failed' }
+}
+
 function Get-NextWipeTime($Plan,[datetime]$Now) {
     $time = [datetime]::ParseExact($Plan.Time,'HH:mm',[cultureinfo]::InvariantCulture).TimeOfDay
     $day = $Now.Date.Add($time)
@@ -318,7 +363,7 @@ function Show-TaskStatus([string]$Root) {
         $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
         $prefix = 'WildCat Rust ' + $sid + ' ' + [IO.Path]::GetFileName($Root) + ' '
         $tasks = @(Get-ScheduledTask -ErrorAction Stop)
-        foreach ($operation in @('start','backup','due')) {
+        foreach ($operation in @('start','backup','due','autoupdate')) {
             $matchesForTask = @($tasks | Where-Object { $_.TaskName -eq ($prefix + $operation) })
             if (-not $matchesForTask.Count) { Write-Host "$operation task off"; continue }
             foreach ($task in $matchesForTask) {

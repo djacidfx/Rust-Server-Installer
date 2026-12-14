@@ -23,15 +23,18 @@ function Install-Game([string]$InstallRoot,[string]$gameDir,$Config) {
     Write-Host 'Installing Rust Dedicated Server; this can take considerable time.'
     Show-Quip -Download
     $installLog = Join-Path $InstallRoot 'install.log'
-    Push-Location -LiteralPath $steamDir
-    try {
-        $code = Invoke-Steam $steamExe $steamArgs $installLog
-        # A new SteamCMD can report 7 on its first run even after installing. Check the files once more.
-        if ($code -eq 7) {
-            Write-Host 'SteamCMD asked to be run again. Checking the download once more.'
-            $code = Invoke-Steam $steamExe $steamArgs $installLog
-        }
-    } finally { Pop-Location }
+    $code = Use-SteamLock $steamDir {
+        Push-Location -LiteralPath $steamDir
+        try {
+            $result = Invoke-Steam $steamExe $steamArgs $installLog
+            # A new SteamCMD can report 7 on its first run even after installing. Check the files once more.
+            if ($result -eq 7) {
+                Write-Host 'SteamCMD asked to be run again. Checking the download once more.'
+                $result = Invoke-Steam $steamExe $steamArgs $installLog
+            }
+            $result
+        } finally { Pop-Location }
+    }
     Require ($code -eq 0) "SteamCMD failed with exit code $code"
     Require (Test-Path -LiteralPath $gameExe) 'RustDedicated.exe missing after SteamCMD completed.'
     Require (Select-String -LiteralPath $installLog -Quiet -Pattern "Success! App '258550' (fully installed|already up to date)") 'Check install.log for Steam errors.'
@@ -73,7 +76,37 @@ function Remove-OldVersionCopies([string]$Root,[string]$Identity) {
     Write-Good "Deleted $($copies.Count) old version copies."
 }
 
-function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][string]$Mode,[string]$Framework) {
+# The installation from before the last switch goes back by renaming folders, so it needs no free space.
+# Whatever is installed or half installed now is kept as an old version copy.
+function Restore-PreviousGame([string]$Root) {
+    $previous = Join-Path $Root 'previous'
+    $old = Join-Path $previous 'game'
+    $manifest = Join-Path $previous 'manifest.json'
+    foreach ($path in @($previous,$old,$manifest)) { Assert-Private $path }
+    Require (Test-ManifestMatch (Get-Content -Raw -LiteralPath $manifest).Trim() (Get-SnapshotManifest $old)) "$old does not match its record, so nothing was moved. Keep the folder and get help."
+    $game = Join-Path $Root 'game'
+    foreach ($current in @($game,(Join-Path $previous 'candidate'))) {
+        if (-not (Test-Path -LiteralPath $current)) { continue }
+        $copy = Join-Path $Root ('retained-' + [guid]::NewGuid().ToString())
+        $null = New-Item -ItemType Directory -Path $copy
+        [IO.Directory]::Move($current,(Join-Path $copy 'game'))
+    }
+    [IO.Directory]::Move($old,$game)
+    Remove-Item -LiteralPath $manifest -Force
+    if (-not @(Get-ChildItem -LiteralPath $previous -Force).Count) { Remove-Item -LiteralPath $previous -Force }
+}
+
+# The guided recovery for an interrupted switch.
+function Repair-Switch([string]$Root,[string]$Identity) {
+    Require (Test-SwitchInterrupted $Root) 'No interrupted update or rollback to recover.'
+    Write-Host 'An update or rollback was interrupted. The installation from before it, with its saves,'
+    Write-Host "can go back to $(Join-Path $Root 'game'). It is checked first, which takes a minute or two."
+    Require ("$(Read-Host "Type RECOVER $Identity")" -ceq "RECOVER $Identity") 'Cancelled.'
+    Restore-PreviousGame $Root
+    Write-Good 'Recovered. Rollback is available again after the next update. Start the server and check the world.'
+}
+
+function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][string]$Mode,[string]$Framework,[switch]$Approved) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     Assert-CleanStop $Root
     $live = Join-Path $Root 'game'
@@ -115,7 +148,8 @@ function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][st
             if ($source -eq 'oxide') { Write-Host 'Oxide extensions are set aside in kept-extensions until Oxide returns.' }
         }
     }
-    Require ((Read-Host "Type $Mode $identity") -ceq "$Mode $identity") 'Cancelled.'
+    # Approved is used only by automatic updates, which were approved when they were turned on.
+    Require ($Approved -or (Read-Host "Type $Mode $identity") -ceq "$Mode $identity") 'Cancelled.'
     $folder = Join-Path $Root 'backups'
     if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
     Assert-Private $folder
