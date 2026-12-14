@@ -457,8 +457,20 @@ def dashboard(c):
         except FileNotFoundError:
             return 'not checked'
         latest, when = str(int(seen['latest'])), datetime.fromtimestamp(int(seen['time']))
-        verdict = 'up to date' if latest == installed_build() else f'build {latest} available'
+        installed = installed_build()
+        if latest == installed:
+            verdict = 'up to date'
+        elif int(latest) > int(installed):
+            verdict = f'build {latest} available'
+        else:
+            verdict = 'changed since the last check (use check)'
         return f'{verdict} (checked {when:%Y-%m-%d %H:%M})'
+
+    def cpu_use():
+        before = number('CPUUsageNSec')
+        time.sleep(0.5)
+        after = int(properties(UNIT, 'CPUUsageNSec')['CPUUsageNSec'])
+        return f'{max(after - before, 0) / 5e6 / (os.cpu_count() or 1):.0f}%'
 
     def last_backup():
         try:
@@ -513,7 +525,7 @@ def dashboard(c):
             ('World', lambda: f'procedural, seed {c["seed"]}, size {c["worldsize"]}'),
             ('Ports', lambda: f'game {c["port"]}/UDP, query {c["queryport"]}/UDP, address {c["ip"]}'),
             ('Server memory', lambda: while_running(lambda: size_text(number('MemoryCurrent')))),
-            ('Server CPU time', lambda: while_running(lambda: duration(number('CPUUsageNSec') / 1e9))),
+            ('Server CPU', lambda: while_running(cpu_use)),
             ('Free disk', lambda: f'{shutil.disk_usage(HOME).free >> 30} GiB'),
             ('Last backup', last_backup),
             ('Next scheduled', lambda: next_work(c)),
@@ -581,11 +593,12 @@ def arrow_prompt(numbers, prompt):
         saved = termios.tcgetattr(fd)
     except (termios.error, OSError, ValueError):
         return None
-    at, typed, height = 0, '', 0
+    # Nothing is highlighted at first, so a habitual Enter leaves, as in the numbered menu.
+    at, typed, height = -1, '', 0
     try:
         tty.setcbreak(fd)
         while True:
-            lines = menu_lines(numbers, numbers[at])
+            lines = menu_lines(numbers, numbers[at] if at >= 0 else None)
             if height:
                 print(f'\r\033[{height}A\033[J', end='')
             print('\n'.join(lines))
@@ -593,10 +606,14 @@ def arrow_prompt(numbers, prompt):
             height = len(lines)
             key = read_key(fd)
             if key in ('up', 'down'):
+                if at < 0 and key == 'up':
+                    at = 0
                 at, typed = (at + (1 if key == 'down' else -1)) % len(numbers), ''
             elif key in ('esc', 'enter'):
                 print()
-                return '' if key == 'esc' else typed or str(numbers[at])
+                if key == 'esc':
+                    return ''
+                return typed or (str(numbers[at]) if at >= 0 else '')
             elif key == 'back':
                 typed = typed[:-1]
             elif len(key) == 1 and len(typed) < 12:
@@ -1634,6 +1651,13 @@ def restore(identity, name):
 def cleanup(identity):
     with folder() as home:
         names = version_copies(home)
+        with os.scandir(home) as entries:
+            unfinished = sorted(entry.name for entry in entries
+                                if re.fullmatch(r'\.version-[a-z0-9_]{8}', entry.name) and entry.is_dir(follow_symlinks=False))
+        # Without previous, one of these may be the only way back.
+        require(not names and not unfinished or os.path.isdir(HOME / 'previous'),
+                'The rollback copy named previous is missing. Nothing was deleted.')
+    names += unfinished
     if not names:
         print('No old version copies. Nothing to remove.')
         return
@@ -1642,7 +1666,8 @@ def cleanup(identity):
         with folder(name) as fd:
             size, made = tree_size(fd), datetime.fromtimestamp(os.fstat(fd).st_mtime)
         total += size
-        print(f'{HOME / name}  {size_text(size)}  from {made:%Y-%m-%d %H:%M}')
+        note = '  unfinished update' if name.startswith('.version-') else ''
+        print(f'{HOME / name}  {size_text(size)}  from {made:%Y-%m-%d %H:%M}{note}')
     print(f'{len(names)} copies, {size_text(total)}. Each is an earlier installation, saves included.')
     print('The copy used by rollback, previous, and your backups are kept. Deletion cannot be undone.')
     phrase = f'CLEANUP {identity}'
@@ -2002,6 +2027,8 @@ def control(action, c):
                 logs.terminate()
     elif action == 'status':
         dashboard(c)
+        # Still fail, as before, when the service manager cannot be asked.
+        properties(UNIT, 'ActiveState')
     elif action == 'finish':
         if c.get('launch', True):
             ready(c)

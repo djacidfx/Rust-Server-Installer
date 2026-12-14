@@ -43,13 +43,17 @@ if (-not $PSBoundParameters.ContainsKey('InstallRoot')) {
 }
 Assert-Root $InstallRoot
 $resume = $null
+$setupLock = $null
 if ($choice -eq '2' -or (Test-Path -LiteralPath $InstallRoot)) {
     if (Test-Path -LiteralPath (Join-Path $InstallRoot 'server-config.json')) {
         Write-Host 'Opening your existing installation. No files will be replaced.'
         & $manager -InstallRoot $InstallRoot
         return
     }
-    if (Test-Path -LiteralPath $InstallRoot) { $resume = Get-PendingSetup $InstallRoot }
+    if (Test-Path -LiteralPath $InstallRoot) {
+        $resume = Get-PendingSetup $InstallRoot
+        if ($resume) { $setupLock = Open-SetupLock $InstallRoot }
+    }
     if (-not $resume) { throw 'No managed configuration found. Preserve partial files and choose a new folder.' }
 }
 $base = [Environment]::GetFolderPath('LocalApplicationData')
@@ -144,6 +148,7 @@ if (-not $resume) {
         try {
             Assert-Isolated $config @(Get-Installations $base)
             New-PrivateRoot $InstallRoot
+            $setupLock = Open-SetupLock $InstallRoot
             # The choices are kept here so an interrupted setup can be finished.
             [ordered]@{InstallRoot=$InstallRoot; Identity=$identity; GamePort=$config.GamePort
                 QueryPort=$config.QueryPort; RconPort=$config.RconPort; Settings=$config; Owner=$owner} |
@@ -187,11 +192,14 @@ Start-Stage 5 5 'Management launchers'
 Complete-Stage
 } catch {
     Complete-Stage -Failed
-    if (-not (Test-Path -LiteralPath (Join-Path $InstallRoot 'server-config.json'))) {
-        Write-Host 'Nothing was lost. Run this installer again with the same folder name to finish the setup.'
+    $pending = $null
+    try { $pending = Get-PendingSetup $InstallRoot } catch {}
+    if ($pending) { Write-Host 'Run this installer again with the same folder name to finish the setup.' }
+    elseif (-not (Test-Path -LiteralPath (Join-Path $InstallRoot 'server-config.json'))) {
+        Write-Host 'This setup cannot be resumed. Keep the folder and choose a new folder name.'
     }
     throw
-}
+} finally { if ($setupLock) { $setupLock.Dispose() } }
 $manager = Join-Path $InstallRoot 'management/Manage-RustServer.ps1'
 Write-Host 'Manual start is the default. Sign-in startup does not restart after crashes.'
 if (AskYes 'Configure startup when you sign in') { & $manager startup -InstallRoot $InstallRoot }

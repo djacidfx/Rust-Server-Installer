@@ -53,15 +53,21 @@ function Remove-OldVersionCopies([string]$Root,[string]$Identity) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     $copies = @(Get-OldVersionCopies $Root)
     if (-not $copies.Count) { Write-Host 'No old version copies to delete.'; return }
+    # Without previous, one of these may be the only way back.
+    Require (Test-Path -LiteralPath (Join-Path $Root 'previous')) 'The rollback copy named previous is missing. Nothing was deleted.'
     foreach ($copy in $copies) {
         Assert-Private $copy.FullName
         # A link inside a copy could lead the deletion elsewhere.
         $links = @(Get-ChildItem -LiteralPath $copy.FullName -Recurse -Force -Attributes ReparsePoint)
         Require (-not $links.Count) "A link was found in $($copy.FullName). Nothing was deleted."
-        $size = (Get-ChildItem -LiteralPath $copy.FullName -Recurse -Force -File | Measure-Object Length -Sum).Sum
-        Write-Host ('{0,6:0.0} GiB  {1}' -f ($size/1GB),$copy.FullName)
+        $size = [long]0
+        foreach ($file in Get-ChildItem -LiteralPath $copy.FullName -Recurse -Force -File) { $size += $file.Length }
+        $mods = @('oxide','carbon' | Where-Object { Test-Path -LiteralPath (Join-Path $copy.FullName "game/$_") })
+        $note = if ($mods.Count) { "  holds $($mods -join ' and ') plugin data" } else { '' }
+        Write-Host ('{0,6:0.0} GiB  {1}{2}' -f ($size/1GB),$copy.FullName,$note)
     }
-    Write-Danger 'These older copies of the game and their saves are removed for good. previous (rollback) and backups stay.'
+    Write-Danger 'These older copies of the game, their saves, plugins, plugin data and added files are removed for good.'
+    Write-Danger 'previous (rollback) and backups stay. Backups do not contain plugins, so copy any you still need first.'
     Require ((Read-Host "Type DELETE COPIES $Identity") -ceq "DELETE COPIES $Identity") 'Cancelled.'
     foreach ($copy in $copies) { Remove-Item -LiteralPath $copy.FullName -Recurse -Force }
     Write-Good "Deleted $($copies.Count) old version copies."

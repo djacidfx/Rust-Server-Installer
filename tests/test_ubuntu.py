@@ -1121,8 +1121,8 @@ class TerminalInterface(unittest.TestCase):
         with patch.object(sys, 'stdin', stdin), patch.object(r, 'prefs', return_value=saved), \
                 patch.object(r, 'UI_PLAIN', False), \
                 patch.object(r.shutil, 'get_terminal_size', return_value=os.terminal_size((80, 40))):
-            self.assertEqual(press(b'\r'), str(numbers[0]))
-            self.assertEqual(press(b'\x1b[B\x1b[B\x1b[A\r'), str(numbers[1]))
+            self.assertEqual(press(b'\x1b[B\x1b[B\x1b[A\r'), str(numbers[0]))
+            self.assertEqual(press(b'\r'), '')
             self.assertEqual(press(b'\x1b[A\r'), str(numbers[-1]))
             self.assertEqual(press(b'21\r'), '21')
             self.assertEqual(press(b'?3\x7f4\r'), '?4')
@@ -1235,8 +1235,9 @@ class Dashboard(unittest.TestCase):
         self.assertEqual((rows['State'], rows['Players']), ('Starting', '7 of 50'))
         self.running(sockets_open=True)
         rows = self.rows()
-        self.assertEqual((rows['State'], rows['Server memory'], rows['Server CPU time']),
-                         ('Ready', '3.0 GiB', '0 d 1 h 2 min'))
+        self.assertEqual((rows['State'], rows['Server memory']), ('Ready', '3.0 GiB'))
+        # The fake reports the same counter twice, so current use is nothing.
+        self.assertEqual(rows['Server CPU'], '0%')
         self.sockets = self.sockets.replace('pid=42,', 'pid=421,')
         self.assertEqual(self.rows()['State'], 'Starting')
         with patch.object(r, 'a2s', return_value=None):
@@ -1378,6 +1379,17 @@ class Additions(unittest.TestCase):
         with patch('builtins.input') as ask:
             r.cleanup('rustserver')
         ask.assert_not_called()
+        stopped = self.home / '.version-ab12cd34'
+        stopped.mkdir()
+        (self.home / 'previous').rename(self.home / 'moved')
+        with patch('builtins.input', return_value='CLEANUP rustserver'), \
+                self.assertRaisesRegex(ValueError, 'previous is missing'):
+            r.cleanup('rustserver')
+        self.assertTrue(stopped.exists())
+        (self.home / 'moved').rename(self.home / 'previous')
+        with patch('builtins.input', return_value='CLEANUP rustserver'):
+            r.cleanup('rustserver')
+        self.assertFalse(stopped.exists())
 
     def test_cleanup_needs_root_a_stopped_server_and_the_control_lock(self):
         (self.home / 'settings.json').write_text(json.dumps(self.c))

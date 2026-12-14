@@ -345,11 +345,18 @@ function Get-RecommendedSettings([long]$MemoryBytes) {
     return [pscustomobject]@{WorldSize='3500'; MaxPlayers='50'}
 }
 
+# Held for the whole setup, so a second window cannot resume one that is still running.
+function Open-SetupLock([string]$Root) {
+    try { return [IO.File]::Open((Join-Path $Root 'setup.lock'),'OpenOrCreate','ReadWrite','None') }
+    catch [IO.IOException] { throw 'Setup is already running for this folder in another window.' }
+}
+
 # A first setup that stopped part way can be finished when no world or settings exist yet.
 function Get-PendingSetup([string]$Root) {
     $file = Join-Path $Root 'reservation.json'
     if ((Test-Path -LiteralPath (Join-Path $Root 'server-config.json')) -or -not (Test-Path -LiteralPath $file) -or
         (Test-Path -LiteralPath (Join-Path $Root 'game/server'))) { return }
+    Assert-Private $Root
     Assert-Private $file
     $data = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
     if (-not $data.PSObject.Properties['Settings']) { return }

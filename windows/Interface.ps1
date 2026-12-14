@@ -107,10 +107,10 @@ function Show-Menu($Items,[int]$Width,[int[]]$Visible = @(0..($Items.Count-1)),[
 # Pure key handling for the optional arrow mode. Returns the new position, or a finished choice.
 function Step-MenuKey([int[]]$Visible,[int]$Position,[string]$Typed,[string]$Key,[char]$Char) {
     $result = @{Position=$Position; Typed=$Typed; Choice=$null}
-    if ($Key -eq 'UpArrow') { $result.Position = ($Position + $Visible.Count - 1) % $Visible.Count; $result.Typed = '' }
+    if ($Key -eq 'UpArrow') { $result.Position = if ($Position -le 0) { $Visible.Count - 1 } else { $Position - 1 }; $result.Typed = '' }
     elseif ($Key -eq 'DownArrow') { $result.Position = ($Position + 1) % $Visible.Count; $result.Typed = '' }
     elseif ($Key -eq 'Escape') { $result.Choice = '' }
-    elseif ($Key -eq 'Enter') { $result.Choice = if ($Typed) { $Typed } else { [string]($Visible[$Position] + 1) } }
+    elseif ($Key -eq 'Enter') { $result.Choice = if ($Typed) { $Typed } elseif ($Position -lt 0) { '' } else { [string]($Visible[$Position] + 1) } }
     elseif ($Key -eq 'Backspace') { if ($Typed) { $result.Typed = $Typed.Substring(0,$Typed.Length-1) } }
     elseif ([char]::IsDigit($Char)) { $result.Typed = $Typed + $Char }
     elseif ($Char -in @('a','b','q')) { $result.Choice = [string]$Char }
@@ -126,11 +126,11 @@ function Read-MenuChoice($Items,[int[]]$Visible,[string]$View,[bool]$Keys) {
     try { $interactive = $Keys -and -not (Test-UiPlain) -and -not [Console]::IsInputRedirected -and $Visible.Count } catch {}
     if ($interactive) {
         try {
-            $position = 0
+            $position = -1
             $typed = ''
             while ($true) {
                 Clear-Host
-                Show-Menu $Items (Get-UiWidth) $Visible $Visible[$position]
+                Show-Menu $Items (Get-UiWidth) $Visible $(if ($position -lt 0) { -1 } else { $Visible[$position] })
                 Write-Host "Arrows and Enter, or type a number. Esc exits. $typed"
                 $pressed = [Console]::ReadKey($true)
                 $step = Step-MenuKey $Visible $position $typed ([string]$pressed.Key) $pressed.KeyChar
@@ -172,6 +172,8 @@ function Show-Management([string]$Root,[string]$Manager) {
         if ($pick -notmatch '^\??[1-9][0-9]?$' -or [int]$pick.TrimStart('?') -gt $items.Count) { continue }
         $item = $items[[int]$pick.TrimStart('?')-1]
         $op = $item.Name
+        # The arrow menu clears the screen, so wait until the result has been read.
+        $hold = $preference.arrows -eq 'on' -and -not (Test-UiPlain)
         if ($pick.StartsWith('?')) { Write-Info "${op}: $($item.Help)."; continue }
         $params = @{InstallRoot=$Root; Action=$op}
         try {
@@ -194,6 +196,7 @@ function Show-Management([string]$Root,[string]$Manager) {
             try { & $Manager @params } finally { $env:WILDCAT_FROM_MENU = $null }
             if ($op -eq 'appearance') { $preference = Get-UiPreference; $view = $preference.view }
         } catch { Write-Warning $_.Exception.Message }
+        finally { if ($hold) { $null = Read-Host 'Press Enter to return to the menu' } }
     }
 }
 
@@ -281,7 +284,8 @@ function Get-UpdateNote([string]$Root,[string]$Installed) {
     $seen = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
     $when = ([datetime]$seen.Checked).ToString('yyyy-MM-dd')
     if ($seen.Latest -eq $Installed) { return "latest build as of $when" }
-    return "build $($seen.Latest) seen $when; run update"
+    if ([long]$seen.Latest -gt [long]$Installed) { return "build $($seen.Latest) seen $when; run update" }
+    return 'changed since the last check (use check)'
 }
 
 function Show-Dashboard($Config,[string]$Root) {
@@ -305,7 +309,7 @@ function Show-Dashboard($Config,[string]$Root) {
     $rows = [ordered]@{
         Server = "$($Config.Hostname) ($($Config.Identity))"
         State = $state
-        Players = if ($process) { Get-DashboardValue { Get-PlayerCount $Config.Bind $Config.QueryPort } } else { "0/$(Get-DashboardValue { $Config.MaxPlayers }) (server stopped)" }
+        Players = if ($process) { $count = Get-DashboardValue { Get-PlayerCount $Config.Bind $Config.QueryPort }; if ($count -eq 'unknown') { 'unavailable' } else { $count } } else { "0/$(Get-DashboardValue { $Config.MaxPlayers }) (server stopped)" }
         Uptime = if ($process) { Get-DashboardValue { $up = (Get-Date) - $process.StartTime; '{0}d {1:00}h {2:00}m' -f $up.Days,$up.Hours,$up.Minutes } } else { '-' }
         Framework = Get-DashboardValue { $name = Get-InstalledFramework $game; if ($name -eq 'none') { 'vanilla' } else { $name } }
         Build = "$build ($($Config.Branch))"

@@ -68,7 +68,8 @@ function Start-Game {
         $keep = if ($c.PSObject.Properties['BackupKeep']) { $c.BackupKeep } else { 0 }
         if ($keep -and -not $unverified) { Remove-OldSnapshots (Join-Path $InstallRoot 'backups') $keep }
     }
-    Backup-ServerLog $logFile
+    # Keeping old logs is a convenience; it never stops a start.
+    try { Backup-ServerLog $logFile } catch { Write-Warning "The previous log was not kept: $($_.Exception.Message)" }
     $line = Get-LaunchLine $c $logFile
     Start-ServerWindow $line
     Set-Content -LiteralPath $marker -Value "$($c.Identity) $([datetime]::UtcNow.ToString('o'))" -Encoding ASCII

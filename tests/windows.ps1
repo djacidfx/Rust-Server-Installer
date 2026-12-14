@@ -504,6 +504,8 @@ Write-Host 'Terminal interface tests passed.'
         Require (-not @($shown -split "`n" | Where-Object { $_.TrimEnd().Length -gt 80 }).Count) 'Menu wider than 80 columns.'
         $visible = [int[]]@(0,4,9)
         Require ((Step-MenuKey $visible 0 '' 'UpArrow' 0).Position -eq 2) 'Up did not wrap.'
+        Require ((Step-MenuKey $visible -1 '' 'UpArrow' 0).Position -eq 2 -and (Step-MenuKey $visible -1 '' 'DownArrow' 0).Position -eq 0) 'First arrow press is wrong.'
+        Require ((Step-MenuKey $visible -1 '' 'Enter' 0).Choice -ceq '') 'Enter ran an entry nobody chose.'
         Require ((Step-MenuKey $visible 1 '' 'Enter' 0).Choice -ceq '5') 'Enter chose the wrong entry.'
         $typed = (Step-MenuKey $visible 0 '1' 'D2' '2').Typed
         Require ((Step-MenuKey $visible 0 $typed 'Enter' 0).Choice -ceq '12') 'Typed number lost.'
@@ -534,6 +536,12 @@ Write-Host 'Terminal interface tests passed.'
         function Assert-Private($Path) {}
         & { function Read-Host { param($Prompt) 'yes' }; Reject { Remove-OldVersionCopies $root 'rustserver' } }
         Require (Test-Path -LiteralPath "$root/$copy") 'Deleted without the phrase.'
+        New-Item -ItemType Directory -Path "$root/$copy/emptied" | Out-Null
+        Remove-Item -LiteralPath "$root/$copy/file"
+        Rename-Item -LiteralPath "$root/previous" -NewName 'moved'
+        & { function Read-Host { param($Prompt) 'DELETE COPIES rustserver' }; Reject { Remove-OldVersionCopies $root 'rustserver' 6>$null } }
+        Require (Test-Path -LiteralPath "$root/$copy") 'Deleted without a rollback copy.'
+        Rename-Item -LiteralPath "$root/moved" -NewName 'previous'
         & { function Read-Host { param($Prompt) 'DELETE COPIES rustserver' }; Remove-OldVersionCopies $root 'rustserver' 6>$null }
         Require (-not (Test-Path -LiteralPath "$root/$copy")) 'Copy not deleted.'
         foreach ($name in $keep) { Require (Test-Path -LiteralPath "$root/$name/file") "Cleanup removed $name." }
@@ -543,6 +551,9 @@ Write-Host 'Terminal interface tests passed.'
         1..8 | ForEach-Object { Set-Content -LiteralPath $log -Value $_; Backup-ServerLog $log; Start-Sleep -Milliseconds 5 }
         Require (@(Get-ChildItem -LiteralPath $root -Filter 'server-*.log').Count -eq 5) 'Wrong number of kept logs.'
         Require ((Get-Content -LiteralPath $log) -ceq '8') 'Current log changed.'
+
+        $held = Open-SetupLock $root
+        try { Reject { Open-SetupLock $root } } finally { $held.Dispose() }
 
         # An unfinished setup can be resumed only while no world or settings exist.
         $pending = "$root/pending"
