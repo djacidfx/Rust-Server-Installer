@@ -1322,7 +1322,7 @@ def serve(c, lock):
             print('Retention skipped, nothing removed: a game port is already in use.')
         else:
             apply_retention(c['identity'], newest, clean)
-    status = supervise(args, lock, secret)
+    status = supervise(args, lock, secret, cfg.parent.parent)
     if status:
         sys.exit(status)
 
@@ -3380,6 +3380,9 @@ REDRAWS = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[ABDEFGHJKdfsu]|[78])')
 CONFIRMATIONS = ('Saving complete', 'Server startup complete')
 # Text a player controls must not be taken apart, or it could pose as one of those lines.
 PLAYER_TEXT = re.compile(r'\[|7656119[0-9]{10}')
+# The status bar the game keeps repainting. It has no line end, so it would be glued to the next message.
+STATUS = re.compile(r' ?\[\d{1,2}:\d{2}\] \[\d+/\d+\] .{0,200}?\d+fps \d+gc (?:\d+[dhms])+ +[\d,]+ ents, '
+                    r'\d+ slprs +\S+/s in, \S+/s out *')
 # Every IPv4 address except this computer's own, with any port.
 ADDRESS = re.compile(r'(?<![0-9.])(?!127\.|0\.0\.0\.0)(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}'
                      r'(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?!\.?[0-9])(?::[0-9]+)?')
@@ -3431,9 +3434,23 @@ def json_reply(text, wanted):
     return None
 
 
+def world_saves(world):
+    """What identifies each world save on disk now, so a rewrite can be told from an old file."""
+    found = {}
+    try:
+        with os.scandir(world) as entries:
+            for entry in entries:
+                if entry.name.endswith('.sav') and entry.is_file(follow_symlinks=False):
+                    info = entry.stat(follow_symlinks=False)
+                    found[entry.name] = (info.st_ino, info.st_mtime_ns, info.st_size)
+    except OSError:
+        pass  # Without the folder no save can be confirmed, and the server is left running.
+    return found
+
+
 class Supervisor:
-    def __init__(self, master, secret, listener):
-        self.master, self.secret, self.listener = master, secret, listener
+    def __init__(self, master, secret, listener, world=None):
+        self.master, self.secret, self.listener, self.world = master, secret, listener, world
         self.partial, self.open = b'', True
         self.client, self.request = None, None
         self.saved_at, self.quit_at, self.stop_signal = None, None, None
@@ -3449,7 +3466,7 @@ class Supervisor:
         for piece in pieces:
             text = piece.decode('utf-8', 'replace')
             for part in [text] if PLAYER_TEXT.search(printable(text)) else REDRAWS.split(text):
-                line = printable(part).rstrip()
+                line = STATUS.sub('', printable(part)).rstrip()
                 if self.secret:
                     line = line.replace(self.secret, '***')
                 bare = line.strip().removeprefix('> ').strip()
@@ -3501,13 +3518,10 @@ class Supervisor:
         if not self.reply_to_us(line):
             self.journal(line)
         request = self.request
-        if request and request.get('stop') and line.strip().removeprefix('> ').strip() == 'server.save':
-            request['echoed'] = True
         if line == 'Saving complete':
             self.saved_at = time.monotonic()
-            # For a stop, only a save reported after the game echoed our own server.save counts.
-            if request and request.get('echoed'):
-                request['saved'] = True
+            if request and request['stop']:
+                request['reported'] = True
         if request and request['size'] < 1 << 20:
             request['lines'].append(line)
             request['size'] += len(line)
@@ -3545,10 +3559,11 @@ class Supervisor:
             if io_select.select([client], [], [], 0)[0] and not client.recv(1, socket.MSG_PEEK):
                 client.close()
                 return
-            request = dict(lines=[], size=0, quiet=None, start=time.monotonic(), want=None, stop=False, saved=False,
-                           echoed=False)
+            request = dict(lines=[], size=0, quiet=None, start=time.monotonic(), want=None, stop=False,
+                           reported=False, before={})
             if asked.get('stop') is True:
                 request['stop'] = True
+                request['before'] = world_saves(self.world)
                 self.client, self.request = client, request
                 self.send('server.save')
             else:
@@ -3587,7 +3602,10 @@ class Supervisor:
         if not request:
             return
         if request['stop']:
-            if request['saved']:
+            # The words alone could come from chat, so a world file must also have been rewritten
+            # since server.save was sent.
+            if request['reported'] and any(request['before'].get(name) != now_is
+                                           for name, now_is in world_saves(self.world).items()):
                 self.send('quit')
                 self.quit_at = now
                 self.answer(self.client, ok=True)
@@ -3668,7 +3686,7 @@ def console_listener():
     return listener
 
 
-def supervise(args, lock, secret=None):
+def supervise(args, lock, secret=None, world=None):
     """Run the game on a terminal of its own until it ends. Returns the exit status for systemd."""
     master, slave = os.openpty()
     fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack('HHHH', 50, 250, 0, 0))
@@ -3683,7 +3701,7 @@ def supervise(args, lock, secret=None):
         if os.getppid() != parent:
             os._exit(1)
 
-    supervisor = Supervisor(master, secret, console_listener())
+    supervisor = Supervisor(master, secret, console_listener(), world)
     child = None
 
     def stopping(number, _):
