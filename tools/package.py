@@ -43,6 +43,11 @@ def content(commit, name):
     return git('show', commit + ':' + name)
 
 
+def images(commit):
+    """The handbook's screenshots. Both archives carry every one, so it reads the same on either platform."""
+    return git('ls-tree', '-r', '--name-only', commit, '--', 'img').decode().split()
+
+
 def linked(commit, name, blob, files):
     """Point links that leave this archive at the published copy; refuse links to nothing."""
     def rewrite(match):
@@ -60,7 +65,7 @@ def linked(commit, name, blob, files):
 
 
 def archive(output, commit, platform, stamp):
-    files = {name: content(commit, name) for name in COMMON + PLATFORMS[platform]}
+    files = {name: content(commit, name) for name in COMMON + images(commit) + PLATFORMS[platform]}
     files['READ-ME-FIRST.txt'] = content(commit, f'{platform}/READ-ME-FIRST.txt')
     for name, blob in files.items():
         if name.endswith('.md'):
