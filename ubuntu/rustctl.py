@@ -3374,6 +3374,15 @@ def support_report(destination=None):
 
 
 ESCAPES = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[()][A-Za-z0-9]|.)?')
+# Codes that move the cursor or erase, used to repaint over a line. The text around them is separate.
+REDRAWS = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[ABDEFGHJKdfsu]|[78])')
+# rustctl waits for exactly these lines.
+CONFIRMATIONS = ('Saving complete', 'Server startup complete')
+# Text a player controls must not be taken apart, or it could pose as one of those lines.
+PLAYER_TEXT = re.compile(r'CHAT\]|7656119[0-9]{10}')
+# Every IPv4 address except this computer's own, with any port.
+ADDRESS = re.compile(r'(?<![0-9.])(?!127\.|0\.0\.0\.0)(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}'
+                     r'(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?!\.?[0-9])(?::[0-9]+)?')
 # These end the game without the confirmed save that rustctl stop waits for.
 ENDING_COMMANDS = ('quit', 'restart', 'exit', 'shutdown', 'server.stop')
 
@@ -3428,6 +3437,7 @@ class Supervisor:
         self.partial, self.open = b'', True
         self.client, self.request = None, None
         self.saved_at, self.quit_at, self.stop_signal = None, None, None
+        self.hide_until, self.in_reply = 0, False
 
     def output(self, data):
         """Turn terminal output into plain lines for the journal."""
@@ -3437,13 +3447,44 @@ class Supervisor:
             pieces.append(self.partial)
             self.partial = b''
         for piece in pieces:
-            line = printable(piece.decode('utf-8', 'replace')).rstrip()
-            if self.secret:
-                line = line.replace(self.secret, '***')
-            if line:
-                self.line(line)
+            text = piece.decode('utf-8', 'replace')
+            for part in [text] if PLAYER_TEXT.search(printable(text)) else REDRAWS.split(text):
+                line = printable(part).rstrip()
+                if self.secret:
+                    line = line.replace(self.secret, '***')
+                bare = line.strip().removeprefix('> ').strip()
+                if bare in CONFIRMATIONS:
+                    line = bare
+                if line:
+                    self.line(line)
 
-    def line(self, line):
+    def reply_to_us(self, line):
+        """Whether this line belongs to a serverinfo or playerlist reply that rustctl itself asked for."""
+        if time.monotonic() > self.hide_until:
+            self.in_reply = False
+            return False
+        text = line.removeprefix('> ')
+        if self.in_reply:
+            if text in ('}', ']'):
+                self.in_reply = False
+                return True
+            return line.startswith(' ')
+        if text in ('{', '['):
+            self.in_reply = True
+            return True
+        if text in ('serverinfo', 'playerlist', '[]'):
+            return True
+        if not text.startswith(('{"', '[{')):
+            return False
+        try:
+            json.loads(text)
+        except (ValueError, RecursionError):
+            return False
+        return True
+
+    def journal(self, line):
+        # Players' addresses stay out of the journal.
+        line = ADDRESS.sub('(address hidden)', line)
         try:
             stream = getattr(sys.stdout, 'buffer', None)
             sys.stdout.flush()
@@ -3455,12 +3496,16 @@ class Supervisor:
                 sys.stdout.write(line + '\n')
         except (OSError, UnicodeError):
             pass  # A journal problem must never stop the game.
+
+    def line(self, line):
+        if not self.reply_to_us(line):
+            self.journal(line)
         request = self.request
         if line == 'Saving complete':
             self.saved_at = time.monotonic()
             if request:
                 request['saved'] = True
-        if request and not private_line(line) and request['size'] < 1 << 20:
+        if request and request['size'] < 1 << 20:
             request['lines'].append(line)
             request['size'] += len(line)
             request['quiet'] = time.monotonic()
@@ -3504,8 +3549,10 @@ class Supervisor:
                 self.send('server.save')
             else:
                 command = check_command(asked.get('command'))
-                if command in ('serverinfo', 'playerlist'):
-                    request['want'] = command
+                word = command.strip().lower().removeprefix('global.')
+                if word in ('serverinfo', 'playerlist'):
+                    request['want'] = word
+                    self.hide_until = time.monotonic() + 8
                 self.client, self.request = client, request
                 self.send(command)
         except (OSError, ValueError, AttributeError, RecursionError) as error:
@@ -3727,6 +3774,9 @@ def steam_id(value):
     return value
 
 
+UNCONFIRMED = 'Sent, not confirmed. Read any reply above, and use players to see who is still connected.'
+
+
 def moderate(action, args):
     """players, kick, ban, unban, say and console. Everything is checked before it is sent."""
     if action == 'players' and not args:
@@ -3737,7 +3787,9 @@ def moderate(action, args):
         message = quoted_text(' '.join(args), 'Message')
         print('Everyone on the server will see:', message)
         require(ask('Send it? [y/N] ').lower() == 'y', 'Cancelled. Nothing was sent.')
-        return show_reply(console_send('say ' + message))
+        show_reply(console_send('say ' + message))
+        print(UNCONFIRMED)
+        return
     require(action in ('kick', 'ban', 'unban') and args and (action != 'unban' or len(args) == 1),
             'Usage: players | kick ID [REASON] | ban ID [REASON] | unban ID | say MESSAGE | console COMMAND')
     target = steam_id(args[0])
@@ -3748,14 +3800,15 @@ def moderate(action, args):
     confirm(f'{action.upper()} {target}')
     if action == 'kick':
         show_reply(console_send(f'kick {target} {reason}'))
-        return
-    if action == 'ban':
+    elif action == 'ban':
         show_reply(console_send(f'banid {target} "banned" {reason}'))
         show_reply(console_send(f'kick {target} {reason}'))
     else:
         show_reply(console_send(f'unban {target}'))
-    # Without this the ban list is only kept in memory until the server stops.
-    show_reply(console_send('server.writecfg'))
+    if action != 'kick':
+        # Without this the ban list is only kept in memory until the server stops.
+        show_reply(console_send('server.writecfg'))
+    print(UNCONFIRMED)
 
 
 def console_stop():

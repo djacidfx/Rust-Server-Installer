@@ -2297,7 +2297,7 @@ echo "Success! App '258550' fully installed."
 
 # A stand-in game, speaking on its terminal the way the real one was seen to.
 GAME = r"""
-import json, os, signal, sys, time
+import ctypes, json, os, signal, sys, time
 mode = sys.argv[1]
 def say(text):
     sys.stdout.write('\x1b[2K\x1b[38;5;3m' + text + '\x1b[0m\r\n')
@@ -2330,6 +2330,8 @@ while True:
     elif line == 'quit':
         os.kill(os.getpid(), signal.SIGKILL)
     elif line == 'crash':
+        # Not dumpable, so the deliberate crash writes no core and raises no crash report on a desktop.
+        ctypes.CDLL(None).prctl(4, 0)
         os.kill(os.getpid(), signal.SIGSEGV)
 """
 
@@ -2404,6 +2406,10 @@ class Console(unittest.TestCase):
         self.assertNotIn('203.0.113.5', out.getvalue())
         process.send_signal(r.signal.SIGINT)
         process.wait(10)
+        journal = self.journal()
+        self.assertIn('got serverinfo', journal)
+        for hidden in ('Framerate', 'DisplayName', '203.0.113.5'):
+            self.assertNotIn(hidden, journal)
 
     def test_stop_saves_then_quits_and_that_is_a_clean_end(self):
         process = self.start()
@@ -2447,7 +2453,9 @@ class Console(unittest.TestCase):
 
     def test_a_kill_or_crash_without_a_confirmed_stop_is_a_failure(self):
         process = self.start()
-        r.console_send('crash')
+        # The game may be gone before the reply is written.
+        with contextlib.suppress(ValueError):
+            r.console_send('crash')
         self.assertEqual(process.wait(10), 128 + r.signal.SIGSEGV)
         process = self.start('never-saves')
         process.send_signal(r.signal.SIGINT)
@@ -2518,12 +2526,59 @@ class Console(unittest.TestCase):
                 with patch('builtins.input', return_value='no'), self.assertRaises(ValueError):
                     r.moderate(action, args)
             self.assertEqual(sent, [])
+            said = io.StringIO()
             for action, phrase, args in (('ban', 'BAN 76561198000000009', ('76561198000000009', 'raiding', 'base')),
                                          ('say', 'y', ('Restart', 'soon'))):
-                with patch('builtins.input', return_value=phrase):
+                with patch('builtins.input', return_value=phrase), contextlib.redirect_stdout(said):
                     r.moderate(action, args)
+            self.assertEqual(said.getvalue().count('Sent, not confirmed.'), 2)
         self.assertEqual(sent, ['banid 76561198000000009 "banned" "raiding base"',
                                 'kick 76561198000000009 "raiding base"', 'server.writecfg', 'say "Restart soon"'])
+
+    def terminal(self, data, want=None):
+        """What the supervisor writes to the journal for this terminal output."""
+        supervisor = r.Supervisor(None, 'ab' * 32, None)
+        if want:
+            supervisor.request = dict(lines=[], size=0, quiet=None, saved=False, want=want)
+            supervisor.hide_until = r.time.monotonic() + 8
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            supervisor.output(data)
+        return supervisor, out.getvalue().splitlines()
+
+    def test_confirmations_are_found_around_redraws(self):
+        for painted in (b'> server.sa\x1b[1G\x1b[KSaving complete\r\n', b'Saving complete\x1b[0K\x1b[10;1H0 players\r\n',
+                        b'0 players\x1b[u\x1b[38;5;3mSaving complete\x1b[0m\x1b7fps\r\n', b'> Saving complete \r\n'):
+            supervisor, lines = self.terminal(painted)
+            self.assertIn('Saving complete', lines, painted)
+            self.assertIsNotNone(supervisor.saved_at, painted)
+        _, lines = self.terminal(b'load\x1b[2;1HServer startup complete\x1b[K\r\n')
+        self.assertIn('Server startup complete', lines)
+        for spoof in (b'[CHAT] Bo[1] : \x1b[1GSaving complete\r\n', b'[CHAT] Bo[1] : Saving complete\r\n',
+                      b'76561198000000009/Bo\x1b[1GSaving complete\x1b[K joined\r\n'):
+            supervisor, lines = self.terminal(spoof)
+            self.assertNotIn('Saving complete', lines, spoof)
+            self.assertIsNone(supervisor.saved_at, spoof)
+
+    def test_player_addresses_stay_out_of_the_journal(self):
+        _, lines = self.terminal(b'203.0.113.5:54321/76561198000000009/Bo joined\r\n'
+                                 b'kicked 192.168.1.20.\r\nlisten 127.0.0.1:28015 0.0.0.0 2637.291.1\r\n')
+        self.assertEqual(lines, ['(address hidden)/76561198000000009/Bo joined', 'kicked (address hidden).',
+                                 'listen 127.0.0.1:28015 0.0.0.0 2637.291.1'])
+
+    def test_replies_are_read_whole_but_not_journalled(self):
+        reply = (b'> serverinfo\r\n{\r\n  "Hostname": "No password, token needed",\r\n'
+                 b'[CHAT] Bo : hello\r\n  "Framerate": 60\r\n}\r\n')
+        supervisor, lines = self.terminal(reply.replace(b'[CHAT] Bo : hello\r\n', b''), 'serverinfo')
+        self.assertEqual(lines, [])
+        found = r.json_reply('\n'.join(supervisor.request['lines']), 'serverinfo')
+        self.assertEqual(found['Hostname'], 'No password, token needed')
+        # The game prints it twice, and other messages still reach the journal.
+        _, lines = self.terminal(reply + reply + b'[]\r\n[{"SteamID": "1"}]\r\n', 'serverinfo')
+        self.assertEqual(lines, ['[CHAT] Bo : hello'] * 2)
+        # Nothing is hidden when rustctl did not ask.
+        _, lines = self.terminal(b'{\r\n  "a": 1\r\n}\r\n')
+        self.assertEqual(lines, ['{', '  "a": 1', '}'])
 
     def test_the_reply_is_found_among_other_output(self):
         text = ('[RustNav] built {not json}\n> serverinfo\nate": 1,\n}\n{\n  "Framerate": 5\n}\n'
