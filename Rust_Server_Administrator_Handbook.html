@@ -63,7 +63,7 @@ footer{display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;margin
 <tr><td>Tested on</td><td>Windows 11 Pro x64 with the built-in Windows PowerShell 5.1</td><td>Ubuntu 24.04 LTS x86-64 with systemd</td></tr>
 <tr><td>You run it as</td><td>Your ordinary account, never "Run as administrator"</td><td>sudo, which gives administrator rights to one command</td></tr>
 <tr><td>Best if</td><td>You want to try a server on your own PC</td><td>You have a Linux machine or a server without a screen</td></tr>
-<tr><td>Oxide/uMod, Carbon, custom maps</td><td>Yes, with limited testing</td><td>No</td></tr>
+<tr><td>This installer installs and manages Oxide/uMod, Carbon and custom maps</td><td>Yes, with limited testing</td><td>Not yet; in development</td></tr>
 <tr><td>Crash restart</td><td>No</td><td>Up to three starts in ten minutes</td></tr>
 </tbody></table></div>
 <p>Each step that differs is marked <span class="os win">Windows</span> or <span class="os ubu">Ubuntu</span>. Follow only your own. Screenshots are real output from version 2.0.0-rc.1; your names, numbers, times and paths will differ. Select a screenshot to see it at full size.</p>
@@ -176,7 +176,7 @@ sudo ufw allow from 192.168.1.0/24 to any port 28015,28017 proto udp</code></pre
 <figure><a href="img/windows-network-report.webp"><img src="img/windows-network-report.webp" alt="Network report showing game and query ports free, the administration port closed and a note that only this computer can join, followed by the dashboard and menu" width="1280" height="752" loading="lazy"></a><figcaption><span class="os win">Windows</span> The report for a stopped, local-only server.</figcaption></figure></section>
 <section data-group="Configuration" id="extensions"><h2>Frameworks, plugins and custom maps</h2>
 <p>A <dfn>vanilla</dfn> server is the unmodified game. <dfn>Oxide/uMod</dfn> and <dfn>Carbon</dfn> are third-party frameworks that run plugins.</p>
-<p><span class="os ubu">Ubuntu</span> Ubuntu supports vanilla procedural maps only. Do not add a framework by hand to a managed server; the manager then refuses to update it.</p>
+<p><span class="os ubu">Ubuntu</span> Rust dedicated servers on Ubuntu support Oxide/uMod and Carbon. Automated installation and management of these frameworks through the Ubuntu edition of Rust Server Installer &amp; Manager are currently in development. In 2.0.0-rc.1 the Ubuntu manager sets up vanilla servers with procedural maps only. If you add a framework to a managed server by hand, the manager then refuses to update or roll back that server.</p>
 <h3><span class="os win">Windows</span> Install or remove a framework</h3>
 <ol><li><span class="os win">Windows</span> Stop the server and back it up. Free at least 20 GiB.</li>
 <li><span class="os win">Windows</span> Choose <b>framework</b>, then <code>oxide</code>, <code>carbon</code> or <code>none</code>. Stable build only.</li>
@@ -366,7 +366,7 @@ sudo rustctl logs</code></pre>
 <tr><td>"Use a regular, non-elevated PowerShell window"</td><td>Windows</td><td>Close it and run without "Run as administrator".</td></tr>
 <tr><td>"Free at least 20 GiB"</td><td>Both</td><td>Free disk space. Try <b>cleanup</b> on an existing server.</td></tr>
 <tr><td>"SteamCMD failed", "Check install.log"</td><td>Both</td><td>Check internet, disk space and the clock. Read the download log.</td></tr>
-<tr><td>Permission denied</td><td>Both</td><td>Windows: use the original standard Windows account and a local NTFS drive. Ubuntu: run management with <code>sudo</code>. Do not broaden file ownership and do not follow folder links.</td></tr>
+<tr><td>Permission denied</td><td>Both</td><td>Windows: use the original ordinary Windows account and a local NTFS drive. Ubuntu: run management with <code>sudo</code>. Do not broaden file ownership and do not follow folder links.</td></tr>
 <tr><td>Backup or wipe failed</td><td>Both</td><td>Check for a running game, another maintenance job, low space or unexpected files. Verify the last good backup before trying again. Never delete a database to get past an error.</td></tr>
 <tr><td>Checksum or signature rejected</td><td>Windows</td><td>A downloaded SteamCMD, Microsoft, framework or map file did not match what was expected. Stop, never skip the check, try again later, and report it if it repeats.</td></tr>
 <tr><td>Setup stopped part way</td><td>Windows</td><td>Run Setup.bat again with the same folder name and type <code>RESUME</code> plus the identity. If refused, keep the folder and use a new name.</td></tr>
@@ -437,8 +437,8 @@ sudo rustctl logs</code></pre>
 <tr><td>Map and blueprint wipes</td><td>Tested</td><td>Map wipe tested, blueprint wipe automated tests only</td></tr>
 <tr><td>Scheduled wipes</td><td>Tested (blueprint)</td><td>Tested (map)</td></tr>
 <tr><td>Several servers on one computer</td><td>Two run together</td><td>Two run together</td></tr>
-<tr><td>Oxide/uMod and Carbon</td><td>Tested with a small test plugin</td><td>Not available</td></tr>
-<tr><td>Custom maps</td><td>Tested with a direct link to a copy of a procedural map</td><td>Not available</td></tr>
+<tr><td>Oxide/uMod and Carbon set up by this installer</td><td>Tested with a small test plugin</td><td>Not in 2.0.0-rc.1; in development</td></tr>
+<tr><td>Custom maps set up by this installer</td><td>Tested with a direct link to a copy of a procedural map</td><td>Not in 2.0.0-rc.1; in development</td></tr>
 <tr><td>Read-only network report</td><td>Tested</td><td>Not available</td></tr>
 <tr><td>Remote console (RCON)</td><td>Not available</td><td>Not available</td></tr>
 </tbody></table></div>
