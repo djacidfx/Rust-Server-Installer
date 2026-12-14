@@ -1482,7 +1482,7 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
     $answers = [Collections.Generic.Queue[string]]::new()
     function Read-Host { param($Prompt) if ($answers.Count) { $answers.Dequeue() } }
     function Say([string[]]$Values) { $answers.Clear(); foreach ($value in $Values) { $answers.Enqueue($value) } }
-    function Run([string]$Action,[string]$Root,[hashtable]$More=@{}) { & $manager $Action -InstallRoot $Root @More 6>&1 3>&1 | Out-String }
+    function Run([string]$Action,[string]$Root,[hashtable]$More=@{}) { & $manager $Action -InstallRoot $Root @More 6>&1 3>&1 | Out-String -Width 4096 }
     function Get-Tree([string]$Path) { . "$repo/windows/Common.ps1"; Get-SnapshotManifest $Path | ConvertTo-Json -Depth 100 -Compress }
     function New-Server([string]$Name,[string]$Identity,[int]$Port) {
         $root = Join-Path $base $Name
@@ -1691,7 +1691,7 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Require ($command.Contains($manager.Replace("'","''"))) "Wrong command: $command"
         if ($isWindowsHost) {
             # The wizard reaches the same step.
-            Say @('2',''); $said = & "$package/Install-RustServer.ps1" -InstallRoot $alpha 6>&1 | Out-String
+            Say @('2',''); $said = & "$package/Install-RustServer.ps1" -InstallRoot $alpha 6>&1 | Out-String -Width 4096
             Require ($said.Contains('Everything is kept')) "The wizard does not reach data removal: $said"
             Say @('1'); Reject { & "$package/Install-RustServer.ps1" -InstallRoot $alpha 6>$null }
         }
