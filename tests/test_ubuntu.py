@@ -10,6 +10,7 @@ import itertools
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -3190,6 +3191,7 @@ import os, sys
 sys.path.insert(0, sys.argv[1])
 import rustctl as r
 from pathlib import Path
+import re
 r.SOCKET, r.CONSOLE_USERS, r.SAVE_WAIT, r.QUIT_WAIT = Path(sys.argv[2]), (int(sys.argv[3]),), 2, 1
 sys.exit(r.supervise([sys.executable, '-B', '-c', sys.argv[5], sys.argv[4], sys.argv[6]], None, 'ab' * 32,
                      Path(sys.argv[6]), lambda: (Path(sys.argv[6]) / 'ended-cleanly').touch()))
@@ -3398,12 +3400,18 @@ class Console(unittest.TestCase):
 
     def test_commands_that_could_smuggle_or_end_the_game_are_refused(self):
         for bad in ('', ' ', 'a\nb', 'a\rb', 'a\x1bb', 'a\x00', 'a b', 'status;quit', 'quit', 'QUIT',
-                    'global.quit', '"quit"', 'restart 30', 'server.stop', 'rcon.password x', 'x' * 401):
+                    'global.quit', '"quit"', 'restart 30', 'exit', 'shutdown', 'server.stop', 'server.restart',
+                    'global.server.restart 60', '"Server.Restart"', 'rcon.password x', 'x' * 401):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 r.check_command(bad)
         for bad in ('', 'a"b', 'a\\b', 'a;b', 'a\nb', 'x' * 201):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 r.quoted_text(bad, 'Message')
+
+    def test_windows_refuses_the_same_ending_commands(self):
+        source = (ROOT / 'windows/Console.ps1').read_text(encoding='utf-8-sig')
+        listed = re.search(r'\$EndingCommands = @\(([^)]*)\)', source).group(1)
+        self.assertEqual(sorted(r.ENDING_COMMANDS), sorted(re.findall(r"'([^']+)'", listed)))
 
     def test_moderation_needs_a_steam_id_and_a_typed_confirmation(self):
         sent = []
