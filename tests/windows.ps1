@@ -2309,6 +2309,31 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         $null = Run status $cut
         Remove-Item -LiteralPath $cut -Recurse -Force
 
+        # The unattended rollback only renames folders, and keeps what it replaces.
+        $back = New-Server 'Back' 'back' 28065
+        $record = Get-Tree "$back/game"
+        New-Item -ItemType Directory -Path "$back/previous" | Out-Null
+        Copy-Item -LiteralPath "$back/game" -Destination "$back/previous/game" -Recurse
+        Set-Content -LiteralPath "$back/previous/manifest.json" -Value $record
+        Set-Content -LiteralPath "$back/game/new.txt" -Value 'new build'
+        & {
+            . "$repo/windows/Common.ps1"; . "$repo/windows/Update.ps1"
+            function Assert-Private($Path) { $null = Get-Item -LiteralPath $Path -Force -ErrorAction Stop }
+            Restore-PreviousGame $back
+        }
+        Require ((Get-Tree "$back/game") -ceq $record -and -not (Test-Path -LiteralPath "$back/previous") -and
+            @(Get-ChildItem -LiteralPath $back -Recurse -Filter 'new.txt').Count -eq 1) 'Rename rollback.'
+        Remove-Item -LiteralPath $back -Recurse -Force
+
+        # A due run stopped by anything, here an interrupted switch, announces the missed wipe.
+        $late = New-Server 'Late' 'late' 28075
+        Say @('https://example.com/hook/x'); $null = Run notify $late @{Words=@('set')}
+        [ordered]@{First=(Get-Date -Format 'yyyy-MM-dd'); Days=7; Last=''; Enabled=$true} | ConvertTo-Json | Set-Content -LiteralPath "$late/wipe.json"
+        $held = [IO.File]::Open("$late/manager.lock",'OpenOrCreate','ReadWrite','None')
+        try { Reject { Run due $late } } finally { $held.Dispose() }
+        Require (Test-Path -LiteralPath "$late/notify-last-wipe-failed.txt") 'A missed wipe was silent.'
+        Remove-Item -LiteralPath $late -Recurse -Force
+
         # History and notifications through the manager, and nothing of them left after uninstall.
         $delta = New-Server 'Delta' 'delta' 28055
         $null = Run history $delta @{Words=@('on')}
@@ -2656,6 +2681,8 @@ Write-Host 'Frozen server and monitor checks passed.'
         $world = @{}
         function Reset-Case {
             $world.Running = $true; $world.Count = '0/50'; $world.Need = [pscustomobject]@{What='game build 2'; Key='2'; Waiting=$false; Framework='none'}
+            $world.Interrupted = $false; $world.Installed = 'old'; $world.StopExits = $false
+            Clear-UpdatePending $root
             $world.StopFails = $false; $world.SwitchFails = $false; $world.StartFails = 0; $world.Steps = @(); $world.Hours = 0
             Write-JsonFile (Join-Path $root 'auto-update.json') ([ordered]@{Start='04:00'; End='06:00'; WithPlayers=$false})
             Remove-Item -LiteralPath (Join-Path $root 'auto-update.log') -ErrorAction SilentlyContinue
@@ -2666,7 +2693,9 @@ Write-Host 'Frozen server and monitor checks passed.'
         function Assert-ServerCredential($File) {}
         function Get-RestoreNotice($Root) {}
         function Test-ManagementCurrent($Root,$Manager) { $true }
-        function Get-ServerProcess { if ($world.Running) { [pscustomobject]@{Id=1} } }
+        function Get-ServerProcess {
+            if ($world.Running) { [pscustomobject]@{Id=1} | Add-Member -PassThru ScriptMethod WaitForExit { param($timeout) $true } }
+        }
         function Get-PlayerCount { $world.Count }
         function Get-UpdateNeed($Config,$Root) { $world.Need }
         function Assert-UpdateSpace($Root) {}
@@ -2676,7 +2705,7 @@ Write-Host 'Frozen server and monitor checks passed.'
         function Start-Observer($Root) {}
         function Stop-Game([switch]$UseConsole) {
             Require $UseConsole 'The automatic stop must type the save itself.'
-            if ($world.StopFails) { throw 'No new save confirmed.' }
+            if ($world.StopFails) { if ($world.StopExits) { $world.Running = $false }; throw 'No new save confirmed.' }
             $world.Running = $false; $world.Steps += 'stop'
         }
         function Switch-Game($Root,$Config,$Mode,$Framework,[switch]$Approved) {
@@ -2684,10 +2713,15 @@ Write-Host 'Frozen server and monitor checks passed.'
             if ($world.SwitchFails -and $Mode -eq 'UPDATE') { throw 'SteamCMD failed.' }
             $world.Steps += $Mode
         }
-        function Start-Game([switch]$SkipBackup) {
+        function Start-Game([switch]$SkipBackup,[switch]$Unattended) {
+            Require $Unattended 'An unattended start cannot prompt.'
             if ($world.StartFails) { $world.StartFails--; throw 'Exited during startup.' }
             $world.Running = $true; $world.Steps += 'start'
         }
+        function Restore-PreviousGame($Root) { $world.Steps += 'ROLLBACK' }
+        function Test-SwitchInterrupted($Root) { $world.Interrupted }
+        function Get-InstalledState($Root) { $world.Installed }
+        function Test-Listening($Process) { $true }
         function Run-Auto { Invoke-AutoUpdate $root 'manager' 6>$null; return ($world.Steps -join ',') }
         function Get-Log { Get-Content -Raw -LiteralPath (Join-Path $root 'auto-update.log') }
 
@@ -2707,7 +2741,7 @@ Write-Host 'Frozen server and monitor checks passed.'
         $held = [IO.File]::Open("$root/manager.lock",'OpenOrCreate','ReadWrite','None')
         try { Require ((Run-Auto) -ceq '' -and (Get-Log).Contains('other maintenance')) 'Ran beside other maintenance.' } finally { $held.Dispose() }
         Reset-Case; $world.StopFails = $true; Require ((Run-Auto) -ceq 'notice:update-failed' -and $world.Running) "Stop refused: $($world.Steps)"
-        Reset-Case; $world.SwitchFails = $true; Require ((Run-Auto) -ceq 'stop,start,notice:update-failed') "Download failed: $($world.Steps)"
+        Reset-Case; $world.SwitchFails = $true; Require ((Run-Auto) -ceq 'stop,notice:update-failed,start') "Download failed: $($world.Steps)"
         Reset-Case; $world.StartFails = 1
         Set-Content -LiteralPath (Get-SessionMarker $root) -Value 'new version never ran'
         Require ((Run-Auto) -ceq 'stop,UPDATE,notice:update-failed,ROLLBACK,start') "Rollback: $($world.Steps)"
@@ -2715,6 +2749,46 @@ Write-Host 'Frozen server and monitor checks passed.'
         $world.Steps = @(); Require ((Run-Auto) -ceq '' -and (Get-Log).Contains('failed to start before')) 'Retried a release that failed.'
         Reset-Case; Remove-Item -LiteralPath (Join-Path $root 'auto-update.json')
         Require ((Run-Auto) -ceq '') 'Ran while off.'
+
+        # A server the run itself took down is always started again.
+        $pending = Join-Path $root 'auto-update-pending.json'
+        Reset-Case; $world.StopFails = $true; $world.StopExits = $true
+        Require ((Run-Auto) -ceq 'notice:update-failed,start' -and $world.Running) "Left stopped after a failed stop: $($world.Steps)"
+        Require (-not (Test-Path -LiteralPath $pending)) 'Journal left behind.'
+        # A rollback whose first start fails is still reported and can be finished later.
+        Reset-Case; $world.StartFails = 2
+        $null = Run-Auto
+        Require (-not $world.Running -and (Test-Path -LiteralPath $pending) -and (Get-Log).Contains('needs attention')) 'Not kept for the next run.'
+        $world.Hours = 12; $world.Steps = @()
+        Require ((Run-Auto) -ceq 'start,notice:update-failed' -and $world.Running) "Next run, outside the hours: $($world.Steps)"
+        Require (-not (Test-Path -LiteralPath $pending)) 'Journal not cleared.'
+
+        # A power cut or killed task at each point is finished by the next run, whatever the hour.
+        function Set-Pending([int]$Attempts=0) { Write-JsonFile $pending ([ordered]@{From='old'; Key='2'; Attempts=$Attempts}) }
+        Reset-Case; $world.Running = $false; $world.Hours = 12; Set-Pending
+        Require ((Run-Auto) -ceq 'start,notice:update-failed') "Cut off before the switch: $($world.Steps)"
+        Reset-Case; $world.Running = $false; $world.Interrupted = $true; Set-Pending
+        Require ((Run-Auto) -ceq 'ROLLBACK,start,notice:update-failed') "Cut off between the moves: $($world.Steps)"
+        Reset-Case; $world.Running = $false; $world.Installed = 'new'; Set-Pending
+        Require ((Run-Auto) -ceq 'start,notice:update-done') "Cut off before the start: $($world.Steps)"
+        Reset-Case; $world.Running = $false; $world.Installed = 'new'; $world.StartFails = 1; Set-Pending
+        Require ((Run-Auto) -ceq 'notice:update-failed,ROLLBACK,start') "Cut off, new version broken: $($world.Steps)"
+        Reset-Case; Set-Pending
+        Require ((Run-Auto) -ceq '' -and -not (Test-Path -LiteralPath $pending)) 'A running server was touched.'
+        Reset-Case; $world.Running = $false; Set-Pending 3
+        Require ((Run-Auto) -ceq 'notice:update-failed' -and -not (Test-Path -LiteralPath $pending)) 'Tried for ever.'
+
+        # A scheduled wipe that does not happen is announced, whatever stopped it, and only on its day.
+        & {
+            . "$PSScriptRoot/../windows/Maintenance.ps1"
+            $world.Steps = @()
+            $now = [datetime]::new(2026,3,31,4,5,0)
+            Send-MissedWipeNotice $root $now
+            Write-JsonFile (Join-Path $root 'wipe.json') ([ordered]@{First='2026-03-31'; Days=7; Last='2026-03-31'; Enabled=$true})
+            Send-MissedWipeNotice $root $now
+            Send-MissedWipeNotice $root $now.AddDays(1)
+            Require (($world.Steps -join ',') -ceq 'notice:wipe-failed') "Missed wipe: $($world.Steps)"
+        }
 
         # What counts as newer, including a framework that is older than the new game build.
         & {
@@ -2735,7 +2809,7 @@ Write-Host 'Frozen server and monitor checks passed.'
         # The task: opt-in with its phrase, the exact command line, recognised as this manager's own.
         $made = @{Task=$null}
         function Get-ScheduledTask { if ($made.Task) { $made.Task } }
-        function New-ScheduledTaskTrigger([switch]$Daily,$At) { $At }
+        function New-ScheduledTaskTrigger([switch]$Daily,[switch]$AtLogOn,$At,$User) { if ($AtLogOn) { 'sign-in' } else { $At } }
         function New-ScheduledTaskPrincipal($UserId,$LogonType,$RunLevel) { Require ($RunLevel -eq 'Limited') 'Task elevation'; 'p' }
         function New-ScheduledTaskAction($Execute,$Argument) { [pscustomobject]@{Execute=$Execute; Arguments=$Argument} }
         function New-ScheduledTaskSettingsSet($MultipleInstances,$ExecutionTimeLimit) { $MultipleInstances }
@@ -2754,7 +2828,7 @@ Write-Host 'Frozen server and monitor checks passed.'
             Require (-not $made.Task -and -not (Read-AutoUpdate $root)) 'Set up without the phrase.'
             foreach ($answer in '','','',"AUTO UPDATE rustserver") { $script:answers.Enqueue($answer) }
             Invoke-AutoUpdateCommand $conf $manager @('on') 6>$null
-            Require ($made.Task.At -ceq '04:00' -and -not (Read-AutoUpdate $root).WithPlayers) 'Wrong task settings.'
+            Require (($made.Task.At -join ',') -ceq '04:00,sign-in' -and -not (Read-AutoUpdate $root).WithPlayers) 'Wrong task settings.'
             Require (Test-OwnTask $root ([pscustomobject]@{Operation='autoupdate'; Task=$made.Task})) "Not recognised: $($made.Task.Actions[0].Arguments)"
             Require (@(Get-ServerTasks $root).Count -eq 1) 'Uninstall and rename would miss the task.'
             $script:answers.Enqueue('DISABLE'); Invoke-AutoUpdateCommand $conf $manager @('off') 6>$null

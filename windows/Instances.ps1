@@ -138,7 +138,7 @@ function Get-ProgramItems([string]$Root) {
     }
     # The webhook address and the opt-ins go; history numbers and logs stay with the world.
     $others = @('steamcmd','management','install.log','update-check.json','previous/manifest.json',
-        'notify.json','history.on','auto-update.json')
+        'notify.json','history.on','auto-update.json','auto-update-pending.json')
     $others += @($copies | ForEach-Object { "$($_.Name)/manifest.json" })
     $others += @(Get-ChildItem -LiteralPath $Root -Directory -Force |
         Where-Object Name -CMatch '\Amanagement-previous-[0-9]{8}-[0-9]{6}-[0-9]{3}(-incomplete)?\z' | ForEach-Object Name)

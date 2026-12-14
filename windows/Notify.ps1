@@ -7,11 +7,12 @@
 $NoticeTexts = @{
     'crash' = 'The server stopped unexpectedly.'
     'hang' = 'The server stopped answering.'
-    'restart-limit' = 'Crash restart gave up after repeated failures. The server stays stopped.'
+    'restart-limit' = 'Crash restart gave up. The server stays stopped.'
     'update-done' = 'An update finished.'
     'update-failed' = 'An update failed. Check the server.'
     'backup-failed' = 'A backup failed.'
     'wipe-done' = 'A wipe finished.'
+    'wipe-failed' = 'A scheduled wipe did not happen. Check the server.'
     'test' = 'Test message. Notifications work.'
 }
 $NoticeGapSeconds = 300
@@ -71,7 +72,7 @@ function Invoke-NotifyCommand([string]$Root,[string[]]$Words) {
     $word = if ($Words.Count) { $Words[0] } else { '' }
     if (-not $word -or $word -eq 'status') {
         Write-Host "Notifications are $(if (Test-NotifyEnabled $Root) { 'on' } else { 'off' })."
-        Write-Host 'Sent for: unexpected stop, a server that stops answering, crash restart giving up, update done or failed, failed backup, wipe done.'
+        Write-Host 'Sent for: unexpected stop, a server that stops answering, crash restart giving up, update done or failed, failed backup, wipe done, scheduled wipe missed.'
         Write-Host 'An unexpected stop is noticed only for a server started by this manager, while you stay signed in.'
         if (-not $word -and $env:WILDCAT_FROM_MENU) { $word = "$(Read-Host 'set, test, off, or Enter to cancel')".Trim() }
         if (-not $word -or $word -eq 'status') { return }

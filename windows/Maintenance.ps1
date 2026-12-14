@@ -222,6 +222,20 @@ function Invoke-DueWipe($Config,[string]$Live,[datetime]$Now) {
     Add-Content -LiteralPath $history -Value "$record completed"
 }
 
+# For the scheduled run: whatever stopped it, a wipe due today that did not happen is announced.
+function Send-MissedWipeNotice([string]$Root,[datetime]$Now = (Get-Date)) {
+    $path = Join-Path $Root 'wipe.json'
+    if (-not (Test-Path -LiteralPath $path)) { return }
+    $due = $true
+    try {
+        $plan = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+        # The attempt records its date before it can fail, so that is not what decides here.
+        $plan.Last = ''
+        $due = $plan.Enabled -and (Test-WipeDay $plan $Now)
+    } catch {}
+    if ($due) { Send-Notice $Root 'wipe-failed' }
+}
+
 function Get-NextWipeTime($Plan,[datetime]$Now) {
     $time = [datetime]::ParseExact($Plan.Time,'HH:mm',[cultureinfo]::InvariantCulture).TimeOfDay
     $day = $Now.Date.Add($time)

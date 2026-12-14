@@ -74,13 +74,14 @@ function Start-Launch([bool]$Unverified,[bool]$SkipBackup) {
     return (Wait-ServerProcess)
 }
 
-function Start-Game([switch]$SkipBackup) {
+function Start-Game([switch]$SkipBackup,[switch]$Unattended) {
     Require ($null -eq (Get-ServerProcess)) 'Already running.'
     $marker = Get-SessionMarker $InstallRoot
     $unverified = Test-Path -LiteralPath $marker
     if ($unverified) {
         Write-Warning 'The last run ended without a verified save. Starting loads the last save on disk.'
-        Require ((Read-Host "Type START $($c.Identity) to continue") -ceq "START $($c.Identity)") 'Cancelled.'
+        # Unattended is used only to bring back a server that an automatic update had taken down.
+        Require ($Unattended -or (Read-Host "Type START $($c.Identity) to continue") -ceq "START $($c.Identity)") 'Cancelled.'
     }
     # An earlier watch has to be gone first, so that it can neither take the new one's place nor cancel it.
     Stop-CrashWatch $InstallRoot
@@ -342,6 +343,7 @@ function Invoke-CrashRestart([string]$Root,[string]$Token) {
     if (-not $held) {
         Write-CrashLog $Root 'Not restarted: another management operation is running.'
         Disable-CrashWatch $Root $Token
+        Send-Notice $Root 'restart-limit'
         return
     }
     try {

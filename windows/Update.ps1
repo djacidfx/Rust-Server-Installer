@@ -73,27 +73,33 @@ function Remove-OldVersionCopies([string]$Root,[string]$Identity) {
     Write-Good "Deleted $($copies.Count) old version copies."
 }
 
-# Puts the installation from before the switch back, after checking it against its record.
-function Repair-Switch([string]$Root,[string]$Identity) {
-    Require (Test-SwitchInterrupted $Root) 'No interrupted update or rollback to recover.'
+# The installation from before the last switch goes back by renaming folders, so it needs no free space.
+# Whatever is installed or half installed now is kept as an old version copy.
+function Restore-PreviousGame([string]$Root) {
     $previous = Join-Path $Root 'previous'
     $old = Join-Path $previous 'game'
     $manifest = Join-Path $previous 'manifest.json'
     foreach ($path in @($previous,$old,$manifest)) { Assert-Private $path }
-    Write-Host 'An update or rollback was interrupted. Checking the installation from before it; this takes a minute or two.'
     Require (Test-ManifestMatch (Get-Content -Raw -LiteralPath $manifest).Trim() (Get-SnapshotManifest $old)) "$old does not match its record, so nothing was moved. Keep the folder and get help."
-    Write-Host "It is complete. It goes back to $(Join-Path $Root 'game'), with its saves."
-    Require ("$(Read-Host "Type RECOVER $Identity")" -ceq "RECOVER $Identity") 'Cancelled.'
-    [IO.Directory]::Move($old,(Join-Path $Root 'game'))
-    # The unfinished download is kept as an old version copy, which cleanup can delete later.
-    $candidate = Join-Path $previous 'candidate'
-    if (Test-Path -LiteralPath $candidate) {
+    $game = Join-Path $Root 'game'
+    foreach ($current in @($game,(Join-Path $previous 'candidate'))) {
+        if (-not (Test-Path -LiteralPath $current)) { continue }
         $copy = Join-Path $Root ('retained-' + [guid]::NewGuid().ToString())
         $null = New-Item -ItemType Directory -Path $copy
-        [IO.Directory]::Move($candidate,(Join-Path $copy 'game'))
+        [IO.Directory]::Move($current,(Join-Path $copy 'game'))
     }
+    [IO.Directory]::Move($old,$game)
     Remove-Item -LiteralPath $manifest -Force
     if (-not @(Get-ChildItem -LiteralPath $previous -Force).Count) { Remove-Item -LiteralPath $previous -Force }
+}
+
+# The guided recovery for an interrupted switch.
+function Repair-Switch([string]$Root,[string]$Identity) {
+    Require (Test-SwitchInterrupted $Root) 'No interrupted update or rollback to recover.'
+    Write-Host 'An update or rollback was interrupted. The installation from before it, with its saves,'
+    Write-Host "can go back to $(Join-Path $Root 'game'). It is checked first, which takes a minute or two."
+    Require ("$(Read-Host "Type RECOVER $Identity")" -ceq "RECOVER $Identity") 'Cancelled.'
+    Restore-PreviousGame $Root
     Write-Good 'Recovered. Rollback is available again after the next update. Start the server and check the world.'
 }
 

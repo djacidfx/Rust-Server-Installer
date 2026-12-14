@@ -36,6 +36,11 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Doctor.ps1"
 . "$PSScriptRoot/windows/Players.ps1"
 . "$PSScriptRoot/windows/AutoUpdate.ps1"
+# A scheduled wipe runs unseen, so anything that stops it is announced.
+trap {
+    if ($Action -eq 'due') { Send-MissedWipeNotice $InstallRoot }
+    break
+}
 # PowerShell splits an unquoted comma into a list, which would otherwise lose the comma.
 Require (-not @($Words | Where-Object { $_ -is [array] }).Count) 'Put quotes around a value that contains commas.'
 $Words = [string[]]@($Words | Where-Object { $null -ne $_ })
@@ -67,7 +72,9 @@ if ($interrupted -and $Action -notin @('menu','dashboard','list','logs','about',
 # So may an update or rollback that lost power between its two moves. rollback recovers from that.
 $switching = Get-SwitchNotice $InstallRoot
 if ($switching) {
-    if ($Action -notin @('rollback','menu','dashboard','list','logs','about','appearance','history','notify','observe')) { throw $switching }
+    # The scheduled update run recovers a switch of its own.
+    $unattended = $Action -eq 'auto-update' -and $Words.Count -eq 1 -and $Words[0] -eq 'run'
+    if (-not $unattended -and $Action -notin @('rollback','menu','dashboard','list','logs','about','appearance','history','notify','observe')) { throw $switching }
     # The files under the game folder are not there to be checked until it is recovered.
     $interrupted = $switching
 }
@@ -104,7 +111,11 @@ function Get-SnapshotNames([string]$Root) {
 
 if ($switching -and $Action -eq 'rollback') {
     $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
-    try { Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'; Repair-Switch $InstallRoot $c.Identity }
+    try {
+        Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+        Repair-Switch $InstallRoot $c.Identity
+        Clear-UpdatePending $InstallRoot
+    }
     finally { $lock.Dispose() }
     return
 }
@@ -306,4 +317,6 @@ try {
             Switch-Game $InstallRoot $c 'ROLLBACK'
         }
     }
+    # The administrator has taken over, so an unfinished automatic update is no longer brought up again.
+    if ($Action -in @('start','stop','restart','update','rollback','framework','restore')) { Clear-UpdatePending $InstallRoot }
 } finally { $lock.Dispose() }
