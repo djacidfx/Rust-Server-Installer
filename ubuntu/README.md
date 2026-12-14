@@ -1,6 +1,6 @@
 # WildCat Studio · Ubuntu setup
 
-Free software, release candidate, for vanilla Rust servers. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. A small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
+Free software, release candidate, for Rust servers, vanilla by default. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. A small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
 
 **Menu and screens.** `sudo rustctl` shows a status summary read from the server and a grouped menu. See **Menu, status and appearance**.
 
@@ -39,11 +39,11 @@ Run `sudo rustctl` to open the menu. Enter returns to the shell. Reopening setup
 | Permissions | Stop first. Use `sudo rustctl admins`, `sudo rustctl admin moderatorid YOUR_STEAM64_ID` or `sudo rustctl remove YOUR_STEAM64_ID`. Substitute ownerid for full control. Removing a role requires confirmation and backup. |
 | Timing | `sudo rustctl startup` controls boot launch. `sudo rustctl schedule` enables or disables daily 04:00 local snapshots. Running servers are skipped. Inspect `sudo journalctl -u rust-offline-backup.service`. Use `sudo rustctl wipes` for separately approved recurring resets. Updates remain manual. |
 | Backup | Stop first. Run `sudo rustctl backup`, `sudo rustctl snapshots` and `sudo rustctl verify ID`. Substitute the printed timestamp and suffix. |
-| Updates | Stop first. `sudo rustctl check` compares Steam build IDs. `sudo rustctl update` stages a fresh validated copy for repair or updating. Review the full path, then type the displayed confirmation. Start and verify before allowing players back. |
+| Updates | Stop first. `sudo rustctl check` compares Steam build IDs. `sudo rustctl update` stages a fresh validated copy for repair or updating, and reinstalls the plugin framework you chose at its current release. Review the full path, then type the displayed confirmation. Start and verify before allowing players back. |
 | Retention | `sudo rustctl retention`. Off by default. See **Snapshot retention**. |
 | Copy elsewhere | Stop first. `sudo rustctl export ID /media/you/disk` and `sudo rustctl import /media/you/disk/ID`. See **Export and import**. |
-| Rollback | Stop first. `sudo rustctl rollback` verifies the previous local installation and backs up current data. This returns saves to the earlier state too. Steam does not provide arbitrary historical versions here. |
-| Restore | Stop first. `sudo rustctl restore ID` verifies the backup, takes a safety snapshot, asks for confirmation and atomically swaps the identity folder. This replaces the saves, player data, admin roles and server.cfg **within that identity**. Server name, map settings and ports are kept in /etc/rust-dedicated and do not change. |
+| Rollback | Stop first. `sudo rustctl rollback` verifies the previous local installation and backs up current data. This returns saves, the framework, plugins and plugin data to the earlier state too. Steam does not provide arbitrary historical versions here. |
+| Restore | Stop first. `sudo rustctl restore ID` verifies the backup, takes a safety snapshot, asks for confirmation and atomically swaps the identity folder. This replaces the saves, player data, admin roles and server.cfg **within that identity**. Server name, map settings and ports are kept in /etc/rust-dedicated and do not change. A backup that holds plugin files asks whether to restore those too; the ones replaced are kept in the .restore-* folder. If the backup was made with the other plugin framework, the installed framework's plugins and data are left as they are. |
 | Cleanup | Stop first. Every update and rollback keeps an earlier copy of the installation. `sudo rustctl cleanup` lists the `.retained-*` copies with their sizes and, after you type `CLEANUP IDENTITY`, deletes them permanently, together with `.version-*` folders left by an unfinished update. `previous`, which rollback uses, and your backups are kept; nothing is deleted if `previous` is missing. |
 | Wipe | Stop first. `sudo rustctl wipe map` resets entities for the configured procedural map, keeping the same terrain. Use blueprints for learned items or both for both categories. Inspect exact files before typing the phrase. Other player databases are retained. |
 
@@ -65,7 +65,41 @@ Each asks you to type a confirmation and makes a checked backup before changing 
 |---|---|
 | Rename | Stop first. `sudo rustctl --instance NAME rename NEW`. The world, backups, ports and save folder name stay the same. The folder, account, service and command shortcuts take the new name. The first server cannot be renamed. |
 | Copy | `sudo rustctl --instance NAME clone NEW`. Makes a new server with its own account, download, password and ports from these settings. It asks whether to copy the world too, which needs the source stopped. The source is not changed, and it cannot be renamed or uninstalled until the copy is finished or removed. |
-| Archive | Stop first. `sudo rustctl archive /media/you/disk` saves a checked copy of the world, admin list and settings, then offers to uninstall. Plugin and mod folders are not included. The copy contains private data. |
+| Archive | Stop first. `sudo rustctl archive /media/you/disk` saves a checked copy of the world, admin list, settings and any plugin files, then offers to uninstall. Framework program files are not included. The copy contains private data. |
+
+## Plugin frameworks, plugins and custom maps
+
+These are new and have not yet been tested on a real system. Stop the server first. Each change makes a checked backup and asks you to type a confirmation.
+
+**Plugins are programs.** They run with full access to everything the server account can reach: the world, player data, the admin list and backups. Install only plugins you trust.
+
+### Oxide/uMod and Carbon
+
+`sudo rustctl framework` shows what is installed and asks for `oxide`, `carbon` or `vanilla`; you can also name it on the command line. The stable build only.
+
+- The file comes from the official GitHub release over https: `Oxide.Rust-linux.zip` from OxideMod/Oxide.Rust, or `Carbon.Linux.Release.tar.gz` from the production release of CarbonCommunity/Carbon. The version, address and SHA-256 are shown before you confirm, and a download that does not match is refused. The SHA-256 is the one GitHub records; it is not a publisher signature.
+- Installing, updating and removing all download the current Rust server again and switch to it, so allow 20 GiB free. `sudo rustctl rollback` returns to the earlier installation.
+- Plugins, settings and data are kept when you update, switch or remove. After `vanilla` they stay in the oxide or carbon folder, unused.
+- Carbon updates itself and downloads hook files at each start without a published checksum. The manager switches both off in carbon/config.json before each start. Update Carbon with `sudo rustctl update`. Carbon also sends usage analytics unless you turn them off in that file.
+- Oxide downloads its plugin compiler from its own site when it first runs. This installer does not check that file.
+- A framework can lag behind a new Rust build. RustEdit is not provided, and no framework is installed automatically.
+
+### Plugins
+
+Put a plugin's `.cs` file in /opt/rustserver/game/oxide/plugins or /opt/rustserver/game/carbon/plugins (for an added server, under /opt/rustserver-instances/NAME), owned by the server account: `sudo install -o rustserver -g rustserver -m 600 Name.cs /opt/rustserver/game/oxide/plugins/`.
+
+| Command | What it does |
+|---|---|
+| `sudo rustctl plugins` | Lists plugins, whether each is on, and whether it has settings and data. |
+| `sudo rustctl plugins disable NAME` | Moves the plugin to plugins-disabled. Nothing is deleted. |
+| `sudo rustctl plugins enable NAME` | Moves it back. |
+| `sudo rustctl plugins migrate` | After switching framework, copies plugins, settings, data and language files from the other framework's folder. Existing files are not overwritten. Not every plugin or data file works with both, and permissions may not carry over. |
+
+Backups, export, archive and copies include the oxide and carbon plugins, settings and data, and Harmony mod folders, and say so. Oxide extensions you added (`Oxide.Ext.*.dll`) are included; while another framework or none is installed they are kept in the game's kept-extensions folder and return with Oxide. Framework program files and logs are not included. Links, special files and files the server account cannot read are not followed: they are left out with a warning, so check the output. Update and rollback still refuse a game folder that holds links.
+
+### Custom maps
+
+`sudo rustctl map` takes a direct https link to a `.map` file, or `procedural` to go back. The file is downloaded once to check it, against the author's SHA-256 if you give one. The server and every player download the link again, and those downloads are not checked, so keep the file online and unchanged. A different map starts a new world; earlier saves are kept. Map wipes then remove only saves named after the current map. Set up any wipe schedule again after changing the map.
 
 ## Snapshot retention
 
@@ -84,7 +118,7 @@ Stop the server first. `sudo rustctl export ID DIRECTORY` copies one verified sn
 
 **Snapshots contain the RCON password, administrator list and player data.** Exports are owned by root with private permissions. Disks formatted as FAT or exFAT cannot enforce them, and you are warned. Protect or encrypt the disk itself. Nothing is uploaded.
 
-An export holds the identity folder, `manifest.json` and `settings.json`. To rebuild a lost host, install with the same save folder name (use `settings.json` as your reference for the other choices), stop, import, verify and restore. Settings are never applied automatically. A failed copy leaves a `.partial-` folder that may contain private data; delete it once you no longer need it.
+An export holds the identity folder, `manifest.json`, `settings.json` and, when there are any, the plugin files (`plugins.d` and `plugins.json`). To rebuild a lost host, install with the same save folder name (use `settings.json` as your reference for the other choices), stop, import, verify and restore. Settings are never applied automatically. A failed copy leaves a `.partial-` folder that may contain private data; delete it once you no longer need it.
 
 ## Upgrading from an earlier package
 
@@ -112,7 +146,7 @@ Install the first server, then either copy it with `clone` (see **Manage whole s
 
 - First installation interrupted during the download? Check /opt/rustserver/install.log privately, then run `sudo bash ubuntu-install.sh` again from the same package and type FINISH. It is offered only while the saved settings, manager, account and unit are those of this installer and no save folder exists yet. It repeats the package, manager, service file and download steps and keeps your settings. Otherwise setup refuses and preserves what is there. If it stopped during the final questions, after the download, run `sudo rustctl finish`. If apt failed before the settings were written, resolve package or license errors first.
 - Server offline? Check logs for Steam initialization, disk space, busy UDP ports and memory. A Unity TLS certificate error was observed during item definition checks. Do not disable verification. Confirm system time and trusted certificates. Startup and Steam connection alone cannot confirm client access.
-- Preserve the entire /opt/rustserver folder and /etc/rust-dedicated in private, separately verified storage. Identity snapshots exclude binaries. A copy of the non-secret settings file sits beside the identity folder in each snapshot. Copies contain private data. Nothing is pruned unless you enable retention. Previous versions, .retained-*, .restore-* and .wipe-* folders consume space; `sudo rustctl cleanup` removes only the .retained-* and .version-* copies. Every wipe, including a scheduled one, leaves a full identity copy in a .wipe-* folder under the game folder; retention does not remove it. Review and delete old .restore-* and .wipe-* folders yourself after checking the server and a separate backup. Do not delete anything under `previous`: rollback checks that folder and refuses if it changed. After interruption stop, verify backups and keep all versions until recovery is confirmed.
+- Preserve the entire /opt/rustserver folder and /etc/rust-dedicated in private, separately verified storage. Backups exclude game and framework program files. A copy of the non-secret settings file sits beside the identity folder in each snapshot. Copies contain private data. Nothing is pruned unless you enable retention. Previous versions, .retained-*, .restore-* and .wipe-* folders consume space; `sudo rustctl cleanup` removes only the .retained-* and .version-* copies. Every wipe, including a scheduled one, leaves a full identity copy in a .wipe-* folder under the game folder; retention does not remove it. Review and delete old .restore-* and .wipe-* folders yourself after checking the server and a separate backup. Do not delete anything under `previous`: rollback checks that folder and refuses if it changed. After interruption stop, verify backups and keep all versions until recovery is confirmed.
 - Rust crashed repeatedly or a stop timed out? The service shows as failed, and backup, restore and update refuse to run. Read `sudo rustctl logs` and check the world first. A stop that timed out can leave the game running: `pgrep -u rustserver RustDedicated` must show nothing. Then run `sudo systemctl reset-failed rust-dedicated`. For an added instance use `sudo rustctl --instance NAME logs`, the account `rust-NAME` and the unit `rust-dedicated@NAME`.
 - To remove a server, see **Uninstall**.
 

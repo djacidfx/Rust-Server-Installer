@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 WildCat Studio
-"""Control vanilla instances, one per invocation. Only system operations run as root."""
+"""Control Rust server instances, one per invocation. Only system operations run as root."""
 import ctypes
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, available_timezones
@@ -10,6 +10,7 @@ import errno
 import fcntl
 import grp
 import hashlib
+import http.client
 import ipaddress
 import json
 import os
@@ -25,11 +26,15 @@ import stat
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import termios
 import threading
 import time
 import tty
+import urllib.parse
+import urllib.request
+import zipfile
 
 CONFIG = Path('/etc/rust-dedicated')
 DEFAULT_HOME = Path('/opt/rustserver')
@@ -49,7 +54,7 @@ FIRST_UNITS = ('rust-dedicated.service', 'rust-offline-backup.service', 'rust-of
 # Everything else found directly in a server folder is kept by uninstall, not deleted.
 PROGRAM_ENTRIES = {'game', 'previous', 'configured', 'install.log', 'unclean-run', 'update-check.json', '.lock',
                    '.steam', '.local', '.cache', '.config', 'Steam', '.bashrc', '.profile', '.bash_logout'}
-ADDONS = ('oxide', 'carbon', 'HarmonyMods', 'HarmonyConfig')
+ADDONS = ('oxide', 'carbon', 'HarmonyMods', 'HarmonyConfig', 'kept-extensions')
 # These change which servers exist, so they name their target and may remove it.
 MANAGE = ('uninstall', 'rename', 'clone', 'archive')
 # The selected instance. These values describe the original installation until select() runs.
@@ -72,7 +77,7 @@ SETTINGS = CONFIG / 'settings.json'
 INSTANCE_NAME = r'[a-z](?:[a-z0-9-]{0,22}[a-z0-9])?'
 RESERVED_NAMES = r'default|rustserver|con|prn|aux|nul|com[0-9]|lpt[0-9]'
 SNAPSHOT = r'[0-9]{8}-[0-9]{6}-[a-f0-9]{8}'
-SNAPSHOT_FILES = {'manifest.json', 'settings.json'}
+SNAPSHOT_FILES = {'manifest.json', 'settings.json', 'plugins.json', 'plugins.d'}
 KEEP_MINIMUM = 3
 SECRET_WARNING = ('Snapshots contain private credentials, administrator roles and player data. '
                   'Keep every copy on storage only you control.')
@@ -189,6 +194,9 @@ MENU = (
     ('ADMIN', 'ban', 'Ban a player', 'Block a player from joining'),
     ('ADMIN', 'unban', 'Unban a player', 'Let a banned player join again'),
     ('ADMIN', 'console', 'Server console', 'Type one command into the running game'),
+    ('ADMIN', 'framework', 'Plugin framework', 'Install, update or remove Oxide/uMod or Carbon'),
+    ('ADMIN', 'plugins', 'Plugins', 'List plugins, turn them off or on, or copy them to the other framework'),
+    ('ADMIN', 'map', 'Custom map', 'Use a custom map link or return to a procedural map'),
 )
 COMMON = ('start', 'stop', 'restart', 'status', 'logs', 'backup', 'restore', 'update', 'admin', 'edit', 'wipe',
           'wipes', 'appearance', 'about', 'help', 'handbook', 'support', 'doctor', 'network', 'support-report',
@@ -507,11 +515,6 @@ def dashboard(c):
         require(started, 'Not reported.')
         return duration(time.monotonic() - started / 1e6)
 
-    def framework():
-        with folder(GAME.name) as fd:
-            mods = sorted({'oxide', 'carbon'} & set(os.listdir(fd)))
-        return f'{", ".join(mods)} folder present (unsupported on Ubuntu)' if mods else 'none (vanilla)'
-
     def build():
         return f'{installed_build()} ({c["branch"]})'
 
@@ -585,10 +588,11 @@ def dashboard(c):
             ('Players', players),
             ('Server FPS', frame_rate),
             ('Uptime', lambda: while_running(uptime)),
-            ('Framework', framework),
+            ('Framework', framework_label),
             ('Installed build', build),
             ('Update', newer),
-            ('World', lambda: f'procedural, seed {c["seed"]}, size {c["worldsize"]}'),
+            ('World', lambda: f'custom map {printable(map_stem(c["mapurl"]))[:40]}' if c.get('mapurl')
+             else f'procedural, seed {c["seed"]}, size {c["worldsize"]}'),
             ('Ports', lambda: f'game {c["port"]}/UDP, query {c["queryport"]}/UDP, address {c["ip"]}'),
             ('Server memory', lambda: while_running(lambda: size_text(number('MemoryCurrent')))),
             ('Server CPU', lambda: while_running(cpu_use)),
@@ -745,9 +749,14 @@ def read_settings(path):
     require(isinstance(c, dict) and isinstance(c.get('launch', True), bool), 'Invalid settings file.')
     for k in ('description', 'ip'):
         c.setdefault(k, FIELDS[k][1])
-    require(all(valid(k, c[k]) for k in FIELDS) and len({c[k] for k in PORTS}) == 3,
+    require(all(valid(k, c[k]) for k in FIELDS) and len({c[k] for k in PORTS}) == 3 and valid_map(c),
             'Invalid installation settings.')
     return c
+
+
+def valid_map(c):
+    url = c.get('mapurl')
+    return url is None or isinstance(url, str) and len(url) <= 500 and bool(re.fullmatch(MAP_URL, url))
 
 
 def registered():
@@ -842,7 +851,8 @@ def help_text():
     say('INFO', '?N explains one item, ? explains all, /word searches, a shows all, b goes back.', 'info')
     print('Commands: sudo rustctl [--instance NAME] doctor | network | support-report [FOLDER] |')
     print('          rename NEWNAME | clone NEWNAME | archive FOLDER | uninstall |')
-    print('          players | say MESSAGE | kick ID [REASON] | ban ID [REASON] | unban ID | console COMMAND')
+    print('          players | say MESSAGE | kick ID [REASON] | ban ID [REASON] | unban ID | console COMMAND |')
+    print('          framework [oxide|carbon|vanilla] | plugins | map [LINK|procedural]')
     print('Guide: ubuntu/README.md in the installer folder, or', SITE)
 
 
@@ -1054,6 +1064,8 @@ def menu(c):
                 args = [input('New server name (lowercase letters, digits, hyphens): ').strip()]
             elif action == 'archive':
                 args = [input('Existing folder for the archive (full path, for example a USB disk): ').strip()]
+            elif action == 'plugins':
+                args = input('Enter to list, or: disable NAME, enable NAME, migrate: ').split()
             elif action == 'console':
                 args = [input('Command (for example status or server.fps): ').strip()]
             elif action == 'say':
@@ -1089,7 +1101,8 @@ def snapshot_list():
     for item in sorted(BACKUPS.iterdir(), reverse=True):
         if re.fullmatch(SNAPSHOT, item.name) and not item.is_symlink():
             print(item.name, sum(p.stat().st_size for p in item.rglob('*')
-                                 if not p.is_symlink() and p.is_file()), 'bytes. Verify before use.')
+                                 if not p.is_symlink() and p.is_file()), 'bytes.',
+                  'With plugins.' if (item / 'plugins.d').is_dir() else '', 'Verify before use.')
 
 
 def roles(identity, remove=None):
@@ -1124,7 +1137,11 @@ def wipe(c, scope, approved=False):
     # restore refuses a copy that holds an edited server.cfg, so the safety copy would be useless.
     check_credentials(live / 'cfg/server.cfg')
     before = manifest(live)
-    pattern = rf"proceduralmap\.{c['worldsize']}\.{c['seed']}\.[0-9]+\.sav(?:\.[0-9]+)?"
+    # Only saves of the current map. Saves of other worlds stay.
+    if c.get('mapurl'):
+        pattern = rf"(?i:{re.escape(map_stem(c['mapurl']))})(?:\.[0-9]+)+\.sav(?:\.[0-9]+)?"
+    else:
+        pattern = rf"proceduralmap\.{c['worldsize']}\.{c['seed']}\.[0-9]+\.sav(?:\.[0-9]+)?"
     bp = r'player\.blueprints\.[0-9]+\.db(?:-wal|-shm|-journal)?'
     targets = sorted(name for name, digest in before.items() if isinstance(digest, str)
                      and ((scope != 'blueprints' and re.fullmatch(pattern, name))
@@ -1228,6 +1245,7 @@ def download(c):
     GAME.mkdir(exist_ok=True)
     require(not GAME.is_symlink(), 'Unexpected game directory link.')
     fetch(c, GAME)
+    write_record(GAME, dict(name='none'))
     cfg = GAME / 'server' / c['identity'] / 'cfg'
     cfg.mkdir(parents=True)
     write_credentials(cfg / 'server.cfg')
@@ -1303,12 +1321,15 @@ def serve(c, lock):
             'Missing executable RustDedicated.')
     clean = ended_cleanly()
     newest = backup(c['identity']) if SETTINGS.with_name('backup-before-start').exists() else None
+    extra = framework_environment()
     args = ['./RustDedicated', '-batchmode', '-nographics', '-logfile', '-',
             '+server.ip', c['ip'], '+app.port', '1-', '+server.saveinterval', '60',
-            '+server.description', c['description'], '+server.level', 'Procedural Map', '+rcon.ip', '127.0.0.1',
+            '+server.description', c['description'], '+rcon.ip', '127.0.0.1',
             '+rcon.port', c['rcon'], '+rcon.web', '1']
-    for key in ('identity', 'hostname', 'port', 'queryport', 'worldsize', 'maxplayers', 'seed'):
+    world = [] if c.get('mapurl') else ['worldsize', 'seed']
+    for key in ('identity', 'hostname', 'port', 'queryport', 'maxplayers', *world):
         args.extend(['+server.' + key, c[key]])
+    args += ['+server.levelurl', c['mapurl']] if c.get('mapurl') else ['+server.level', 'Procedural Map']
     os.environ['LD_LIBRARY_PATH'] = str(GAME)
     os.environ['SSL_CERT_FILE'] = '/etc/ssl/certs/ca-certificates.crt'
     os.environ['TERM'] = 'xterm'
@@ -1322,6 +1343,8 @@ def serve(c, lock):
             print('Retention skipped, nothing removed: a game port is already in use.')
         else:
             apply_retention(c['identity'], newest, clean)
+    # Only the game, not this manager, loads a framework's library.
+    os.environ.update(extra)
     status = supervise(args, lock, secret, cfg.parent.parent)
     if status:
         sys.exit(status)
@@ -1365,6 +1388,8 @@ def backup(identity, prune=False):
     pending.mkdir()
     checked_copy(src, pending / identity, expected)
     (pending / 'manifest.json').write_text(json.dumps(expected))
+    if save_plugins(pending):
+        print('Plugins, their settings and data are included.')
     if SETTINGS.is_file() and not SETTINGS.is_symlink():
         # Kept beside the identity data, for rebuilding a lost host. It holds no passwords.
         (pending / 'settings.json').write_bytes(SETTINGS.read_bytes())
@@ -1382,6 +1407,7 @@ def verify(identity, name):
     expected = json.loads((folder / 'manifest.json').read_text())
     require(manifest(folder / identity) == expected and 'server.cfg' in expected.get('cfg', {}),
             'Snapshot failed verification.')
+    verify_plugins(folder)
     return folder / identity, expected
 
 
@@ -1589,8 +1615,10 @@ def small_file(parent, name):
 def transfer(source, parent, name, identity, settings, owner):
     """Copy one verified snapshot folder to parent/name and verify the written files."""
     found = set(os.listdir(source))
-    require({identity, 'manifest.json'} <= found <= SNAPSHOT_FILES | {identity},
-            f'Expected only manifest.json, settings.json and the {identity} folder.')
+    plugins = {'plugins.json', 'plugins.d'}
+    require({identity, 'manifest.json'} <= found <= SNAPSHOT_FILES | {identity} and len(plugins & found) != 1,
+            f'Expected only manifest.json, settings.json, plugin files and the {identity} folder.')
+    recorded_plugins = small_file(source, 'plugins.json') if 'plugins.json' in found else None
     recorded = small_file(source, 'manifest.json')
     expected = json.loads(recorded)
     require(isinstance(expected, dict) and isinstance(expected.get('cfg'), dict)
@@ -1601,7 +1629,8 @@ def transfer(source, parent, name, identity, settings, owner):
     data = open_dir(identity, source)
     try:
         size = sum(os.stat(f, dir_fd=fd, follow_symlinks=False).st_size
-                   for _, _, files, fd in os.fwalk('.', dir_fd=data) for f in files)
+                   for part in (identity, 'plugins.d') if part in found
+                   for _, _, files, fd in os.fwalk(part, dir_fd=source) for f in files)
         space = os.fstatvfs(parent)
         require(space.f_bavail * space.f_frsize > size + 1024**3, 'Insufficient free space.')
         pending = '.partial-' + name
@@ -1618,6 +1647,9 @@ def transfer(source, parent, name, identity, settings, owner):
             finally:
                 os.close(copy)
             write_new(folder, 'manifest.json', [recorded], owner)
+            if recorded_plugins is not None:
+                transfer_plugins(source, folder, json.loads(recorded_plugins)['files'], owner)
+                write_new(folder, 'plugins.json', [recorded_plugins], owner)
             if settings is not None:
                 write_new(folder, 'settings.json', [settings], owner)
             os.fsync(folder)
@@ -1627,6 +1659,24 @@ def transfer(source, parent, name, identity, settings, owner):
         os.close(data)
     os.rename(pending, name, src_dir_fd=parent, dst_dir_fd=parent)
     os.fsync(parent)
+
+
+def transfer_plugins(source, target, expected, owner):
+    """Copy and recheck the plugins.d folder between two open backup folders."""
+    data = open_dir('plugins.d', source)
+    try:
+        copy = make_dir(target, 'plugins.d', owner)
+        try:
+            require(tree(data, copy, owner) == expected, 'Snapshot failed verification. Partial copy retained.')
+        finally:
+            os.close(copy)
+        copy = open_dir('plugins.d', target)
+        try:
+            require(tree(copy) == expected, 'Copy verification failed. Partial copy retained.')
+        finally:
+            os.close(copy)
+    finally:
+        os.close(data)
 
 
 def plain_directory(path):
@@ -1707,14 +1757,14 @@ def exchange(a, b):
         raise OSError(code, os.strerror(code))
 
 
-def update(c, rollback=False):
+def update(c, rollback=False, switch=None):
     identity = c['identity']
     require(GAME.is_dir() and not GAME.is_symlink(), 'Unexpected game path.')
-    require(not any(os.path.lexists(GAME / mod) for mod in ('oxide', 'carbon')),
-            'Only managed vanilla installations support this operation.')
+    # Also allowed after a framework installation that stopped part way: this replaces it.
+    current = framework_record()['name']
     data = GAME / 'server'
     require(not data.is_symlink() and list(data.iterdir()) == [data / identity],
-            'Expected one managed vanilla identity.')
+            'Expected one managed identity.')
     check_credentials(data / identity / 'cfg' / 'server.cfg')
     previous = HOME / 'previous'
     if rollback:
@@ -1725,8 +1775,22 @@ def update(c, rollback=False):
     else:
         require(shutil.disk_usage(HOME).free >= 20 * 1024**3, 'Free at least 20 GiB.')
     action = 'ROLLBACK' if rollback else 'UPDATE'
+    wanted, release = None, None
+    if not rollback:
+        wanted = {'vanilla': 'none'}.get(switch, switch) or current
+        require(wanted in ('none', *FRAMEWORKS), 'Choose oxide, carbon or vanilla.')
+        if switch:
+            action = 'VANILLA' if wanted == 'none' else wanted.upper()
+        if wanted != 'none':
+            require(c['branch'] == 'stable', 'Frameworks are supported on the stable build only.')
+            release = framework_release(wanted)
+            show_release(release)
+        elif current != 'none':
+            print(f'{FRAMEWORKS[current]["title"]} is removed. Plugins, their settings and data are kept, unused.')
+        print('This downloads the current Rust server again, then adds the framework.' if release
+              else 'This downloads the current Rust server again.')
     print(f'{action} will replace {GAME} including all files for {identity}.')
-    print('Rollback restores the earlier save state. A verified snapshot will be made first.')
+    print('Rollback restores the earlier save state, plugins and plugin data. A verified snapshot will be made first.')
     require(input(f'Type {action} {identity}: ') == f'{action} {identity}', 'Cancelled.')
     backup(identity)
     before = manifest(GAME)
@@ -1736,8 +1800,19 @@ def update(c, rollback=False):
         checked_copy(previous / 'game', candidate, expected)
     else:
         candidate.mkdir()
+        # First, so a failed framework download costs no game download.
+        if release:
+            fetch_framework(release, stage / 'framework.download')
         fetch(c, candidate)
         checked_copy(data, candidate / 'server', before['server'])
+        if release:
+            add_framework(candidate, release, stage / 'framework.download')
+        else:
+            write_record(candidate, dict(name='none'))
+        # The owner's plugins, settings, data and extensions go along, whichever framework runs next.
+        carry_plugins(candidate, wanted)
+        if release and release['name'] == 'carbon':
+            disable_carbon_updates(candidate)
     require(manifest(GAME) == before, 'Live installation changed during staging.')
     (stage / 'manifest.json').write_text(json.dumps(before))
     if os.path.lexists(previous):
@@ -1752,16 +1827,705 @@ def restore(identity, name):
     live = GAME / 'server' / identity
     check_credentials(src / 'cfg' / 'server.cfg')
     backup(identity)
+    saved = verify_plugins(BACKUPS / name)
+    current = known(lambda: framework_record()['name'])
     print(f'Replace all files in {live} with snapshot {name}, including credentials and admins.')
+    with_plugins, keep = False, None
+    if saved:
+        say('DANGER', PLUGIN_WARNING, 'danger')
+        print('This backup also holds plugins, their settings and data:',
+              ', '.join(recorded_items(saved['files'])) or 'none')
+        made, files = saved['framework'], saved['files']
+        # The other framework's backup says nothing about this one, so it must not empty it.
+        if current in FRAMEWORKS and made != current and (made in FRAMEWORKS or current not in files):
+            keep = current
+            title = FRAMEWORKS[current]['title']
+            was = FRAMEWORKS[made]['title'] if made in FRAMEWORKS else 'no managed framework'
+            print(f'Note: this backup was made with {was}, but {title} is installed now.')
+            print(f'The current {title} plugins, settings and data stay as they are. To use the ones in the backup, '
+                  f'run {command()} framework or {command()} plugins migrate afterwards.')
+        with_plugins = ask('Replace the current ones with these too? [y/N] ').lower() == 'y'
     require(input('Type RESTORE ' + identity + ' to continue: ') == 'RESTORE ' + identity, 'Cancelled.')
+    # A server from an earlier release has no record. Without one, restored plugin folders would look
+    # as if a framework had been added by hand, and it could no longer be installed or updated.
+    if current == 'none' and not os.path.lexists(GAME / FRAMEWORK_RECORD):
+        write_record(GAME, dict(name='none'))
     work = Path(tempfile.mkdtemp(dir=GAME, prefix='.restore-'))
     checked_copy(src, work / 'new', expected)
+    # Copied and checked before anything live changes.
+    moves = plugin_moves(BACKUPS / name, saved['files'], work, current, keep) if with_plugins else []
     exchange(live, work / 'new')
-    if manifest(live) != expected:
+    try:
+        require(manifest(live) == expected, 'Verification failed. Original retained.')
+        move_all(moves)
+    except BaseException:
         exchange(live, work / 'new')
-        raise ValueError('Verification failed. Original retained.')
+        raise
     (work / 'new').rename(work / 'previous')
+    if with_plugins:
+        print('Plugins restored. The ones replaced are in', work / 'plugins-previous')
+        made = saved['framework']
+        if current == 'none' and made in FRAMEWORKS:
+            print(f'No framework is installed. To use these plugins, run {command()} framework {made}.')
     print('Previous files retained at', work / 'previous')
+
+
+# Frameworks, plugins and custom maps.
+#
+# Oxide/uMod and Carbon come from their official GitHub releases. The SHA-256 is the one GitHub records
+# for the release file: it detects a damaged or substituted download, but it is not a publisher signature.
+# Downloads and archives are only ever handled by the server's own account, never by root.
+
+FRAMEWORKS = {
+    'oxide': dict(title='Oxide/uMod', repo='OxideMod/Oxide.Rust', query='releases/latest',
+                  asset='Oxide.Rust-linux.zip', marker='RustDedicated_Data/Managed/Oxide.Rust.dll'),
+    'carbon': dict(title='Carbon', repo='CarbonCommunity/Carbon', query='releases/tags/production_build',
+                   asset='Carbon.Linux.Release.tar.gz', marker='carbon/managed/Carbon.Preloader.dll'),
+}
+# Which installation this is. Kept in the game folder, so update and rollback move it with the files.
+FRAMEWORK_RECORD = 'installer-framework.json'
+# Extensions the owner added to Oxide sit among its own files. Backups, and a server running something
+# else, keep them in a folder of their own.
+EXTENSIONS = 'kept-extensions'
+MANAGED = 'RustDedicated_Data/Managed'
+PLUGIN_FOLDERS = ('oxide', 'carbon', 'HarmonyMods', 'HarmonyConfig', EXTENSIONS)
+# Parts of those folders that are program or scratch files. Everything else belongs to the owner.
+NOT_OWNED = {'oxide': {'logs'}, 'carbon': {'managed', 'native', 'tools', 'temp', 'logs', 'compiler'}}
+MIGRATED_FOLDERS = {'oxide': ('plugins', 'config', 'data', 'lang'), 'carbon': ('plugins', 'configs', 'data', 'lang')}
+ARCHIVE_PROTECTED = ('server', 'steamapps', 'RustDedicated', 'steamclient.so', 'backups', FRAMEWORK_RECORD)
+PLUGIN_NAME = r'[A-Za-z0-9_]{1,64}'
+PLUGIN_SUFFIXES = ('.cs', '.cszip')
+PLUGIN_WARNING = ('Plugins are programs. They run with full access to everything this server account can reach: '
+                  'the world, player data, the admin list and backups. Install only plugins you trust.')
+MAP_URL = r'https://[A-Za-z0-9.-]+(:[0-9]{2,5})?/[A-Za-z0-9._~%/-]*\.map(\?[A-Za-z0-9=&_.-]*)?'
+
+
+class AddedByHand(ValueError):
+    pass
+
+
+class HttpsOnly(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, newurl):
+        require(newurl.startswith('https://'), 'The download was redirected away from https.')
+        return super().redirect_request(request, fp, code, msg, headers, newurl)
+
+
+def open_url(url):
+    require(url.startswith('https://'), 'Only https downloads are used.')
+    request = urllib.request.Request(url, headers={'User-Agent': 'rust-server-installer'})
+    return urllib.request.build_opener(HttpsOnly()).open(request, timeout=60)
+
+
+def read_url(url, limit, consume):
+    """Pass the body of an https address to `consume` in blocks, refusing more than `limit` bytes."""
+    total = 0
+    try:
+        with open_url(url) as response:
+            while block := response.read(1 << 20):
+                total += len(block)
+                require(total <= limit, 'The download is larger than expected.')
+                consume(block)
+    except http.client.HTTPException as error:
+        raise ValueError(f'The download broke off ({type(error).__name__}). Nothing was installed. Try again.') from None
+    return total
+
+
+def framework_release(name):
+    source = FRAMEWORKS[name]
+    data = bytearray()
+    read_url(f'https://api.github.com/repos/{source["repo"]}/{source["query"]}', 4 << 20, data.extend)
+    release = json.loads(data)
+    assets = [asset for asset in release.get('assets', []) if asset.get('name') == source['asset']]
+    require(len(assets) == 1, f'The official release does not contain {source["asset"]}. Nothing was installed.')
+    digest = str(assets[0].get('digest', ''))
+    require(re.fullmatch('sha256:[a-f0-9]{64}', digest), 'The release has no SHA-256 digest. Nothing was installed.')
+    url = str(assets[0].get('browser_download_url', ''))
+    require(url.startswith(f'https://github.com/{source["repo"]}/releases/download/'), 'Unexpected download address.')
+    return dict(name=name, version=printable(release.get('tag_name', ''))[:60],
+                published=printable(assets[0].get('updated_at', ''))[:30], url=url, sha256=digest[7:])
+
+
+def show_release(release):
+    print(f'{FRAMEWORKS[release["name"]]["title"]} {release["version"]}, published {release["published"]}')
+    print('Source:', release['url'])
+    print('SHA-256:', release['sha256'])
+    say('DANGER', PLUGIN_WARNING, 'danger')
+    print('A framework release can lag behind a new Rust build. Compatibility is not guaranteed.')
+
+
+def fetch_framework(release, archive):
+    digest = hashlib.sha256()
+    with archive.open('xb') as out:
+        def write(block):
+            digest.update(block)
+            out.write(block)
+
+        read_url(release['url'], 512 << 20, write)
+    require(digest.hexdigest() == release['sha256'],
+            'The framework download does not match its published SHA-256. Nothing was installed.')
+
+
+@contextlib.contextmanager
+def archive_members(archive, name):
+    """(name, is a folder, is executable, open) for each entry. Links and special files are refused."""
+    if name.endswith('.zip'):
+        with zipfile.ZipFile(archive) as bundle:
+            def entries():
+                for info in bundle.infolist():
+                    kind = stat.S_IFMT(info.external_attr >> 16)
+                    require(kind in (0, stat.S_IFREG, stat.S_IFDIR), f'Unsafe entry in the archive: {info.filename!r}')
+                    yield (info.filename, info.is_dir(), bool(info.external_attr >> 16 & 0o111),
+                           lambda item=info: bundle.open(item))
+
+            yield entries()
+    else:
+        with tarfile.open(archive, 'r:gz') as bundle:
+            def entries():
+                for info in bundle:
+                    require(info.isfile() or info.isdir(), f'Unsafe entry in the archive: {info.name!r}')
+                    yield (info.name, info.isdir(), bool(info.mode & 0o111),
+                           lambda item=info: bundle.extractfile(item))
+
+            yield entries()
+
+
+def extract_framework(archive, target, name):
+    """Write a verified framework archive into a game folder, never outside it or over saves."""
+    source = FRAMEWORKS[name]
+    root = os.path.realpath(target)
+    found, total, count = False, 0, 0
+    try:
+        with archive_members(archive, source['asset']) as entries:
+            for entry, is_folder, executable, open_entry in entries:
+                entry = entry.removeprefix('./').rstrip('/')
+                if entry in ('', '.'):
+                    continue
+                parts = entry.split('/')
+                require(not set(parts) & {'', '.', '..'} and entry.isprintable() and '\\' not in entry,
+                        f'Unsafe path in the archive: {entry!r}')
+                require(parts[0] not in ARCHIVE_PROTECTED, f'The archive would replace protected data: {entry}')
+                count += 1
+                require(count <= 20000, 'The archive holds unexpectedly many files.')
+                path = target.joinpath(*parts)
+                folder_path = path if is_folder else path.parent
+                folder_path.mkdir(parents=True, exist_ok=True)
+                require(os.path.realpath(folder_path) == os.path.join(root, *parts[:len(parts) - (not is_folder)]),
+                        f'The archive path goes through a link: {entry}')
+                if is_folder:
+                    continue
+                found = found or entry == source['marker']
+                path.unlink(missing_ok=True)
+                with open_entry() as data, path.open('xb') as out:
+                    while block := data.read(1 << 20):
+                        total += len(block)
+                        require(total <= 1 << 30, 'The archive is unexpectedly large.')
+                        out.write(block)
+                path.chmod(0o700 if executable or path.suffix in ('.so', '.sh') else 0o600)
+    except (zipfile.BadZipFile, tarfile.TarError, EOFError) as error:
+        raise ValueError(f'The framework archive is damaged: {error}') from None
+    require(found, 'The archive does not look like this framework. Nothing was switched.')
+
+
+def framework_record():
+    """'none', 'oxide' or 'carbon' plus the saved release, for the selected server."""
+    by_hand = 'A framework was added by hand. The manager cannot change or update it safely.'
+    with folder(GAME.name) as fd:
+        try:
+            record = json.loads(small_text(FRAMEWORK_RECORD, fd))
+        except FileNotFoundError:
+            # A server from an earlier release. Framework folders there can only have been put in by hand.
+            if {'oxide', 'carbon'} & set(os.listdir(fd)) or os.path.lexists(GAME / FRAMEWORKS['oxide']['marker']):
+                raise AddedByHand(by_hand) from None
+            return dict(name='none')
+    require(isinstance(record, dict) and record.get('name') in ('none', *FRAMEWORKS), 'Unreadable framework record.')
+    # Kept plugin folders are normal on a server recorded as vanilla. A framework's own program is not.
+    if record['name'] == 'none' and any(os.path.lexists(GAME / item['marker']) for item in FRAMEWORKS.values()):
+        raise AddedByHand(by_hand)
+    return record
+
+
+def installed_framework():
+    record = framework_record()
+    require(not record.get('installing'), f'A framework installation did not finish. Run {command()} framework.')
+    return record['name']
+
+
+def framework_label():
+    try:
+        record = framework_record()
+    except FileNotFoundError:
+        return 'none (vanilla)'
+    except AddedByHand:
+        return 'added by hand, not managed'
+    if record['name'] == 'none':
+        return 'none (vanilla)'
+    return f'{FRAMEWORKS[record["name"]]["title"]} {printable(record.get("version", ""))[:40]}'.strip()
+
+
+def write_record(game, record):
+    write_file(game / FRAMEWORK_RECORD, json.dumps(record).encode(), 0o600)
+
+
+def disable_carbon_updates(game):
+    """Carbon otherwise replaces itself and its hooks from the internet at each start, unverified."""
+    path = game / 'carbon/config.json'
+    require(not path.parent.is_symlink() and not path.is_symlink(), 'Unexpected link in the Carbon folder.')
+    path.parent.mkdir(exist_ok=True)
+    try:
+        config = json.loads(path.read_text(encoding='utf-8-sig')) if path.exists() else {}
+        updates = dict(config.get('SelfUpdating') or {}, Enabled=False, HookUpdates=False)
+        if config.get('SelfUpdating') != updates:
+            write_file(path, json.dumps(dict(config, SelfUpdating=updates), indent=2).encode(), 0o600)
+    except (AttributeError, TypeError, UnicodeError, ValueError):
+        raise ValueError(f'{path} cannot be read, so Carbon\'s self-update cannot be switched off. '
+                         'Correct or move that file.') from None
+
+
+def framework_environment():
+    """What the game process needs for the installed framework. Refuses to start a half-present one."""
+    try:
+        name = installed_framework()
+    except AddedByHand:
+        return {}  # Started as it was before the manager knew about frameworks.
+    if name == 'none':
+        return {}
+    require((GAME / FRAMEWORKS[name]['marker']).is_file(),
+            f'{FRAMEWORKS[name]["title"]} files are missing, perhaps after a repair by SteamCMD. '
+            f'Run {command()} framework {name}.')
+    if name == 'oxide':
+        return {}
+    loader = GAME / 'libdoorstop.so'
+    require(loader.is_file() and not loader.is_symlink(), f'Carbon\'s loader is missing. Run {command()} framework carbon.')
+    disable_carbon_updates(GAME)
+    # The same settings as Carbon's own carbon/tools/environment.sh, which is not run.
+    return dict(DOORSTOP_ENABLED='1', DOORSTOP_TARGET_ASSEMBLY=str(GAME / FRAMEWORKS['carbon']['marker']),
+                LD_PRELOAD=str(loader), LD_LIBRARY_PATH=f'{GAME}:{GAME}/RustDedicated_Data/Plugins/x86_64')
+
+
+def add_framework(game, release, archive):
+    """Install a downloaded and verified framework into a game folder."""
+    extract_framework(archive, game, release['name'])
+    archive.unlink()
+    if release['name'] == 'carbon':
+        require((game / 'libdoorstop.so').is_file(), 'The archive does not hold Carbon\'s loader. Nothing was switched.')
+        disable_carbon_updates(game)
+    write_record(game, release)
+
+
+def plugin_items(game):
+    """Relative paths of the plugins, settings and data that belong to the owner."""
+    items = []
+    for top in PLUGIN_FOLDERS:
+        path = game / top
+        if not os.path.lexists(path):
+            continue
+        # A link or file in place of the folder is listed as it is and never looked into.
+        if top in NOT_OWNED and path.is_dir() and not path.is_symlink():
+            try:
+                items += [f'{top}/{child}' for child in sorted(os.listdir(path)) if child not in NOT_OWNED[top]]
+                continue
+            except PermissionError:
+                pass
+        items.append(top)
+    return items
+
+
+def live_extensions(game):
+    """Extensions the owner added beside Oxide's own files."""
+    managed = game / MANAGED
+    if managed.parent.is_symlink() or managed.is_symlink():
+        return []
+    return sorted(managed.glob('Oxide.Ext.*.dll'))
+
+
+def recorded_items(expected):
+    """The same list, from the manifest saved with a backup. Anything else is refused."""
+    require(isinstance(expected, dict) and set(expected) <= set(PLUGIN_FOLDERS), 'Unexpected plugin backup.')
+    items = []
+    for top, content in expected.items():
+        if top in NOT_OWNED:
+            require(isinstance(content, dict) and not set(content) & (NOT_OWNED[top] | {'', '.', '..'})
+                    and not any('/' in child for child in content), 'Unexpected plugin backup.')
+            items += [f'{top}/{child}' for child in sorted(content)]
+        else:
+            items.append(top)
+    return items
+
+
+def plain_manifest(path, skipped):
+    """Like manifest, but links, special and unreadable files are left out and listed in `skipped`."""
+    try:
+        mode = os.lstat(path).st_mode
+        if stat.S_ISDIR(mode):
+            found = {}
+            for name in sorted(os.listdir(path)):
+                content = plain_manifest(path / name, skipped)
+                if content is not None:
+                    found[name] = content
+            return found
+        if stat.S_ISREG(mode):
+            with path.open('rb') as stream:
+                return hashlib.file_digest(stream, 'sha256').hexdigest()
+    except PermissionError:
+        pass
+    skipped.append(path)
+    return None
+
+
+def holds(found, expected):
+    """Everything expected is there and unchanged. A framework may have added its own files beside it."""
+    if isinstance(expected, dict):
+        return isinstance(found, dict) and all(name in found and holds(found[name], item)
+                                               for name, item in expected.items())
+    return found == expected
+
+
+def copy_plain(source, target, expected):
+    """Write the files of a plain_manifest, never through a link at the destination."""
+    if isinstance(expected, dict):
+        require(not target.is_symlink() and (target.is_dir() or not os.path.lexists(target)),
+                f'{target} should be an ordinary folder.')
+        target.mkdir(parents=True, exist_ok=True)
+        for name, content in expected.items():
+            copy_plain(source / name, target / name, content)
+    else:
+        require(target.is_symlink() or not target.is_dir(), f'{target} is a folder where a file is expected.')
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.unlink(missing_ok=True)
+        shutil.copy2(source, target, follow_symlinks=False)
+
+
+def copy_items(source, target, items):
+    """Verified copies of plugin items from one game or backup folder into another.
+
+    A link or special file is reported and left out. It is never followed, and it never stops a backup.
+    """
+    for item in items:
+        first, last = source / item, target / item
+        require(not first.parent.is_symlink() and not last.parent.is_symlink(), 'Plugin files may not be links.')
+        skipped = []
+        expected = plain_manifest(first, skipped)
+        if item in PLUGIN_FOLDERS and expected is not None and not isinstance(expected, dict):
+            skipped.append(first)
+            expected = None
+        for path in skipped:
+            print(f'WARNING: not copied, because it is a link, a special file or unreadable: {path}')
+        if expected is None:
+            continue
+        copy_plain(first, last, expected)
+        require(holds(plain_manifest(last, []), expected) and plain_manifest(first, []) == expected,
+                'A plugin file copy failed its check.')
+
+
+def carry_plugins(candidate, wanted):
+    """Take the owner's plugin files and extensions into a new game folder."""
+    kept = GAME / EXTENSIONS
+    folder_is_plain = kept.is_dir() and not kept.is_symlink()
+    copy_items(GAME, candidate, [item for item in plugin_items(GAME) if item != EXTENSIONS or not folder_is_plain])
+    found = {name: kept for name in sorted(os.listdir(kept))} if folder_is_plain else {}
+    found.update((path.name, path.parent) for path in live_extensions(GAME))
+    target = candidate / (MANAGED if wanted == 'oxide' else EXTENSIONS)
+    for name, parent in found.items():
+        # The new release's own file wins.
+        if wanted == 'oxide' and os.path.lexists(target / name):
+            continue
+        copy_items(parent, target, [name])
+        if wanted == 'oxide' and os.path.lexists(target / name):
+            print(f'Carried your extension {name}. Check that it supports the new build.')
+
+
+def save_plugins(snapshot):
+    """Add the plugins, their settings and data to an unfinished backup. True if there are any."""
+    items, extensions = plugin_items(GAME), live_extensions(GAME)
+    if not items and not extensions:
+        return False
+    size = sum(path.stat().st_size for path in extensions if path.is_file() and not path.is_symlink())
+    for item in items:
+        path = GAME / item
+        if path.is_symlink():
+            continue
+        if path.is_file():
+            size += path.stat().st_size
+        for root, _, names in os.walk(path):
+            size += sum(info.st_size for info in (os.lstat(os.path.join(root, name)) for name in names)
+                        if stat.S_ISREG(info.st_mode))
+    require(shutil.disk_usage(snapshot).free > size + 1024**3, 'Insufficient free space.')
+    data = snapshot / 'plugins.d'
+    copy_items(GAME, data, items)
+    copy_items(GAME / MANAGED, data / EXTENSIONS, [path.name for path in extensions])
+    if not data.is_dir():
+        return False
+    (snapshot / 'plugins.json').write_text(json.dumps(
+        dict(framework=known(lambda: framework_record()['name']), files=manifest(data))))
+    return True
+
+
+def verify_plugins(snapshot):
+    """The plugin part of a backup: the framework it was made with and its manifest, or None."""
+    data, record = snapshot / 'plugins.d', snapshot / 'plugins.json'
+    if not os.path.lexists(data) and not os.path.lexists(record):
+        return None
+    require(not record.is_symlink(), 'Unexpected link.')
+    saved = json.loads(record.read_text())
+    require(isinstance(saved, dict) and saved.get('framework') in (None, 'none', *FRAMEWORKS),
+            'Unexpected plugin backup.')
+    recorded_items(saved.get('files'))
+    require(manifest(data) == saved['files'], 'Snapshot failed verification.')
+    return saved
+
+
+def plugin_moves(snapshot, files, work, current, keep):
+    """The renames that make the plugin files match a backup, staged and checked before any is done.
+
+    The current files are moved into `work`, not deleted. Those of the framework `keep` stay.
+    """
+    stays = {keep, EXTENSIONS if keep == 'oxide' else None}
+    items = [item for item in recorded_items(files) if item.split('/')[0] not in stays]
+    staged = work / 'plugins-new'
+    copy_items(snapshot / 'plugins.d', staged, items)
+    incoming = []
+    for item in items:
+        if item == EXTENSIONS and current == 'oxide':
+            incoming += [(staged / item / name, GAME / MANAGED / name) for name in sorted(os.listdir(staged / item))]
+        else:
+            incoming.append((staged / item, GAME / item))
+    # Links stay where the owner put them.
+    outgoing = [item for item in plugin_items(GAME)
+                if item.split('/')[0] not in stays and not (GAME / item).is_symlink()]
+    if EXTENSIONS not in stays:
+        outgoing += [f'{MANAGED}/{path.name}' for path in live_extensions(GAME)]
+    leaving = {GAME / item for item in outgoing}
+    for _, destination in incoming:
+        for parent in list(destination.relative_to(GAME).parents)[:-1]:
+            path = GAME / parent
+            require(not path.is_symlink() and (path.is_dir() or not os.path.lexists(path) or path in leaving),
+                    f'{path} is a link or a file. Move it aside first. Nothing was changed.')
+        require(destination in leaving or not os.path.lexists(destination),
+                f'{destination} is a link or is in the way. Move it aside first. Nothing was changed.')
+    return [(GAME / item, work / 'plugins-previous' / item) for item in outgoing] + incoming
+
+
+def move_all(moves):
+    """Do every rename, or put back the ones already done."""
+    done = []
+    try:
+        for source, destination in moves:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            source.rename(destination)
+            done.append((source, destination))
+    except BaseException:
+        for source, destination in reversed(done):
+            destination.rename(source)
+        raise
+
+
+def choose_framework():
+    current = framework_label()
+    print('Installed:', current)
+    print('oxide and carbon are plugin frameworks. vanilla removes them. Plugins and their data are kept.')
+    return ask('Install oxide, carbon or vanilla (Enter to cancel): ').lower()
+
+
+# Plugins of the installed framework. A disabled plugin is moved beside the plugin folder, never deleted.
+
+
+def plugin_folder():
+    name = installed_framework()
+    require(name != 'none', f'No plugin framework is installed. Run {command()} framework.')
+    base = GAME / name
+    for path in (base, base / 'plugins', base / 'plugins-disabled'):
+        require(not path.is_symlink() and (path.is_dir() or not os.path.lexists(path)), f'Unexpected {path}.')
+    return name, base
+
+
+def plugin_inventory():
+    name, base = plugin_folder()
+    settings = base / ('configs' if name == 'carbon' else 'config')
+
+    def listed(path):
+        try:
+            return sorted(os.listdir(path))
+        except FileNotFoundError:
+            return []
+
+    data = listed(base / 'data')
+    rows = []
+    for state, part in (('on', 'plugins'), ('off', 'plugins-disabled')):
+        for file in listed(base / part):
+            stem, suffix = os.path.splitext(file)
+            if suffix in PLUGIN_SUFFIXES:
+                rows.append([printable(stem), state, os.path.isfile(settings / (stem + '.json')),
+                             any(entry == stem or os.path.splitext(entry)[0] == stem for entry in data)])
+    return name, str(base), rows
+
+
+def show_plugins(inventory):
+    name, base, rows = inventory
+    print(f'Framework: {FRAMEWORKS[name]["title"]}. Plugins are the files in {base}/plugins.')
+    if not rows:
+        print('No plugins found.')
+        return
+    print(f'{"Plugin":<34}{"State":<7}{"Settings":<10}Data')
+    for stem, state, has_settings, has_data in rows:
+        print(f'{stem[:33]:<34}{state:<7}{"yes" if has_settings else "no":<10}{"yes" if has_data else "no"}')
+
+
+def move_plugin(identity, action, plugin):
+    _, base = plugin_folder()
+    source, target = (base / 'plugins', base / 'plugins-disabled')[::1 if action == 'disable' else -1]
+    files = [plugin + suffix for suffix in PLUGIN_SUFFIXES if os.path.lexists(source / (plugin + suffix))]
+    require(files, f'No plugin named {plugin} to {action}. Run {command()} plugins.')
+    for file in files:
+        require((source / file).is_file() and not (source / file).is_symlink(), 'Unexpected plugin file.')
+        require(not os.path.lexists(target / file), f'{target / file} already exists. Nothing was changed.')
+    backup(identity)
+    target.mkdir(exist_ok=True)
+    for file in files:
+        os.rename(source / file, target / file)
+
+
+def migration_files():
+    """(file in the other framework, place in the installed one) for everything not already there."""
+    name, base = plugin_folder()
+    other = next(framework for framework in FRAMEWORKS if framework != name)
+    old = GAME / other
+    require(old.is_dir() and not old.is_symlink(), f'There is no {other} folder to copy from.')
+    pairs = list(zip(MIGRATED_FOLDERS[other], MIGRATED_FOLDERS[name]))
+    pairs.append(('plugins-disabled', 'plugins-disabled'))
+    found, skipped, taken = [], 0, set()
+    for state in ('plugins', 'plugins-disabled'):
+        if (base / state).is_dir():
+            taken |= {stem for stem, suffix in map(os.path.splitext, os.listdir(base / state))
+                      if suffix in PLUGIN_SUFFIXES}
+    for first, second in pairs:
+        if not os.path.lexists(old / first):
+            continue
+        manifest(old / first)  # Refuses links and special files.
+        for path in sorted((old / first).rglob('*')):
+            if path.is_dir():
+                continue
+            destination = base / second / path.relative_to(old / first)
+            # A plugin already there, on or off, stays as the owner left it.
+            plugin = (second.startswith('plugins') and path.parent == old / first
+                      and path.suffix in PLUGIN_SUFFIXES)
+            if os.path.lexists(destination) or plugin and path.stem in taken:
+                skipped += 1
+            else:
+                if plugin:
+                    taken.add(path.stem)
+                found.append((path, destination))
+    return other, found, skipped
+
+
+def migration_summary():
+    other, found, skipped = migration_files()
+    return other, installed_framework(), len(found), skipped
+
+
+def migrate_plugins(identity):
+    _, found, _ = migration_files()
+    backup(identity)
+    base = plugin_folder()[1]
+    for source, destination in found:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        require(os.path.realpath(destination.parent).startswith(os.path.realpath(base) + os.sep),
+                'The destination goes through a link.')
+        with source.open('rb') as data, destination.open('xb') as out:
+            shutil.copyfileobj(data, out)
+    return len(found)
+
+
+@contextlib.contextmanager
+def stopped_server():
+    """Hold every lock on the selected, stopped server."""
+    require((HOME / 'configured').is_file(), 'Incomplete installation.')
+    require_stopped()
+    with exclusive(NAME):
+        require_stopped()
+        with game_lock():
+            yield
+
+
+def plugins_command(args):
+    c = read_settings(SETTINGS)
+    identity = c['identity']
+    if not args:
+        return show_plugins(as_account(plugin_inventory))
+    action = args[0]
+    require(action in ('disable', 'enable', 'migrate') and len(args) == (1 if action == 'migrate' else 2),
+            'Usage: plugins | plugins disable NAME | plugins enable NAME | plugins migrate')
+    with stopped_server():
+        if action == 'migrate':
+            other, name, count, skipped = as_account(migration_summary)
+            print(f'Copies plugins, settings, data and language files from {other} to {name}.')
+            print(f'{count} files to copy, {skipped} already there and left alone. The {other} folder is not changed.')
+            print('Not every plugin or data file works with both. Permissions and data are not guaranteed to carry over.')
+            if not count:
+                return
+            confirm(f'MIGRATE {identity}')
+            print('Copied', as_account(lambda: migrate_plugins(identity)), 'files.')
+            return
+        plugin = args[1].removesuffix('.cs').removesuffix('.cszip')
+        require(re.fullmatch(PLUGIN_NAME, plugin), 'Give the plugin name shown by plugins.')
+        print(f'{action.title()} {plugin}. Its settings and data stay where they are.')
+        if action == 'enable':
+            say('DANGER', PLUGIN_WARNING, 'danger')
+        confirm(f'{action.upper()} {plugin}')
+        as_account(lambda: move_plugin(identity, action, plugin))
+        print(f'{plugin} is now {"off" if action == "disable" else "on"}.')
+
+
+def map_stem(url):
+    return urllib.parse.unquote(os.path.splitext(os.path.basename(urllib.parse.urlsplit(url).path))[0])
+
+
+def map_digest(url):
+    """Download the map once to show that the link serves a file. The game downloads it again itself."""
+    digest, first = hashlib.sha256(), bytearray()
+
+    def consume(block):
+        if not first:
+            first.extend(block[:1])
+        digest.update(block)
+
+    size = read_url(url, 1 << 30, consume)
+    require(size >= 1024, 'The map file is implausibly small.')
+    require(first != b'<', 'The link returned a web page instead of a map. Use a direct download link.')
+    return digest.hexdigest()
+
+
+def map_command(args):
+    c = read_settings(SETTINGS)
+    with stopped_server():
+        current = c.get('mapurl')
+        print('Current map:', current or f'procedural, seed {c["seed"]}, size {c["worldsize"]}')
+        url = args[0] if args else ask('Direct https link to a .map file, the word procedural, or Enter to cancel: ')
+        if not url:
+            return
+        updated = dict(c)
+        if url == 'procedural':
+            require(current, 'The server already uses a procedural map.')
+            del updated['mapurl']
+        else:
+            require(len(url) <= 500 and re.fullmatch(MAP_URL, url),
+                    'Use a direct https link to a .map file, without spaces or quotes.')
+            expected = ask('SHA-256 from the map author, or Enter to skip: ').lower()
+            print('Downloading the map once to check it.', flush=True)
+            digest = as_account(lambda: map_digest(url))
+            require(not expected or expected == digest, 'The map does not match that SHA-256. Nothing was changed.')
+            print('Map downloaded. SHA-256', digest)
+            print('The server and every player download this link again, so keep it online and unchanged.')
+            print('Maps built for the RustEdit extension need it, and this installer does not provide it.')
+            updated['mapurl'] = url
+        print('A different map starts a new world. The current saves are kept and a checked backup is made first.')
+        confirm(f'MAP {c["identity"]}')
+        final_backup(c['identity'])
+        if os.path.lexists(SETTINGS.parent / 'wipe.json'):
+            print(f'The wipe schedule was approved for the old map. Set it up again with {command()} wipes.')
+        previous = SETTINGS.with_name('settings-' + secrets.token_hex(8) + '.json')
+        write_file(previous, SETTINGS.read_bytes(), 0o600)
+        write_file(SETTINGS, json.dumps(updated).encode(), 0o644)
+    print(f'Saved. Previous settings: {previous}. Run {command()} start and check the map before inviting players.')
 
 
 def cleanup(identity):
@@ -1784,6 +2548,9 @@ def cleanup(identity):
             size, made = tree_size(fd), datetime.fromtimestamp(os.fstat(fd).st_mtime)
         total += size
         note = '  unfinished update' if name.startswith('.version-') else ''
+        mods = [mod for mod in ('oxide', 'carbon') if os.path.isdir(HOME / name / 'game' / mod)]
+        if mods:
+            note += f'  holds {" and ".join(mods)} plugin data'
         print(f'{HOME / name}  {size_text(size)}  from {made:%Y-%m-%d %H:%M}{note}')
     print(f'{len(names)} copies, {size_text(total)}. Each is an earlier installation, saves included.')
     print('The copy used by rollback, previous, and your backups are kept. Deletion cannot be undone.')
@@ -1918,8 +2685,13 @@ def occurrence(plan, day):
     return (day - first).days % plan['days'] == 0
 
 
+def plan_world(c):
+    """What a wipe schedule was approved for."""
+    return [c[k] for k in ('identity', 'seed', 'worldsize', 'branch')] + ([c['mapurl']] if c.get('mapurl') else [])
+
+
 def clock(plan, c):
-    require(plan['server'] == [c[k] for k in ('identity', 'seed', 'worldsize', 'branch')] and
+    require(plan['server'] == plan_world(c) and
             plan['scope'] in ('map', 'blueprints', 'both') and
             type(plan['days']) is int and 0 <= plan['days'] <= 365 and
             type(plan['restart']) is bool and type(plan['enabled']) is bool and
@@ -1978,7 +2750,7 @@ def wipe_menu(c):
             print(f'Unknown time zone {zone!r}. Type it exactly as area/city, such as Europe/London, or UTC.')
         plan = dict(days=days, first=first, time=at, zone=zone,
                     scope=input('map, blueprints or both: '), restart=opt_in('Restart if running before maintenance?'),
-                    enabled=True, last='', server=[c[k] for k in ('identity', 'seed', 'worldsize', 'branch')])
+                    enabled=True, last='', server=plan_world(c))
         require(0 <= (date.fromisoformat(plan['first']) - clock(plan, c).date()).days <= 365,
                 'Select a date from today through the next year.')
     elif choice != 'resume' or not plan:
@@ -2360,7 +3132,7 @@ def final_backup(identity):
 
         # server.cfg alone holds only the generated password, which setup can make again.
         data = [name for _, _, files in os.walk(live, onerror=unreadable) for name in files if name != 'server.cfg']
-        return backup(identity) if data else None
+        return backup(identity) if data or plugin_items(GAME) or live_extensions(GAME) else None
 
     return as_account(work)
 
@@ -2422,6 +3194,8 @@ def data_to_keep():
 
     items = [(('game',), 'server', 'world'), ((), 'backups', 'backups')]
     items += [(('game',), name, f'addons/{name}') for name in ADDONS]
+    items += [(('game', *MANAGED.split('/')), path.name, f'addons/managed-extensions/{path.name}')
+              for path in live_extensions(GAME)]
     # Older copies of the world that updates, rollbacks, restores and wipes left behind.
     items.append((('previous', 'game'), 'server', 'earlier-worlds/previous'))
     for name in entries():
@@ -2433,7 +3207,8 @@ def data_to_keep():
         if re.fullmatch(r'\.wipe-[a-z0-9_]{8}', name):
             items.append((('game', name), 'identity', f'earlier-worlds/{name[1:]}'))
         elif re.fullmatch(r'\.restore-[a-z0-9_]{8}', name):
-            items += [(('game', name), part, f'earlier-worlds/{name[1:]}-{part}') for part in ('new', 'previous')]
+            items += [(('game', name), part, f'earlier-worlds/{name[1:]}-{part}')
+                      for part in ('new', 'previous', 'plugins-previous')]
     return items
 
 
@@ -2844,7 +3619,9 @@ def clone(new):
     if entry:
         print(f'An earlier copy to {new} did not finish. This continues it.')
         settings, with_world = entry['settings'], entry['world']
-        require(all(valid(k, settings[k]) for k in FIELDS), 'Unreadable unfinished-operation note.')
+        framework, with_plugins = entry.get('framework'), entry.get('plugins', False)
+        require(all(valid(k, settings[k]) for k in FIELDS) and valid_map(settings)
+                and framework in (None, *FRAMEWORKS), 'Unreadable unfinished-operation note.')
     else:
         require_new_name(new)
         original = read_settings(SETTINGS)
@@ -2853,8 +3630,20 @@ def clone(new):
         hostname = ask(f'Name players see [{original["hostname"]}] ') or original['hostname']
         require(valid('hostname', hostname), 'Invalid server name. Nothing was changed.')
         settings = dict(original, identity=new, hostname=hostname, launch=False, **free_ports(new))
-    if with_world:
+        framework = known(installed_framework)
+        if framework is None:
+            print(f'The framework of {source} is not managed or unfinished, so no plugins are copied.')
+        framework = None if framework == 'none' else framework
+        if framework and ask(f'Also install {FRAMEWORKS[framework]["title"]} and copy the plugins, their settings '
+                             'and data? [y/N] ').lower() != 'y':
+            framework = None
+        with_plugins = bool(framework)
+    if with_world or with_plugins:
         require_stopped()
+    release = None
+    if framework:
+        release = as_account(lambda: framework_release(framework))
+        show_release(release)
     select(new)
     conflicts(settings)
     print(f'New server {new}: save folder {new}, game port {settings["port"]}, query port {settings["queryport"]}.')
@@ -2866,14 +3655,15 @@ def clone(new):
         confirm(f'CLONE {new}')
         if not entry:
             snapshot = None
-            if with_world:
+            if with_world or with_plugins:
                 select(source)
                 require_stopped()
                 with game_lock():
                     snapshot = final_backup(original['identity'])
-                require(snapshot, f'{source} has no world to copy yet. Run the command again and answer No.')
+                require(snapshot, f'{source} has nothing to copy yet. Run the command again and answer No.')
             entry = dict(op='clone', name=new, source=source, settings=settings, world=with_world,
-                         snapshot=snapshot, from_identity=original['identity'])
+                         snapshot=snapshot, from_identity=original['identity'], framework=framework,
+                         plugins=with_plugins)
             if snapshot:
                 # Retention on the source keeps this snapshot until the copy is finished or removed.
                 write_file(pin_path(source, snapshot), b'', 0o644)
@@ -2886,10 +3676,17 @@ def clone(new):
                         f'The earlier download left data behind. Remove the partial server with: '
                         f'sudo rustctl --instance {new} uninstall')
                 as_account(lambda: download(settings))
+            if release and known(installed_framework) != framework:
+                as_account(lambda: add_clone_framework(release))
             if entry['world']:
                 copy_world(entry, settings)
                 # A later resume has nothing left to copy.
-                note(dict(entry, world=False))
+                entry = dict(entry, world=False)
+                note(entry)
+            if entry.get('plugins'):
+                copy_plugins(entry)
+                entry = dict(entry, plugins=False)
+                note(entry)
         launchers()
         unpin(entry)
         forget(new)
@@ -2914,6 +3711,56 @@ def create_server(settings, templates):
     HOME.chmod(0o700)
     write_file(SETTINGS, json.dumps(settings).encode(), 0o644)
     run('systemctl', 'daemon-reload')
+
+
+def add_clone_framework(release):
+    # Recorded first, so an interrupted installation is redone and the server is not started half-modded.
+    write_record(GAME, dict(release, installing=True))
+    archive = HOME / 'framework.download'
+    archive.unlink(missing_ok=True)
+    fetch_framework(release, archive)
+    add_framework(GAME, release, archive)
+
+
+def copy_plugins(entry):
+    """Copy the plugin files of the recorded backup into the new server."""
+    snapshot = entry['snapshot']
+    require(re.fullmatch(SNAPSHOT, snapshot), 'Unreadable unfinished-operation note.')
+    account = pwd.getpwnam(ACCOUNT)
+    owner = (account.pw_uid, account.pw_gid) if os.getuid() == 0 else None
+    stage = '.clone-' + secrets.token_hex(4)
+    handles = []
+    try:
+        handles.append(open_dir(layout(entry['source'])['HOME']))
+        for part in ('backups', snapshot):
+            handles.append(open_dir(part, handles[-1]))
+        saved = handles[-1]
+        if 'plugins.json' not in os.listdir(saved):
+            return
+        expected = json.loads(small_file(saved, 'plugins.json'))['files']
+        recorded_items(expected)
+        with folder(GAME.name) as game:
+            handles.append(make_dir(game, stage, owner))
+        transfer_plugins(saved, handles[-1], expected, owner)
+    finally:
+        for fd in handles:
+            os.close(fd)
+
+    def place():
+        data, items = GAME / stage / 'plugins.d', recorded_items(expected)
+        framework = installed_framework()
+        if framework == 'oxide' and EXTENSIONS in items:
+            items.remove(EXTENSIONS)
+            copy_items(data / EXTENSIONS, GAME / MANAGED,
+                       [name for name in sorted(os.listdir(data / EXTENSIONS))
+                        if not os.path.lexists(GAME / MANAGED / name)])
+        copy_items(data, GAME, items)
+        shutil.rmtree(GAME / stage)
+        if framework == 'carbon':
+            disable_carbon_updates(GAME)
+
+    as_account(place)
+    print('Plugins, their settings and data copied and checked.')
 
 
 def copy_world(entry, settings):
@@ -2987,8 +3834,8 @@ def archive(destination):
     print('Checked archive:', target / name)
     if (target / name).stat().st_mode & 0o077:
         print('Warning: this disk does not enforce private permissions. Protect the disk itself.')
-    if any(os.path.lexists(GAME / mod) for mod in ADDONS):
-        print('Plugin or mod folders are not part of this archive.')
+    if os.path.isdir(target / name / 'plugins.d'):
+        print('Plugins, their settings and data are included. Framework program files are not.')
     if NAME == 'default' and others():
         print('This server stays installed: the others use its shared manager.')
     elif ask('Also uninstall this server now? [y/N] ').lower() == 'y':
@@ -3281,6 +4128,20 @@ def checks():
         return 'PASS', 'No newer build was seen at the last check.', ''
 
     add('Updates', update_state)
+
+    def framework():
+        try:
+            name = installed_framework()
+        except ValueError:
+            return 'WARN', 'A framework is present that the manager did not finish installing or did not install.', \
+                f'Run {command()} framework to reinstall it, or remove files you added by hand.'
+        if name == 'none':
+            return 'PASS', 'No plugin framework. The server is vanilla.', ''
+        if not (GAME / FRAMEWORKS[name]['marker']).is_file():
+            return 'FAIL', 'Framework files are missing.', f'Stop the server and run {command()} framework {name}.'
+        return 'PASS', 'The plugin framework files are present. Plugins are not checked.', ''
+
+    add('Framework', framework)
     return found
 
 
@@ -3337,6 +4198,10 @@ def report_lines():
     fact('Wipe timer', lambda: 'on' if timer_on(WIPE_UNIT + '.timer')[0] else 'off')
     fact('Installed build', installed_build)
 
+    fact('Framework', lambda: framework_record()['name'])
+    if c:
+        lines.append(f'Custom map: {"yes" if c.get("mapurl") else "no"}')
+
     def addons():
         with folder(GAME.name) as fd:
             return ', '.join(sorted(set(ADDONS) & set(os.listdir(fd)))) or 'none'
@@ -3379,7 +4244,8 @@ REDRAWS = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[ABDEFGHJKdfsu]|[78])')
 # rustctl waits for exactly these lines.
 CONFIRMATIONS = ('Saving complete', 'Server startup complete')
 # Text a player controls must not be taken apart, or it could pose as one of those lines.
-PLAYER_TEXT = re.compile(r'\[|7656119[0-9]{10}')
+# A lone "[" or an empty "[]", as in a JSON reply, is not player text.
+PLAYER_TEXT = re.compile(r'\[(?!\])(?=[^\S\n]*\S)|7656119[0-9]{10}')
 # The status bar the game keeps repainting. It has no line end, so it would be glued to the next message.
 STATUS = re.compile(r' ?\[\d{1,2}:\d{2}\] \[\d+/\d+\] .{0,200}?\d+fps \d+gc (?:\d+[dhms])+ +[\d,]+ ents, '
                     r'\d+ slprs +\S+/s in, \S+/s out *')
@@ -3440,9 +4306,12 @@ def world_saves(world):
     try:
         with os.scandir(world) as entries:
             for entry in entries:
-                if entry.name.endswith('.sav') and entry.is_file(follow_symlinks=False):
-                    info = entry.stat(follow_symlinks=False)
-                    found[entry.name] = (info.st_ino, info.st_mtime_ns, info.st_size)
+                try:
+                    if entry.name.endswith('.sav') and entry.is_file(follow_symlinks=False):
+                        info = entry.stat(follow_symlinks=False)
+                        found[entry.name] = (info.st_ino, info.st_mtime_ns, info.st_size)
+                except OSError:
+                    pass  # One file that vanished, as an autosave renames it, hides no other.
     except OSError:
         pass  # Without the folder no save can be confirmed, and the server is left running.
     return found
@@ -3465,7 +4334,10 @@ class Supervisor:
             self.partial = b''
         for piece in pieces:
             text = piece.decode('utf-8', 'replace')
-            for part in [text] if PLAYER_TEXT.search(printable(text)) else REDRAWS.split(text):
+            parts = REDRAWS.split(text)
+            if PLAYER_TEXT.search('\n'.join(printable(part) for part in parts)):
+                parts = [text]
+            for part in parts:
                 line = STATUS.sub('', printable(part)).rstrip()
                 if self.secret:
                     line = line.replace(self.secret, '***')
@@ -3990,6 +4862,9 @@ def main(*argv):
     if action in MODERATION:
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         return moderate(action, args)
+    if action == 'plugins' or (action == 'map' and len(args) <= 1):
+        require(os.getuid() == 0, 'Run sudo rustctl ' + action)
+        return plugins_command(args) if action == 'plugins' else map_command(args)
     if not args and action == 'network':
         require(os.getuid() == 0, 'Run sudo rustctl network')
         return network(c)
@@ -4052,7 +4927,7 @@ def offline(c, action, args, approved=False):
             print('The game or another management operation still holds this installation. Nothing was changed.', file=sys.stderr)
             sys.exit(75)
         if action in ('admins', 'wipe', 'remove', 'admin', 'backup', 'restore', 'verify', 'update', 'rollback',
-                      'cleanup'):
+                      'cleanup', 'framework'):
             require((HOME / 'configured').is_file(), 'Incomplete installation.')
         if action == 'serve' and not args:
             os.chdir(GAME)
@@ -4062,6 +4937,11 @@ def offline(c, action, args, approved=False):
         elif action in ('update', 'rollback') and not args:
             screen(action.upper(), danger=action == 'rollback', art=WORKBENCH)
             update(c, rollback=action == 'rollback')
+        elif action == 'framework' and len(args) <= 1:
+            screen('PLUGIN FRAMEWORK', art=WORKBENCH)
+            choice = args[0].lower() if args else choose_framework()
+            if choice:
+                update(c, switch=choice)
         elif action == 'check' and not args:
             check_build(c)
         elif action in ('backup', 'scheduled') and not args:
@@ -4095,6 +4975,7 @@ def offline(c, action, args, approved=False):
             sys.exit('Usage: rustctl [--instance NAME] instances|start|stop|restart|status|logs|update|rollback|'
                      'backup|retention|resume-pruning|verify ID|restore ID|export ID DIRECTORY|import FOLDER|admin ROLE ID|'
                      'cleanup|doctor|network|support-report [DIRECTORY]|rename NAME|clone NAME|archive DIRECTORY|'
+                     'framework [oxide|carbon|vanilla]|plugins [disable NAME|enable NAME|migrate]|map [LINK|procedural]|'
                      'uninstall|players|say TEXT|kick ID|ban ID|unban ID|console COMMAND|appearance|about|help|handbook')
 
 
