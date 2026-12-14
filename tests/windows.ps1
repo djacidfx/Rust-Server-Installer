@@ -2877,6 +2877,9 @@ Write-Host 'Frozen server and monitor checks passed.'
         Invoke-AutoUpdate $root 'manager' 6>$null 3>$null
         $log = Get-Content -Raw -LiteralPath (Join-Path $root 'auto-update.log')
         Require ($log.Contains('closed while it was starting') -and -not $world.Undone -and -not (Read-AutoUpdate $root).PSObject.Properties['Failed']) "Closed during a real start: $log"
+        # Rollback refuses after such a close until confirm, so the message has to name both.
+        Reject { Assert-CleanStop $root }
+        Require ($log.Contains('run confirm, then rollback')) "Wrong way back named: $log"
         $world.CloseCode = 0
         # The same when a later run finishes the job.
         $world.Process = $null; $world.Line = ''

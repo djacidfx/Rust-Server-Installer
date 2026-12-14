@@ -177,7 +177,7 @@ function Restart-AfterUpdate([string]$Root,[string]$Said) {
 # Closing the new version is not a fault of the release: nothing is rolled back or marked as failed.
 function Skip-ClosedUpdate([string]$Root) {
     Clear-UpdatePending $Root
-    Write-UpdateLog $Root 'The new version was closed while it was starting. It stays installed and stopped, unchecked. Start it, or use rollback.'
+    Write-UpdateLog $Root 'The new version was closed while it was starting. It stays installed and stopped, unchecked. Start it. To go back instead, run confirm, then rollback.'
     Send-Notice $Root 'update-failed'
 }
 
