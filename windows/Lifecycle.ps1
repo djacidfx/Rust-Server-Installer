@@ -77,10 +77,11 @@ function Backup-ServerLog([string]$Path,[int]$Keep = 5) {
 # Writes the backup, keeps the old log and launches. Returns the running process.
 function Start-Launch([bool]$Unverified,[bool]$SkipBackup) {
     if ($c.BackupBeforeStart -eq $true -and -not $SkipBackup) {
-        New-IdentityBackup $InstallRoot $identityDir
+        $made = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+        New-IdentityBackup $InstallRoot $identityDir $made
         # Get-Member rather than indexing, because settings arrive as an object.
         $keep = if ($c.PSObject.Properties['BackupKeep']) { $c.BackupKeep } else { 0 }
-        if ($keep -and -not $Unverified) { Remove-OldSnapshots (Join-Path $InstallRoot 'backups') $keep }
+        if ($keep -and -not $Unverified) { Remove-OldSnapshots (Join-Path $InstallRoot 'backups') $keep $made }
     }
     # Keeping old logs is a convenience; it never stops a start.
     try { Backup-ServerLog $logFile } catch { Write-Warning "The previous log was not kept: $($_.Exception.Message)" }

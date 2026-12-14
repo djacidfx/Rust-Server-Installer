@@ -568,36 +568,29 @@ function New-IdentityBackup([string]$Root,[string]$Source,[string]$Name = (Get-D
     else { Write-Host 'This server has no plugin files, so the backup holds none.' }
 }
 
-# When a backup was made. Names are local time, which repeats or steps back, so the time its file list was
-# written decides. Where that is far from the name, the file was copied later and the name is what is left.
-function Get-SnapshotTime([string]$Folder,[string]$Name) {
-    $named = [datetime]::MinValue
-    if ([datetime]::TryParseExact($Name,'yyyyMMdd-HHmmss-fff',[cultureinfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$named)) {
-        $named = $named.ToUniversalTime()
-    }
-    $list = Join-Path (Join-Path $Folder $Name) 'manifest.json'
-    if (Test-Path -LiteralPath $list -PathType Leaf) {
-        $written = (Get-Item -LiteralPath $list -Force).LastWriteTimeUtc
-        if ([Math]::Abs(($written - $named).TotalDays) -lt 1) { return $written }
-    }
-    return $named
-}
-
-# Runs only after a new backup. Damaged and unfinished copies are reported and kept.
-function Remove-OldSnapshots([string]$Folder,[int]$Keep) {
+# Runs only after a new backup, named by New, which is never removed. Damaged and unfinished copies are kept.
+# Another backup goes only when enough are newer by both the name and the file list's time: copying changes
+# file times, and local time repeats or steps back.
+function Remove-OldSnapshots([string]$Folder,[int]$Keep,[string]$New) {
     if ($Keep -eq 0) { return }
     Require ($Keep -ge 3) 'Retention keeps at least three backups.'
     Assert-Private $Folder
-    $verified = 0
-    foreach ($item in (Get-ChildItem -LiteralPath $Folder -Directory | Sort-Object { Get-SnapshotTime $Folder $_.Name },Name -Descending)) {
+    $sound = @(foreach ($item in (Get-ChildItem -LiteralPath $Folder -Directory | Sort-Object Name -Descending)) {
         if ($item.Name -match '\.partial\z') { Write-Warning "Unfinished backup kept: $($item.Name)" }
-        if ($item.Name -cnotmatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z') { continue }
+        if ($item.Name -cnotmatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z' -or $item.Name -ceq $New) { continue }
         try { $null = Test-Snapshot $Folder $item.Name }
         catch { Write-Warning "Backup $($item.Name) did not verify and was kept."; continue }
-        $verified++
-        if ($verified -le $Keep) { continue }
-        Remove-Item -LiteralPath $item.FullName -Recurse -Force
-        Write-Host "Removed old backup $($item.Name)"
+        [pscustomobject]@{Name=$item.Name; Path=$item.FullName
+            Written=(Get-Item -LiteralPath (Join-Path $item.FullName 'manifest.json') -Force).LastWriteTimeUtc}
+    })
+    $old = @(foreach ($backup in $sound) {
+        $newer = @($sound | Where-Object { $_.Name -cgt $backup.Name -and $_.Written -gt $backup.Written }).Count
+        if ($New) { $newer++ }
+        if ($newer -ge $Keep) { $backup }
+    })
+    foreach ($backup in $old) {
+        Remove-Item -LiteralPath $backup.Path -Recurse -Force
+        Write-Host "Removed old backup $($backup.Name)"
     }
 }
 

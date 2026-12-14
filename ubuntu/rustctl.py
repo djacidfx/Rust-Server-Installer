@@ -1421,24 +1421,21 @@ def checked_copy(src, dest, expected):
 
 
 def snapshot_order(name, backups=None):
-    """Sort key for when a snapshot was made. `backups` is its parent folder, or an open handle on it.
-
-    A name only counts seconds and ends in random characters, so the time the file list was written decides.
-    Where that is far from the date in the name, the file was copied later and the name is what is left to go by.
-    """
-    try:
-        named = time.mktime(time.strptime(name[:15], '%Y%m%d-%H%M%S'))
-    except (ValueError, OverflowError):
-        named = 0.0
+    """(date in the name, time the file list was written). `backups` is the folder, or an open handle on it."""
     path = f'{name}/manifest.json'
     try:
         if isinstance(backups, int):
-            written = os.stat(path, dir_fd=backups, follow_symlinks=False).st_mtime
+            written = os.stat(path, dir_fd=backups, follow_symlinks=False).st_mtime_ns
         else:
-            written = os.lstat((backups or BACKUPS) / path).st_mtime
+            written = os.lstat((backups or BACKUPS) / path).st_mtime_ns
     except OSError:
-        written = named
-    return (written if abs(written - named) < 86400 else named, name)
+        written = 0
+    return name[:15], written
+
+
+def surely_newer(one, other):
+    """Both records must say so. Copying changes file times and a clock set back changes names."""
+    return one[0] >= other[0] and one[1] > other[1]
 
 
 def backup(identity, prune=False):
@@ -1542,8 +1539,8 @@ def apply_retention(identity, newest, clean=None):
     if not (ended_cleanly() if clean is None else clean):
         print('Retention skipped, nothing removed:', pruning_paused())
         return
-    kept = 1
-    for item in sorted(BACKUPS.iterdir(), key=lambda p: snapshot_order(p.name), reverse=True):
+    sound = {}
+    for item in sorted(BACKUPS.iterdir(), key=lambda p: p.name, reverse=True):
         if item.name == newest:
             continue
         if not re.fullmatch(SNAPSHOT, item.name):
@@ -1559,16 +1556,18 @@ def apply_retention(identity, newest, clean=None):
         except Exception:
             print('Retention kept damaged or unverifiable snapshot', item.name)
             continue
-        if kept < keep:
-            kept += 1
+        sound[item.name] = snapshot_order(item.name)
+    for name, made in sound.items():
+        # The backup just made counts as one of those kept, whatever the clock says.
+        if 1 + sum(surely_newer(other, made) for other in sound.values()) < keep:
             continue
         try:
-            doomed = BACKUPS / ('.pruning-' + item.name)
-            item.rename(doomed)
+            doomed = BACKUPS / ('.pruning-' + name)
+            (BACKUPS / name).rename(doomed)
             shutil.rmtree(doomed)
-            print('Retention removed verified snapshot', item.name)
+            print('Retention removed verified snapshot', name)
         except OSError as error:
-            print('Retention could not remove', item.name, error)
+            print('Retention could not remove', name, error)
 
 
 def set_retention(c):
@@ -1805,6 +1804,10 @@ def import_snapshot(identity, folder, owner):
         else:
             handles.append(open_dir(BACKUPS.name, handles[1]))
         transfer(handles[0], handles[2], name, identity, None, owner)
+        # Its file list is new, which would make an old backup look like the latest one.
+        with contextlib.suppress(ValueError, OverflowError):
+            named = time.mktime(time.strptime(name[:15], '%Y%m%d-%H%M%S'))
+            os.utime(f'{name}/manifest.json', (named, named), dir_fd=handles[2], follow_symlinks=False)
     finally:
         for fd in handles:
             os.close(fd)
@@ -4317,14 +4320,19 @@ def offer_to_delete(kept, identity, snapshot):
         except ValueError as error:
             print(error)
     backups = kept / 'backups'
-    if not snapshot and backups.is_dir():
-        snapshot = max((n for n in os.listdir(backups) if re.fullmatch(SNAPSHOT, n)),
-                       key=lambda n: snapshot_order(n, backups), default=None)
-    if snapshot:
+    latest = [snapshot] if snapshot else []
+    if not latest and backups.is_dir():
+        made = {n: snapshot_order(n, backups) for n in os.listdir(backups) if re.fullmatch(SNAPSHOT, n)}
+        # Where names and file times disagree, every backup that could be the latest is copied.
+        latest = sorted(n for n, one in made.items() if not any(surely_newer(other, one) for other in made.values()))
+    if latest:
         print(SECRET_WARNING)
-        copy_snapshot(backups, snapshot, target, identity)
-        print('Checked copy saved:', target / snapshot)
-        print('Only this latest copy of the world is saved. Older backups and earlier worlds will be gone.')
+        for name in latest:
+            copy_snapshot(backups, name, target, identity)
+            print('Checked copy saved:', target / name)
+        print('Only this latest copy of the world is saved. Older backups and earlier worlds will be gone.'
+              if len(latest) == 1 else
+              'It is not certain which of these is the latest, so all are saved. Other backups will be gone.')
     else:
         # server.cfg alone holds only a generated password.
         require(not any(name != 'server.cfg' for part in ('world', 'earlier-worlds')
