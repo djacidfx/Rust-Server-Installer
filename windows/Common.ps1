@@ -568,13 +568,28 @@ function New-IdentityBackup([string]$Root,[string]$Source,[string]$Name = (Get-D
     else { Write-Host 'This server has no plugin files, so the backup holds none.' }
 }
 
+# When a backup was made. Names are local time, which repeats or steps back, so the time its file list was
+# written decides. Where that is far from the name, the file was copied later and the name is what is left.
+function Get-SnapshotTime([string]$Folder,[string]$Name) {
+    $named = [datetime]::MinValue
+    if ([datetime]::TryParseExact($Name,'yyyyMMdd-HHmmss-fff',[cultureinfo]::InvariantCulture,[Globalization.DateTimeStyles]::None,[ref]$named)) {
+        $named = $named.ToUniversalTime()
+    }
+    $list = Join-Path (Join-Path $Folder $Name) 'manifest.json'
+    if (Test-Path -LiteralPath $list -PathType Leaf) {
+        $written = (Get-Item -LiteralPath $list -Force).LastWriteTimeUtc
+        if ([Math]::Abs(($written - $named).TotalDays) -lt 1) { return $written }
+    }
+    return $named
+}
+
 # Runs only after a new backup. Damaged and unfinished copies are reported and kept.
 function Remove-OldSnapshots([string]$Folder,[int]$Keep) {
     if ($Keep -eq 0) { return }
     Require ($Keep -ge 3) 'Retention keeps at least three backups.'
     Assert-Private $Folder
     $verified = 0
-    foreach ($item in (Get-ChildItem -LiteralPath $Folder -Directory | Sort-Object Name -Descending)) {
+    foreach ($item in (Get-ChildItem -LiteralPath $Folder -Directory | Sort-Object { Get-SnapshotTime $Folder $_.Name },Name -Descending)) {
         if ($item.Name -match '\.partial\z') { Write-Warning "Unfinished backup kept: $($item.Name)" }
         if ($item.Name -cnotmatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z') { continue }
         try { $null = Test-Snapshot $Folder $item.Name }
@@ -647,6 +662,8 @@ function Import-Snapshot([string]$Root,[string]$Identity,[string]$Source) {
     if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
     Assert-Private $folder
     Copy-Snapshot $item.FullName (Join-Path $folder $name) $expected
+    # The copy keeps the export's file times; retention must count it as made now.
+    (Get-Item -LiteralPath (Join-Path (Join-Path $folder $name) 'manifest.json') -Force).LastWriteTimeUtc = [datetime]::UtcNow
     Write-Host "Imported backup $name. Use restore to apply it."
     if (@(Get-SnapshotModNames (Join-Path $folder $name)).Count) {
         Write-Warning "It holds plugin files, which run with your Windows account's access. Restore them only from a source you trust."

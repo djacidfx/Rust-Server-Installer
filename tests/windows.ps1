@@ -721,6 +721,17 @@ Write-Host 'Management launcher tests passed.'
         Remove-OldSnapshots $backups 3 3>$null
         Require (Test-Path -LiteralPath "$backups/$imported") 'Retention removed the import.'
         Remove-Item -LiteralPath "$backups/$imported" -Recurse -Force
+        # Local time can repeat or step back, so creation decides which backups are the newest.
+        Get-ChildItem -LiteralPath $backups -Directory | Where-Object Name -Match '^[0-9]{8}-' | Remove-Item -Recurse -Force
+        $made = @(foreach ($minutes in 0,0,0,-30) {
+            $stamp = (Get-Date).AddMinutes($minutes).ToString('yyyyMMdd-HHmmss-fff')
+            New-IdentityBackup $one "$one/game/server/rustserver" $stamp 6>$null
+            Start-Sleep -Milliseconds 30
+            $stamp
+        })
+        Remove-OldSnapshots $backups 3 6>$null
+        Require (-not (Test-Path -LiteralPath "$backups/$($made[0])")) 'The oldest backup stayed.'
+        foreach ($name in $made[1..3]) { Require (Test-Path -LiteralPath "$backups/$name") "Removed the newer backup $name" }
         # The other PowerShell edition may have written the same manifest in another order and with escapes.
         $stored = Get-Content -Raw -LiteralPath "$export/manifest.json" | ConvertFrom-Json
         $reordered = [ordered]@{}

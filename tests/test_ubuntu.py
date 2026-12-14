@@ -18,6 +18,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 import urllib.error
@@ -682,6 +683,29 @@ echo "Success! App '258550' fully installed."
                                                    names[-1], newest, future]))
         self.assertTrue((r.BACKUPS / '.partial-20250101-000000-00000000').is_dir())
         self.assertIn('damaged or unverifiable snapshot ' + damaged, self.output.getvalue())
+
+    def test_backups_made_within_one_second_are_ordered_by_creation(self):
+        r.select('second')
+        now = datetime.datetime.now()  # Not formatted with strftime, which this class fakes.
+        prefix = f'{now.year}{now.month:02}{now.day:02}-{now.hour:02}{now.minute:02}{now.second:02}-'
+        made = [prefix + end for end in ('ffffffff', 'aaaaaaaa', 'bbbbbbbb', '00000000')]
+        with patch.object(r.time, 'strftime', return_value=prefix), \
+                patch.object(r.secrets, 'token_hex', side_effect=[name[-8:] for name in made]):
+            for name in made[:3]:
+                r.backup('second')
+                time.sleep(0.02)
+            self.assertEqual([n for n in r.snapshot_names() if n in made], made[:3])
+            self.keep('3')
+            r.backup('second', prune=True)
+        self.assertEqual(self.snapshots(), sorted(made[1:]))
+        self.assertEqual(r.snapshot_names(), made[1:])
+
+    def test_a_copied_snapshot_is_ordered_by_its_name(self):
+        r.select('second')
+        old = '20200101-000000-00000000'
+        shutil.copytree(r.BACKUPS / self.snapshots()[0], r.BACKUPS / old)
+        os.utime(r.BACKUPS / old / 'manifest.json')  # Imported or moved today.
+        self.assertEqual(r.snapshot_names()[0], old)
 
     def test_newest_survives_a_clock_set_back(self):
         r.select('second')

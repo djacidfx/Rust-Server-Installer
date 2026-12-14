@@ -556,12 +556,7 @@ def dashboard(c):
         return f'{max(after - before, 0) / 5e6 / (os.cpu_count() or 1):.0f}%'
 
     def last_backup():
-        try:
-            with folder(BACKUPS.name) as fd, os.scandir(fd) as entries:
-                names = sorted(entry.name for entry in entries
-                               if re.fullmatch(SNAPSHOT, entry.name) and entry.is_dir(follow_symlinks=False))
-        except FileNotFoundError:
-            return 'none'
+        names = snapshot_names()
         if not names:
             return 'none'
         day, at = names[-1].split('-')[:2]
@@ -1131,7 +1126,7 @@ def snapshot_list():
         print('No snapshots yet.')
         return
     require(not BACKUPS.is_symlink(), 'Unexpected backup path.')
-    for item in sorted(BACKUPS.iterdir(), reverse=True):
+    for item in sorted(BACKUPS.iterdir(), key=lambda p: snapshot_order(p.name), reverse=True):
         if re.fullmatch(SNAPSHOT, item.name) and not item.is_symlink():
             print(item.name, sum(p.stat().st_size for p in item.rglob('*')
                                  if not p.is_symlink() and p.is_file()), 'bytes.',
@@ -1425,6 +1420,27 @@ def checked_copy(src, dest, expected):
     require(manifest(dest) == expected == manifest(src), 'Copy verification failed.')
 
 
+def snapshot_order(name, backups=None):
+    """Sort key for when a snapshot was made. `backups` is its parent folder, or an open handle on it.
+
+    A name only counts seconds and ends in random characters, so the time the file list was written decides.
+    Where that is far from the date in the name, the file was copied later and the name is what is left to go by.
+    """
+    try:
+        named = time.mktime(time.strptime(name[:15], '%Y%m%d-%H%M%S'))
+    except (ValueError, OverflowError):
+        named = 0.0
+    path = f'{name}/manifest.json'
+    try:
+        if isinstance(backups, int):
+            written = os.stat(path, dir_fd=backups, follow_symlinks=False).st_mtime
+        else:
+            written = os.lstat((backups or BACKUPS) / path).st_mtime
+    except OSError:
+        written = named
+    return (written if abs(written - named) < 86400 else named, name)
+
+
 def backup(identity, prune=False):
     src = GAME / 'server' / identity
     expected = manifest(src)
@@ -1527,7 +1543,7 @@ def apply_retention(identity, newest, clean=None):
         print('Retention skipped, nothing removed:', pruning_paused())
         return
     kept = 1
-    for item in sorted(BACKUPS.iterdir(), key=lambda p: p.name, reverse=True):
+    for item in sorted(BACKUPS.iterdir(), key=lambda p: snapshot_order(p.name), reverse=True):
         if item.name == newest:
             continue
         if not re.fullmatch(SNAPSHOT, item.name):
@@ -4302,7 +4318,8 @@ def offer_to_delete(kept, identity, snapshot):
             print(error)
     backups = kept / 'backups'
     if not snapshot and backups.is_dir():
-        snapshot = max((n for n in os.listdir(backups) if re.fullmatch(SNAPSHOT, n)), default=None)
+        snapshot = max((n for n in os.listdir(backups) if re.fullmatch(SNAPSHOT, n)),
+                       key=lambda n: snapshot_order(n, backups), default=None)
     if snapshot:
         print(SECRET_WARNING)
         copy_snapshot(backups, snapshot, target, identity)
@@ -4834,8 +4851,9 @@ def network(c):
 def snapshot_names():
     try:
         with folder(BACKUPS.name) as fd, os.scandir(fd) as entries:
-            return sorted(entry.name for entry in entries
-                          if re.fullmatch(SNAPSHOT, entry.name) and entry.is_dir(follow_symlinks=False))
+            return sorted((entry.name for entry in entries
+                           if re.fullmatch(SNAPSHOT, entry.name) and entry.is_dir(follow_symlinks=False)),
+                          key=lambda name: snapshot_order(name, fd))
     except FileNotFoundError:
         return []
 
