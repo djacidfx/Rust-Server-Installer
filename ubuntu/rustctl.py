@@ -58,7 +58,7 @@ FIRST_UNITS = ('rust-dedicated.service', 'rust-offline-backup.service', 'rust-of
 # Everything else found directly in a server folder is kept by uninstall, not deleted.
 PROGRAM_ENTRIES = {'game', 'previous', 'configured', 'install.log', 'unclean-run', 'update-check.json', '.lock',
                    '.steam', '.local', '.cache', '.config', 'Steam', '.bashrc', '.profile', '.bash_logout', 'backup-failed',
-                   'restart-backup'}
+                   'restart-backup', 'backup-due'}
 ADDONS = ('oxide', 'carbon', 'HarmonyMods', 'HarmonyConfig', 'kept-extensions')
 # These change which servers exist, so they name their target and may remove it.
 MANAGE = ('uninstall', 'rename', 'clone', 'archive')
@@ -490,7 +490,8 @@ def dashboard_row(label, value, role=None):
     """One status line. On a terminal a long value wraps under its own column, not under the label."""
     lines = [value]
     if sys.stdout.isatty():
-        lines = textwrap.wrap(value, max(20, shutil.get_terminal_size().columns - 20)) or ['']
+        lines = textwrap.wrap(value, max(20, shutil.get_terminal_size().columns - 20),
+                              break_on_hyphens=False) or ['']
     for number, line in enumerate(lines):
         print(f'  {"" if number else label:<17}{paint(line, role)}')
 
@@ -1025,7 +1026,7 @@ def menu(c):
         if refresh:
             # The status summary would push the result of the last action off the screen.
             if ran and sys.stdin.isatty() and sys.stdout.isatty():
-                with contextlib.suppress(EOFError):
+                with contextlib.suppress(EOFError, KeyboardInterrupt):
                     input('Press Enter to return to the menu. ')
             ran = False
             print(PRODUCT, '|', GAME)
@@ -1368,24 +1369,36 @@ def automatic_restart():
         return False
 
 
-def restart_backup(identity):
-    """The backup before an automatic restart. A server that keeps failing must not fill the disk with copies:
-    none is made while one from the last hour exists, or when less than 20 GiB would stay free."""
+def launch_backup(identity):
+    """The backup before a start. None only when an automatic restart may do without one."""
+    # Written before the attempt and removed only after it works, so that a retry after a failure cannot skip it.
+    due = HOME / 'backup-due'
+    if automatic_restart() and not due.exists() and restart_backup_skipped(identity):
+        return None
+    due.touch()
+    name = backup(identity)
+    due.unlink()
+    with contextlib.suppress(OSError):
+        (HOME / 'restart-backup').write_text(name + '\n')
+    return name
+
+
+def restart_backup_skipped(identity):
+    """A server that keeps failing must not fill the disk with copies, so an automatic restart makes none
+    while one from before a start in the last hour exists, or when less than 20 GiB would stay free."""
     record = HOME / 'restart-backup'
     with contextlib.suppress(OSError, ValueError):
         earlier = small_text(record).strip()
         if (re.fullmatch(SNAPSHOT, earlier) and (BACKUPS / earlier / 'manifest.json').is_file()
                 and 0 <= time.time() - record.stat().st_mtime < RESTART_BACKUP_SECONDS):
             print('No new backup before this restart:', earlier, 'was made less than an hour ago.')
-            return None
+            return True
     live = GAME / 'server' / identity
     size = sum(path.stat().st_size for path in live.rglob('*') if path.is_file())
-    if shutil.disk_usage(HOME).free < size + (20 << 30):
+    if shutil.disk_usage(HOME).free < size + plugin_size(live_extensions(GAME), plugin_items(GAME)) + (20 << 30):
         print('No backup before this restart: less than 20 GiB would stay free.')
-        return None
-    name = backup(identity)
-    record.write_text(name + '\n')
-    return name
+        return True
+    return False
 
 
 def serve(c, lock):
@@ -1403,7 +1416,7 @@ def serve(c, lock):
     try:
         newest = None
         if SETTINGS.with_name('backup-before-start').exists():
-            newest = restart_backup(c['identity']) if automatic_restart() else backup(c['identity'])
+            newest = launch_backup(c['identity'])
     except Exception:
         # Only root may send messages. The service's stop step reads this and does.
         with contextlib.suppress(OSError):
@@ -2403,11 +2416,7 @@ def carry_plugins(candidate, wanted):
             print(f'Carried your extension {name}. Check that it supports the new build.')
 
 
-def save_plugins(snapshot):
-    """Add the plugins, their settings and data to an unfinished backup. True if there are any."""
-    items, extensions = plugin_items(GAME), live_extensions(GAME)
-    if not items and not extensions:
-        return False
+def plugin_size(extensions, items):
     size = sum(path.stat().st_size for path in extensions if path.is_file() and not path.is_symlink())
     for item in items:
         path = GAME / item
@@ -2418,7 +2427,15 @@ def save_plugins(snapshot):
         for root, _, names in os.walk(path):
             size += sum(info.st_size for info in (os.lstat(os.path.join(root, name)) for name in names)
                         if stat.S_ISREG(info.st_mode))
-    require(shutil.disk_usage(snapshot).free > size + 1024**3, 'Insufficient free space.')
+    return size
+
+
+def save_plugins(snapshot):
+    """Add the plugins, their settings and data to an unfinished backup. True if there are any."""
+    items, extensions = plugin_items(GAME), live_extensions(GAME)
+    if not items and not extensions:
+        return False
+    require(shutil.disk_usage(snapshot).free > plugin_size(extensions, items) + 1024**3, 'Insufficient free space.')
     data = snapshot / 'plugins.d'
     copy_items(GAME, data, items)
     copy_items(GAME / MANAGED, data / EXTENSIONS, [path.name for path in extensions])
@@ -6578,7 +6595,7 @@ def control(action, c):
             run('systemctl', 'enable', '--now', BACKUP_UNIT + '.timer')
         if sys.stdin.isatty() and opt_in('Would you like to configure automatic server wipes?'):
             wipe_menu(c)
-        print('Manual start is the default. Crash retries are limited to three starts per ten minutes.')
+        print('Manual start is the default. Crash retries are limited to three restarts in ten minutes.')
         if opt_in('Start automatically at boot?'):
             run('systemctl', 'enable', UNIT)
         if c['ip'] != '127.0.0.1' and shutil.which('ufw') and 'Status: active' in run(
@@ -6624,6 +6641,7 @@ def main(*argv):
     else:
         select('default')
     action, args = (argv[0], tuple(argv[1:])) if argv else ('', ())
+    action = 'map' if action in ('maps', 'seeds') else action
     if os.getuid() == 0:
         refuse_unfinished(action)
         if changes_server(action, args):
@@ -6684,7 +6702,6 @@ def main(*argv):
     if action in ('history', 'auto-update'):
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         return (history_command if action == 'history' else auto_update_command)(args)
-    action = 'map' if action in ('maps', 'seeds') else action
     if action in ('plugins', 'map', 'config', 'presets'):
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         handlers = dict(plugins=plugins_command, map=map_command, config=config_command, presets=presets_command)

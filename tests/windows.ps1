@@ -2585,6 +2585,22 @@ Write-Host 'Uninstall, rename, clone, archive, doctor and support report checks 
 }
 Write-Host 'Menu leaving check passed.'
 
+# With a person at the console each result and each help text is held, and every action shows its path.
+& {
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    function Show-Banner {}
+    function Test-UiHold { $true }
+    $names = @(Get-MenuItems | ForEach-Object Name)
+    $replies = [Collections.Queue]::new()
+    foreach ($entry in @('?','','?1','',[string](1 + $names.IndexOf('Help')),'','')) { $replies.Enqueue($entry) }
+    function Read-Host { param($Prompt) $replies.Dequeue() }
+    $said = Show-Management 'Example' 'unused' 6>&1 | Out-String
+    Require ($replies.Count -eq 0) "Results were not held ($($replies.Count) replies unused)."
+    Require ($said.Contains('Main menu > Help')) 'The menu path is missing.'
+    Require ($said.Contains("$($names[-1]):") -or $said.Contains("] $($names[-1])")) 'Help did not list every entry.'
+}
+Write-Host 'Menu holding check passed.'
+
 & {
     . "$PSScriptRoot/../windows/Theme.ps1"
     $text = 'Crash restart is on but nothing is watching. Restart the server, or turn crash-restart off and on.'

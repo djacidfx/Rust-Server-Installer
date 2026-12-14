@@ -981,6 +981,31 @@ echo "Success! App '258550' fully installed."
         self.launch()
         self.assertEqual(len(self.snapshots()), before + 3)
 
+    def test_a_failed_backup_is_not_skipped_by_the_retry(self):
+        r.SETTINGS.with_name('backup-before-start').touch()
+        before = len(self.snapshots())
+        full = patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=0))
+        for automatic in (False, True, True):
+            with patch.object(r, 'automatic_restart', return_value=automatic), full, \
+                    self.assertRaisesRegex(ValueError, 'Insufficient free space'):
+                self.launch()
+        self.assertEqual(len(self.snapshots()), before)
+        with patch.object(r, 'automatic_restart', return_value=True):
+            self.launch()
+        self.assertEqual(len(self.snapshots()), before + 1)
+        self.assertFalse((r.HOME / 'backup-due').exists())
+
+    def test_the_services_allow_three_restarts_and_maps_means_map(self):
+        for unit in ('rust-dedicated.service', 'rust-dedicated@.service'):
+            self.assertIn('\nStartLimitBurst=4\n', (ROOT / 'ubuntu' / unit).read_text())
+        for name in ('maps', 'seeds'):
+            with patch.object(r.os, 'getuid', return_value=0), patch.object(r, 'refuse_unfinished'), \
+                    patch.object(r, 'changes_server', return_value=False) as changes, \
+                    patch.object(r, 'map_command') as command:
+                r.main(name, 'list')
+            changes.assert_called_once_with('map', ('list',))
+            command.assert_called_once_with(('list',))
+
     def test_automatic_restart_is_read_from_systemd(self):
         for shown, expected in (({'NRestarts': '2'}, True), ({'NRestarts': '0'}, False), ({}, False)):
             with patch.object(r, 'properties', return_value=shown):
