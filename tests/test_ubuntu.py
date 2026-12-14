@@ -956,8 +956,8 @@ class TerminalInterface(unittest.TestCase):
 
     def test_wait_status_is_elapsed_time_only(self):
         status = r.wait_status(65.9)
-        self.assertTrue(status.startswith('1 min 05 s elapsed.'))
-        self.assertNotIn('%', status)
+        self.assertEqual(status, '[INFO] SteamCMD is working: 1 min 05 s elapsed')
+        self.assertLess(len(r.wait_status(7200)), 80)
 
     def test_dashboard_reads_the_installation_or_says_unknown(self):
         config = {'hostname': 'Test', 'identity': 'rustserver', 'seed': '1', 'worldsize': '3000',

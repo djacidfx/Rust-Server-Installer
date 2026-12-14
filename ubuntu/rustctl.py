@@ -146,20 +146,22 @@ def quip():
 
 
 def wait_status(seconds):
-    return (f'{int(seconds) // 60} min {int(seconds) % 60:02} s elapsed. '
-            'SteamCMD reports no usable percentage until it finishes.')
+    # Short enough to be rewritten in place on an 80-column terminal.
+    return f'[INFO] SteamCMD is working: {int(seconds) // 60} min {int(seconds) % 60:02} s elapsed'
 
 
 @contextlib.contextmanager
 def download_progress():
     # SteamCMD reserves disk space up front, so only elapsed time is a truthful sign of life.
     done = threading.Event()
+    if not ui_plain():
+        print('SteamCMD gives no usable percentage until it finishes.', flush=True)
 
     def watch():
         started, shown = time.monotonic(), False
         while not done.wait(3):
             shown = True
-            print(f'\r[INFO] SteamCMD is working: {wait_status(time.monotonic() - started)}', end='', flush=True)
+            print('\r' + wait_status(time.monotonic() - started), end='', flush=True)
         if shown:
             print()
 
