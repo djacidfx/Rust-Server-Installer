@@ -63,7 +63,7 @@ Facepunch [currently lists](https://wiki.facepunch.com/rust/Creating-a-server) 1
 ## Known issues in 2.0.0-rc.1
 
 - **Ubuntu: a reboot, shutdown or `systemctl stop` does not save the world.** You can lose the play since the last automatic save, up to about a minute. Run `sudo rustctl stop` first.
-- **Windows: switching or removing a framework leaves plugins behind.** `framework` does not carry plugins, settings or data to the new installation, and its confirmation does not say so. The old copy stays in `previous` only until a later update or switch sets it aside, and `cleanup` then deletes it. Copy `game\oxide` or `game\carbon` (and `game\HarmonyMods`, if you use it) somewhere safe first. `HarmonyMods` is not carried by `update` either.
+- **Windows: switching or removing a framework leaves plugins behind.** `framework` does not carry plugins, settings or data to the new installation, and its confirmation does not say so. The old copy stays in `previous` only until a later update or switch sets it aside, and `cleanup` then deletes it. Copy `game\oxide` or `game\carbon` (and `game\HarmonyMods` and `game\HarmonyConfig`, if you use them) somewhere safe first. `HarmonyMods` and `HarmonyConfig` are not carried by `update` either.
 - **Windows: Carbon updates itself.** Carbon's own updater is left switched on, so a server start can replace Carbon's files with downloads that no checksum has checked.
 
 All three are changed in the development version, which is not released.

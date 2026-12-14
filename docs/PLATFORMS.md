@@ -63,4 +63,4 @@ Linux Rust servers, Ubuntu included, run Oxide/uMod and Carbon. "Not automated" 
 - A Unity TLS certificate message can appear in the Ubuntu server log. No certificate checks were disabled.
 - There is no uninstall command. The platform guides give the manual steps.
 - Existing batch installations are not imported. See [Migration](MIGRATION.md).
-- Downloads are checked against recorded SHA-256 values where the publisher offers no signature.
+- Downloads by the installer are checked against recorded SHA-256 values where the publisher offers no signature; Carbon’s own self-updates in rc.1 are not checked.

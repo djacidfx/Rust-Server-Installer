@@ -30,7 +30,7 @@ A rewrite of the 2023 batch installer into a guided installer and server manager
 
 - The unverified extension file shipped with the 2023 installer is not used or distributed.
 - Passwords are generated locally and never placed on a command line. Remote console is not offered.
-- Downloads are verified before use; existing folders are never overwritten by setup.
+- Downloads by the installer are verified before use (Carbon’s own self-updates in rc.1 are not); existing folders are never overwritten by setup.
 
 ### Known issues
 
