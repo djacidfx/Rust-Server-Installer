@@ -995,6 +995,18 @@ echo "Success! App '258550' fully installed."
         self.assertEqual(len(self.snapshots()), before + 1)
         self.assertFalse((r.HOME / 'backup-due').exists())
 
+    def test_a_refused_start_still_owes_its_backup(self):
+        r.SETTINGS.with_name('backup-before-start').touch()
+        before = len(self.snapshots())
+        with patch.object(r, 'automatic_restart', return_value=False), \
+                patch.object(r, 'check_credentials', side_effect=ValueError('bad mode')), \
+                self.assertRaisesRegex(ValueError, 'bad mode'):
+            self.launch()
+        with patch.object(r, 'automatic_restart', return_value=True), \
+                patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=5 << 30)):
+            self.launch()
+        self.assertEqual(len(self.snapshots()), before + 1)
+
     def test_the_services_allow_three_restarts_and_maps_means_map(self):
         for unit in ('rust-dedicated.service', 'rust-dedicated@.service'):
             self.assertIn('\nStartLimitBurst=4\n', (ROOT / 'ubuntu' / unit).read_text())

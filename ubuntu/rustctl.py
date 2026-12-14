@@ -1402,6 +1402,9 @@ def restart_backup_skipped(identity):
 
 
 def serve(c, lock):
+    # A start someone asked for, or a boot, owes a backup even if it is refused before reaching it.
+    if SETTINGS.with_name('backup-before-start').exists() and not automatic_restart():
+        (HOME / 'backup-due').touch()
     require((HOME / 'configured').is_file(), 'Incomplete installation.')
     conflicts(c)
     cfg = GAME / 'server' / c['identity'] / 'cfg' / 'server.cfg'

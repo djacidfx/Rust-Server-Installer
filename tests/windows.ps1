@@ -2591,13 +2591,16 @@ Write-Host 'Menu leaving check passed.'
     function Show-Banner {}
     function Test-UiHold { $true }
     $names = @(Get-MenuItems | ForEach-Object Name)
+    $items = @(Get-MenuItems)
+    $shown = @(Get-MenuSelection $items 'beginner' '')
+    $hidden = $items[@(0..($items.Count-1) | Where-Object { $_ -notin $shown })[0]].Name
     $replies = [Collections.Queue]::new()
     foreach ($entry in @('?','','?1','',[string](1 + $names.IndexOf('Help')),'','')) { $replies.Enqueue($entry) }
     function Read-Host { param($Prompt) $replies.Dequeue() }
     $said = Show-Management 'Example' 'unused' 6>&1 | Out-String
     Require ($replies.Count -eq 0) "Results were not held ($($replies.Count) replies unused)."
     Require ($said.Contains('Main menu > Help')) 'The menu path is missing.'
-    Require ($said.Contains("$($names[-1]):") -or $said.Contains("] $($names[-1])")) 'Help did not list every entry.'
+    Require ($said.Contains("] ${hidden}: ")) "Help did not list the hidden entry $hidden."
 }
 Write-Host 'Menu holding check passed.'
 
