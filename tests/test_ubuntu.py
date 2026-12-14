@@ -2298,13 +2298,17 @@ echo "Success! App '258550' fully installed."
 # A stand-in game, speaking on its terminal the way the real one was seen to.
 GAME = r"""
 import ctypes, json, os, signal, sys, time
-mode = sys.argv[1]
+mode, world = sys.argv[1], sys.argv[2]
+def save():
+    with open(os.path.join(world, 'proceduralmap.3500.1337.291.sav'), 'a') as out:
+        out.write('world')
 def say(text):
     sys.stdout.write('\x1b[2K\x1b[38;5;3m' + text + '\x1b[0m\r\n')
     sys.stdout.flush()
 def on_interrupt(*_):
     say('Interrupted')
     if mode == 'save-on-interrupt':
+        save()
         say('Saving complete')
     os.kill(os.getpid(), signal.SIGKILL)
 if mode != 'default-interrupt':
@@ -2326,6 +2330,8 @@ while True:
         say(json.dumps([{'SteamID': '76561198000000009', 'DisplayName': 'Bad\x1b]0;x\x07\nName', 'Ping': 40,
                          'ConnectedSeconds': 125, 'Address': '203.0.113.5:1'}]))
     elif line == 'server.save' and mode != 'never-saves':
+        if mode != 'only-says-saved':  # As a chat message could.
+            save()
         say('Saving complete')
     elif line == 'quit':
         os.kill(os.getpid(), signal.SIGKILL)
@@ -2341,7 +2347,8 @@ sys.path.insert(0, sys.argv[1])
 import rustctl as r
 from pathlib import Path
 r.SOCKET, r.CONSOLE_USERS, r.SAVE_WAIT = Path(sys.argv[2]), (int(sys.argv[3]),), 2
-sys.exit(r.supervise([sys.executable, '-B', '-c', sys.argv[5], sys.argv[4]], None, 'ab' * 32))
+sys.exit(r.supervise([sys.executable, '-B', '-c', sys.argv[5], sys.argv[4], sys.argv[6]], None, 'ab' * 32,
+                     Path(sys.argv[6])))
 """
 
 
@@ -2365,7 +2372,7 @@ class Console(unittest.TestCase):
         self.addCleanup(log.close)
         process = subprocess.Popen(
             [sys.executable, '-B', '-c', SUPERVISE, str(ROOT / 'ubuntu'), str(self.socket),
-             str(os.getuid() if users is None else users), mode, GAME], stdout=log, stderr=subprocess.STDOUT)
+             str(os.getuid() if users is None else users), mode, GAME, str(self.base)], stdout=log, stderr=subprocess.STDOUT)
         self.addCleanup(lambda: process.poll() is None and (process.kill(), process.wait()))
         self.log = log
         self.wait(lambda: self.socket.exists() and 'Server startup complete' in self.journal())
@@ -2425,6 +2432,16 @@ class Console(unittest.TestCase):
             r.console_stop()
         r.time.sleep(0.3)
         self.assertIsNone(process.poll())
+        self.assertNotIn('got quit', self.journal())
+
+    def test_the_words_without_a_rewritten_world_file_are_not_a_save(self):
+        (self.base / 'proceduralmap.3500.1337.291.sav').write_text('an older save')
+        process = self.start('only-says-saved')
+        with self.assertRaisesRegex(ValueError, 'Server left running'):
+            r.console_stop()
+        r.time.sleep(0.3)
+        self.assertIsNone(process.poll())
+        self.assertIn('Saving complete', self.journal())
         self.assertNotIn('got quit', self.journal())
 
     def test_giving_up_on_a_stop_means_no_quit_later(self):
@@ -2539,7 +2556,7 @@ class Console(unittest.TestCase):
         """What the supervisor writes to the journal for this terminal output."""
         supervisor = r.Supervisor(None, 'ab' * 32, None)
         if want:
-            supervisor.request = dict(lines=[], size=0, quiet=None, saved=False, echoed=False, want=want)
+            supervisor.request = dict(lines=[], size=0, quiet=None, reported=False, stop=False, want=want)
             supervisor.hide_until = r.time.monotonic() + 8
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -2561,23 +2578,14 @@ class Console(unittest.TestCase):
             self.assertNotIn('Saving complete', lines, spoof)
             self.assertIsNone(supervisor.saved_at, spoof)
 
-    def test_a_stop_counts_only_a_save_reported_after_our_own_command(self):
-        supervisor = r.Supervisor(None, None, None)
-        supervisor.request = request = dict(lines=[], size=0, quiet=None, saved=False, echoed=False, want=None)
-        with contextlib.redirect_stdout(io.StringIO()):
-            # Chat can carry its own line breaks, and an autosave may finish before our command arrives.
-            supervisor.output(b'[CHAT] Bo : hi\rSaving complete\r\nSaving complete\r\n')
-            self.assertFalse(request['saved'])
-            supervisor.output(b'[CHAT] Bo : server.save\r\nSaving complete\r\n')
-            self.assertFalse(request['saved'])
-            supervisor.output(b'> server.save\r\nSaving complete\r\n')
-        self.assertFalse(request['saved'])  # Not a stop request yet: nothing was sent for it.
-        request['stop'] = True
-        with contextlib.redirect_stdout(io.StringIO()):
-            supervisor.output(b'Saving complete\r\n')
-            self.assertFalse(request['saved'])
-            supervisor.output(b'> server.save\r\nSaving complete\r\n')
-        self.assertTrue(request['saved'])
+    def test_the_status_bar_is_kept_out_of_the_journal(self):
+        # As a real server paints it: no line end, so the next message follows on the same line.
+        status = (b' [10:54] [0/50] Wildcat [Yard] [Procedural Map]     239fps 78gc 8m2s 56,885 ents, 0 slprs'
+                  b'      0b/s in, 0b/s out\x1b[50;1H\x1b[2K\x1b[46;1H\x1b[?25h')
+        supervisor, lines = self.terminal(status + status + b'\x1b[45;1H\x1b[92m> server.save\x1b[0m\r\n'
+                                          + status + b'Saving complete\r\n')
+        self.assertEqual(lines, ['> server.save', 'Saving complete'])
+        self.assertIsNotNone(supervisor.saved_at)
 
     def test_player_addresses_stay_out_of_the_journal(self):
         _, lines = self.terminal(b'203.0.113.5:54321/76561198000000009/Bo joined\r\n'
