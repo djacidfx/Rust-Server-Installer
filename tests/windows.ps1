@@ -1369,6 +1369,8 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
             Copy-Item -LiteralPath $env:ComSpec -Destination $exe
             $settings = $c.Clone(); $settings.InstallRoot = $root; $settings.CrashRestart = $true
             Write-JsonFile (Join-Path $root 'server-config.json') $settings
+            New-Item -ItemType Directory -Path "$gameDir\server\$($settings.Identity)\cfg" | Out-Null
+            New-LocalConfig "$gameDir\server\$($settings.Identity)\cfg\server.cfg"
             foreach ($case in @(@(7,3,'Gave up'),@(0,0,'ended normally (code 0)'))) {
                 $script:code = $case[0]
                 Remove-Item -LiteralPath "$root/crash-restart.log" -ErrorAction SilentlyContinue
