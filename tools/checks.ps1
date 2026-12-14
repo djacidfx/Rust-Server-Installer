@@ -41,9 +41,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Checkout failed.' }
     Push-Location -LiteralPath $work
     try {
-        foreach ($shell in @('powershell', $Pwsh)) {
+        # Step names go into a public status, so they never carry a path. The exit line matches the hosted runner.
+        $shells = [ordered]@{ 'Windows PowerShell' = 'powershell'; 'PowerShell 7' = $Pwsh }
+        foreach ($label in $shells.Keys) {
             foreach ($test in @('windows', 'legacy')) {
-                Invoke-Step windows "$test.ps1 ($shell)" { & $shell -NoProfile -ExecutionPolicy Bypass -File "tests/$test.ps1" }
+                Invoke-Step windows "$test.ps1 ($label)" {
+                    & $shells[$label] -NoProfile -ExecutionPolicy Bypass -Command "& './tests/$test.ps1'; exit `$LASTEXITCODE"
+                }
             }
         }
         Invoke-Step windows 'packaging tests' { & $Python -B -m unittest tests.test_package }
@@ -53,6 +57,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "WSL distribution $Distribution is not available." }
         $linux = @'
 set -u
+[ "$(id -u)" -ne 0 ] || { echo 'Run as an ordinary WSL user: root skips tests.' >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 git -c safe.directory='*' clone -q --no-hardlinks "$1" "$work/repo" || exit 1
@@ -74,6 +79,8 @@ exit $status
     }
 }
 
+# gh takes the repository from the current folder.
+Push-Location -LiteralPath $repository
 foreach ($platform in @('windows', 'ubuntu')) {
     $state = 'success'; $text = 'Passed on a maintainer computer'
     if ($failed[$platform].Count) { $state = 'failure'; $text = 'Failed: ' + ($failed[$platform] -join ', ') }
@@ -84,5 +91,6 @@ foreach ($platform in @('windows', 'ubuntu')) {
         if ($LASTEXITCODE -ne 0) { throw 'The status was not recorded. Push the commit first.' }
     }
 }
+Pop-Location
 if ($failed.windows.Count -or $failed.ubuntu.Count) { exit 1 }
 exit 0

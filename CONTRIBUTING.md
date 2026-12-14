@@ -14,6 +14,8 @@ pwsh -NoProfile -File tests/legacy.ps1
 
 While hosted Actions jobs cannot run, `tools/checks.ps1` stands in for them. On Windows with WSL Ubuntu 24.04, PowerShell 7, Python 3 and ShellCheck it runs both workflows on one commit, and `-Post` records the results as the `local/windows` and `local/ubuntu` statuses on that commit. Record which Windows and Ubuntu versions ran. These checks do not waive independent review and are not release qualification.
 
+Unlike a hosted runner, the script runs the commit's code under your own Windows and WSL accounts, where your GitHub sign-in is available. Run it only on code you have reviewed, or inside an isolated guest. The WSL user must not be root.
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\checks.ps1 -Commit HEAD -Post
 ```
