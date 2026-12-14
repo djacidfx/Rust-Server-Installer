@@ -957,6 +957,12 @@ class TerminalInterface(unittest.TestCase):
             self.assertIn('\x1b[31m', self.shown(everything, tty=True))
         self.assertTrue(''.join(r.BANNER).isascii())
 
+    def test_the_banner_frame_is_straight(self):
+        top, *rows = r.BANNER
+        self.assertEqual({len(row) for row in rows}, {61})
+        self.assertTrue(all(row.startswith('|#|') and row.endswith('|#|') for row in rows))
+        self.assertEqual(top, ' ' + '_' * 59)
+
     def test_wait_status_is_elapsed_time_only(self):
         status = r.wait_status(65.9)
         self.assertEqual(status, '[INFO] SteamCMD is working: 1 min 05 s elapsed')
@@ -967,7 +973,11 @@ class TerminalInterface(unittest.TestCase):
         self.assertEqual(len(actions), len(set(actions)))
         groups = [group for group, _, _, _ in r.MENU]
         self.assertEqual(list(dict.fromkeys(groups)), ['SERVER', 'ADMIN', 'MAINTENANCE', 'INFORMATION'])
-        self.assertEqual(len(dict.fromkeys(groups)), sum(a != b for a, b in zip([None] + groups, groups)))
+        # Later additions come last so numbers never move; the menu still shows each group once.
+        with patch.object(r, 'UI_PLAIN', True):
+            shown = [line.split()[0] for line in r.menu_lines(r.menu_entries('all')) if not line.startswith(' ')]
+        self.assertEqual(shown, ['SERVER', 'ADMIN', 'MAINTENANCE', 'INFORMATION'])
+        self.assertEqual(actions.index('support') + 1, 32)
         for wanted in ('start', 'stop', 'backup', 'restore', 'wipe', 'retention', 'resume-pruning', 'instances',
                        'cleanup', 'appearance', 'about', 'help', 'handbook', 'support'):
             self.assertIn(wanted, actions)
@@ -1446,6 +1456,17 @@ class Additions(unittest.TestCase):
         replies = ['y'] + [answers.get(key, '') for key in r.FIELDS] + ['INSTALL']
         self.assertEqual(settings(8.0, replies), ('4000', '100'))
 
+    def test_install_review_lines_are_indented_alike(self):
+        with patch.object(r, 'HOME', self.home / 'new'), patch.object(r, 'available'), \
+                patch.object(r, 'conflicts'), patch.object(sys.stdin, 'isatty', return_value=False), \
+                patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=1 << 40)), \
+                patch('builtins.input', side_effect=['', '', '', 'no']):
+            r.wizard(self.home / 'output')
+        lines = self.output.getvalue().split('{\n')[1].split('\n}')[0].splitlines()
+        self.assertEqual(len(lines), len(r.FIELDS))
+        for line in lines:
+            self.assertRegex(line, r'^  "[a-z]+": ')
+
     def test_wipe_wizard_asks_again_for_an_unknown_time_zone(self):
         replies = ['new', 'weekly', datetime.datetime.now(r.ZoneInfo('Europe/London')).date().isoformat(), '00:00', 'Europe/Lodnon', 'Europe/London',
                    'map', 'no', '']
@@ -1463,6 +1484,815 @@ class Additions(unittest.TestCase):
         for words in (r.PRODUCT, 'Copyright (C) 2026 WildCat Studio', 'GPL-3.0-only', 'no warranty',
                       str(self.home / 'LICENSE'), 'THIRD_PARTY.md:', r.SITE, 'unlock nothing'):
             self.assertIn(words, text)
+
+
+class Servers(unittest.TestCase):
+    """Two installed servers in a temporary tree, with the service manager and accounts faked."""
+
+    OWNER = '76561198000000001'
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = base = Path(tmp.name).resolve()
+        steam = base / 'steam'
+        steam.write_text("""#!/bin/sh
+cp /bin/true "$2/RustDedicated"
+cp /bin/true "$2/steamclient.so"
+echo "Success! App '258550' fully installed."
+""")
+        steam.chmod(0o700)
+        for name in ('run', 'opt/rustserver', 'etc/templates', 'systemd', 'bin', 'usb'):
+            (base / name).mkdir(parents=True)
+        self.usb = base / 'usb'
+        saved = {key: getattr(r, key) for key in r.layout('default')}
+        self.accounts, self.enabled, self.active, self.calls = {}, set(), set(), []
+        self.sockets, self.firewall, self.fail = '', 'Status: inactive\n', None
+        for patcher in (
+                patch.multiple(r, CONFIG=base / 'etc', DEFAULT_HOME=base / 'opt/rustserver',
+                               INSTANCES=base / 'opt/rustserver-instances', RUN=base / 'run',
+                               SYSTEMD=base / 'systemd', TOOL=base / 'bin/rustctl', KEPT=base / 'opt/rustserver-kept',
+                               STATE=base / 'state', STEAM=str(steam), TEMPORARY=(), **saved),
+                patch.object(r, 'run', self.fake_run), patch.object(r, 'unit_state', self.fake_state),
+                patch.object(r, 'properties', self.fake_properties), patch.object(r.pwd, 'getpwnam', self.fake_account),
+                patch.object(r.grp, 'getgrnam', self.fake_account), patch.object(r, 'mounts', return_value={}),
+                patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=1 << 40)),
+                patch.object(r.shutil, 'which', return_value='/usr/sbin/ufw'),
+                patch.object(r, 'available'), patch.object(r, 'measured_ram', return_value=16.0),
+                patch.dict(os.environ)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.addCleanup(os.umask, os.umask(0o077))
+        self.addCleanup(os.chdir, os.getcwd())
+        quiet = contextlib.redirect_stdout(io.StringIO())
+        self.output = quiet.__enter__()
+        self.addCleanup(quiet.__exit__, None, None, None)
+        errors = contextlib.redirect_stderr(io.StringIO())
+        errors.__enter__()
+        self.addCleanup(errors.__exit__, None, None, None)
+        (base / 'etc').chmod(0o755)
+        r.TOOL.write_text('manager')
+        for name in r.FIRST_UNITS:
+            (r.SYSTEMD / name).write_text(name)
+        for name in r.TEMPLATES:
+            (r.CONFIG / 'templates' / name).write_text(name)
+        defaults = {key: field[1] for key, field in r.FIELDS.items()}
+        self.configs = {'default': dict(defaults, owner=self.OWNER),
+                        'second': dict(defaults, identity='second', hostname='Private Name', port='28025',
+                                       queryport='28027', rcon='28026', owner=self.OWNER)}
+        for name, c in self.configs.items():
+            self.install(name, c)
+        r.select('default')
+
+    # The fakes.
+    def fake_account(self, name):
+        if name not in self.accounts:
+            raise KeyError(name)
+        return SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid(), pw_dir=self.accounts[name])
+
+    def fake_state(self, unit):
+        return 'active' if unit in self.active else 'inactive'
+
+    def fake_properties(self, unit, *names):
+        shown = {'ActiveState': self.fake_state(unit), 'MainPID': '42' if unit in self.active else '0',
+                 'UnitFileState': 'enabled' if unit in self.enabled else 'disabled', 'Result': 'success',
+                 'NextElapseUSecRealtime': '', 'ActiveEnterTimestampMonotonic': '1'}
+        return {name: shown.get(name, '') for name in names}
+
+    def fake_run(self, *args, **kwargs):
+        if args[0] == r.STEAM:
+            return subprocess.run(args, check=True, **kwargs)
+        self.calls.append(args)
+        if self.fail and self.fail == args[0]:
+            raise subprocess.CalledProcessError(1, args)
+        if args[0] == 'useradd':
+            home = args[args.index('--home-dir') + 1]
+            Path(home).mkdir()
+            self.accounts[args[-1]] = home
+        elif args[0] == 'userdel':
+            del self.accounts[args[1]]
+        elif args[0] == 'usermod':
+            self.accounts.pop(args[5])
+            self.accounts[args[2]] = args[4]
+        elif args[0] == 'systemctl' and args[1] == 'enable':
+            self.enabled.add(args[-1])
+        elif args[0] == 'systemctl' and args[1] == 'disable':
+            self.enabled.discard(args[-1])
+        elif args[0] == 'ss':
+            return SimpleNamespace(stdout=self.sockets)
+        elif args[0] == 'ufw':
+            return SimpleNamespace(stdout=self.firewall)
+        elif args[0] == 'ip':
+            return SimpleNamespace(stdout='1: lo inet 127.0.0.1/8 lo\n2: eth0 inet 192.168.1.20/24 brd x\n')
+        return SimpleNamespace(stdout='')
+
+    # Helpers.
+    def install(self, name, c):
+        r.select(name)
+        r.SETTINGS.parent.mkdir(parents=True, exist_ok=True)
+        for folder in (r.CONFIG / 'instances', r.SETTINGS.parent, r.INSTANCES):
+            folder.mkdir(exist_ok=True)
+            folder.chmod(0o755)
+        r.SETTINGS.write_text(json.dumps(c))
+        r.HOME.mkdir(parents=True, exist_ok=True)
+        self.accounts[r.ACCOUNT] = str(r.HOME)
+        r.download(c)
+        (r.GAME / 'server' / c['identity'] / 'world.sav').write_text('world of ' + name)
+
+    def answer(self, *replies):
+        return patch('builtins.input', side_effect=list(replies))
+
+    def snapshot_of(self, *names):
+        result = {}
+        for name in names:
+            item = r.layout(name)
+            config = item['SETTINGS'].parent
+            result[name] = (r.manifest(item['GAME']), sorted(p.name for p in item['HOME'].iterdir()),
+                            (config / 'settings.json').read_bytes())
+        return result
+
+    def only(self, folder, pattern='[0-9]*-[0-9]*-*'):
+        # Directory order is not fixed, so never take "the first" entry.
+        found = list(folder.glob(pattern))
+        self.assertEqual(len(found), 1, found)
+        return found[0]
+
+    def kept(self):
+        found = list(r.KEPT.iterdir())
+        self.assertEqual(len(found), 1)
+        return found[0]
+
+    def password(self, name, identity):
+        return (r.layout(name)['GAME'] / 'server' / identity / 'cfg/server.cfg').read_text().split('"')[1]
+
+    # Uninstall.
+    def test_uninstall_keeps_the_world_and_touches_nothing_else(self):
+        r.select('second')
+        self.enabled |= {r.UNIT, r.BACKUP_UNIT + '.timer'}
+        world = r.manifest(r.GAME / 'server')
+        older = r.GAME / '.wipe-abcd1234/identity'
+        older.mkdir(parents=True)
+        (older / 'old.sav').write_text('earlier')
+        (r.HOME / 'notes.txt').write_text('mine')
+        (r.HOME / 'link').symlink_to(r.DEFAULT_HOME)
+        other = self.snapshot_of('default')
+        with self.answer('UNINSTALL second', ''):
+            r.uninstall()
+        kept = self.kept()
+        self.assertEqual(r.manifest(kept / 'world'), world)
+        self.assertEqual((kept / 'earlier-worlds/wipe-abcd1234/old.sav').read_text(), 'earlier')
+        self.assertEqual((kept / 'other-files/notes.txt').read_text(), 'mine')
+        self.assertFalse((kept / 'other-files/link').exists())
+        name = self.only(kept / 'backups').name
+        self.assertEqual(r.manifest(kept / 'backups' / name / 'second'), world['second'])
+        self.assertTrue((kept / 'config/settings/settings.json').is_file())
+        self.assertEqual(kept.stat().st_mode & 0o777, 0o700)
+        self.assertFalse(r.HOME.exists())
+        self.assertFalse(r.SETTINGS.parent.exists())
+        self.assertNotIn('rust-second', self.accounts)
+        self.assertEqual(self.enabled, set())
+        self.assertEqual(r.registered(), ['default'])
+        self.assertEqual(r.journals(), [])
+        self.assertEqual(self.snapshot_of('default'), other)
+        self.assertEqual(r.TOOL.read_text(), 'manager')
+        self.assertIn(str(kept), self.output.getvalue())
+
+    def test_uninstall_needs_the_exact_phrase_and_a_safe_stopped_server(self):
+        r.select('second')
+        before = self.snapshot_of('default', 'second')
+
+        def refused(words, *replies):
+            r.select('second')
+            with self.answer(*replies), self.assertRaisesRegex((ValueError, BlockingIOError, OSError), words):
+                r.uninstall()
+            self.assertEqual(r.journals(), [])
+            self.assertFalse(r.KEPT.exists() and any(r.KEPT.iterdir()))
+            self.assertIn('rust-second', self.accounts)
+
+        for wrong in ('', 'yes', 'UNINSTALL default', 'uninstall second'):
+            refused('Cancelled', wrong)
+        self.assertEqual(self.snapshot_of('default', 'second'), before)
+        r.select('second')
+        self.active.add(r.UNIT)
+        refused('Stop the server first', 'UNINSTALL second')
+        self.active.clear()
+        with (r.HOME / '.lock').open('a') as running:
+            fcntl.flock(running, fcntl.LOCK_EX)
+            refused('still running', 'UNINSTALL second')
+        with patch.object(r, 'mounts', return_value={str(r.HOME / 'backups'): 'ext4'}):
+            refused('mounted', 'UNINSTALL second')
+        self.accounts['rust-second'] = '/home/someone'
+        refused('does not belong', 'UNINSTALL second')
+        self.accounts['rust-second'] = str(r.HOME)
+        real = self.base / 'moved'
+        r.HOME.rename(real)
+        r.HOME.symlink_to(r.DEFAULT_HOME)
+        refused('symbolic link', 'UNINSTALL second')
+        r.HOME.unlink()
+        real.rename(r.HOME)
+        (r.GAME / 'server').rename(r.GAME / 'real-server')
+        (r.GAME / 'server').symlink_to(r.layout('default')['GAME'] / 'server')
+        refused('ordinary folder', 'UNINSTALL second')
+
+    def test_the_first_server_is_not_removed_while_others_use_its_manager(self):
+        before = self.snapshot_of('default')
+        with self.answer('UNINSTALL default'), self.assertRaisesRegex(ValueError, 'Uninstall the others first: second'):
+            r.uninstall()
+        self.assertEqual(self.snapshot_of('default'), before)
+
+    def test_uninstalling_the_only_server_removes_the_manager_and_keeps_the_data(self):
+        r.select('second')
+        with self.answer('UNINSTALL second', ''):
+            r.uninstall()
+        shutil.rmtree(r.KEPT)
+        r.select('default')
+        with self.answer('UNINSTALL default', ''):
+            r.uninstall()
+        kept = self.kept()
+        self.assertEqual((kept / 'world/rustserver/world.sav').read_text(), 'world of default')
+        for path in (r.DEFAULT_HOME, r.CONFIG, r.TOOL):
+            self.assertFalse(path.exists(), path)
+        self.assertEqual(list(r.SYSTEMD.iterdir()), [])
+        self.assertTrue((kept / 'config/settings.json').is_file())
+        self.assertTrue((kept / 'config/units/rust-dedicated.service').is_file())
+        self.assertEqual(self.accounts, {})
+
+    def test_an_interrupted_uninstall_blocks_other_actions_and_finishes_later(self):
+        r.select('second')
+        self.fail = 'userdel'
+        with self.answer('UNINSTALL second'), self.assertRaises(subprocess.CalledProcessError):
+            r.uninstall()
+        self.assertEqual(r.pending('second')['op'], 'uninstall')
+        for action in ('start', 'download', 'backup', 'due'):
+            with self.assertRaisesRegex(ValueError, 'sudo rustctl --instance second uninstall'):
+                r.refuse_unfinished(action)
+        r.refuse_unfinished('status')
+        r.refuse_unfinished('uninstall')
+        self.fail = None
+        with self.answer('UNINSTALL second', ''):
+            r.uninstall()
+        kept = self.kept()
+        self.assertEqual((kept / 'world/second/world.sav').read_text(), 'world of second')
+        self.assertEqual(len(list((kept / 'backups').iterdir())), 1)
+        self.assertEqual((r.journals(), 'rust-second' in self.accounts), ([], False))
+
+    def test_a_failed_backup_stops_the_uninstall(self):
+        r.select('second')
+        before = self.snapshot_of('second')
+        # Pressing Enter at the "no backup" question leaves everything as it was.
+        with self.answer('UNINSTALL second', ''), patch.object(r, 'checked_copy', side_effect=OSError('disk full')), \
+                self.assertRaisesRegex(ValueError, 'Cancelled'):
+            r.uninstall()
+        self.assertEqual((self.snapshot_of('second')['second'][0], r.journals()), (before['second'][0], []))
+        self.assertIn('rust-second', self.accounts)
+
+    def test_deleting_the_data_is_a_separate_step_with_a_checked_copy_elsewhere(self):
+        r.select('second')
+        world = r.manifest(r.GAME / 'server/second')
+        other = self.snapshot_of('default')
+        with self.answer('UNINSTALL second', str(self.base / 'missing'), str(r.KEPT), str(self.usb), 'DELETE DATA'):
+            r.uninstall()
+        kept = self.kept()
+        copy = self.only(self.usb)
+        self.assertEqual(r.manifest(copy / 'second'), world)
+        with self.answer(str(self.base), 'DELETE DATA second'):
+            r.offer_to_delete(kept, 'second', None)
+        self.assertFalse(kept.exists())
+        self.assertEqual(r.manifest(self.base / copy.name / 'second'), world)
+        self.assertEqual(self.snapshot_of('default'), other)
+
+    def test_damaged_data_is_never_deleted(self):
+        r.select('second')
+        with self.answer('UNINSTALL second', ''):
+            r.uninstall()
+        kept = self.kept()
+        name = self.only(kept / 'backups').name
+        (kept / 'backups' / name / 'second/world.sav').write_text('damaged')
+        with self.answer(str(self.usb), 'DELETE DATA second'), self.assertRaises(ValueError):
+            r.offer_to_delete(kept, 'second', name)
+        self.assertTrue((kept / 'world/second/world.sav').is_file())
+
+    def test_a_server_that_never_ran_can_be_deleted_and_extras_are_copied_first(self):
+        r.select('second')
+        (r.GAME / 'server/second/world.sav').unlink()
+        (r.GAME / 'oxide/plugins').mkdir(parents=True)
+        (r.GAME / 'oxide/plugins/Kit.cs').write_text('plugin')
+        with self.answer('UNINSTALL second', str(self.usb), 'DELETE DATA second'):
+            r.uninstall()
+        self.assertEqual(list(r.KEPT.iterdir()), [])
+        copy = self.only(self.usb, '*-addons')
+        self.assertEqual((copy / 'oxide/plugins/Kit.cs').read_text(), 'plugin')
+
+    def test_data_without_a_checked_copy_is_not_deleted(self):
+        r.select('second')
+        with self.answer('UNINSTALL second', ''):
+            r.uninstall()
+        kept = self.kept()
+        shutil.rmtree(kept / 'backups')
+        with self.answer(str(self.usb), 'DELETE DATA second'), self.assertRaisesRegex(ValueError, 'nothing is deleted'):
+            r.offer_to_delete(kept, 'second', None)
+        self.assertTrue((kept / 'world/second/world.sav').is_file())
+
+    def test_temporary_and_memory_folders_are_refused(self):
+        with patch.object(r, 'TEMPORARY', (str(self.base),)), self.assertRaisesRegex(ValueError, 'restarts'):
+            r.destination_outside(str(self.usb))
+        with patch.object(r, 'mounts', return_value={'/': 'ext4', str(self.usb): 'tmpfs'}), \
+                self.assertRaisesRegex(ValueError, 'memory'):
+            r.destination_outside(str(self.usb))
+        for inside in (r.HOME, r.DEFAULT_HOME, r.CONFIG, r.INSTANCES):
+            with self.assertRaisesRegex(ValueError, 'outside'):
+                r.destination_outside(str(inside))
+
+    # Rename.
+    def test_rename_moves_everything_and_keeps_the_world(self):
+        r.select('second')
+        self.enabled |= {r.UNIT, r.WIPE_UNIT + '.timer'}
+        r.launchers()
+        (r.HOME / '.steam').mkdir()
+        (r.HOME / '.steam/root').symlink_to(r.HOME / 'game')
+        (r.HOME / '.steam/away').symlink_to(r.DEFAULT_HOME)
+        game, secret = r.manifest(r.GAME), self.password('second', 'second')
+        other = self.snapshot_of('default')
+        with self.answer('RENAME second TO pvp'):
+            r.rename('pvp')
+        item = r.layout('pvp')
+        self.assertEqual(r.registered(), ['default', 'pvp'])
+        self.assertEqual(r.manifest(item['GAME']), game)
+        self.assertEqual(self.password('pvp', 'second'), secret)
+        self.assertEqual(self.accounts['rust-pvp'], str(item['HOME']))
+        self.assertNotIn('rust-second', self.accounts)
+        self.assertEqual(self.enabled, {'rust-dedicated@pvp.service', 'rust-wipe@pvp.timer'})
+        self.assertEqual(os.readlink(item['HOME'] / '.steam/root'), str(item['HOME'] / 'game'))
+        self.assertEqual(os.readlink(item['HOME'] / '.steam/away'), str(r.DEFAULT_HOME))
+        script = (item['SETTINGS'].parent / 'commands/StartServer.sh').read_text()
+        self.assertIn('--instance pvp start', script)
+        self.assertEqual(len(list((item['HOME'] / 'backups').iterdir())), 1)
+        self.assertFalse(r.layout('second')['HOME'].exists())
+        self.assertEqual(r.journals(), [])
+        self.assertEqual(self.snapshot_of('default'), other)
+
+    def test_rename_refusals_change_nothing(self):
+        before = self.snapshot_of('default', 'second')
+        r.select('default')
+        with self.assertRaisesRegex(ValueError, 'first server keeps its name'):
+            r.rename('other')
+        r.select('second')
+        for bad in ('default', '../x', 'Con', 'second'):
+            with self.assertRaises(ValueError, msg=bad):
+                r.rename(bad)
+        (r.SYSTEMD / 'rust-dedicated@taken.service.d').mkdir()
+        with self.assertRaisesRegex(ValueError, 'already exists'):
+            r.rename('taken')
+        with self.answer('RENAME second to pvp'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+            r.rename('pvp')
+        r.select('second')
+        self.active.add(r.UNIT)
+        with self.assertRaisesRegex(ValueError, 'Stop the server'):
+            r.rename('pvp')
+        self.assertEqual((self.snapshot_of('default', 'second'), r.journals()), (before, []))
+
+    def test_an_interrupted_rename_finishes_from_any_step(self):
+        for number, broken in enumerate(('groupmod', 'usermod', 'rename', 'daemon-reload')):
+            old, new = ('second', 'n0') if not number else (f'n{number - 1}', f'n{number}')
+            r.select(old)
+            self.enabled = {r.UNIT}
+            self.accounts.setdefault(r.ACCOUNT, str(r.HOME))
+            if broken in ('groupmod', 'usermod'):
+                self.fail = broken
+                failure = contextlib.nullcontext()
+            elif broken == 'rename':
+                real = os.rename
+
+                def interrupted(source, target, **kwargs):
+                    if str(source).endswith(f'instances/{old}'):
+                        raise OSError('power cut')
+                    return real(source, target, **kwargs)
+
+                failure = patch.object(r.os, 'rename', interrupted)
+            else:
+                failure = patch.object(r, 'launchers', side_effect=OSError('power cut'))
+            with failure, self.answer(f'RENAME {old} TO {new}'), \
+                    self.assertRaises((OSError, subprocess.CalledProcessError)):
+                r.rename(new)
+            self.fail = None
+            entry = r.pending(new)
+            self.assertEqual((entry['name'], entry['enabled']), (old, ['boot']), broken)
+            r.select(old)
+            with self.assertRaisesRegex(ValueError, f'rename {new}'):
+                r.refuse_unfinished('start')
+            r.select('default')
+            with self.answer(f'RENAME {old} TO {new}'):
+                r.manage('rename', (new,), False)
+            self.assertEqual(r.registered(), ['default', new], broken)
+            self.assertEqual((r.layout(new)['GAME'] / 'server/second/world.sav').read_text(), 'world of second')
+            self.assertEqual(self.enabled, {f'rust-dedicated@{new}.service'})
+            self.assertEqual(r.journals(), [])
+
+    # Clone.
+    def test_clone_copies_settings_into_a_separate_server(self):
+        r.select('default')
+        before = self.snapshot_of('default', 'second')
+        with self.answer('', '', 'CLONE third'):
+            r.clone('third')
+        c = r.read_settings(r.layout('third')['SETTINGS'])
+        self.assertEqual((c['identity'], c['hostname'], c['owner'], c['launch']),
+                         ('third', 'My Rust Server', self.OWNER, False))
+        used = [self.configs[n][k] for n in self.configs for k in r.PORTS]
+        self.assertFalse({c[k] for k in r.PORTS} & set(used))
+        self.assertNotEqual(self.password('third', 'third'), self.password('default', 'rustserver'))
+        self.assertFalse((r.layout('third')['GAME'] / 'server/third/world.sav').exists())
+        self.assertTrue((r.SYSTEMD / 'rust-dedicated@.service').is_file())
+        self.assertEqual(self.accounts['rust-third'], str(r.layout('third')['HOME']))
+        self.assertEqual((self.snapshot_of('default', 'second'), r.journals(), self.enabled), (before, [], set()))
+
+    def test_clone_with_the_world_takes_a_checked_copy_and_its_own_password(self):
+        r.select('second')
+        (r.GAME / 'server/second/cfg/users.cfg').write_text('moderatorid 76561198000000002 "Helper"\n')
+        before = self.snapshot_of('second')['second'][0]
+        secret = self.password('second', 'second')
+        with self.answer('y', 'Copy', 'CLONE third'):
+            r.clone('third')
+        item = r.layout('third')
+        live = item['GAME'] / 'server/third'
+        self.assertEqual((live / 'world.sav').read_text(), 'world of second')
+        self.assertIn('Helper', (live / 'cfg/users.cfg').read_text())
+        self.assertNotEqual(self.password('third', 'third'), secret)
+        for path in item['HOME'].rglob('*'):
+            if path.is_file() and not path.is_symlink() and path.stat().st_size < 4096:
+                self.assertNotIn(secret.encode(), path.read_bytes(), path)
+        self.assertEqual(self.snapshot_of('second')['second'][0], before)
+        self.assertEqual(list(item['GAME'].glob('.clone-*')), [])
+        (live / 'world.sav').write_text('changed in the copy')
+        self.assertEqual((r.layout('second')['GAME'] / 'server/second/world.sav').read_text(), 'world of second')
+
+    def test_clone_refusals_change_nothing(self):
+        before = self.snapshot_of('default', 'second')
+        r.select('second')
+        for bad in ('second', 'default', 'A b'):
+            with self.assertRaises(ValueError, msg=bad):
+                r.clone(bad)
+        self.active.add(r.UNIT)
+        with self.answer('y', ''), self.assertRaisesRegex(ValueError, 'Stop the server'):
+            r.clone('third')
+        self.active.clear()
+        r.select('second')
+        with self.answer('', '', 'CLONE second'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+            r.clone('third')
+        with patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=1 << 30)), \
+                self.assertRaisesRegex(ValueError, '20 GiB'):
+            r.clone('third')
+        (r.CONFIG / 'templates/rust-wipe@.timer').unlink()
+        with self.assertRaisesRegex(ValueError, '--upgrade'):
+            r.clone('third')
+        self.assertEqual((self.snapshot_of('default', 'second'), r.journals()), (before, []))
+        self.assertNotIn('rust-third', self.accounts)
+
+    def test_an_interrupted_clone_can_be_resumed_or_removed(self):
+        steam = Path(r.STEAM)
+        working = steam.read_text()
+        for name, resume in (('third', True), ('fourth', False)):
+            steam.write_text('#!/bin/sh\nexit 1\n')
+            r.select('second')
+            with self.answer('y', '', f'CLONE {name}'), self.assertRaisesRegex(ValueError, 'did not succeed'):
+                r.clone(name)
+            self.assertEqual(r.pending(name)['op'], 'clone')
+            r.select(name)
+            with self.assertRaisesRegex(ValueError, f'--instance second clone {name}'):
+                r.refuse_unfinished('start')
+            steam.write_text(working)
+            if resume:
+                r.select('default')
+                with self.answer(f'CLONE {name}'):
+                    r.manage('clone', (name,), False)
+                self.assertEqual((r.layout(name)['GAME'] / f'server/{name}/world.sav').read_text(),
+                                 'world of second')
+            else:
+                r.refuse_unfinished('uninstall')
+                with self.answer(f'UNINSTALL {name}', ''):
+                    r.uninstall()
+                self.assertNotIn('rust-' + name, self.accounts)
+                self.assertNotIn(name, r.registered())
+            self.assertEqual(r.journals(), [])
+        self.assertEqual((r.layout('second')['GAME'] / 'server/second/world.sav').read_text(), 'world of second')
+
+    # Follow-ups from review.
+    def failed_clone(self, name='third'):
+        """A copy of `second` with its world that stops during the download."""
+        steam = Path(r.STEAM)
+        working = steam.read_text()
+        steam.write_text('#!/bin/sh\nexit 1\n')
+        r.select('second')
+        with self.answer('y', '', f'CLONE {name}'), self.assertRaises(ValueError):
+            r.clone(name)
+        steam.write_text(working)
+        return r.pending(name)
+
+    def test_an_unfinished_copy_protects_its_source_and_its_snapshot(self):
+        entry = self.failed_clone()
+        r.select('second')
+        with self.assertRaisesRegex(ValueError, 'clone third .*--instance third uninstall'):
+            r.uninstall()
+        with self.assertRaisesRegex(ValueError, 'still needs it'):
+            r.rename('pvp')
+        r.SETTINGS.with_name('retention').write_text('3')
+        for _ in range(5):
+            r.time.sleep(1.01)
+            r.backup('second', prune=True)
+        self.assertTrue((r.BACKUPS / entry['snapshot']).is_dir())
+        self.assertEqual(len(list(r.BACKUPS.iterdir())), 4)
+        r.select('default')
+        with self.answer('CLONE third'):
+            r.manage('clone', ('third',), False)
+        r.select('second')
+        self.assertFalse(r.pin_path('second', entry['snapshot']).exists())
+        self.assertEqual((r.layout('third')['GAME'] / 'server/third/world.sav').read_text(), 'world of second')
+
+    def test_removing_a_partial_copy_releases_the_source(self):
+        entry = self.failed_clone()
+        r.select('third')
+        with self.answer('UNINSTALL third', ''):
+            r.uninstall()
+        self.assertFalse(r.pin_path('second', entry['snapshot']).exists())
+        r.require_not_being_copied('second')
+
+    def test_a_resumed_copy_never_replaces_newer_world_data(self):
+        with patch.object(r, 'launchers', side_effect=OSError('power cut')):
+            r.select('second')
+            with self.answer('y', '', 'CLONE third'), self.assertRaises(OSError):
+                r.clone('third')
+        live = r.layout('third')['GAME'] / 'server/third'
+        (live / 'world.sav').write_text('played since')
+        r.select('default')
+        with self.answer('CLONE third'):
+            r.manage('clone', ('third',), False)
+        self.assertEqual((live / 'world.sav').read_text(), 'played since')
+        # Even if the note still says to copy, data beyond a fresh download is left alone.
+        r.select('third')
+        r.backup('third')
+        entry = dict(op='clone', name='third', source='second', world=True, from_identity='second',
+                     settings=r.read_settings(r.SETTINGS), snapshot=None)
+        r.select('second')
+        entry['snapshot'] = r.backup('second')
+        r.select('third')
+        r.copy_world(entry, entry['settings'])
+        self.assertEqual((live / 'world.sav').read_text(), 'played since')
+        self.assertEqual(list(r.GAME.glob('.clone-*')), [])
+        self.assertIn('was kept', self.output.getvalue())
+
+    def cross_disk(self):
+        """Renames out of the settings or service folders behave as they would onto another disk."""
+        real = os.rename
+        sources = (str(r.CONFIG), str(r.SYSTEMD))
+
+        def rename(source, destination, **kwargs):
+            if not kwargs and str(source).startswith(sources) and str(destination).startswith(str(r.KEPT)):
+                raise OSError(r.errno.EXDEV, 'cross-device')
+            return real(source, destination, **kwargs)
+
+        return patch.object(r.os, 'rename', rename)
+
+    def test_the_first_server_uninstall_resumes_across_disks(self):
+        r.select('second')
+        with self.answer('UNINSTALL second', ''):
+            r.uninstall()
+        shutil.rmtree(r.KEPT)
+        r.select('default')
+        (r.CONFIG / 'interface.json').write_text('{}')
+        real_copy, real_rmtree = shutil.copytree, shutil.rmtree
+
+        def half_copy(source, destination, *args, **kwargs):
+            if Path(source).name == 'templates':
+                Path(destination).mkdir()
+                (Path(destination) / 'half').write_text('x')
+                raise OSError('power cut')
+            return real_copy(source, destination, *args, **kwargs)
+
+        def half_remove(path, *args, **kwargs):
+            if Path(path) == r.CONFIG / 'templates':
+                next(Path(path).glob('rust-wipe@.timer')).unlink()
+                raise OSError('power cut')
+            return real_rmtree(path, *args, **kwargs)
+
+        with self.cross_disk():
+            for broken in (patch.object(r.shutil, 'copytree', half_copy),
+                           patch.object(r.shutil, 'rmtree', half_remove)):
+                with broken, self.answer('UNINSTALL default'), self.assertRaises(OSError):
+                    r.uninstall()
+                self.assertEqual(r.pending('default')['op'], 'uninstall')
+                self.assertTrue(r.TOOL.exists())
+            with self.answer('UNINSTALL default', ''):
+                r.uninstall()
+        kept = self.kept()
+        self.assertEqual(sorted(p.name for p in (kept / 'config/templates').iterdir()), sorted(r.TEMPLATES))
+        self.assertTrue((kept / 'config/settings.json').is_file())
+        self.assertFalse(r.CONFIG.exists() or r.TOOL.exists())
+        self.assertEqual(r.journals(), [])
+
+    def test_no_note_outlives_the_removed_manager(self):
+        r.select('second')
+        with self.answer('UNINSTALL second', ''):
+            r.uninstall()
+        r.select('default')
+        real_forget = r.forget
+        seen = []
+
+        def forget(name):
+            seen.append(r.TOOL.exists())
+            real_forget(name)
+
+        with patch.object(r, 'forget', forget), self.answer('UNINSTALL default', ''):
+            r.uninstall()
+        self.assertEqual((seen, r.TOOL.exists(), r.journals()), ([True], False, []))
+
+    def test_a_damaged_server_can_still_be_uninstalled_with_its_world(self):
+        def no_space():
+            return patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=1 << 20))
+
+        def damaged_config():
+            (r.GAME / 'server/second/cfg/server.cfg').unlink()
+            return contextlib.nullcontext()
+
+        def damaged_settings():
+            r.SETTINGS.write_text('{')
+            return contextlib.nullcontext()
+
+        for number, damage in enumerate((no_space, damaged_config, damaged_settings)):
+            r.select('second')
+            self.accounts['rust-second'] = str(r.HOME)
+            if not r.HOME.exists():
+                self.install('second', self.configs['second'])
+            r.backup('second')
+            world = (r.GAME / 'server/second/world.sav').read_text()
+            with damage():
+                with self.answer('UNINSTALL second', 'no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+                    r.uninstall()
+                self.assertTrue((r.GAME / 'server/second/world.sav').is_file())
+                self.assertEqual((r.journals(), list(r.BACKUPS.glob('.partial-*'))), ([], []))
+                with self.answer('UNINSTALL second', 'NO BACKUP second') as asked:
+                    r.uninstall()
+                self.assertEqual(asked.call_count, 2)  # No delete step is offered.
+            kept = self.kept()
+            self.assertEqual((kept / 'world/second/world.sav').read_text(), world)
+            self.assertFalse(r.layout('second')['HOME'].exists())
+            shutil.rmtree(r.KEPT)
+
+    def test_a_missing_settings_file_does_not_strand_a_server(self):
+        r.select('second')
+        r.SETTINGS.unlink()
+        with patch.object(r, 'uninstall') as remove:
+            r.manage('uninstall', (), True)
+        remove.assert_called_once()
+
+    def test_one_damaged_note_concerns_only_its_own_server(self):
+        r.STATE.mkdir(mode=0o700)
+        for bad in ('{', '[]', '{"op": "rename"}', '{"op": "x", "name": "second"}'):
+            (r.STATE / 'pending-second.json').write_text(bad)
+            r.select('default')
+            r.refuse_unfinished('start')
+            r.select('second')
+            for action in ('status', 'stop', 'doctor'):
+                r.refuse_unfinished(action)
+            with self.assertRaisesRegex(ValueError, 'sudo rm .*pending-second.json'):
+                r.refuse_unfinished('start')
+            with self.assertRaisesRegex(ValueError, 'cannot be read'):
+                r.uninstall()
+
+    # Archive.
+    def test_archive_exports_a_checked_copy_then_offers_uninstall(self):
+        r.select('second')
+        world = r.manifest(r.GAME / 'server/second')
+        with self.answer('no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+            r.archive(str(self.usb))
+        self.assertEqual(list(self.usb.iterdir()), [])
+        with self.answer('ARCHIVE second', ''):
+            r.archive(str(self.usb))
+        copy = self.only(self.usb)
+        self.assertEqual(r.manifest(copy / 'second'), world)
+        self.assertEqual(json.loads((copy / 'settings.json').read_text()), self.configs['second'])
+        self.assertIn('rust-second', self.accounts)
+        with self.answer('ARCHIVE second', 'y', 'no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+            r.archive(str(self.usb))
+        self.assertIn('rust-second', self.accounts)
+        with self.answer('ARCHIVE second', 'y', 'UNINSTALL second', ''):
+            r.archive(str(self.usb))
+        self.assertNotIn('rust-second', self.accounts)
+        with self.assertRaises(ValueError):
+            r.select('default')
+            r.archive(str(r.HOME))
+
+    # Commands and the menu.
+    def test_several_servers_must_be_named(self):
+        r.select('default')
+        for action, args in (('uninstall', ()), ('archive', (str(self.usb),)), ('clone', ('third',)),
+                             ('rename', ('third',))):
+            with self.assertRaisesRegex(ValueError, 'Say which server'):
+                r.manage(action, args, False)
+        with patch.object(r, 'uninstall') as remove:
+            r.manage('uninstall', (), True)
+            remove.assert_called_once()
+        for action, args in (('uninstall', ()), ('rename', ('x',)), ('clone', ('x',)), ('archive', ('/x',)),
+                             ('doctor', ()), ('network', ()), ('support-report', ())):
+            with patch.object(os, 'getuid', return_value=1000), self.assertRaisesRegex(ValueError, 'sudo'):
+                r.main(action, *args)
+
+    def test_the_menu_names_the_server_and_leaves_once_it_is_gone(self):
+        numbers = {entry[1]: str(n) for n, entry in enumerate(r.MENU, 1)}
+        r.select('default')
+        saved = {'mode': 'plain', 'view': 'beginner', 'keys': 'off', 'quips': 'off'}
+        with patch.object(r, 'dashboard'), patch.object(r, 'prefs', return_value=saved), \
+                patch.object(r, 'run') as run:
+            run.side_effect = lambda *a: r.SETTINGS.unlink() if 'uninstall' in a else None
+            with self.answer(numbers['clone'], 'third', numbers['uninstall']):
+                r.menu(self.configs['default'])
+        self.assertEqual([call.args[1:] for call in run.call_args_list],
+                         [('--instance', 'default', 'clone', 'third'), ('--instance', 'default', 'uninstall')])
+        for name in ('uninstall', 'rename', 'clone', 'archive', 'doctor', 'support-report', 'network'):
+            self.assertIn(name, numbers)
+        r.help_text()
+        for words in ('doctor', 'support-report', 'uninstall', 'archive FOLDER'):
+            self.assertIn(words, self.output.getvalue())
+
+    # Doctor, network and support report.
+    def results(self):
+        return {title: status for status, title, _, _ in r.checks()}
+
+    def test_doctor_reports_problems_without_changing_anything(self):
+        r.select('second')
+        before = self.snapshot_of('default', 'second')
+        with patch.object(os, 'execv'):
+            r.doctor()
+        found = self.results()
+        for title in ('Settings', 'Disk space', 'Memory', 'Server files', 'Private settings file', 'Game port',
+                      'Administration port', 'Service', 'Separation from other servers'):
+            self.assertEqual(found[title], 'PASS', title)
+        self.assertEqual((found['Backup age'], found['Updates']), ('WARN', 'WARN'))
+        self.assertEqual(self.snapshot_of('default', 'second'), before)
+        self.assertIn('Next:', self.output.getvalue())
+        self.assertNotIn(self.password('second', 'second'), self.output.getvalue())
+        (r.GAME / 'RustDedicated').unlink()
+        cfg = r.GAME / 'server/second/cfg/server.cfg'
+        cfg.chmod(0o644)
+        self.sockets = ('udp UNCONN 0 0 0.0.0.0:28025 *:* users:(("x",pid=7,fd=1))\n'
+                        'tcp LISTEN 0 0 0.0.0.0:28026 *:* users:(("x",pid=7,fd=2))\n')
+        with patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=1 << 30)), \
+                patch.object(r, 'measured_ram', return_value=4.0):
+            found = self.results()
+        for title in ('Disk space', 'Memory', 'Server files', 'Private settings file', 'Game port',
+                      'Administration port'):
+            self.assertEqual(found[title], 'FAIL', title)
+        with patch.object(r, 'properties', side_effect=ValueError):
+            self.assertEqual(self.results()['Game port'], 'WARN')
+        self.firewall = 'Status: active\n28026/tcp ALLOW Anywhere\n'
+        r.SETTINGS.write_text(json.dumps(dict(self.configs['second'], ip='0.0.0.0')))
+        self.assertEqual(self.results()['Firewall'], 'FAIL')
+        r.network(r.read_settings(r.SETTINGS))
+        self.assertIn('allows the administration port 28026', self.output.getvalue())
+        r.SETTINGS.write_text('{')
+        self.assertEqual(self.results()['Settings'], 'FAIL')
+
+    def test_doctor_does_not_follow_a_link_to_another_server(self):
+        r.select('second')
+        cfg = r.GAME / 'server/second/cfg'
+        shutil.rmtree(cfg)
+        cfg.symlink_to(r.layout('default')['GAME'] / 'server/rustserver/cfg')
+        self.assertNotEqual(self.results()['Private settings file'], 'PASS')
+
+    def test_network_report(self):
+        c = dict(self.configs['second'])
+        r.select('second')
+        r.network(c)
+        self.assertIn('Only this computer can join: client.connect 127.0.0.1:28025', self.output.getvalue())
+        self.firewall = 'Status: active\n\n28025/udp                  ALLOW       Anywhere\n'
+        c['ip'] = '0.0.0.0'
+        r.network(c)
+        text = self.output.getvalue()
+        for words in ('Local address 192.168.1.20: private LAN', 'UDP 28025: an allow rule exists',
+                      'UDP 28027: no allow rule found', 'sudo ufw allow 28027/udp', 'Never forward TCP 28026'):
+            self.assertIn(words, text)
+        self.assertFalse([a for a in self.calls if a[0] == 'ufw' and a[1] != 'status'])
+        for address, kind in (('10.1.2.3', 'private LAN'), ('100.72.0.1', 'carrier-grade NAT or VPN'),
+                              ('169.254.1.1', 'no network address assigned'), ('8.8.8.8', 'public')):
+            self.assertEqual(r.address_kind(address), kind)
+
+    def test_support_report_holds_only_listed_facts(self):
+        r.select('second')
+        (r.GAME / 'server/second/cfg/users.cfg').write_text(f'ownerid {self.OWNER} "Real Person"\n')
+        r.backup('second')
+        os.environ.update(SUDO_USER='realperson', SUDO_UID='1000')
+        self.firewall = 'Status: active\n203.0.113.9 ALLOW\n'
+        r.support_report(str(self.usb))
+        path = self.only(self.usb, 'rust-support-report-*.txt')
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        text = path.read_text()
+        for secret in (self.password('second', 'second'), self.OWNER, 'Private Name', 'Real Person', 'realperson',
+                       str(self.base), '/home/', '/opt/', '203.0.113.9', 'Welcome to our', 'rcon.password'):
+            self.assertNotIn(secret, text)
+        for words in ('2.0.0-rc.1', 'Map seed: 1337', 'Game port: 28025', 'Owner configured: yes',
+                      'PASS Settings', 'Backups: 1'):
+            self.assertIn(words, text)
+        self.assertNotRegex(text, r'7656\d{13}')
+        with self.assertRaises(ValueError):
+            r.support_report(str(self.base / 'nowhere'))
 
 
 @unittest.skipIf(os.getuid() == 0, 'Never run the installer from tests as root.')
@@ -1535,6 +2365,8 @@ flock() { :; }
         self.assertEqual([p.read_text() for p in kept.glob('rustctl-previous-*')], ['old manager'])
         self.assertEqual([p.read_text() for p in kept.glob('units-previous-*/*')], ['old unit'])
         self.assertEqual(unit.read_text(), (ROOT / 'ubuntu/rust-dedicated.service').read_text())
+        # rustctl clone adds servers from these, so every one is kept.
+        self.assertEqual(sorted(p.name for p in (kept / 'templates').iterdir()), sorted(r.TEMPLATES))
         # A template that was never installed stays absent.
         self.assertFalse((unit.parent / 'rust-dedicated@.service').exists())
         self.assertEqual((kept / 'settings.json').read_text(), '{"saved": true}')

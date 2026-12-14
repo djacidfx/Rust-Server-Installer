@@ -6,8 +6,11 @@ import ctypes
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, available_timezones
 import contextlib
+import errno
 import fcntl
+import grp
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -30,6 +33,23 @@ CONFIG = Path('/etc/rust-dedicated')
 DEFAULT_HOME = Path('/opt/rustserver')
 INSTANCES = Path('/opt/rustserver-instances')
 RUN = Path('/run')
+SYSTEMD = Path('/etc/systemd/system')
+TOOL = Path('/usr/local/bin/rustctl')
+# What uninstall keeps, and notes about an uninstall, rename or copy that has not finished.
+KEPT = Path('/opt/rustserver-kept')
+STATE = Path('/var/lib/rust-dedicated')
+# A copy saved here would not survive a restart.
+TEMPORARY = ('/tmp', '/var/tmp', '/dev/shm')
+TEMPLATES = ('rust-dedicated@.service', 'rust-offline-backup@.service', 'rust-offline-backup@.timer',
+             'rust-wipe@.service', 'rust-wipe@.timer')
+FIRST_UNITS = ('rust-dedicated.service', 'rust-offline-backup.service', 'rust-offline-backup.timer',
+               'rust-wipe.service', 'rust-wipe.timer')
+# Everything else found directly in a server folder is kept by uninstall, not deleted.
+PROGRAM_ENTRIES = {'game', 'previous', 'configured', 'install.log', 'unclean-run', 'update-check.json', '.lock',
+                   '.steam', '.local', '.cache', '.config', 'Steam', '.bashrc', '.profile', '.bash_logout'}
+ADDONS = ('oxide', 'carbon', 'HarmonyMods', 'HarmonyConfig')
+# These change which servers exist, so they name their target and may remove it.
+MANAGE = ('uninstall', 'rename', 'clone', 'archive')
 # The selected instance. These values describe the original installation until select() runs.
 NAME = 'default'
 ACCOUNT = 'rustserver'
@@ -81,11 +101,11 @@ PREFERENCES = {'mode': ('Display mode', ('auto', 'enhanced', 'classic', 'plain')
                'view': ('Menu view', ('beginner', 'all')),
                'keys': ('Arrow keys in the menu', ('off', 'on')),
                'quips': ('Light remarks during long operations', ('on', 'off'))}
-BANNER = (' _____________________________________________________________',
+BANNER = (' ___________________________________________________________',
           '|#|                                                       |#|',
-          '|#|    /\\_/\\      W I L D C A T   S T U D I O            |#|',
-          '|#|   ( x.o )     R U S T   S E R V E R   C R E W        |#|',
-          '|#|    > ^ <      salvaged, bolted down, kept running    |#|',
+          '|#|    /\\_/\\      W I L D C A T   S T U D I O             |#|',
+          '|#|   ( x.o )     R U S T   S E R V E R   C R E W         |#|',
+          '|#|    > ^ <      salvaged, bolted down, kept running     |#|',
           '|#|_______________________________________________________|#|')
 SUPPLY_CACHE = ('      ______________',
                 '     /_____________/|',
@@ -146,9 +166,18 @@ MENU = (
     ('INFORMATION', 'help', 'Help', 'What to do first, and where to read more'),
     ('INFORMATION', 'handbook', 'Administrator Handbook', 'Open the offline handbook'),
     ('INFORMATION', 'support', 'Support WildCat Studio', 'Optional donation. Every feature stays free'),
+    # Added later, so they come last here and earlier item numbers stay the same.
+    ('SERVER', 'doctor', 'Server Doctor', 'Check this server for problems and say what to do next'),
+    ('SERVER', 'network', 'Network report', 'Who can connect, and what to open on a firewall or router'),
+    ('SERVER', 'support-report', 'Support report', 'Write a file with no private details, for asking for help'),
+    ('ADMIN', 'rename', 'Rename a server', 'Give an added server a new name. World and backups stay'),
+    ('ADMIN', 'clone', 'Copy to a new server', 'Make a new server from these settings, with its own ports'),
+    ('MAINTENANCE', 'archive', 'Archive a server', 'Save a checked copy elsewhere, then optionally uninstall'),
+    ('MAINTENANCE', 'uninstall', 'Uninstall a server',
+     'Remove this server. World and backups are kept. Destructive'),
 )
 COMMON = ('start', 'stop', 'restart', 'status', 'logs', 'backup', 'restore', 'update', 'admin', 'edit', 'wipe',
-          'wipes', 'appearance', 'about', 'help', 'handbook', 'support')
+          'wipes', 'appearance', 'about', 'help', 'handbook', 'support', 'doctor', 'network', 'support-report')
 
 
 def small_text(path, parent=None):
@@ -769,7 +798,11 @@ def help_text():
     screen('HELP')
     say('INFO', 'First time: start, wait until status reports Ready, then join from Rust.', 'info')
     say('INFO', 'Stop before maintenance. Verify backups before restore.', 'info')
+    say('INFO', 'Something wrong? Run doctor. To ask for help, run support-report and share that file.', 'info')
+    say('INFO', 'rename, clone, archive and uninstall manage whole servers. Each asks you to type a phrase.', 'info')
     say('INFO', '?N explains one item, ? explains all, /word searches, a shows all, b goes back.', 'info')
+    print('Commands: sudo rustctl [--instance NAME] doctor | network | support-report [FOLDER] |')
+    print('          rename NEWNAME | clone NEWNAME | archive FOLDER | uninstall')
     print('Guide: ubuntu/README.md in the installer folder, or', SITE)
 
 
@@ -977,7 +1010,19 @@ def menu(c):
                 args = [input('Steam64 ID to remove: ')]
             elif action == 'wipe':
                 args = [input('Reset map, blueprints or both: ')]
-            run('/usr/local/bin/rustctl', *prefix(), action, *args)
+            elif action in ('rename', 'clone'):
+                args = [input('New server name (lowercase letters, digits, hyphens): ').strip()]
+            elif action == 'archive':
+                args = [input('Existing folder for the archive (full path, for example a USB disk): ').strip()]
+            elif action == 'support-report':
+                folder = input('Folder for the report (Enter for the current folder): ').strip()
+                args = [folder] if folder else []
+            # Name the server even when it is the first one, so no other can be meant.
+            target = ['--instance', NAME] if action in MANAGE else prefix()
+            run('/usr/local/bin/rustctl', *target, action, *args)
+            if action in MANAGE and not SETTINGS.is_file():
+                print('This server is no longer here under that name. Leaving its menu.')
+                return
             if action == 'edit':
                 c = read_settings(SETTINGS)
         except (KeyboardInterrupt, subprocess.CalledProcessError, ValueError, OSError):
@@ -1347,6 +1392,9 @@ def apply_retention(identity, newest, clean=None):
         if not re.fullmatch(SNAPSHOT, item.name):
             print('Retention kept unrecognized or incomplete entry', item)
             continue
+        if os.path.lexists(SETTINGS.with_name('keep-' + item.name)):
+            print('Retention kept a snapshot that an unfinished copy needs', item.name)
+            continue
         try:
             require(not item.is_symlink() and set(os.listdir(item)) <= SNAPSHOT_FILES | {identity},
                     'Unexpected contents.')
@@ -1429,17 +1477,33 @@ def read_blocks(parent, name):
         yield from iter(lambda: stream.read(1048576), b'')
 
 
-def tree(source, target=None, owner=None):
-    """Return the manifest of an open directory, optionally copying it into another."""
+def drop_privileges(account):
+    if os.getuid() == 0:
+        os.setgroups([])
+        os.setgid(account.pw_gid)
+        os.setuid(account.pw_uid)
+    require(os.getuid() == account.pw_uid, 'Run with sudo.')
+    os.environ.clear()
+    os.environ.update(HOME=str(HOME), USER=ACCOUNT, PATH='/usr/bin:/bin', LANG='C.UTF-8')
+    os.chdir(HOME)
+
+
+def tree(source, target=None, owner=None, skip=()):
+    """Return the manifest of an open directory, optionally copying it into another.
+
+    `skip` is the path of one file, as names, that is neither read nor copied.
+    """
     result = {}
     for name in os.listdir(source):
+        if skip == (name,):
+            continue
         mode = os.stat(name, dir_fd=source, follow_symlinks=False).st_mode
         if stat.S_ISDIR(mode):
             child = open_dir(name, source)
             copy = None
             try:
                 copy = None if target is None else make_dir(target, name, owner)
-                result[name] = tree(child, copy, owner)
+                result[name] = tree(child, copy, owner, skip[1:] if skip[:1] == (name,) else ())
             finally:
                 os.close(child)
                 if copy is not None:
@@ -1522,7 +1586,7 @@ def plain_directory(path):
 def export_snapshot(identity, name, destination):
     require(re.fullmatch(SNAPSHOT, name), 'Invalid snapshot ID.')
     target = plain_directory(destination)
-    for protected in (HOME, DEFAULT_HOME, INSTANCES, CONFIG):
+    for protected in (HOME, DEFAULT_HOME, INSTANCES, CONFIG, KEPT, STATE):
         real = Path(os.path.realpath(protected))
         require(target != real and real not in target.parents,
                 'Choose a destination outside the server and configuration folders.')
@@ -1992,6 +2056,1260 @@ def completion(c):
     print(f'- Manage this server with {command()}. Remote administration (RCON) is disabled.')
 
 
+# Managing whole servers: uninstall, rename, clone and archive.
+#
+# Each of these has several steps. A note in STATE records what was being done before the first
+# change, every step can safely be repeated, and running the same command again finishes the job.
+
+
+def journals():
+    if not os.path.isdir(STATE):
+        return []
+    needed = dict(uninstall=('identity', 'kept'), rename=('new', 'enabled'),
+                  clone=('source', 'settings', 'from_identity', 'snapshot', 'world'))
+    found = []
+    for path in sorted(STATE.glob('pending-*.json')):
+        name = path.name[len('pending-'):-len('.json')]
+        if name != 'default' and not instance_name(name):
+            continue
+        try:
+            entry = json.loads(small_text(path))
+            require(entry['name'] == name and all(key in entry for key in needed[entry['op']]), 'Incomplete.')
+            require(all(entry[key] == 'default' or instance_name(entry[key]) for key in ('new', 'source')
+                        if key in entry), 'Unexpected name.')
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            entry = dict(op='unreadable', name=name)
+        found.append(entry)
+    return found
+
+
+def pending(name):
+    return next((entry for entry in journals() if name in (entry['name'], entry.get('new'))), None)
+
+
+def resume_command(entry):
+    if entry['op'] == 'uninstall':
+        return f'sudo rustctl --instance {entry["name"]} uninstall'
+    if entry['op'] == 'rename':
+        return f'sudo rustctl --instance {entry["name"]} rename {entry["new"]}'
+    if entry['op'] == 'clone':
+        return f'sudo rustctl --instance {entry["source"]} clone {entry["name"]}'
+    return (f'the note about it cannot be read. Check the server, then remove the note: '
+            f'sudo rm {STATE}/pending-{entry["name"]}.json')
+
+
+def unfinished(entry):
+    what = 'operation' if entry['op'] == 'unreadable' else entry['op']
+    return f'An earlier {what} of this server did not finish. Finish it first: {resume_command(entry)}'
+
+
+def refuse_unfinished(action):
+    # Looking and stopping are always allowed. Changing a half-moved server is not.
+    if action in ('', 'menu', 'instances', 'status', 'logs', 'stop', 'doctor', 'network', 'support-report', 'about',
+                  'help', 'handbook', 'appearance', 'support', 'clone', 'rename'):
+        return
+    entry = pending(NAME)
+    if entry and not (action == 'uninstall' and entry['op'] in ('uninstall', 'clone')):
+        raise ValueError(unfinished(entry))
+
+
+def require_not_being_copied(name):
+    entry = next((e for e in journals() if e['op'] == 'clone' and e['source'] == name), None)
+    require(not entry, entry and f'A copy of {name} to {entry["name"]} did not finish and still needs it. Finish it: '
+            f'{resume_command(entry)}  Or remove it: sudo rustctl --instance {entry["name"]} uninstall')
+
+
+def pin_path(source, snapshot):
+    # In the settings folder, which the server account can read when it prunes old snapshots.
+    return layout(source)['SETTINGS'].with_name('keep-' + snapshot)
+
+
+def unpin(entry):
+    if entry.get('op') == 'clone' and entry.get('snapshot') and re.fullmatch(SNAPSHOT, entry['snapshot']):
+        pin_path(entry['source'], entry['snapshot']).unlink(missing_ok=True)
+
+
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def public_directory(path, permissions):
+    if not os.path.lexists(path):
+        path.mkdir(parents=True)
+        path.chmod(permissions)
+    require(path.is_dir() and not path.is_symlink() and path.stat().st_uid == os.getuid(), f'Unexpected {path}.')
+
+
+def write_file(path, data, permissions):
+    """Replace one of the manager's own files in a single step."""
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        out.write(data)
+        out.flush()
+        os.fsync(out.fileno())
+        os.fchmod(out.fileno(), permissions)
+    os.replace(out.name, path)
+    sync_directory(path.parent)
+
+
+def note(entry):
+    public_directory(STATE, 0o700)
+    write_file(STATE / f'pending-{entry["name"]}.json', json.dumps(entry).encode(), 0o600)
+
+
+def forget(name):
+    (STATE / f'pending-{name}.json').unlink(missing_ok=True)
+
+
+def ask(prompt):
+    # End of input always means the safe answer: nothing typed.
+    try:
+        return input(prompt).strip()
+    except EOFError:
+        return ''
+
+
+def confirm(phrase):
+    require(ask(f'Type {phrase} to continue: ') == phrase, 'Cancelled. Nothing was changed.')
+
+
+@contextlib.contextmanager
+def exclusive(*names):
+    """Keep the installer, timers and other management away from these servers."""
+    handles = []
+    try:
+        for path in (RUN / 'rust-dedicated-install.lock', *(layout(name)['LOCK'] for name in names)):
+            handles.append(open(path, 'a'))
+            fcntl.flock(handles[-1], fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        for handle in handles:
+            handle.close()
+
+
+@contextlib.contextmanager
+def game_lock():
+    """The running game holds this lock, so it also catches a server started outside systemd."""
+    if not os.path.isdir(HOME):
+        yield
+        return
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+    fd = os.open(HOME / '.lock', flags, 0o600)
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, 'Unexpected lock file.')
+        account = account_entry()
+        if account and os.getuid() == 0:
+            os.fchown(fd, account.pw_uid, account.pw_gid)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError('The game is still running, or another operation is using this server. '
+                             'Nothing was changed.') from None
+        yield
+    finally:
+        os.close(fd)
+
+
+def account_entry():
+    try:
+        return pwd.getpwnam(ACCOUNT)
+    except KeyError:
+        return None
+
+
+def group_exists(name):
+    try:
+        grp.getgrnam(name)
+    except KeyError:
+        return False
+    return True
+
+
+def as_account(work):
+    """Run `work` in a child process as the selected server's own account and return its result."""
+    account = pwd.getpwnam(ACCOUNT)
+    receive, send = os.pipe()
+    sys.stdout.flush()
+    pid = os.fork()
+    if pid == 0:
+        status = 1
+        try:
+            os.close(receive)
+            drop_privileges(account)
+            os.write(send, json.dumps(work()).encode())
+            status = 0
+        except BaseException as error:
+            print('Stopped:', error, file=sys.stderr)
+        finally:
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os._exit(status)
+    os.close(send)
+    with os.fdopen(receive, 'rb') as stream:
+        result = stream.read()
+    require(os.waitpid(pid, 0)[1] == 0, 'That step did not succeed. See the message above.')
+    return json.loads(result)
+
+
+def require_stopped():
+    state = unit_state(UNIT)
+    require(state != 'failed', f'The server stopped with a failure and may not have saved. Read {command()} logs, check '
+            f'the world, then run: sudo systemctl reset-failed {UNIT}')
+    require(state == 'inactive', f'Stop the server first: {command()} stop')
+
+
+def mounts():
+    """Every mounted folder and its filesystem type."""
+    found = {}
+    for line in Path('/proc/self/mountinfo').read_text().splitlines():
+        before, _, after = line.partition(' - ')
+        where = re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), before.split()[4])
+        found[where] = after.split()[0]
+    return found
+
+
+def require_plain_server_folder():
+    """Refuse links, mounted disks and foreign accounts before moving or removing a server folder."""
+    require(os.path.realpath(HOME) == str(HOME), f'{HOME} is, or is inside, a symbolic link. Nothing was changed.')
+    inside = sorted(path for path in mounts() if path == str(HOME) or path.startswith(f'{HOME}/'))
+    require(not inside, f'A disk or folder is mounted at {", ".join(inside)}. Unmount it first. Nothing was changed.')
+    for path in (HOME, GAME, GAME / 'server', BACKUPS, HOME / 'previous'):
+        require(not os.path.lexists(path) or (path.is_dir() and not path.is_symlink()),
+                f'{path} should be an ordinary folder. Nothing was changed.')
+    account = account_entry()
+    require(account is None or (account.pw_dir == str(HOME) and account.pw_uid),
+            f'The account {ACCOUNT} does not belong to this server. Nothing was changed.')
+
+
+def has_files(path):
+    return any(files for _, _, files in os.walk(path))
+
+
+def final_backup(identity):
+    """A checked copy of the current world, or None when there is no world data to copy."""
+    live = GAME / 'server' / identity
+    if not os.path.isdir(live):
+        return None
+
+    def work():
+        def unreadable(error):
+            raise error
+
+        # server.cfg alone holds only the generated password, which setup can make again.
+        data = [name for _, _, files in os.walk(live, onerror=unreadable) for name in files if name != 'server.cfg']
+        return backup(identity) if data else None
+
+    return as_account(work)
+
+
+def destination_outside(path, *also):
+    """A full, existing folder that is not part of any server and will still be there after a restart."""
+    target = plain_directory(path)
+    for protected in (HOME, DEFAULT_HOME, INSTANCES, CONFIG, KEPT, STATE, *also):
+        real = Path(os.path.realpath(protected))
+        require(target != real and real not in target.parents, 'Choose a folder outside the server folders.')
+    for root in TEMPORARY:
+        require(target != Path(root) and Path(root) not in target.parents,
+                f'{root} is emptied when the computer restarts. Choose a lasting folder or a USB disk.')
+    table = mounts()
+    kind = next((table[str(p)] for p in (target, *target.parents) if str(p) in table), '')
+    require(kind not in ('tmpfs', 'ramfs'), 'That folder is held in memory and would be lost. Choose a disk.')
+    return target
+
+
+def copy_snapshot(backups, name, target, identity, settings=None):
+    handles = []
+    try:
+        handles.append(open_dir(backups))
+        handles.append(open_dir(name, handles[0]))
+        handles.append(open_dir(target))
+        transfer(handles[1], handles[2], name, identity, settings, None)
+    finally:
+        for fd in handles:
+            os.close(fd)
+
+
+def set_aside(parts, name, destination):
+    """Move HOME/parts/name to `destination` without following any link. Missing means already moved."""
+    try:
+        with folder(*parts) as source:
+            if stat.S_ISLNK(os.stat(name, dir_fd=source, follow_symlinks=False).st_mode):
+                # A link holds no data of its own. Removing the folder removes the link, never its target.
+                print('Not following the link', HOME.joinpath(*parts, name))
+                return
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            require(not os.path.lexists(destination), f'{destination} already exists.')
+            target = open_dir(destination.parent)
+            try:
+                os.rename(name, destination.name, src_dir_fd=source, dst_dir_fd=target)
+            finally:
+                os.close(target)
+    except FileNotFoundError:
+        return
+
+
+def data_to_keep():
+    """(folders below HOME, name, place inside the kept folder) for everything that is not program."""
+    def entries(*parts):
+        try:
+            with folder(*parts) as fd:
+                return sorted(os.listdir(fd))
+        except FileNotFoundError:
+            return []
+
+    items = [(('game',), 'server', 'world'), ((), 'backups', 'backups')]
+    items += [(('game',), name, f'addons/{name}') for name in ADDONS]
+    # Older copies of the world that updates, rollbacks, restores and wipes left behind.
+    items.append((('previous', 'game'), 'server', 'earlier-worlds/previous'))
+    for name in entries():
+        if re.fullmatch(r'\.(retained-[0-9a-f]{16}|version-[a-z0-9_]{8})', name):
+            items.append(((name, 'game'), 'server', f'earlier-worlds/{name[1:]}'))
+        elif name != 'backups' and name not in PROGRAM_ENTRIES:
+            items.append(((), name, f'other-files/{name}'))
+    for name in entries('game'):
+        if re.fullmatch(r'\.wipe-[a-z0-9_]{8}', name):
+            items.append((('game', name), 'identity', f'earlier-worlds/{name[1:]}'))
+        elif re.fullmatch(r'\.restore-[a-z0-9_]{8}', name):
+            items += [(('game', name), part, f'earlier-worlds/{name[1:]}-{part}') for part in ('new', 'previous')]
+    return items
+
+
+def give_to_root(root):
+    # The account is removed next, and a later account could be given its old number.
+    if os.getuid() != 0:
+        return
+    os.chown(root, 0, 0, follow_symlinks=False)
+    for _, folders, files, fd in os.fwalk(root, follow_symlinks=False):
+        for name in folders + files:
+            os.chown(name, 0, 0, dir_fd=fd, follow_symlinks=False)
+
+
+def server_units():
+    return (WIPE_UNIT + '.timer', BACKUP_UNIT + '.timer', UNIT)
+
+
+def disable_units():
+    for unit in server_units():
+        try:
+            run('systemctl', 'disable', '--now', unit)
+        except subprocess.CalledProcessError:
+            pass  # A unit that was never installed. The check below is what counts.
+        shown = properties(unit, 'UnitFileState', 'ActiveState')
+        require(shown.get('UnitFileState') != 'enabled' and shown.get('ActiveState') not in ('active', 'activating'),
+                f'Could not turn off {unit}. Nothing further was changed.')
+
+
+def remove_path(path):
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def move_aside(source, destination):
+    """Move a settings or service file, also to another disk. Safe to repeat after any interruption.
+
+    `destination` only ever appears complete, so once it exists what is left at `source` is a remainder.
+    """
+    if not os.path.lexists(source):
+        return
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if not os.path.lexists(destination):
+        try:
+            os.rename(source, destination)
+            return
+        except OSError as error:
+            if error.errno != errno.EXDEV:
+                raise
+        partial = destination.with_name(destination.name + '.partial')
+        remove_path(partial)
+        if source.is_dir() and not source.is_symlink():
+            shutil.copytree(source, partial, symlinks=True)
+        else:
+            shutil.copy2(source, partial, follow_symlinks=False)
+        os.rename(partial, destination)
+        os.sync()
+    remove_path(source)
+
+
+def others():
+    """Servers that share the manager with this one, including unfinished ones."""
+    names = set(registered()) | {e['name'] for e in journals() if e['op'] != 'rename'}
+    names |= {e[key] for e in journals() if e['op'] == 'rename' for key in ('name', 'new')}
+    return sorted(names - {NAME})
+
+
+def require_removable():
+    require(NAME != 'default' or not others(),
+            'The first server holds the shared manager that the others use. Uninstall the others first: '
+            + ', '.join(others()))
+
+
+def partial_backups():
+    try:
+        with folder(BACKUPS.name) as fd:
+            return {name for name in os.listdir(fd) if name.startswith('.partial-')}
+    except OSError:
+        return set()
+
+
+def backup_or_explain(identity):
+    """(snapshot name, False), or (None, True) after the owner accepts going on without one."""
+    if identity:
+        before = partial_backups()
+        try:
+            return final_backup(identity), False
+        except (OSError, ValueError, KeyError) as error:
+            print(f'\nA checked backup cannot be made: {error}')
+            # The unfinished copy just made only takes up space.
+            for name in partial_backups() - before:
+                shutil.rmtree(BACKUPS / name, ignore_errors=True)
+    elif not os.path.isdir(HOME):
+        return None, False
+    else:
+        print('\nThe settings are damaged, so a checked backup cannot be made.')
+    print('You can still uninstall. The world files are not copied, changed or deleted: they are moved, as they are,')
+    print(f'to {KEPT}, and there will be no step to delete them.')
+    confirm(f'NO BACKUP {NAME}')
+    return None, True
+
+
+def uninstall():
+    entry = pending(NAME)
+    require(not entry or entry['op'] in ('uninstall', 'clone'), entry and unfinished(entry))
+    require_not_being_copied(NAME)
+    resuming = bool(entry) and entry['op'] == 'uninstall'
+    if resuming:
+        kept, identity = Path(entry['kept']), entry['identity']
+        require(kept.parent == KEPT and (not identity or valid('identity', identity)),
+                'Unreadable unfinished-operation note.')
+    else:
+        # A copy that never finished has its settings in the note if they were not written yet.
+        c = known(lambda: read_settings(SETTINGS)) or (entry and entry['settings'])
+        identity = c['identity'] if c else ''
+        require(not identity or valid('identity', identity), 'Invalid installation settings.')
+        kept = KEPT / f'{NAME}-{time.strftime("%Y%m%d-%H%M%S")}-{secrets.token_hex(4)}'
+    require_removable()
+    require_stopped()
+    require_plain_server_folder()
+    screen('UNINSTALL A SERVER', danger=True, art=WARNING_BOARD)
+    print(f'Server {NAME} (save folder {identity or "unknown, the settings are damaged"}).')
+    print(f'Removed: its services and timers, its account {ACCOUNT}, and the game program in {HOME}.')
+    if NAME == 'default':
+        print(f'This is the only server, so the rustctl command and {CONFIG} are removed too.')
+    print(f'Kept: the world, player data, admin list, backups and settings, moved to {kept}')
+    print('A checked backup of the world is made first. No other server is touched.')
+    if resuming:
+        print('An earlier uninstall did not finish. This continues it.')
+    with exclusive(NAME):
+        confirm(f'UNINSTALL {NAME}')
+        require_stopped()
+        with game_lock():
+            public_directory(KEPT, 0o700)
+            if os.path.isdir(HOME):
+                require(os.stat(HOME).st_dev == os.stat(KEPT).st_dev,
+                        f'{HOME} and {KEPT} are on different disks, so the world cannot be moved safely. '
+                        'Use archive to copy it elsewhere. Nothing was changed.')
+            if not resuming:
+                snapshot, unverified = backup_or_explain(identity)
+                clone_note = entry
+                entry = dict(op='uninstall', name=NAME, identity=identity, kept=str(kept), snapshot=snapshot,
+                             unverified=unverified)
+                note(entry)
+                if clone_note:
+                    unpin(clone_note)
+            remove_server(kept, identity)
+        forget(NAME)
+        # Removed only after the note is gone, so no note can ever ask for a command that no longer exists.
+        if NAME == 'default':
+            TOOL.unlink(missing_ok=True)
+    print(f'Server {NAME} is uninstalled.')
+    print(f'Still on this computer: {kept}')
+    print('Also left: SteamCMD, system packages, and any firewall rules you allowed '
+          '(see them with: sudo ufw status numbered).')
+    if entry.get('unverified'):
+        print(f'No checked backup was made. Copy {kept} somewhere safe before doing anything else with it.')
+        return
+    offer_to_delete(kept, identity, entry['snapshot'])
+
+
+def remove_server(kept, identity):
+    public_directory(kept, 0o700)
+    disable_units()
+    if os.path.isdir(HOME):
+        require_plain_server_folder()
+        for parts, name, place in data_to_keep():
+            set_aside(parts, name, kept / place)
+    give_to_root(kept)
+    for unit in (UNIT, BACKUP_UNIT + '.service', BACKUP_UNIT + '.timer', WIPE_UNIT + '.service', WIPE_UNIT + '.timer'):
+        move_aside(SYSTEMD / (unit + '.d'), kept / 'config/units' / (unit + '.d'))
+    if NAME == 'default':
+        for unit in FIRST_UNITS + TEMPLATES:
+            move_aside(SYSTEMD / unit, kept / 'config/units' / unit)
+    run('systemctl', 'daemon-reload')
+    write_file(kept / 'READ-ME.txt', (
+        f'Kept by uninstalling Rust server "{NAME}" (save folder name {identity or "unknown"}).\n\n'
+        'world/          the world, player data, admin list and server.cfg. PRIVATE.\n'
+        'backups/        checked backups. PRIVATE.\n'
+        'earlier-worlds/ older copies left by updates, restores and wipes.\n'
+        'addons/, other-files/  anything else that was in the server folder.\n'
+        'config/         the old settings and service files.\n\n'
+        f'To get the world back: install a server with the save folder name "{identity or "unknown"}" (Advanced settings),\n'
+        'stop it, then run rustctl import on a folder inside backups/, followed by rustctl restore.\n').encode(), 0o600)
+    if os.path.lexists(HOME):
+        require_plain_server_folder()
+        shutil.rmtree(HOME)
+    if account_entry():
+        run('userdel', ACCOUNT)
+    if group_exists(ACCOUNT):
+        run('groupdel', ACCOUNT)
+    if NAME == 'default':
+        if os.path.isdir(CONFIG):
+            require(not CONFIG.is_symlink(), 'Unexpected configuration link.')
+            for item in sorted(CONFIG.iterdir()):
+                # 'units' is where the service files went.
+                move_aside(item, kept / 'config' / ('units-from-settings' if item.name == 'units' else item.name))
+            CONFIG.rmdir()
+    else:
+        move_aside(SETTINGS.parent, kept / 'config/settings')
+
+
+def offer_to_delete(kept, identity, snapshot):
+    """The separate step that removes the data too. Pressing Enter keeps everything."""
+    print('\nYour world and backups are kept. Most people should press Enter now.')
+    print('To delete them for good, first give a folder (for example on a USB disk) for one last checked copy.')
+    while True:
+        where = ask('Folder for the last copy, or Enter to keep everything: ')
+        if not where:
+            print('Kept:', kept)
+            return
+        try:
+            target = destination_outside(where)
+            break
+        except ValueError as error:
+            print(error)
+    backups = kept / 'backups'
+    if not snapshot and backups.is_dir():
+        snapshot = max((n for n in os.listdir(backups) if re.fullmatch(SNAPSHOT, n)), default=None)
+    if snapshot:
+        print(SECRET_WARNING)
+        copy_snapshot(backups, snapshot, target, identity)
+        print('Checked copy saved:', target / snapshot)
+        print('Only this latest copy of the world is saved. Older backups and earlier worlds will be gone.')
+    else:
+        # server.cfg alone holds only a generated password.
+        require(not any(name != 'server.cfg' for part in ('world', 'earlier-worlds')
+                        for _, _, files in os.walk(kept / part) for name in files),
+                f'No checked copy can be made of the data in {kept}, so nothing is deleted.')
+        print('There is no world or backup to copy.')
+    for part in ('addons', 'other-files'):
+        if any(files for _, _, files in os.walk(kept / part)):
+            copy_folder(kept / part, target, f'{kept.name}-{part}')
+            print('Checked copy saved:', target / f'{kept.name}-{part}')
+    print(f'Deleting {kept} cannot be undone.')
+    phrase = f'DELETE DATA {NAME}'
+    if ask(f'Type {phrase} to delete it: ') != phrase:
+        print('Kept:', kept)
+        return
+    require(kept.parent == KEPT and not kept.is_symlink(), 'Unexpected kept folder.')
+    shutil.rmtree(kept)
+    print('Deleted:', kept)
+
+
+def copy_folder(source, target, name):
+    """A verified copy of a folder that is not part of a snapshot. Links and special files are refused."""
+    handles = []
+    try:
+        handles.append(open_dir(source))
+        handles.append(open_dir(target))
+        handles.append(make_dir(handles[1], name, None))
+        written = tree(handles[0], handles[2])
+        require(tree(handles[2]) == written, 'Copy verification failed. Nothing is deleted.')
+    finally:
+        for fd in handles:
+            os.close(fd)
+
+
+def require_new_name(new):
+    """The name must be unused by any server, folder, unit, account or group."""
+    require(instance_name(new), 'Choose 1-24 lowercase letters, digits or inner hyphens, starting with a letter. '
+            'Names such as default or con are reserved.')
+    item = layout(new)
+    require(new not in registered() and not pending(new), f'A server named {new} already exists.')
+    units = (item['UNIT'], item['BACKUP_UNIT'] + '.service', item['BACKUP_UNIT'] + '.timer',
+             item['WIPE_UNIT'] + '.service', item['WIPE_UNIT'] + '.timer')
+    for path in (item['HOME'], item['SETTINGS'].parent,
+                 *(SYSTEMD / (unit + tail) for unit in units for tail in ('', '.d'))):
+        require(not os.path.lexists(path), f'{path} already exists. Choose another name. Nothing was changed.')
+    try:
+        pwd.getpwnam(item['ACCOUNT'])
+    except KeyError:
+        require(not group_exists(item['ACCOUNT']), f'The group {item["ACCOUNT"]} already exists.')
+    else:
+        raise ValueError(f'The account {item["ACCOUNT"]} already exists. Choose another name.')
+    for path in (CONFIG / 'instances', INSTANCES):
+        require(not os.path.lexists(path) or (path.is_dir() and not path.is_symlink()), f'Unexpected {path}.')
+
+
+def retarget_links(old):
+    """SteamCMD leaves absolute links into the server folder. Point them at its new name."""
+    for _, folders, files, fd in os.fwalk(HOME, follow_symlinks=False):
+        for name in folders + files:
+            info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            if not stat.S_ISLNK(info.st_mode):
+                continue
+            target = os.readlink(name, dir_fd=fd)
+            if target == str(old) or target.startswith(f'{old}/'):
+                os.unlink(name, dir_fd=fd)
+                os.symlink(str(HOME) + target[len(str(old)):], name, dir_fd=fd)
+                if os.getuid() == 0:
+                    os.chown(name, info.st_uid, info.st_gid, dir_fd=fd, follow_symlinks=False)
+
+
+def rename(new):
+    entry = pending(NAME) or pending(new)
+    require(not entry or (entry['op'] == 'rename' and entry['new'] == new), entry and unfinished(entry))
+    old = entry['name'] if entry else NAME
+    require_not_being_copied(old)
+    require(old != 'default', 'The first server keeps its name, because the installer and the other servers rely '
+            'on it. Only servers added with --instance can be renamed. To change what players see, use edit.')
+    source, target = layout(old), layout(new)
+    select(old)
+    if not entry:
+        require_new_name(new)
+        c = read_settings(SETTINGS)
+        require((HOME / 'configured').is_file() and account_entry(), 'Incomplete installation.')
+        require_plain_server_folder()
+    require_stopped()
+    identity = read_settings(SETTINGS if SETTINGS.is_file() else target['SETTINGS'])['identity']
+    screen('RENAME A SERVER')
+    print(f'{old} becomes {new}. Folder {target["HOME"]}, account {target["ACCOUNT"]}, service {target["UNIT"]}.')
+    print(f'The world, backups, ports and save folder name ({identity}) stay the same.')
+    print('Command shortcuts are made again for the new name. A checked backup is made first.')
+    with exclusive(old, new):
+        confirm(f'RENAME {old} TO {new}')
+        for name in (new, old):
+            select(name)
+            require_stopped()
+        # An interrupted rename may already have moved the folder.
+        select(old if os.path.isdir(source['HOME']) else new)
+        with game_lock():
+            select(old)
+            if not entry:
+                enabled = [kind for kind, unit in zip(('wipe', 'backup', 'boot'), server_units())
+                           if properties(unit, 'UnitFileState').get('UnitFileState') == 'enabled']
+                final_backup(c['identity'])
+                entry = dict(op='rename', name=old, new=new, enabled=enabled)
+                note(entry)
+            move_server(source, target, entry['enabled'])
+        forget(old)
+    print(f'Renamed. Use: sudo rustctl --instance {new}')
+
+
+def move_server(source, target, enabled):
+    old, new = source['NAME'], target['NAME']
+    select(old)
+    disable_units()
+    before, after = source['ACCOUNT'], target['ACCOUNT']
+    if group_exists(before):
+        run('groupmod', '-n', after, before)
+    if account_entry():
+        run('usermod', '-l', after, '-d', str(target['HOME']), before)
+    for first, second in ((source['HOME'], target['HOME']), (source['SETTINGS'].parent, target['SETTINGS'].parent),
+                          *((SYSTEMD / (a + '.d'), SYSTEMD / (b + '.d')) for a, b in (
+                              (source['UNIT'], target['UNIT']),
+                              (source['BACKUP_UNIT'] + '.timer', target['BACKUP_UNIT'] + '.timer'),
+                              (source['BACKUP_UNIT'] + '.service', target['BACKUP_UNIT'] + '.service'),
+                              (source['WIPE_UNIT'] + '.timer', target['WIPE_UNIT'] + '.timer'),
+                              (source['WIPE_UNIT'] + '.service', target['WIPE_UNIT'] + '.service')))):
+        if os.path.lexists(first):
+            require(not os.path.lexists(second), f'Both {first} and {second} exist. Nothing further was changed.')
+            os.rename(first, second)
+    select(new)
+    retarget_links(source['HOME'])
+    commands = SETTINGS.parent / 'commands'
+    scripts = commands.glob('*.sh') if commands.is_dir() and not commands.is_symlink() else []
+    if any(f'--instance {old} ' in small_text(path) for path in scripts if not path.is_symlink()):
+        # Kept, in case one was changed by hand.
+        commands.rename(SETTINGS.parent / f'commands-before-rename-{secrets.token_hex(4)}')
+    launchers()
+    run('systemctl', 'daemon-reload')
+    timers = dict(zip(('wipe', 'backup', 'boot'), server_units()))
+    for kind in enabled:
+        run('systemctl', 'enable', *([] if kind == 'boot' else ['--now']), timers[kind])
+
+
+def template_sources():
+    """The service templates for added servers: already installed, or kept by the installer."""
+    found = {}
+    for name in TEMPLATES:
+        for path in (SYSTEMD / name, CONFIG / 'templates' / name):
+            if path.is_file() and not path.is_symlink():
+                found[name] = path
+                break
+        else:
+            raise ValueError('Service templates are missing. From the installer package run: '
+                             'sudo bash ubuntu-install.sh --upgrade')
+    return found
+
+
+def free_ports(identity):
+    """A block of ports no registered server and no running program is using."""
+    used = {read_settings(layout(n)['SETTINGS'])[k] for n in registered() for k in PORTS}
+    for offset in range(10, 10000, 10):
+        ports = {k: str(int(FIELDS[k][1]) + offset) for k in PORTS}
+        if used & set(ports.values()):
+            continue
+        try:
+            available(dict(ports, identity=identity))
+        except OSError:
+            continue
+        return ports
+    raise ValueError('No unused port block found.')
+
+
+def clone(new):
+    entry = pending(new)
+    require(not entry or entry['op'] == 'clone', entry and unfinished(entry))
+    source = entry['source'] if entry else NAME
+    select(source)
+    require(not pending(source), f'Finish the unfinished operation on {source} first.')
+    templates = template_sources()
+    space = next(path for path in (INSTANCES, *INSTANCES.parents) if path.exists())
+    require(shutil.disk_usage(space).free >= 20 * 1024**3, 'Free at least 20 GiB before adding a server.')
+    screen('COPY TO A NEW SERVER')
+    if entry:
+        print(f'An earlier copy to {new} did not finish. This continues it.')
+        settings, with_world = entry['settings'], entry['world']
+        require(all(valid(k, settings[k]) for k in FIELDS), 'Unreadable unfinished-operation note.')
+    else:
+        require_new_name(new)
+        original = read_settings(SETTINGS)
+        require((HOME / 'configured').is_file(), 'Incomplete installation.')
+        with_world = ask('Also copy the world: buildings, player progress and admin list? [y/N] ').lower() == 'y'
+        hostname = ask(f'Name players see [{original["hostname"]}] ') or original['hostname']
+        require(valid('hostname', hostname), 'Invalid server name. Nothing was changed.')
+        settings = dict(original, identity=new, hostname=hostname, launch=False, **free_ports(new))
+    if with_world:
+        require_stopped()
+    select(new)
+    conflicts(settings)
+    print(f'New server {new}: save folder {new}, game port {settings["port"]}, query port {settings["queryport"]}.')
+    print(f'Copied from {source}: settings and owner' + (', and a checked copy of the world.' if with_world else '.'))
+    print('It gets its own account, download, password and backups. Nothing is shared and '
+          f'{source} is not changed. Starting at boot and schedules stay off.')
+    print('The download is several GiB.')
+    with exclusive(source, new):
+        confirm(f'CLONE {new}')
+        if not entry:
+            snapshot = None
+            if with_world:
+                select(source)
+                require_stopped()
+                with game_lock():
+                    snapshot = final_backup(original['identity'])
+                require(snapshot, f'{source} has no world to copy yet. Run the command again and answer No.')
+            entry = dict(op='clone', name=new, source=source, settings=settings, world=with_world,
+                         snapshot=snapshot, from_identity=original['identity'])
+            if snapshot:
+                # Retention on the source keeps this snapshot until the copy is finished or removed.
+                write_file(pin_path(source, snapshot), b'', 0o644)
+            note(entry)
+        select(new)
+        create_server(settings, templates)
+        with game_lock():
+            if not (HOME / 'configured').is_file():
+                require(not os.path.lexists(GAME / 'server'),
+                        f'The earlier download left data behind. Remove the partial server with: '
+                        f'sudo rustctl --instance {new} uninstall')
+                as_account(lambda: download(settings))
+            if entry['world']:
+                copy_world(entry, settings)
+                # A later resume has nothing left to copy.
+                note(dict(entry, world=False))
+        launchers()
+        unpin(entry)
+        forget(new)
+    print(f'Server {new} is ready. Start it with: sudo rustctl --instance {new} start')
+
+
+def create_server(settings, templates):
+    """Account, folders, settings and services for an added server. Each step may be repeated."""
+    for path in (CONFIG / 'instances', SETTINGS.parent, INSTANCES):
+        public_directory(path, 0o755)
+    for name, path in templates.items():
+        if not os.path.lexists(SYSTEMD / name):
+            write_file(SYSTEMD / name, path.read_bytes(), 0o644)
+    account = account_entry()
+    if account is None:
+        require(not group_exists(ACCOUNT) and not os.path.lexists(HOME), 'Existing folder or group. Not reused.')
+        run('useradd', '--system', '--user-group', '--create-home', '--home-dir', str(HOME),
+            '--shell', '/usr/sbin/nologin', ACCOUNT)
+    else:
+        require(account.pw_dir == str(HOME), f'The account {ACCOUNT} belongs to something else.')
+    require(HOME.is_dir() and not HOME.is_symlink(), 'Unexpected server folder.')
+    HOME.chmod(0o700)
+    write_file(SETTINGS, json.dumps(settings).encode(), 0o644)
+    run('systemctl', 'daemon-reload')
+
+
+def copy_world(entry, settings):
+    """Copy the checked snapshot into the new server's save folder, keeping the new password."""
+    snapshot, identity = entry['snapshot'], entry['from_identity']
+    require(re.fullmatch(SNAPSHOT, snapshot) and valid('identity', identity), 'Unreadable unfinished-operation note.')
+    account = pwd.getpwnam(ACCOUNT)
+    owner = (account.pw_uid, account.pw_gid) if os.getuid() == 0 else None
+    stage = '.clone-' + secrets.token_hex(4)
+    password = ('cfg', 'server.cfg')
+    handles = []
+    try:
+        handles.append(open_dir(layout(entry['source'])['HOME']))
+        for part in ('backups', snapshot):
+            handles.append(open_dir(part, handles[-1]))
+        saved = handles[-1]
+        expected = json.loads(small_file(saved, 'manifest.json'))
+        require(expected.get('cfg', {}).pop('server.cfg', None), 'Snapshot failed verification.')
+        handles.append(open_dir(identity, saved))
+        source = handles[-1]
+        with folder(GAME.name) as game:
+            handles.append(make_dir(game, stage, owner))
+        handles.append(make_dir(handles[-1], 'identity', owner))
+        staged = handles[-1]
+        # The source's password file is never copied.
+        require(tree(source, staged, owner, password) == expected and tree(staged) == expected,
+                'The world copy failed its check. Run the command again.')
+    finally:
+        for fd in handles:
+            os.close(fd)
+    name = settings['identity']
+
+    def swap():
+        live, copy = GAME / 'server' / name, GAME / stage / 'identity'
+        # A fresh download holds only these. Anything else is newer than the copy and must not be replaced.
+        if any(path.relative_to(live).as_posix() not in ('cfg/server.cfg', 'cfg/users.cfg')
+               for path in live.rglob('*') if path.is_symlink() or not path.is_dir()):
+            shutil.rmtree(GAME / stage)
+            return False
+        check_credentials(live / 'cfg/server.cfg')
+        (copy / 'cfg').mkdir(exist_ok=True)
+        shutil.copyfile(live / 'cfg/server.cfg', copy / 'cfg/server.cfg')
+        check_credentials(copy / 'cfg/server.cfg')
+        exchange(live, copy)
+        shutil.rmtree(GAME / stage)
+        return True
+
+    if as_account(swap):
+        print('World copied and checked. If the new server downloaded a newer game version, Rust may start a new map.')
+    else:
+        print('The new server already has world data of its own, so it was kept and nothing was copied over it.')
+
+
+def archive(destination):
+    require((HOME / 'configured').is_file(), 'Incomplete installation.')
+    c = read_settings(SETTINGS)
+    identity = c['identity']
+    require_stopped()
+    target = destination_outside(destination)
+    screen('ARCHIVE A SERVER', art=SUPPLY_CACHE)
+    print(f'Saves a checked copy of server {NAME} (world, players, admin list, settings) in {target}.')
+    print('Game program files are not included, because they can be downloaded again.')
+    print(SECRET_WARNING)
+    with exclusive(NAME):
+        confirm(f'ARCHIVE {NAME}')
+        require_stopped()
+        with game_lock():
+            name = final_backup(identity)
+            require(name, 'There is no world to archive yet.')
+            copy_snapshot(BACKUPS, name, target, identity, SETTINGS.read_bytes())
+    print('Checked archive:', target / name)
+    if (target / name).stat().st_mode & 0o077:
+        print('Warning: this disk does not enforce private permissions. Protect the disk itself.')
+    if any(os.path.lexists(GAME / mod) for mod in ADDONS):
+        print('Plugin or mod folders are not part of this archive.')
+    if NAME == 'default' and others():
+        print('This server stays installed: the others use its shared manager.')
+    elif ask('Also uninstall this server now? [y/N] ').lower() == 'y':
+        uninstall()
+
+
+def manage(action, args, explicit):
+    entry = action in ('rename', 'clone') and pending(args[0])
+    # With several servers, never guess which one is meant.
+    require(explicit or entry or len(registered()) < 2,
+            f'Say which server: sudo rustctl --instance NAME {action}. Names: {", ".join(registered())}. '
+            'The first server is named default.')
+    require(entry or pending(NAME) or SETTINGS.is_file() or (action == 'uninstall' and os.path.isdir(HOME)),
+            f'No instance named {NAME}. Run sudo rustctl instances.')
+    if action == 'uninstall':
+        return uninstall()
+    return {'rename': rename, 'clone': clone, 'archive': archive}[action](*args)
+
+
+# Read-only checks.
+
+
+def tool_output(*args):
+    try:
+        return run(*args, capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def port_report(c, state, pid):
+    """(port name, status, words) for the two game ports and the closed administration port."""
+    output = tool_output('ss', '-Hlnutp')
+    if output is None:
+        return [('Ports', 'WARN', 'could not be listed')]
+    rows = [cols for cols in (line.split() for line in output.splitlines()) if len(cols) > 4]
+    running = state in ('Starting', 'Ready', 'Stopping')
+    report = []
+    for key, label in (('port', 'Game'), ('queryport', 'Query')):
+        owners = [cols for cols in rows if cols[0] == 'udp' and cols[4].endswith(':' + c[key])]
+        if not owners:
+            status, words = ('WARN', 'not open yet or the server is not listening') if running else ('PASS', 'free')
+        elif state is None:
+            status, words = 'WARN', 'in use, but the server state could not be read'
+        elif running and all(f'pid={pid},' in ' '.join(cols) for cols in owners):
+            status, words = 'PASS', f'open on {owners[0][4].rsplit(":", 1)[0]}'
+        else:
+            status, words = 'FAIL', 'used by another program'
+        report.append((f'{label} UDP {c[key]}', status, words))
+    admin = [cols for cols in rows if cols[0] == 'tcp' and cols[4].endswith(':' + c['rcon'])]
+    exposed = [cols for cols in admin if cols[4].rsplit(':', 1)[0] not in ('127.0.0.1', '[::1]')]
+    if exposed:
+        status, words = 'FAIL', f'reachable from the network on {exposed[0][4]}. Block it and stop the server'
+    else:
+        status, words = 'PASS', 'listening on this computer only' if admin else 'closed'
+    report.append((f'Administration TCP {c["rcon"]}', status, words))
+    return report
+
+
+def firewall_report(c):
+    """('off'|'unknown'|'active', ports that have an allow rule)."""
+    if not shutil.which('ufw'):
+        return 'off', []
+    output = tool_output('ufw', 'status')
+    if output is None:
+        return 'unknown', []
+    if 'Status: active' not in output:
+        return 'off', []
+    return 'active', [c[key] for key in ('port', 'queryport', 'rcon')
+                      if re.search(rf'(?m)^{c[key]}(/(udp|tcp))?\s.*\bALLOW\b', output)]
+
+
+def address_kind(address):
+    ip = ipaddress.ip_address(address)
+    if ip.is_loopback:
+        return 'this computer'
+    if ip in ipaddress.ip_network('100.64.0.0/10'):
+        return 'carrier-grade NAT or VPN'
+    if ip.is_link_local:
+        return 'no network address assigned'
+    if any(ip in ipaddress.ip_network(net) for net in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')):
+        return 'private LAN'
+    return 'public'
+
+
+def service_facts(c):
+    """The state word and process number, or (None, '0') when the service manager cannot say."""
+    state, info = known(lambda: server_state(c)) or (None, {})
+    return state, info.get('MainPID', '0')
+
+
+def network(c):
+    screen('NETWORK REPORT')
+    print('Nothing is changed and no outside service is contacted.')
+    state, pid = service_facts(c)
+    for label, status, words in port_report(c, state, pid):
+        print(f'{label}: {"PROBLEM: " if status == "FAIL" else ""}{words}')
+    if c['ip'] == '127.0.0.1':
+        print(f'Only this computer can join: client.connect 127.0.0.1:{c["port"]}')
+        print(f'For network or internet play, stop the server, use {command()} edit and set the address to 0.0.0.0.')
+        return
+    for address in re.findall(r'\binet ([0-9.]+)/', tool_output('ip', '-4', '-o', 'addr', 'show') or ''):
+        if address_kind(address) != 'this computer':
+            print(f'Local address {address}: {address_kind(address)}')
+    firewall, allowed = firewall_report(c)
+    if c['rcon'] in allowed:
+        print(f'PROBLEM: a firewall rule allows the administration port {c["rcon"]}. '
+              'See sudo ufw status numbered and remove that rule.')
+    if firewall == 'active':
+        for key in ('port', 'queryport'):
+            print(f'Firewall (UFW) is on. UDP {c[key]}: ' +
+                  ('an allow rule exists' if c[key] in allowed else 'no allow rule found'))
+        print('If players cannot connect, allow only these two ports:')
+        for key in ('port', 'queryport'):
+            print(f'  sudo ufw allow {c[key]}/udp')
+    elif firewall == 'off':
+        print('No active UFW firewall was found. Another firewall may still apply.')
+    else:
+        print('Firewall rules could not be read.')
+    print(f'Internet play also needs UDP {c["port"]} and {c["queryport"]} forwarded on your router. '
+          f'Never forward TCP {c["rcon"]}.')
+    print('If the router internet address is private or in 100.64.0.0 to 100.127.255.255, your provider uses '
+          'shared NAT and forwarding alone will not work.')
+    print('Test from a device outside your network. A local test cannot prove internet reachability.')
+
+
+def snapshot_names():
+    try:
+        with folder(BACKUPS.name) as fd, os.scandir(fd) as entries:
+            return sorted(entry.name for entry in entries
+                          if re.fullmatch(SNAPSHOT, entry.name) and entry.is_dir(follow_symlinks=False))
+    except FileNotFoundError:
+        return []
+
+
+def checks():
+    """(status, title, what it means, what to do). Titles are fixed words, safe to share."""
+    found = []
+
+    def add(title, check):
+        try:
+            status, meaning, action = check()
+        except UNREADABLE:
+            status, meaning, action = 'WARN', 'This could not be read.', 'Run the check again with sudo.'
+        found.append((status, title, meaning, action))
+
+    c = known(lambda: read_settings(SETTINGS))
+    state, pid = service_facts(c) if c else (None, '0')
+    running = state in ('Starting', 'Ready', 'Stopping')
+    entry = known(lambda: pending(NAME))
+    if entry:
+        add('Unfinished operation', lambda: ('FAIL', unfinished(entry), 'Do that before changing this server.'))
+    add('Settings', lambda: ('PASS', 'The saved settings are valid.', '') if c else
+        ('FAIL', f'{SETTINGS} is missing or invalid.', 'Restore it from the settings.json inside a backup.'))
+
+    def disk():
+        free = shutil.disk_usage(HOME).free >> 30
+        if free < 5:
+            return 'FAIL', f'Only {free} GiB free. Saves and backups can fail.', \
+                f'Free disk space. {command()} cleanup removes old version copies.'
+        if free < 20:
+            return 'WARN', f'{free} GiB free. Updates need 20 GiB.', f'Free disk space, or use {command()} cleanup.'
+        return 'PASS', f'{free} GiB free.', ''
+
+    def memory():
+        total = measured_ram()
+        if total < 8:
+            return 'FAIL', f'{total:.1f} GiB of memory is very little for Rust.', 'Use a computer with more memory.'
+        if total < 12 and c and int(c['worldsize']) > 3000:
+            return 'WARN', f'{total:.1f} GiB of memory may be too little for this map size.', \
+                'Watch for crashes. A smaller map or player limit needs less.'
+        return 'PASS', f'{total:.1f} GiB of memory.', ''
+
+    add('Disk space', disk)
+    add('Memory', memory)
+
+    def files():
+        repair = f'Stop the server, then run {command()} update to download the files again.'
+        with folder() as fd:
+            if not stat.S_ISREG(os.stat('configured', dir_fd=fd, follow_symlinks=False).st_mode):
+                return 'FAIL', 'Setup did not finish.', 'Run sudo bash ubuntu-install.sh from the package again.'
+        with folder(GAME.name) as fd:
+            program = os.stat('RustDedicated', dir_fd=fd, follow_symlinks=False).st_mode
+            os.stat('steamclient.so', dir_fd=fd, follow_symlinks=False)
+        if not (stat.S_ISREG(program) and program & 0o111):
+            return 'FAIL', 'The server program cannot be run.', repair
+        return 'PASS', 'The server program is present.', ''
+
+    def private_config():
+        with folder(GAME.name, 'server', c['identity'], 'cfg') as fd:
+            info = os.stat('server.cfg', dir_fd=fd, follow_symlinks=False)
+            good = stat.S_ISREG(info.st_mode) and not info.st_mode & 0o077 and re.fullmatch(
+                r'rcon\.password "[0-9a-f]{64}"\n', small_text('server.cfg', fd))
+        if good:
+            return 'PASS', 'server.cfg is private and unchanged.', ''
+        return 'FAIL', 'server.cfg was edited or can be read by others. The server will not start.', \
+            'Restore a backup, or keep only the generated rcon.password line with permissions 600.'
+
+    def missing_is_failure(check):
+        def wrapped():
+            try:
+                return check()
+            except FileNotFoundError:
+                return 'FAIL', 'A required file is missing.', 'Restore a backup, or finish or repair the installation.'
+        return wrapped
+
+    add('Server files', missing_is_failure(files))
+    if c:
+        add('Private settings file', missing_is_failure(private_config))
+
+        def reserved():
+            try:
+                conflicts(c)
+            except ValueError as error:
+                return 'FAIL', str(error), 'Change the ports or save folder name of one of the two servers.'
+            return 'PASS', 'No other server uses the same ports or save folder.', ''
+
+        add('Separation from other servers', reserved)
+        for label, status, words in known(lambda: port_report(c, state, pid)) or [('Ports', 'WARN', 'unknown')]:
+            title = {'Game': 'Game port', 'Query': 'Query port', 'Administration': 'Administration port'}.get(
+                label.split()[0], 'Ports')
+            found.append((status, title, f'{label}: {words}.',
+                          '' if status == 'PASS' else f'See {command()} network and {command()} status.'))
+
+        def firewall():
+            if c['ip'] == '127.0.0.1':
+                return 'PASS', 'Only this computer can join, so no firewall opening is needed.', ''
+            kind, allowed = firewall_report(c)
+            if c['rcon'] in allowed:
+                return 'FAIL', 'The firewall allows the administration port.', \
+                    'Find the rule with: sudo ufw status numbered, then remove it with: sudo ufw delete NUMBER'
+            if kind != 'active':
+                return 'WARN', 'No active firewall was found.', 'Check that your router or host firewall protects it.'
+            if not {c['port'], c['queryport']} <= set(allowed):
+                return 'WARN', 'The firewall has no rule for a game port, so players may not get in.', \
+                    f'See {command()} network.'
+            return 'PASS', 'The firewall allows both game ports.', ''
+
+        add('Firewall', firewall)
+
+    def service():
+        shown = unit_state(UNIT)
+        if shown == 'failed':
+            return 'FAIL', 'The server stopped with a failure.', \
+                f'Read {command()} logs, check the world, then: sudo systemctl reset-failed {UNIT}'
+        if shown not in ('active', 'inactive'):
+            return 'WARN', f'The service is {shown}.', f'Wait a moment, then use {command()} status.'
+        return 'PASS', 'The server is running.' if shown == 'active' else 'The server is stopped.', ''
+
+    add('Service', service)
+
+    def wipe_timer():
+        plan = SETTINGS.parent / 'wipe.json'
+        if os.path.lexists(plan) and json.loads(small_text(plan))['enabled'] and not timer_on(WIPE_UNIT + '.timer')[0]:
+            return 'WARN', 'A wipe plan is saved but its timer is off.', f'Use {command()} wipes and choose resume.'
+        return 'PASS', 'Scheduled tasks match the saved plan.', ''
+
+    add('Scheduled tasks', wipe_timer)
+
+    def backups():
+        names = snapshot_names()
+        if not names:
+            return 'WARN', 'There is no backup yet.', f'Stop the server and run {command()} backup.'
+        age = (datetime.now() - datetime.strptime(names[-1][:15], '%Y%m%d-%H%M%S')).days
+        if age > 7:
+            return 'WARN', f'The newest backup is {age} days old.', \
+                f'Stop the server and run {command()} backup, or turn on {command()} schedule.'
+        return 'PASS', f'The newest backup is {max(age, 0)} days old.', ''
+
+    add('Backup age', backups)
+
+    def last_stop():
+        if running:
+            return 'PASS', 'The server is running now.', ''
+        if not ended_cleanly():
+            return 'WARN', 'The last run did not end with a confirmed save.', \
+                f'Check the world. Next time stop with {command()} stop.'
+        return 'PASS', 'The last run ended with a confirmed save, or it has not run yet.', ''
+
+    add('Last clean stop', last_stop)
+
+    def update_state():
+        installed = installed_build()
+        try:
+            with folder() as fd:
+                latest = str(int(json.loads(small_text('update-check.json', fd))['latest']))
+        except FileNotFoundError:
+            return 'WARN', 'Updates have not been checked.', f'Stop the server and run {command()} check.'
+        if int(latest) > int(installed):
+            return 'WARN', f'A newer build ({latest}) was seen.', f'Stop the server and run {command()} update.'
+        return 'PASS', 'No newer build was seen at the last check.', ''
+
+    add('Updates', update_state)
+    return found
+
+
+def doctor():
+    screen(f'SERVER DOCTOR: {NAME}')
+    print('Nothing is changed.')
+    results = checks()
+    for status, title, meaning, action in results:
+        role = {'PASS': 'good', 'WARN': 'heading', 'FAIL': 'danger'}[status]
+        print(paint(f'[{status}]', role) + f' {title}: {meaning}')
+        if status != 'PASS' and action:
+            print(f'       Next: {action}')
+    counts = {status: sum(r[0] == status for r in results) for status in ('PASS', 'WARN', 'FAIL')}
+    print(f'{counts["PASS"]} passed, {counts["WARN"]} to look at, {counts["FAIL"]} failed.')
+
+
+def report_lines():
+    """Facts from a fixed list. Nothing free-form from settings, logs or the computer's names goes in."""
+    lines = ['WildCat Rust Server Installer support report', PRODUCT,
+             f'Created: {datetime.now():%Y-%m-%d %H:%M}']
+
+    def fact(label, read):
+        value = known(read)
+        lines.append(f'{label}: {"unknown" if value is None else value}')
+
+    def release():
+        return re.search(r'(?m)^VERSION_ID="?([0-9.]{1,10})"?$', Path('/etc/os-release').read_text())[1]
+
+    fact('Ubuntu', release)
+    fact('Processors', lambda: os.cpu_count())
+    fact('Memory', lambda: f'{measured_ram():.1f} GiB')
+    fact('Free disk', lambda: f'{shutil.disk_usage(HOME).free >> 30} GiB')
+    fact('Servers on this computer', lambda: len(registered()))
+    lines.append(f'This report is about: {"the first server" if NAME == "default" else "an added server"}')
+    c = known(lambda: read_settings(SETTINGS))
+    if c:
+        for label, key in (('Branch', 'branch'), ('Map seed', 'seed'), ('Map size', 'worldsize'),
+                           ('Player limit', 'maxplayers'), ('Game port', 'port'), ('Query port', 'queryport'),
+                           ('Administration port', 'rcon'), ('Address setting', 'ip')):
+            lines.append(f'{label}: {c[key]}')
+        lines.append(f'Owner configured: {"yes" if c["owner"] else "no"}')
+        fact('State', lambda: server_state(c)[0])
+    else:
+        lines.append('Settings: missing or invalid')
+
+    def word(unit, name):
+        value = properties(unit, name)[name]
+        require(re.fullmatch('[a-z-]{1,32}', value), 'Unexpected value.')
+        return value
+
+    fact('Last service result', lambda: word(UNIT, 'Result'))
+    fact('Start at boot', lambda: word(UNIT, 'UnitFileState'))
+    fact('Daily backup timer', lambda: 'on' if timer_on(BACKUP_UNIT + '.timer')[0] else 'off')
+    fact('Wipe timer', lambda: 'on' if timer_on(WIPE_UNIT + '.timer')[0] else 'off')
+    fact('Installed build', installed_build)
+
+    def addons():
+        with folder(GAME.name) as fd:
+            return ', '.join(sorted(set(ADDONS) & set(os.listdir(fd)))) or 'none'
+
+    fact('Mod folders', addons)
+    fact('Backups', lambda: len(snapshot_names()))
+    fact('Last run ended cleanly', lambda: 'yes' if ended_cleanly() else 'no')
+    fact('Backups kept', lambda: retention() or 'all')
+    lines.append('')
+    lines.append('Server Doctor')
+    lines += [f'{status} {title}' for status, title, _, _ in checks()]
+    return lines
+
+
+def support_report(destination=None):
+    target = plain_directory(destination or os.getcwd())
+    text = '\n'.join(report_lines()) + '\n'
+    name = f'rust-support-report-{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}.txt'
+    directory = open_dir(target)
+    try:
+        user, group = os.environ.get('SUDO_UID', ''), os.environ.get('SUDO_GID', '')
+        # Handed to the person who ran sudo, so they can open and attach it.
+        owner = (int(user), int(group)) if os.getuid() == 0 and user.isdecimal() and group.isdecimal() else None
+        write_new(directory, name, [text.encode()], owner)
+    finally:
+        os.close(directory)
+    print(text)
+    print('Saved:', target / name)
+    print('Read it before you share it. It has no passwords, Steam IDs, names, addresses or logs.')
+    print('Nothing was sent anywhere.')
+
+
 def control(action, c):
     if action == 'wipes':
         wipe_menu(c)
@@ -2078,6 +3396,8 @@ def main(*argv):
     else:
         select('default')
     action, args = (argv[0], tuple(argv[1:])) if argv else ('', ())
+    if os.getuid() == 0:
+        refuse_unfinished(action)
     if action == 'wizard' and len(args) == 1:
         return wizard(Path(args[0]))
     os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL='C')
@@ -2096,10 +3416,24 @@ def main(*argv):
                 return
             select(name)
         return menu(read_settings(SETTINGS))
+    if action in MANAGE and len(args) == (0 if action == 'uninstall' else 1):
+        require(os.getuid() == 0, 'Run with sudo.')
+        return manage(action, args, explicit)
+    if action == 'doctor' and not args:
+        require(os.getuid() == 0, 'Run sudo rustctl doctor')
+        require(NAME == 'default' or SETTINGS.parent.is_dir(), f'No instance named {NAME}. Run sudo rustctl instances.')
+        return doctor()
+    if action == 'support-report' and len(args) <= 1:
+        require(os.getuid() == 0, 'Run sudo rustctl support-report')
+        require(NAME == 'default' or SETTINGS.parent.is_dir(), f'No instance named {NAME}. Run sudo rustctl instances.')
+        return support_report(*args)
     require(NAME == 'default' or SETTINGS.is_file(), f'No instance named {NAME}. Run sudo rustctl instances.')
     c = read_settings(SETTINGS)
     if not args and action == 'support':
         return visit(SUPPORT)
+    if not args and action == 'network':
+        require(os.getuid() == 0, 'Run sudo rustctl network')
+        return network(c)
     if action in ('start', 'stop', 'restart', 'status', 'logs', 'finish', 'startup', 'installed', 'edit', 'schedule', 'launchers', 'wipes', 'due', 'retention', 'resume-pruning') and not args:
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         if action in ('logs', 'status'):
@@ -2146,14 +3480,7 @@ def main(*argv):
 
 def offline(c, action, args, approved=False):
     account = pwd.getpwnam(ACCOUNT)
-    if os.getuid() == 0:
-        os.setgroups([])
-        os.setgid(account.pw_gid)
-        os.setuid(account.pw_uid)
-    require(os.getuid() == account.pw_uid, 'Run with sudo.')
-    os.environ.clear()
-    os.environ.update(HOME=str(HOME), USER=ACCOUNT, PATH='/usr/bin:/bin', LANG='C.UTF-8')
-    os.chdir(HOME)
+    drop_privileges(account)
     identity = c['identity']
     for parent in (HOME, GAME, GAME / 'server', GAME / 'server' / identity,
                    GAME / 'server' / identity / 'cfg', BACKUPS):
@@ -2208,7 +3535,8 @@ def offline(c, action, args, approved=False):
         else:
             sys.exit('Usage: rustctl [--instance NAME] instances|start|stop|restart|status|logs|update|rollback|'
                      'backup|retention|resume-pruning|verify ID|restore ID|export ID DIRECTORY|import FOLDER|admin ROLE ID|'
-                     'cleanup|appearance|about|help|handbook')
+                     'cleanup|doctor|network|support-report [DIRECTORY]|rename NAME|clone NAME|archive DIRECTORY|'
+                     'uninstall|appearance|about|help|handbook')
 
 
 if __name__ == '__main__':
