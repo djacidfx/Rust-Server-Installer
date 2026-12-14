@@ -2,6 +2,8 @@
 
 Free development preview. Start on a test PC. Windows 11 Pro x64 has been tested with a real Rust server using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
 
+**Menu and screens.** The manager menu is grouped and shows a short status summary read from the server folder. Type `?` before a number for help on that item. Set `WILDCAT_PLAIN=1` to remove the artwork, rules and colors, or `NO_COLOR=1` to remove only the colors.
+
 ## Set up a local server
 
 1. Before extracting, right-click the downloaded ZIP, choose Properties, tick **Unblock** if it is shown and select OK. Extract the whole Windows ZIP into a folder only you control. Double-click the **included** Setup.bat. The original standalone 2023 download is different. Never run the wizard as administrator. A new Windows PC refuses scripts until a policy is chosen. When nobody has chosen one, Setup.bat and the management launchers allow these local scripts for their own window only (`RemoteSigned`); no setting is saved. A policy set by you or your administrator is left in charge. If it blocks scripts, ask your administrator. Do not disable protections.

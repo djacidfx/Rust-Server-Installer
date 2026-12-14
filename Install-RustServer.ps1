@@ -21,12 +21,15 @@ function AskYes([string]$Message) {
 . "$PSScriptRoot/windows/Prerequisites.ps1"
 . "$PSScriptRoot/windows/Update.ps1"
 . "$PSScriptRoot/windows/Interface.ps1"
+Show-Banner
 Write-Host "$Product | $([Environment]::OSVersion.VersionString) | $StudioSite"
 Write-Host 'Free software. Allow several GiB for the download and extra space for worlds and backups.'
 Require ([Environment]::OSVersion.Platform -eq 'Win32NT' -and [Environment]::Is64BitProcess -and
     $env:PROCESSOR_ARCHITECTURE -eq 'AMD64') 'Use 64-bit PowerShell on Windows x64.'
 $manager = Join-Path $PSScriptRoot 'Manage-RustServer.ps1'
-$choice = Ask '1 Install, 2 Manage, 3 Help, 4 Exit, 5 Open Administrator Handbook' '1'
+Write-Host ' [1] Install a server    [2] Manage a server    [3] Help'
+Write-Host ' [4] Exit                [5] Open Administrator Handbook'
+$choice = Ask 'Choose a number' '1'
 if ($choice -eq '5') { Open-Handbook; return }
 if ($choice -eq '4') { return }
 if ($choice -eq '3') { Write-Host 'Read windows/README.md. Use a regular PowerShell window and LocalAppData.'; return }
@@ -129,6 +132,7 @@ try {
 } finally {
   if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
 }
+Show-Quip
 Install-Game $InstallRoot $gameDir $config
 Require (-not (Test-Path -LiteralPath (Join-Path $gameDir 'server'))) 'Unexpected server data. Preserving files.'
 $cfg = Join-Path $gameDir "server\$identity\cfg"
@@ -146,6 +150,7 @@ Write-Host 'Manual start is the default. Sign-in startup does not restart after 
 if (AskYes 'Configure startup when you sign in') { & $manager startup -InstallRoot $InstallRoot }
 if (AskYes 'Configure daily 04:00 backups while signed in and server stopped') { & $manager schedule -InstallRoot $InstallRoot }
 if (AskYes 'Would you like to configure automatic server wipes?') { & $manager wipes -InstallRoot $InstallRoot }
+Show-Screen 'INSTALLATION COMPLETE'
 & $manager status -InstallRoot $InstallRoot
 Write-Host "Owner added: $([bool]$owner). Backup before launch: $($config.BackupBeforeStart). Check wipes for plan details."
 Write-Host "Use StartServer.bat or OpenServerManager.bat in $InstallRoot."

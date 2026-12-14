@@ -1,3 +1,4 @@
+. "$PSScriptRoot/Theme.ps1"
 $StudioSite = 'https://wildcatstudio.us/'
 $SupportSite = $StudioSite + 'support/'
 $Product = 'WildCat Studio | Rust Server Installer | Development preview 1'
@@ -27,24 +28,89 @@ function Show-Support([bool]$Success,[bool]$Interactive) {
     } catch { Write-Host 'Continuing.' }
 }
 
+# Group, action and one-line help. The menu numbers follow this order.
+function Get-MenuItems {
+    foreach ($row in @(
+        'SERVER|start|Start the server in its own window',
+        'SERVER|stop|Stop it and confirm a new world save on disk',
+        'SERVER|restart|Stop with a confirmed save, then start again',
+        'SERVER|status|Running state, ports, disk space and scheduled tasks',
+        'SERVER|logs|Follow the server log. Ctrl+C returns',
+        'SERVER|confirm|Record that you checked the world after a run that ended badly',
+        'BACKUPS|backup|Make a verified copy of this server''s saves and settings',
+        'BACKUPS|snapshots|List backups by date and time',
+        'BACKUPS|verify|Check that a backup is complete and undamaged',
+        'BACKUPS|restore|Replace the current world with a backup. Destructive',
+        'BACKUPS|export|Copy a backup to another folder or drive',
+        'BACKUPS|import|Bring an exported backup back into this server',
+        'UPDATES|check|Compare the installed build with Steam',
+        'UPDATES|update|Download and switch to the current build. Saves are backed up first',
+        'UPDATES|rollback|Return to the previous installation and its older saves. Destructive',
+        'UPDATES|wipe|Reset the world, learned blueprints or both. Destructive',
+        'UPDATES|wipes|Plan automatic wipes',
+        'UPDATES|framework|Switch between vanilla, Oxide/uMod and Carbon',
+        'UPDATES|map|Use a custom map link or return to a procedural map',
+        'PLAYERS|admins|List owners and moderators',
+        'PLAYERS|admin|Add an owner (full control) or moderator',
+        'PLAYERS|remove|Remove an owner or moderator',
+        'PLAYERS|edit|Change name, description, players, address and backups kept',
+        'PLAYERS|startup|Start the server when you sign in',
+        'PLAYERS|schedule|Back up daily while the server is stopped',
+        'TOOLS|list|Show every server installed for this account',
+        'TOOLS|diagnose|Read-only report of ports, addresses and firewall rules',
+        'TOOLS|launchers|Create the double-click launchers again',
+        'TOOLS|upgrade|Install newer management scripts from a newer package',
+        'HELP|Help|What to do first, and where to read more',
+        'HELP|Open Administrator Handbook|Open the offline handbook',
+        'HELP|Support WildCat Studio|Optional donation. Every feature stays free'
+    )) {
+        $part = $row -split '\|'
+        [pscustomobject]@{Group=$part[0]; Name=$part[1]; Help=$part[2]}
+    }
+}
+
+# A compact grid keeps the status summary on screen. ?number shows what an item does.
+function Show-Menu($Items,[int]$Width) {
+    $short = @{'Help'='help'; 'Open Administrator Handbook'='handbook'; 'Support WildCat Studio'='support'}
+    $columns = [Math]::Max(1,[int][Math]::Floor(($Width - 10) / 18))
+    foreach ($group in @($Items | ForEach-Object Group | Select-Object -Unique)) {
+        $cells = @()
+        for ($i=0; $i -lt $Items.Count; $i++) {
+            if ($Items[$i].Group -ne $group) { continue }
+            $name = if ($short.ContainsKey($Items[$i].Name)) { $short[$Items[$i].Name] } else { $Items[$i].Name }
+            $cells += ('[{0,2}] {1,-13}' -f ($i+1),$name)
+        }
+        for ($start=0; $start -lt $cells.Count; $start += $columns) {
+            $title = if ($start -eq 0) { $group } else { '' }
+            $row = $cells[$start..([Math]::Min($start + $columns,$cells.Count) - 1)] -join ''
+            Write-Host ('{0,-10}{1}' -f $title,$row.TrimEnd())
+        }
+    }
+}
+
 function Show-Management([string]$Root,[string]$Manager) {
-    $options = @('start','stop','restart','status','logs','backup','snapshots','verify','restore',
-                 'update','rollback','admins','admin','remove','wipe','check','Support WildCat Studio','Help','schedule','startup','edit','launchers','Open Administrator Handbook','wipes','confirm','list','export','import','framework','map','diagnose','upgrade')
+    $items = @(Get-MenuItems)
+    Show-Banner
     while ($true) {
         Write-Host "$Product | $Root"
-        for ($i=0; $i -lt $options.Count; $i++) {
-            Write-Host "[$($i+1)] $($options[$i])"
+        if (Test-Path -LiteralPath $Manager) {
+            try { & $Manager dashboard -InstallRoot $Root } catch { Write-Warning 'The status summary could not be read.' }
         }
-        $pick = Read-Host 'Number or Enter to exit'
+        Show-Menu $items (Get-UiWidth)
+        $pick = Read-Host 'Number, ?number for help, or Enter to exit'
         if ([string]::IsNullOrWhiteSpace($pick)) { return }
-        if ($pick -notmatch '^[1-9][0-9]?$' -or [int]$pick -gt $options.Count) { continue }
-        $op = $options[[int]$pick-1]
+        if ($pick -notmatch '^\??[1-9][0-9]?$' -or [int]$pick.TrimStart('?') -gt $items.Count) { continue }
+        $item = $items[[int]$pick.TrimStart('?')-1]
+        $op = $item.Name
+        if ($pick.StartsWith('?')) { Write-Info "${op}: $($item.Help)."; continue }
         $params = @{InstallRoot=$Root; Action=$op}
         try {
             if ($op -eq 'Support WildCat Studio') { Open-StudioPage; continue }
             if ($op -eq 'Open Administrator Handbook') { Open-Handbook; continue }
             if ($op -eq 'Help') {
-                Write-Host 'Stop before maintenance. See windows/README.md. Check your backups regularly.'
+                Write-Info 'First time: start, wait for the window to say startup is complete, then join from Rust.'
+                Write-Info 'Stop before maintenance. Check your backups regularly. Type ?number for one item.'
+                Write-Info "Guide: windows/README.md in the installer folder, or $StudioSite"
                 continue
             }
             if ($op -in @('verify','restore','export')) {
@@ -59,6 +125,48 @@ function Show-Management([string]$Root,[string]$Manager) {
     }
 }
 
+# Every value is read from this installation when shown. Anything unreadable says unknown.
+function Get-DashboardValue([scriptblock]$Read) {
+    try { $value = & $Read } catch { $value = $null }
+    if ([string]::IsNullOrWhiteSpace([string]$value)) { return 'unknown' }
+    return [string]$value
+}
+
+function Show-Dashboard($Config,[string]$Root) {
+    $game = Join-Path $Root 'game'
+    $rows = [ordered]@{
+        Server = "$($Config.Hostname) ($($Config.Identity))"
+        State = Get-DashboardValue {
+            $p = Get-ServerProcess
+            if ($p) { "running, PID $($p.Id), started $($p.StartTime.ToString('yyyy-MM-dd HH:mm'))" }
+            elseif (Test-Path -LiteralPath (Get-SessionMarker $Root)) { 'stopped, last save not confirmed' }
+            else { 'stopped' }
+        }
+        World = Get-DashboardValue { if (Get-MapUrl $Config) { 'custom map link' } else { "procedural, seed $($Config.Seed), size $($Config.WorldSize)" } }
+        Build = Get-DashboardValue {
+            $manifest = Get-Content -Raw -LiteralPath (Join-Path $game 'steamapps/appmanifest_258550.acf')
+            if ($manifest -match '"buildid"\s+"([0-9]+)"') { "$($Matches[1]) ($($Config.Branch))" }
+        }
+        Mods = Get-DashboardValue { Get-InstalledFramework $game }
+        Ports = "game $($Config.GamePort)/UDP, query $($Config.QueryPort)/UDP, address $($Config.Bind)"
+        'Last backup' = Get-DashboardValue {
+            $folder = Join-Path $Root 'backups'
+            if (-not (Test-Path -LiteralPath $folder)) { return 'none' }
+            $newest = Get-ChildItem -Directory -LiteralPath $folder | Where-Object Name -Match '^[0-9]{8}-[0-9]{6}-[0-9]{3}$' |
+                Sort-Object Name -Descending | Select-Object -First 1
+            if (-not $newest) { 'none' } else { [datetime]::ParseExact($newest.Name.Substring(0,15),'yyyyMMdd-HHmmss',[cultureinfo]::InvariantCulture).ToString('yyyy-MM-dd HH:mm') }
+        }
+        'Free disk' = Get-DashboardValue { "$([math]::Floor([IO.DriveInfo]::new([IO.Path]::GetPathRoot($Root)).AvailableFreeSpace/1GB)) GiB" }
+        'Auto wipe' = Get-DashboardValue {
+            $path = Join-Path $Root 'wipe.json'
+            if (-not (Test-Path -LiteralPath $path)) { return 'off' }
+            $plan = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+            if ($plan.Enabled) { "$($plan.Scope) at $($plan.Time), every $(if ($plan.Days -eq 0) { 'month' } else { "$($plan.Days) days" })" } else { 'paused' }
+        }
+    }
+    foreach ($entry in $rows.GetEnumerator()) { Write-Host ('  {0,-12}{1}' -f $entry.Key,$entry.Value) }
+}
+
 function Open-Handbook {
     $book = Join-Path (Split-Path $PSScriptRoot) 'Rust_Server_Administrator_Handbook.html'
     Require (Test-Path -LiteralPath $book -PathType Leaf) 'Open the handbook in the complete installer package.'
@@ -71,7 +179,7 @@ function Open-Handbook {
 function Get-ManagementFiles([string]$Source) {
     $files = @('Manage-RustServer.ps1','windows/Common.ps1','windows/Interface.ps1',
         'windows/Maintenance.ps1','windows/Lifecycle.ps1','windows/Update.ps1',
-        'windows/ConsoleCommand.ps1','windows/ServerLaunch.ps1','windows/Frameworks.ps1','windows/Diagnostics.ps1')
+        'windows/ConsoleCommand.ps1','windows/ServerLaunch.ps1','windows/Theme.ps1','windows/Frameworks.ps1','windows/Diagnostics.ps1')
     $book = 'Rust_Server_Administrator_Handbook.html'
     if (Test-Path -LiteralPath (Join-Path $Source $book)) { $files += $book }
     return $files

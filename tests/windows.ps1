@@ -332,7 +332,8 @@ Write-Host 'Simulated SteamCMD stable, staging, failure and executable checks pa
     function Read-Host { param($Prompt) $responses.Dequeue() }
     function Open-StudioPage { param([switch]$Website) $calls.Add($(if ($Website) { $StudioSite } else { $SupportSite })) }
     $responses = [Collections.Queue]::new()
-    foreach ($entry in @('','3','1','2','17','')) { $responses.Enqueue($entry) }
+    $support = 1 + @(Get-MenuItems | ForEach-Object Name).IndexOf('Support WildCat Studio')
+    foreach ($entry in @('','3','1','2',"$support",'')) { $responses.Enqueue($entry) }
     Show-Support $false $true
     Show-Support $true $false
     Require ($responses.Count -eq 6) 'Prompt shown without successful interactive setup.'
@@ -382,6 +383,58 @@ Write-Host 'Simulated SteamCMD stable, staging, failure and executable checks pa
     } finally { Remove-Item -LiteralPath $root -Force -Recurse }
 }
 Write-Host 'Support, menu and targeted wipe tests passed.'
+
+& {
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    . "$PSScriptRoot/../windows/Common.ps1"
+    $source = Get-Content -Raw -LiteralPath "$PSScriptRoot/../Manage-RustServer.ps1"
+    $actions = [regex]::Match($source,"ValidateSet\(([^)]*)\)").Groups[1].Value -split ',' | ForEach-Object { $_.Trim("'") }
+    $names = @(Get-MenuItems | ForEach-Object Name)
+    Require (@($names | Sort-Object -Unique).Count -eq $names.Count) 'Duplicate menu entry.'
+    foreach ($name in $names) {
+        if ($name -notin @('Help','Open Administrator Handbook','Support WildCat Studio')) { Require ($name -cin $actions) "Menu entry without an action: $name" }
+    }
+    # Every manager action is reachable except the ones the scheduler and the menu itself use.
+    foreach ($action in $actions) { if ($action -notin @('menu','due','dashboard')) { Require ($action -cin $names) "Action missing from menu: $action" } }
+
+    # Plain mode has no art, rules, colour codes or flavour text, and keeps the text tags.
+    $env:WILDCAT_PLAIN = '1'
+    try {
+        $text = & { Show-Banner; Show-Screen 'WORLD WIPE' -Danger; Show-Quip; Write-Danger 'careful'; Write-Good 'done' } 6>&1 | Out-String
+    } finally { $env:WILDCAT_PLAIN = '' }
+    Require (($text -replace "`r",'').Trim() -ceq "== WORLD WIPE ==`n[DANGER] careful`n[ OK ] done") 'Unexpected plain output.'
+    foreach ($file in @('windows/Theme.ps1','windows/Interface.ps1')) {
+        Require (-not ([IO.File]::ReadAllText("$PSScriptRoot/../$file") -cmatch '[^\x00-\x7F]')) "$file must stay ASCII for Windows PowerShell 5.1."
+    }
+
+    . "$PSScriptRoot/../windows/Update.ps1"
+    $folder = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    try {
+        New-Item -ItemType Directory -Path $folder | Out-Null
+        Require ((Get-WaitStatus ([timespan]::FromSeconds(65))) -cmatch '\A1 min 05 s elapsed\.') 'Wrong wait status.'
+        Set-Content -LiteralPath "$folder/steam.ps1" -Value "'first line'; 'last line'; exit 7"
+        $code = Invoke-Steam "$folder/steam.ps1" @() "$folder/install.log"
+        Require ($code -eq 7) 'Exit code lost.'
+        $log = @(Get-Content -LiteralPath "$folder/install.log")
+        Require ($log.Count -eq 2 -and $log[1] -ceq 'last line') 'Download log changed.'
+    } finally { Remove-Item -LiteralPath $folder -Recurse -Force }
+
+    # Every dashboard value comes from the installation; missing ones say unknown.
+    function Get-ServerProcess {}
+    function Get-InstalledFramework { param($Game) throw 'not installed' }
+    $root = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+    try {
+        New-Item -ItemType Directory -Path "$root/backups/20260102-030405-006","$root/game/steamapps" | Out-Null
+        New-Item -ItemType Directory -Path "$root/backups/not-a-backup" | Out-Null
+        Set-Content -LiteralPath "$root/game/steamapps/appmanifest_258550.acf" -Value '"buildid"   "123456"'
+        $config = [pscustomobject]@{Hostname='Test';Identity='rustserver';Seed=1;WorldSize=3000;MapUrl='';Branch='stable';GamePort=28015;QueryPort=28017;Bind='127.0.0.1'}
+        $shown = Show-Dashboard $config $root 6>&1 | Out-String
+        foreach ($expected in 'stopped','123456 (stable)','2026-01-02 03:04','procedural, seed 1, size 3000','unknown','off') {
+            Require ($shown.Contains($expected)) "Dashboard lacks $expected"
+        }
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Terminal interface tests passed.'
 
 & {
     $dir = Join-Path $PSScriptRoot ([guid]::NewGuid().ToString())

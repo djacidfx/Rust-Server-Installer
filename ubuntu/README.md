@@ -2,6 +2,8 @@
 
 Free development preview for vanilla Rust servers. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. A small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
 
+**Menu and screens.** `sudo rustctl` shows a grouped menu and a short status summary read from the server. Type `?` before a number for help on that item. Use `sudo WILDCAT_PLAIN=1 rustctl` to remove the artwork, rules and colors, or `sudo NO_COLOR=1 rustctl` to remove only the colors. Service logs never contain color codes.
+
 ## First launch
 
 1. Extract the complete package. Open its folder in Files, right-click inside and choose **Open in Terminal**. On a remote machine, change into the extracted folder using your SSH session.

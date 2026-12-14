@@ -1,6 +1,9 @@
 function Invoke-Steam([string]$Program,[string[]]$Arguments,[string]$Log) {
-    & $Program @Arguments | Out-File -LiteralPath $Log
-    return $LASTEXITCODE
+    $report = Start-DownloadReport
+    try {
+        & $Program @Arguments | Out-File -LiteralPath $Log
+        return $LASTEXITCODE
+    } finally { Stop-DownloadReport $report }
 }
 
 function Install-Game([string]$InstallRoot,[string]$gameDir,$Config) {
@@ -83,6 +86,7 @@ function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][st
     } else {
         New-Item -ItemType Directory -Path $stage | Out-Null
         Install-Game $Root $stage $Config
+        Write-Host 'Download finished. Copying saves and checking the old installation; this takes a minute or two.'
         $copy = Join-Path $stage 'server'
         Copy-Item -LiteralPath $data -Destination $copy -Force -Recurse
         Require ((Get-SnapshotManifest $copy | ConvertTo-Json -Depth 100 -Compress) -ceq

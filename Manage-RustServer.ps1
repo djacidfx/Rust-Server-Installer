@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard')]
     [string]$Action = 'menu',
     [string]$Scope,
     [string]$Role,
@@ -52,6 +52,11 @@ function Get-SnapshotNames([string]$Root) {
         Sort-Object Name -Descending | Select-Object -ExpandProperty Name
 }
 
+# Read only, so it needs no lock and works while another window runs an operation.
+if ($Action -eq 'dashboard') {
+    Show-Dashboard $c $InstallRoot
+    return
+}
 if ($Action -eq 'menu') {
     Show-Management $InstallRoot $PSCommandPath
     return
@@ -102,6 +107,8 @@ try {
         }
         'wipe' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Show-Screen 'WORLD WIPE' -Danger
+            Write-Danger 'Players lose what this wipe resets. A verified backup is made before anything changes.'
             Write-Host "$($c.Hostname) | $($c.Identity) | $InstallRoot"
             if (-not $Scope) { $Scope = Read-Host 'Reset map, blueprints or both' }
             Reset-World $c $identityDir $InstallRoot $Scope
@@ -121,15 +128,16 @@ try {
             if ($p) { Write-Host "Started $($p.StartTime) | RAM $([math]::Floor($p.WorkingSet64/1MB)) MiB | CPU seconds $($p.CPU) | Running PID $($p.Id), ports ready = $(Test-Listening $p)" }
             else { Write-Host 'Stopped' }
         }
-        'start' { Start-Game }
+        'start' { Show-Screen 'SERVER START'; Show-Quip; Start-Game }
         'stop' { Stop-Game -UseConsole:$UseConsole }
-        'restart' { Stop-Game -UseConsole:$UseConsole; Start-Game }
+        'restart' { Stop-Game -UseConsole:$UseConsole; Show-Screen 'SERVER START'; Start-Game }
         'confirm' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
             Confirm-Save $InstallRoot $c.Identity
         }
         'backup' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Show-Screen 'BACKUP'
             New-IdentityBackup $InstallRoot $identityDir
             if (-not (Test-Path -LiteralPath (Get-SessionMarker $InstallRoot))) {
                 Remove-OldSnapshots (Join-Path $InstallRoot 'backups') $c.BackupKeep
@@ -141,6 +149,8 @@ try {
         }
         'restore' {
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+            Show-Screen 'RESTORE A BACKUP' -Danger
+            Write-Danger 'The current world, settings and admin list are replaced by the chosen backup.'
             Write-Host "$($c.Hostname) | $($c.Identity) | $InstallRoot"
             if (-not $Snapshot) {
                 Get-SnapshotNames $InstallRoot
@@ -148,13 +158,17 @@ try {
             }
             Restore-Snapshot $identityDir (Join-Path $InstallRoot 'backups') $Snapshot $c.Identity
         }
-        'update' { Switch-Game $InstallRoot $c 'UPDATE' }
+        'update' { Show-Screen 'UPDATE'; Switch-Game $InstallRoot $c 'UPDATE' }
         'framework' {
             if (-not $Framework) { $Framework = Read-Host "Installed: $(Get-InstalledFramework $gameDir). Choose none, oxide or carbon" }
             Switch-Game $InstallRoot $c 'UPDATE' $Framework
         }
         'map' { Set-CustomMap $c $cfgPath $InstallRoot }
         'diagnose' { Show-Diagnostics $c (Get-ServerProcess) $exe }
-        'rollback' { Switch-Game $InstallRoot $c 'ROLLBACK' }
+        'rollback' {
+            Show-Screen 'ROLLBACK' -Danger
+            Write-Danger 'Saves return to their state at the previous installation.'
+            Switch-Game $InstallRoot $c 'ROLLBACK'
+        }
     }
 } finally { $lock.Dispose() }
