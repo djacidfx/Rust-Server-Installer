@@ -1,9 +1,26 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 # Run from a trusted, complete checkout.
 set -Eeuo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 umask 022
-trap 'echo "Stopped at line $LINENO. Keep partial files for diagnosis. See ubuntu/README.md." >&2' ERR
+step='' stages=0 number=0 since=0
+# Stages are reported only as they happen: started, then done or failed.
+finished() {
+  if [[ -n $step ]]; then echo "== Stage $number of $stages done: $step ($((SECONDS - since)) s)"; fi
+  step=''
+}
+stage() {
+  finished
+  number=$((number + 1)) step=$1 since=$SECONDS
+  echo "== Stage $number of $stages: $step"
+}
+stopped() {
+  if [[ -n $step ]]; then echo "== Stage $number of $stages failed: $step ($((SECONDS - since)) s)" >&2; fi
+  echo "Stopped at line $1. Keep partial files for diagnosis. See ubuntu/README.md." >&2
+}
+trap 'stopped $LINENO' ERR
 cd -- "$(dirname -- "$0")"
 instance=''
 if (( $# )); then
@@ -21,7 +38,7 @@ if [[ $(uname -m) != x86_64 || ! -d /run/systemd/system ]]; then
   echo "Requires Ubuntu x86-64 with systemd."; exit 1
 fi
 command -v python3 >/dev/null || { echo 'Install python3 with apt first.'; exit 1; }
-if [[ -z $instance && -f /etc/rust-dedicated/settings.json && -x /usr/local/bin/rustctl && -t 0 ]]; then
+if [[ -z $instance && -f /etc/rust-dedicated/settings.json && -x /usr/local/bin/rustctl && -e /opt/rustserver/configured && -t 0 ]]; then
   echo "Existing managed server found. Opening management without overwriting files."
   exec /usr/local/bin/rustctl menu
 fi
@@ -31,9 +48,44 @@ root=/opt/rustserver
 unit=rust-dedicated.service
 tool=/usr/local/bin/rustctl
 
+install_documents() {
+  local file
+  for file in Rust_Server_Administrator_Handbook.html LICENSE THIRD_PARTY.md; do
+    if [[ -f $file && ! -L $file ]]; then install -m 644 "$file" /etc/rust-dedicated/; fi
+  done
+}
+
+# Replaces the shared manager, keeping the copy that was there.
+install_manager() {
+  local previous
+  if ! cmp -s ubuntu/rustctl.py "$tool"; then
+    previous=/etc/rust-dedicated/rustctl-previous-$(date +%Y%m%d-%H%M%S)-$$
+    cp -p -- "$tool" "$previous"
+    install -m 755 ubuntu/rustctl.py "$tool"
+    echo "Previous manager retained at $previous"
+  fi
+}
+
+# Every step here may be repeated.
+install_packages() {
+  echo 'Installing dependencies. Read the Steam license and choose whether to accept it when prompted.'
+  dpkg --add-architecture i386
+  apt-get -o APT::Update::Error-Mode=any update
+  apt-get install -y ca-certificates tzdata lib32gcc-s1 lib32stdc++6 iproute2
+  if ! apt-cache show steamcmd:i386 2>/dev/null | grep '^Package: steamcmd$' >/dev/null; then
+    if ! command -v add-apt-repository >/dev/null; then
+      apt-get install -y software-properties-common
+    fi
+    add-apt-repository -y multiverse
+    apt-get -o APT::Update::Error-Mode=any update
+  fi
+  DEBIAN_FRONTEND=readline apt-get install -y steamcmd:i386
+  test -x /usr/games/steamcmd
+}
+
 add_instance() {
   local config=/etc/rust-dedicated registry=/etc/rust-dedicated/instances parent=/opt/rustserver-instances
-  local account=rust-$instance home=/opt/rustserver-instances/$instance file path previous
+  local account=rust-$instance home=/opt/rustserver-instances/$instance file path
   if [[ ! -f $config/settings.json || ! -x $tool || ! -f $root/configured ]]; then
     echo 'Install the first server (without --instance) before adding another.'; exit 1
   fi
@@ -53,22 +105,58 @@ add_instance() {
   trap 'rm -rf -- "$tmp"' EXIT
   python3 -I ubuntu/rustctl.py --instance "$instance" wizard "$tmp/settings.json"
   if [[ ! -f $tmp/settings.json ]]; then echo Cancelled; exit 0; fi
-  if ! cmp -s ubuntu/rustctl.py "$tool"; then
-    previous=$config/rustctl-previous-$(date +%Y%m%d-%H%M%S)-$$
-    cp -p -- "$tool" "$previous"
-    install -m 755 ubuntu/rustctl.py "$tool"
-    echo "Previous manager retained at $previous"
-  fi
+  stages=2
+  stage 'Create the instance account and services'
+  install_manager
+  install_documents
   install -m 644 ubuntu/rust-{dedicated@.service,wipe@.service,wipe@.timer,offline-backup@.service,offline-backup@.timer} /etc/systemd/system/
   install -d -m 755 "$registry" "$registry/$instance" "$parent"
   install -m 644 "$tmp/settings.json" "$registry/$instance/settings.json"
   useradd --system --user-group --create-home --home-dir "$home" --shell /usr/sbin/nologin "$account"
   chmod 700 "$home"
   systemctl daemon-reload
+  stage 'Download and configure the game server'
   "$tool" --instance "$instance" download
+  finished
   "$tool" --instance "$instance" installed
 }
 if [[ -n $instance ]]; then add_instance; exit 0; fi
+
+# A first installation by this installer that stopped before the server was configured.
+unfinished() {
+  [[ -f /etc/rust-dedicated/settings.json && ! -L /etc/rust-dedicated/settings.json && ! -L /etc/rust-dedicated ]] &&
+    [[ -f $tool && -x $tool && ! -L $tool && -d $root && ! -L $root ]] &&
+    [[ ! -e $root/configured && ! -L $root/configured && ! -e $root/game/server && ! -L $root/game/server ]] &&
+    [[ $(getent passwd rustserver | cut -d: -f6,7) == "$root:/usr/sbin/nologin" ]] &&
+    [[ ! -L /etc/systemd/system/$unit ]] && cmp -s "ubuntu/$unit" "/etc/systemd/system/$unit"
+}
+
+resume() {
+  local file path answer=''
+  for file in ubuntu/rust-{wipe,offline-backup}.{service,timer}; do
+    path=/etc/systemd/system/${file#ubuntu/}
+    if [[ -L $path ]] || { [[ -e $path ]] && ! cmp -s "$file" "$path"; }; then echo "Preserving changed $path"; exit 1; fi
+  done
+  echo 'An earlier installation stopped before the server was configured.'
+  echo 'Finishing keeps your saved settings, checks the packages and services again and resumes the download.'
+  read -r -p 'Type FINISH to continue: ' answer || true
+  if [[ $answer != FINISH ]]; then echo 'Cancelled. Nothing changed.'; exit 1; fi
+  stages=3
+  stage 'Install system packages'
+  install_packages
+  stage 'Install the manager and services'
+  install_manager
+  install_documents
+  systemd-analyze verify "$PWD/ubuntu/$unit"
+  chmod 700 "$root"
+  install -m 644 ubuntu/rust-wipe.{service,timer} ubuntu/rust-offline-backup.{service,timer} /etc/systemd/system/
+  systemctl daemon-reload
+  stage 'Download and configure the game server'
+  "$tool" download
+  finished
+  "$tool" installed
+}
+if unfinished; then resume; exit 0; fi
 
 for path in /etc/systemd/system/rust-offline-backup.{service,timer} /etc/systemd/system/rust-wipe.{service,timer} "$root" "/etc/systemd/system/$unit" "$tool" /etc/rust-dedicated; do
   if [[ -e $path || -L $path ]]; then echo "Preserving $path. See ubuntu/README.md."; exit 1; fi
@@ -83,29 +171,22 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 python3 -I ubuntu/rustctl.py wizard "$tmp/settings.json"
 if [[ ! -f $tmp/settings.json ]]; then echo Cancelled; exit 0; fi
-echo 'Installing dependencies. Read the Steam license and choose whether to accept it when prompted.'
-dpkg --add-architecture i386
-apt-get -o APT::Update::Error-Mode=any update
-apt-get install -y ca-certificates tzdata lib32gcc-s1 lib32stdc++6 iproute2
-if ! apt-cache show steamcmd:i386 2>/dev/null | grep '^Package: steamcmd$' >/dev/null; then
-  if ! command -v add-apt-repository >/dev/null; then
-    apt-get install -y software-properties-common
-  fi
-  add-apt-repository -y multiverse
-  apt-get -o APT::Update::Error-Mode=any update
-fi
-DEBIAN_FRONTEND=readline apt-get install -y steamcmd:i386
-test -x /usr/games/steamcmd
+stages=4
+stage 'Install system packages'
+install_packages
+stage 'Install the manager and settings'
 mkdir -m 755 /etc/rust-dedicated
 install -m 644 "$tmp/settings.json" /etc/rust-dedicated/settings.json
-book=Rust_Server_Administrator_Handbook.html
-if [[ -f $book && ! -L $book ]]; then install -m 644 "$book" /etc/rust-dedicated/; fi
+install_documents
 install -m 755 ubuntu/rustctl.py "$tool"
+stage 'Create the service account and services'
 systemd-analyze verify "$PWD/ubuntu/$unit"
 useradd --system --user-group --create-home --home-dir "$root" --shell /usr/sbin/nologin rustserver
 chmod 700 "$root"
 install -m 644 "ubuntu/$unit" "/etc/systemd/system/$unit"
 install -m 644 ubuntu/rust-wipe.{service,timer} ubuntu/rust-offline-backup.{service,timer} /etc/systemd/system/
 systemctl daemon-reload
+stage 'Download and configure the game server'
 "$tool" download
+finished
 "$tool" installed
