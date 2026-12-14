@@ -3586,7 +3586,8 @@ def run_due(c):
     plan['last'] = now.date().isoformat()
     save_plan(plan)
     print('Scheduled wipe attempt', plan, flush=True)
-    settle_update()  # Undoing an update after this would undo the wipe too.
+    # Undoing an interrupted update after this would undo the wipe too. No one is watching, so say it was left.
+    settle_update('update-failed')
     state = run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT, capture_output=True, text=True).stdout.strip()
     require(state in ('active', 'inactive'), 'Inspect the service before retrying manually.')
     # The wipe would be refused, so say so while the server is still running.
@@ -6175,7 +6176,7 @@ def remove_stages(state):
             as_account(lambda: shutil.rmtree(HOME / name))
 
 
-def settle_update():
+def settle_update(event=None):
     """Leave an interrupted update to the administrator: no timer may start the server or undo anything later.
 
     Call with the locks held, so that an update that is still running is never touched.
@@ -6185,21 +6186,23 @@ def settle_update():
         return
     old = state.get('game')
     unchecked = type(old) is int and known(lambda: os.lstat(HOME / 'previous' / 'game').st_ino) == old
-    record_update('An interrupted automatic update is now left to you.' + (
+    finish_update('An interrupted automatic update is now left to you.' + (
         f' Its new version was installed but not checked. {command()} rollback returns to the previous one.'
-        if unchecked else ''), running=False)
+        if unchecked else ''), event)
     remove_stages(state)
 
 
 def take_over():
-    """Settle an interrupted update. False while an update is really running."""
+    """Settle an interrupted update. False while this server is in use, as it is by a running update."""
     if not read_record('auto-update-state.json').get('running'):
         return True
-    try:
-        with exclusive(NAME):
-            settle_update()
-    except BlockingIOError:
-        return False
+    # This server's lock only: work on another server must not leave the update to the timer.
+    with open(LOCK, 'a') as held:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        settle_update()
     return True
 
 
@@ -6403,7 +6406,8 @@ def enable_updates():
 def disable_updates():
     run('systemctl', 'disable', '--now', UPDATE_UNIT + '.timer')
     if not take_over():
-        print('An update is running now. It finishes; no further ones start.')
+        print('This server is busy. An update that is running finishes; no further ones start. '
+              'Run auto-update off again afterwards.')
     plan = update_settings()
     if plan:
         write_record_file('auto-update.json', dict(plan, enabled=False))
@@ -6540,7 +6544,7 @@ def main(*argv):
     if os.getuid() == 0:
         refuse_unfinished(action)
         if changes_server(action, args):
-            take_over()
+            require(take_over(), 'This server is in use by an update or another operation. Try again shortly.')
         if action == 'stop':
             cancel_countdown()
     if action == 'wizard' and len(args) == 1:

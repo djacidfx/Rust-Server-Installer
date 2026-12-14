@@ -4421,10 +4421,22 @@ class Care(ServerTree):
         with open(r.LOCK, 'a') as held:
             fcntl.flock(held, fcntl.LOCK_EX)
             self.assertFalse(r.take_over())
+            with patch.object(r, 'control', side_effect=AssertionError('ran')), \
+                    self.assertRaisesRegex(ValueError, 'in use'):
+                self.root('start')
         self.assertTrue(r.read_record('auto-update-state.json')['running'])
+
+    def test_work_on_another_server_does_not_leave_the_update_to_the_timer(self):
+        live = self.left_interrupted()
+        with open(r.RUN / 'rust-dedicated-install.lock', 'a') as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            with patch.object(r, 'control'):
+                self.root('stop')
+        self.left_alone(live)
 
     def test_a_scheduled_wipe_settles_an_interrupted_update(self):
         live = self.left_interrupted()
+        self.listen()
         now = datetime.datetime.now(datetime.timezone.utc)
         c = self.configs['default']
         r.save_plan(dict(days=1, first=now.date().isoformat(), time=f'{now:%H:%M}', zone='UTC', scope='blueprints',
@@ -4432,6 +4444,7 @@ class Care(ServerTree):
         with patch.object(r, 'clock', return_value=now), patch.object(r, 'child_status', return_value=0), \
                 patch.object(r, 'run', return_value=SimpleNamespace(stdout='inactive')):
             r.run_due(c)
+        self.assertEqual(self.sent, ['update-failed', 'wipe-done'])
         self.left_alone(live)
 
     def test_nothing_is_recovered_over_a_half_restore(self):
