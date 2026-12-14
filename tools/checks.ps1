@@ -46,7 +46,7 @@ try {
         foreach ($label in $shells.Keys) {
             foreach ($test in @('windows', 'legacy')) {
                 Invoke-Step windows "$test.ps1 ($label)" {
-                    & $shells[$label] -NoProfile -ExecutionPolicy Bypass -Command "& './tests/$test.ps1'; exit `$LASTEXITCODE"
+                    & $shells[$label] -NoProfile -ExecutionPolicy Bypass -Command "`$ErrorActionPreference = 'Stop'; & './tests/$test.ps1'; exit `$LASTEXITCODE"
                 }
             }
         }
