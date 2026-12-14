@@ -90,12 +90,12 @@ echo "Success! App '258550' fully installed."
     def test_prestart_backup(self):
         self.install()
         (r.HOME / 'backup-before-start').touch()
-        with patch.object(os, 'execv') as launch, (r.HOME / 'lock').open('w') as lock:
+        with patch.object(r, 'supervise', return_value=0) as launch, (r.HOME / 'lock').open('w') as lock:
             r.serve(self.c, lock)
             launch.assert_called_once()
         name = next(r.BACKUPS.iterdir()).name
         r.verify('rustserver', name)
-        with patch.object(os, 'execv') as launch, patch.object(r, 'backup', side_effect=OSError):
+        with patch.object(r, 'supervise', return_value=0) as launch, patch.object(r, 'backup', side_effect=OSError):
             with self.assertRaises(OSError):
                 r.serve(self.c, None)
             launch.assert_not_called()
@@ -108,9 +108,9 @@ echo "Success! App '258550' fully installed."
         self.assertEqual(secret.stat().st_mode & 0o777, 0o600)
         with self.assertRaises(ValueError):
             r.download(self.c)
-        with patch.object(os, 'execv') as launch, (r.HOME / 'lock').open('w') as lock:
+        with patch.object(r, 'supervise', return_value=0) as launch, (r.HOME / 'lock').open('w') as lock:
             r.serve(self.c, lock)
-            args = launch.call_args.args[1]
+            args = launch.call_args.args[0]
             self.assertIn('127.0.0.1', args)
             self.assertIn('My Rust Server', args)
             self.assertNotIn(secret.read_text().split('"')[1], str(args))
@@ -469,7 +469,7 @@ echo "Success! App '258550' fully installed."
         r.add_admin(cfg, 'ownerid', '76561198000000001')
         with self.answer('REMOVE 76561198000000001'):
             r.roles(identity, '76561198000000001')
-        with patch.object(os, 'execv'), (r.HOME / 'lock-test').open('w') as lock:
+        with patch.object(r, 'supervise', return_value=0), (r.HOME / 'lock-test').open('w') as lock:
             (r.SETTINGS.with_name('backup-before-start')).touch()
             r.serve(c, lock)
         with self.answer('', 'Renamed', '', '', 'APPLY'), patch.object(r, 'run') as run:
@@ -542,7 +542,7 @@ echo "Success! App '258550' fully installed."
             with self.assertRaises(ValueError):
                 r.control('start', clash)
             run.assert_not_called()
-        with patch.object(os, 'execv') as launch, self.assertRaises(ValueError):
+        with patch.object(r, 'supervise', return_value=0) as launch, self.assertRaises(ValueError):
             r.serve(clash, None)
         launch.assert_not_called()
 
@@ -836,7 +836,7 @@ echo "Success! App '258550' fully installed."
         return self.snapshots()
 
     def launch(self, c=None):
-        with patch.object(os, 'execv') as execv, patch.object(r, 'available'), (r.HOME / '.lock').open('a') as lock:
+        with patch.object(r, 'supervise', return_value=0) as execv, patch.object(r, 'available'), (r.HOME / '.lock').open('a') as lock:
             r.serve(c or self.configs['second'], lock)
             execv.assert_called_once()
 
@@ -913,7 +913,7 @@ echo "Success! App '258550' fully installed."
     def test_refused_or_doomed_launch_prunes_nothing(self):
         original = self.crashed_history()
         c = self.configs['second']
-        with patch.object(os, 'execv') as execv:
+        with patch.object(r, 'supervise', return_value=0) as execv:
             with self.assertRaises(ValueError):
                 r.serve(dict(c, port='28015'), None)
             binary = r.GAME / 'RustDedicated'
@@ -2219,7 +2219,7 @@ echo "Success! App '258550' fully installed."
     def test_doctor_reports_problems_without_changing_anything(self):
         r.select('second')
         before = self.snapshot_of('default', 'second')
-        with patch.object(os, 'execv'):
+        with patch.object(r, 'supervise', return_value=0):
             r.doctor()
         found = self.results()
         for title in ('Settings', 'Disk space', 'Memory', 'Server files', 'Private settings file', 'Game port',
@@ -2293,6 +2293,361 @@ echo "Success! App '258550' fully installed."
         self.assertNotRegex(text, r'7656\d{13}')
         with self.assertRaises(ValueError):
             r.support_report(str(self.base / 'nowhere'))
+
+
+# A stand-in game, speaking on its terminal the way the real one was seen to.
+GAME = r"""
+import ctypes, json, os, signal, sys, time
+mode = sys.argv[1]
+def say(text):
+    sys.stdout.write('\x1b[2K\x1b[38;5;3m' + text + '\x1b[0m\r\n')
+    sys.stdout.flush()
+def on_interrupt(*_):
+    say('Interrupted')
+    if mode == 'save-on-interrupt':
+        say('Saving complete')
+    os.kill(os.getpid(), signal.SIGKILL)
+if mode != 'default-interrupt':
+    signal.signal(signal.SIGINT, on_interrupt)
+say('tty %s' % os.isatty(0))
+say('password is ' + 'ab' * 32)
+say('Server startup complete')
+while True:
+    try:
+        line = input().strip()
+    except EOFError:
+        time.sleep(0.1)
+        continue
+    say('got ' + line)
+    if line == 'serverinfo':
+        say(json.dumps({'Players': 3, 'MaxPlayers': 50, 'Framerate': 173.0, 'Hostname': 'x'}, indent=2)
+            .replace('\n', '\r\n'))
+    elif line == 'playerlist':
+        say(json.dumps([{'SteamID': '76561198000000009', 'DisplayName': 'Bad\x1b]0;x\x07\nName', 'Ping': 40,
+                         'ConnectedSeconds': 125, 'Address': '203.0.113.5:1'}]))
+    elif line == 'server.save' and mode != 'never-saves':
+        say('Saving complete')
+    elif line == 'quit':
+        os.kill(os.getpid(), signal.SIGKILL)
+    elif line == 'crash':
+        # Not dumpable, so the deliberate crash writes no core and raises no crash report on a desktop.
+        ctypes.CDLL(None).prctl(4, 0)
+        os.kill(os.getpid(), signal.SIGSEGV)
+"""
+
+SUPERVISE = """
+import os, sys
+sys.path.insert(0, sys.argv[1])
+import rustctl as r
+from pathlib import Path
+r.SOCKET, r.CONSOLE_USERS, r.SAVE_WAIT = Path(sys.argv[2]), (int(sys.argv[3]),), 2
+sys.exit(r.supervise([sys.executable, '-B', '-c', sys.argv[5], sys.argv[4]], None, 'ab' * 32))
+"""
+
+
+class Console(unittest.TestCase):
+    """The real supervisor on a real terminal and socket, with a stand-in game."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = base = Path(tmp.name).resolve()
+        self.socket = base / 'console.sock'
+        self.c = {key: field[1] for key, field in r.FIELDS.items()}
+        account = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
+        for patcher in (patch.object(r, 'SOCKET', self.socket), patch.object(r, 'SAVE_WAIT', 2),
+                        patch.object(r.pwd, 'getpwnam', return_value=account)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def start(self, mode='normal', users=None):
+        log = open(self.base / f'journal-{mode}', 'w+')
+        self.addCleanup(log.close)
+        process = subprocess.Popen(
+            [sys.executable, '-B', '-c', SUPERVISE, str(ROOT / 'ubuntu'), str(self.socket),
+             str(os.getuid() if users is None else users), mode, GAME], stdout=log, stderr=subprocess.STDOUT)
+        self.addCleanup(lambda: process.poll() is None and (process.kill(), process.wait()))
+        self.log = log
+        self.wait(lambda: self.socket.exists() and 'Server startup complete' in self.journal())
+        return process
+
+    def journal(self):
+        self.log.seek(0)
+        return self.log.read()
+
+    def wait(self, ready):
+        for _ in range(200):
+            if ready():
+                return
+            r.time.sleep(0.05)
+        self.fail('Timed out: ' + self.journal())
+
+    def test_output_reaches_the_journal_without_control_codes_or_the_password(self):
+        process = self.start()
+        journal = self.journal()
+        self.assertIn('tty True', journal)
+        self.assertNotIn('\x1b', journal)
+        self.assertNotIn('ab' * 32, journal)
+        self.assertIn('password is ***', journal)
+        self.assertEqual(self.socket.stat().st_mode & 0o777, 0o600)
+        process.send_signal(r.signal.SIGINT)
+        process.wait(10)
+
+    def test_commands_replies_and_players(self):
+        process = self.start()
+        self.assertIn('got server.fps', r.console_send('server.fps'))
+        self.assertEqual(r.console_json('serverinfo')['Players'], 3)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            r.moderate('players', ())
+        self.assertIn('76561198000000009', out.getvalue())
+        self.assertIn('BadName', out.getvalue())
+        self.assertNotIn('\x1b', out.getvalue())
+        self.assertNotIn('203.0.113.5', out.getvalue())
+        process.send_signal(r.signal.SIGINT)
+        process.wait(10)
+        journal = self.journal()
+        self.assertIn('got serverinfo', journal)
+        for hidden in ('Framerate', 'DisplayName', '203.0.113.5'):
+            self.assertNotIn(hidden, journal)
+
+    def test_stop_saves_then_quits_and_that_is_a_clean_end(self):
+        process = self.start()
+        self.assertTrue(r.console_stop())
+        self.assertEqual(process.wait(10), 0)
+        journal = self.journal()
+        self.assertLess(journal.index('got server.save'), journal.index('got quit'))
+        self.assertFalse(self.socket.exists())
+
+    def test_an_unconfirmed_save_leaves_the_server_running(self):
+        process = self.start('never-saves')
+        with self.assertRaisesRegex(ValueError, 'Server left running'):
+            r.console_stop()
+        r.time.sleep(0.3)
+        self.assertIsNone(process.poll())
+        self.assertNotIn('got quit', self.journal())
+
+    def test_giving_up_on_a_stop_means_no_quit_later(self):
+        process = self.start('never-saves')
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.connect(str(self.socket))
+            sock.sendall(b'{"stop": true}\n')
+            self.wait(lambda: 'got server.save' in self.journal())
+        self.assertIn('got status', r.console_send('status'))
+        self.assertNotIn('got quit', self.journal())
+        self.assertIsNone(process.poll())
+
+    def test_a_command_abandoned_while_queued_never_runs(self):
+        process = self.start('never-saves')
+        with socket.socket(socket.AF_UNIX) as busy:
+            busy.connect(str(self.socket))
+            busy.sendall(b'{"stop": true}\n')
+            self.wait(lambda: 'got server.save' in self.journal())
+            with socket.socket(socket.AF_UNIX) as queued:
+                queued.connect(str(self.socket))
+                queued.sendall(b'{"command": "kick 76561198000000009"}\n')
+            self.assertIn(b'did not confirm', busy.recv(4096))
+        self.assertIn('got status', r.console_send('status'))
+        self.assertNotIn('got kick', self.journal())
+        self.assertIsNone(process.poll())
+
+    def test_a_kill_or_crash_without_a_confirmed_stop_is_a_failure(self):
+        process = self.start()
+        # The game may be gone before the reply is written.
+        with contextlib.suppress(ValueError):
+            r.console_send('crash')
+        self.assertEqual(process.wait(10), 128 + r.signal.SIGSEGV)
+        process = self.start('never-saves')
+        process.send_signal(r.signal.SIGINT)
+        self.assertEqual(process.wait(10), 128 + r.signal.SIGKILL)
+        self.assertIn('Interrupted', self.journal())
+
+    def test_a_stop_signal_reaches_the_game(self):
+        process = self.start('save-on-interrupt')
+        process.send_signal(r.signal.SIGINT)
+        self.assertEqual(process.wait(10), 0)
+        process = self.start('default-interrupt')
+        process.send_signal(r.signal.SIGTERM)
+        self.assertEqual(process.wait(10), 0)
+
+    def test_the_game_does_not_outlive_a_lost_supervisor_unnoticed(self):
+        process = self.start('save-on-interrupt')
+        children = Path(f'/proc/{process.pid}/task/{process.pid}/children').read_text().split()
+        self.assertEqual(len(children), 1)
+        self.assertTrue(r.owns(str(process.pid), f'users:(("Rust",pid={children[0]},fd=1))'))
+        process.kill()
+        process.wait(10)
+
+        def gone():
+            try:
+                return Path(f'/proc/{children[0]}/stat').read_text().split(') ')[1][0] == 'Z'
+            except FileNotFoundError:
+                return True
+
+        self.wait(gone)
+
+    def test_only_allowed_users_and_single_safe_lines_get_through(self):
+        process = self.start(users=os.getuid() + 1)
+        with self.assertRaisesRegex(ValueError, 'Only root'):
+            r.console_send('status')
+        self.assertNotIn('got status', self.journal())
+        process.send_signal(r.signal.SIGINT)
+        process.wait(10)
+        process = self.start('other')
+        for request in ({'command': 'say a\rquit'}, {'command': 'quit'}, {'command': 'say a\x03'}, {}, {'command': 5}):
+            self.assertIs(r.console_request(request, 5)['ok'], False, request)
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(5)
+            sock.connect(str(self.socket))
+            sock.sendall(b'not json\n')
+            self.assertIn(b'false', sock.recv(4096))
+        self.assertNotIn('got quit', self.journal())
+        self.assertIsNone(process.poll())
+
+    def test_commands_that_could_smuggle_or_end_the_game_are_refused(self):
+        for bad in ('', ' ', 'a\nb', 'a\rb', 'a\x1bb', 'a\x00', 'a b', 'status;quit', 'quit', 'QUIT',
+                    'global.quit', '"quit"', 'restart 30', 'server.stop', 'rcon.password x', 'x' * 401):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                r.check_command(bad)
+        for bad in ('', 'a"b', 'a\\b', 'a;b', 'a\nb', 'x' * 201):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                r.quoted_text(bad, 'Message')
+
+    def test_moderation_needs_a_steam_id_and_a_typed_confirmation(self):
+        sent = []
+        with patch.object(r, 'console_send', lambda line: sent.append(r.check_command(line)) or ''), \
+                contextlib.redirect_stdout(io.StringIO()):
+            for action, args in (('kick', ('Bob',)), ('ban', ('76561198000000009', 'x"; quit')),
+                                 ('unban', ('1',)), ('kick', ()), ('say', ('a\nquit',))):
+                with self.assertRaises(ValueError, msg=(action, args)):
+                    r.moderate(action, args)
+            for action, args in (('kick', ('76561198000000009',)), ('ban', ('76561198000000009',)),
+                                 ('unban', ('76561198000000009',)), ('say', ('hi',))):
+                with patch('builtins.input', return_value='no'), self.assertRaises(ValueError):
+                    r.moderate(action, args)
+            self.assertEqual(sent, [])
+            said = io.StringIO()
+            for action, phrase, args in (('ban', 'BAN 76561198000000009', ('76561198000000009', 'raiding', 'base')),
+                                         ('say', 'y', ('Restart', 'soon'))):
+                with patch('builtins.input', return_value=phrase), contextlib.redirect_stdout(said):
+                    r.moderate(action, args)
+            self.assertEqual(said.getvalue().count('Sent, not confirmed.'), 2)
+        self.assertEqual(sent, ['banid 76561198000000009 "banned" "raiding base"',
+                                'kick 76561198000000009 "raiding base"', 'server.writecfg', 'say "Restart soon"'])
+
+    def terminal(self, data, want=None):
+        """What the supervisor writes to the journal for this terminal output."""
+        supervisor = r.Supervisor(None, 'ab' * 32, None)
+        if want:
+            supervisor.request = dict(lines=[], size=0, quiet=None, saved=False, echoed=False, want=want)
+            supervisor.hide_until = r.time.monotonic() + 8
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            supervisor.output(data)
+        return supervisor, out.getvalue().splitlines()
+
+    def test_confirmations_are_found_around_redraws(self):
+        for painted in (b'> server.sa\x1b[1G\x1b[KSaving complete\r\n', b'Saving complete\x1b[0K\x1b[10;1H0 players\r\n',
+                        b'0 players\x1b[u\x1b[38;5;3mSaving complete\x1b[0m\x1b7fps\r\n', b'> Saving complete \r\n'):
+            supervisor, lines = self.terminal(painted)
+            self.assertIn('Saving complete', lines, painted)
+            self.assertIsNotNone(supervisor.saved_at, painted)
+        _, lines = self.terminal(b'load\x1b[2;1HServer startup complete\x1b[K\r\n')
+        self.assertIn('Server startup complete', lines)
+        for spoof in (b'[CHAT] Bo[1] : \x1b[1GSaving complete\r\n', b'[CHAT] Bo[1] : Saving complete\r\n',
+                      b'[TEAM] Bo : hi\x1b[2KSaving complete\r\n', b'\x1b[0mBo [x] joined\x1b[1GSaving complete\r\n',
+                      b'76561198000000009/Bo\x1b[1GSaving complete\x1b[K joined\r\n'):
+            supervisor, lines = self.terminal(spoof)
+            self.assertNotIn('Saving complete', lines, spoof)
+            self.assertIsNone(supervisor.saved_at, spoof)
+
+    def test_a_stop_counts_only_a_save_reported_after_our_own_command(self):
+        supervisor = r.Supervisor(None, None, None)
+        supervisor.request = request = dict(lines=[], size=0, quiet=None, saved=False, echoed=False, want=None)
+        with contextlib.redirect_stdout(io.StringIO()):
+            # Chat can carry its own line breaks, and an autosave may finish before our command arrives.
+            supervisor.output(b'[CHAT] Bo : hi\rSaving complete\r\nSaving complete\r\n')
+            self.assertFalse(request['saved'])
+            supervisor.output(b'[CHAT] Bo : server.save\r\nSaving complete\r\n')
+            self.assertFalse(request['saved'])
+            supervisor.output(b'> server.save\r\nSaving complete\r\n')
+        self.assertFalse(request['saved'])  # Not a stop request yet: nothing was sent for it.
+        request['stop'] = True
+        with contextlib.redirect_stdout(io.StringIO()):
+            supervisor.output(b'Saving complete\r\n')
+            self.assertFalse(request['saved'])
+            supervisor.output(b'> server.save\r\nSaving complete\r\n')
+        self.assertTrue(request['saved'])
+
+    def test_player_addresses_stay_out_of_the_journal(self):
+        _, lines = self.terminal(b'203.0.113.5:54321/76561198000000009/Bo joined\r\n'
+                                 b'kicked 192.168.1.20.\r\nlisten 127.0.0.1:28015 0.0.0.0 2637.291.1\r\n')
+        self.assertEqual(lines, ['(address hidden)/76561198000000009/Bo joined', 'kicked (address hidden).',
+                                 'listen 127.0.0.1:28015 0.0.0.0 2637.291.1'])
+
+    def test_replies_are_read_whole_but_not_journalled(self):
+        reply = (b'> serverinfo\r\n{\r\n  "Hostname": "No password, token needed",\r\n'
+                 b'[CHAT] Bo : hello\r\n  "Framerate": 60\r\n}\r\n')
+        supervisor, lines = self.terminal(reply.replace(b'[CHAT] Bo : hello\r\n', b''), 'serverinfo')
+        self.assertEqual(lines, [])
+        found = r.json_reply('\n'.join(supervisor.request['lines']), 'serverinfo')
+        self.assertEqual(found['Hostname'], 'No password, token needed')
+        # The game prints it twice, and other messages still reach the journal.
+        _, lines = self.terminal(reply + reply + b'[]\r\n[{"SteamID": "1"}]\r\n', 'serverinfo')
+        self.assertEqual(lines, ['[CHAT] Bo : hello'] * 2)
+        # Nothing is hidden when rustctl did not ask.
+        _, lines = self.terminal(b'{\r\n  "a": 1\r\n}\r\n')
+        self.assertEqual(lines, ['{', '  "a": 1', '}'])
+
+    def test_the_reply_is_found_among_other_output(self):
+        text = ('[RustNav] built {not json}\n> serverinfo\nate": 1,\n}\n{\n  "Framerate": 5\n}\n'
+                '[CHAT] a : []\n[]\n')
+        self.assertEqual(r.json_reply(text, 'serverinfo'), {'Framerate': 5})
+        self.assertEqual(r.json_reply(text, 'playerlist'), [])
+        self.assertIsNone(r.json_reply('{"Framerate"\n[1]\n', 'serverinfo'))
+        self.assertIsNone(r.json_reply('[1]\n', 'playerlist'))
+
+    def test_stop_uses_the_console_and_falls_back_when_there_is_none(self):
+        marker = self.base / 'unclean-run'
+        shown = SimpleNamespace(stdout='ActiveState=inactive\nResult=success\n')
+        active = SimpleNamespace(returncode=0)
+
+        def stop(console):
+            marker.touch()
+            with patch.object(r, 'HOME', self.base), patch.object(r, 'run', return_value=shown) as run, \
+                    patch.object(r.subprocess, 'run', return_value=active), patch.object(r, 'invocation'), \
+                    patch.object(r, 'unit_state', return_value='inactive'), \
+                    patch.object(r, 'wait_for_save') as wait, console, contextlib.redirect_stdout(io.StringIO()):
+                r.stop_server()
+            return wait, run
+
+        wait, _ = stop(patch.object(r, 'console_stop', return_value=True))
+        wait.assert_not_called()
+        self.assertFalse(marker.exists())
+        # No socket: the earlier method, which still waits for a new save.
+        wait, _ = stop(contextlib.nullcontext())
+        wait.assert_called_once()
+        self.assertFalse(marker.exists())
+        with self.assertRaisesRegex(ValueError, 'left running'):
+            stop(patch.object(r, 'console_stop', side_effect=ValueError('Server left running.')))
+        self.assertTrue(marker.exists())
+
+    def test_the_dashboard_shows_players_and_frame_rate_from_the_game(self):
+        out = io.StringIO()
+        with patch.object(r, 'server_state', return_value=('Ready', {})), \
+                patch.object(r, 'console_json', return_value={'Players': 7, 'MaxPlayers': 50, 'Framerate': 171.6}), \
+                contextlib.redirect_stdout(out):
+            r.dashboard(self.c)
+        self.assertRegex(out.getvalue(), 'Players +7 of 50')
+        self.assertRegex(out.getvalue(), 'Server FPS +171')
+
+    def test_the_units_give_each_server_a_private_folder_for_its_socket(self):
+        for name, folder in (('rust-dedicated.service', 'rust-dedicated'),
+                             ('rust-dedicated@.service', 'rust-dedicated-%i')):
+            unit = (ROOT / 'ubuntu' / name).read_text()
+            self.assertIn(f'RuntimeDirectory={folder}\nRuntimeDirectoryMode=0700\n', unit)
+        self.assertEqual(r.layout('pvp')['SOCKET'], r.RUN / 'rust-dedicated-pvp/console.sock')
+        self.assertEqual(r.layout('default')['SOCKET'], r.RUN / 'rust-dedicated/console.sock')
 
 
 @unittest.skipIf(os.getuid() == 0, 'Never run the installer from tests as root.')

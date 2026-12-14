@@ -19,8 +19,10 @@ import re
 import secrets
 import select as io_select
 import shutil
+import signal
 import socket
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -60,6 +62,12 @@ UNIT = 'rust-dedicated.service'
 BACKUP_UNIT = 'rust-offline-backup'
 WIPE_UNIT = 'rust-wipe'
 LOCK = RUN / 'rust-dedicated-control.lock'
+SOCKET = RUN / 'rust-dedicated' / 'console.sock'
+# Who may use the console socket, and how long a stop waits for the save.
+CONSOLE_USERS = (0,)
+SAVE_WAIT = 150
+# Actions that talk to the running game.
+MODERATION = ('console', 'players', 'kick', 'ban', 'unban', 'say')
 SETTINGS = CONFIG / 'settings.json'
 INSTANCE_NAME = r'[a-z](?:[a-z0-9-]{0,22}[a-z0-9])?'
 RESERVED_NAMES = r'default|rustserver|con|prn|aux|nul|com[0-9]|lpt[0-9]'
@@ -175,9 +183,16 @@ MENU = (
     ('MAINTENANCE', 'archive', 'Archive a server', 'Save a checked copy elsewhere, then optionally uninstall'),
     ('MAINTENANCE', 'uninstall', 'Uninstall a server',
      'Remove this server. World and backups are kept. Destructive'),
+    ('ADMIN', 'players', 'Who is online', 'List connected players and their Steam64 IDs'),
+    ('ADMIN', 'say', 'Announcement', 'Send a message to everyone on the server'),
+    ('ADMIN', 'kick', 'Kick a player', 'Disconnect a player, who can join again'),
+    ('ADMIN', 'ban', 'Ban a player', 'Block a player from joining'),
+    ('ADMIN', 'unban', 'Unban a player', 'Let a banned player join again'),
+    ('ADMIN', 'console', 'Server console', 'Type one command into the running game'),
 )
 COMMON = ('start', 'stop', 'restart', 'status', 'logs', 'backup', 'restore', 'update', 'admin', 'edit', 'wipe',
-          'wipes', 'appearance', 'about', 'help', 'handbook', 'support', 'doctor', 'network', 'support-report')
+          'wipes', 'appearance', 'about', 'help', 'handbook', 'support', 'doctor', 'network', 'support-report',
+          'players', 'say')
 
 
 def small_text(path, parent=None):
@@ -393,7 +408,7 @@ def server_state(c):
     require(result.returncode == 0, 'Cannot list ports.')
     for row in result.stdout.splitlines():
         cols = row.split()
-        if len(cols) > 5 and cols[0] == 'udp' and cols[4].endswith(':' + c['port']) and f'pid={pid},' in row:
+        if len(cols) > 5 and cols[0] == 'udp' and cols[4].endswith(':' + c['port']) and owns(pid, row):
             return 'Ready', info
     return 'Starting', info
 
@@ -460,11 +475,32 @@ def dashboard(c):
             return None
         return read() if running else 'not running'
 
+    # What the game itself says, when its console answers. Asked once per screen.
+    live = None
+    if state == 'Ready':
+        live = known(lambda: console_json('serverinfo', timeout=4))
+
+    def whole(key):
+        value = live[key]
+        require(isinstance(value, (int, float)) and 0 <= value < 100000, 'Not reported.')
+        return int(value)
+
     def players():
         if state is None:
             return None
+        if live:
+            counts = known(lambda: (whole('Players'), whole('MaxPlayers')))
+            if counts:
+                return f'{counts[0]} of {counts[1]}'
         counts = a2s(c['queryport']) if running else None
         return f'{counts[0]} of {counts[1]}' if counts else 'unavailable'
+
+    def frame_rate():
+        if state is None:
+            return None
+        if not running:
+            return 'not running'
+        return str(whole('Framerate')) if live else 'unavailable'
 
     def uptime():
         started = number('ActiveEnterTimestampMonotonic')
@@ -547,6 +583,7 @@ def dashboard(c):
             ('Server name', lambda: f'{c["hostname"]} ({c["identity"]})'),
             ('State', lambda: state),
             ('Players', players),
+            ('Server FPS', frame_rate),
             ('Uptime', lambda: while_running(uptime)),
             ('Framework', framework),
             ('Installed build', build),
@@ -687,7 +724,8 @@ def layout(name):
                 GAME=home / 'game', BACKUPS=home / 'backups', SETTINGS=config / 'settings.json',
                 UNIT=f'rust-dedicated{suffix}.service', BACKUP_UNIT='rust-offline-backup' + suffix,
                 WIPE_UNIT='rust-wipe' + suffix,
-                LOCK=RUN / ('rust-dedicated-control' + ('' if default else '-' + name) + '.lock'))
+                LOCK=RUN / ('rust-dedicated-control' + ('' if default else '-' + name) + '.lock'),
+                SOCKET=RUN / ('rust-dedicated' + ('' if default else '-' + name)) / 'console.sock')
 
 
 def select(name):
@@ -799,10 +837,12 @@ def help_text():
     say('INFO', 'First time: start, wait until status reports Ready, then join from Rust.', 'info')
     say('INFO', 'Stop before maintenance. Verify backups before restore.', 'info')
     say('INFO', 'Something wrong? Run doctor. To ask for help, run support-report and share that file.', 'info')
+    say('INFO', 'While the server runs: players, say, kick, ban, unban and console talk to the game.', 'info')
     say('INFO', 'rename, clone, archive and uninstall manage whole servers. Each asks you to type a phrase.', 'info')
     say('INFO', '?N explains one item, ? explains all, /word searches, a shows all, b goes back.', 'info')
     print('Commands: sudo rustctl [--instance NAME] doctor | network | support-report [FOLDER] |')
-    print('          rename NEWNAME | clone NEWNAME | archive FOLDER | uninstall')
+    print('          rename NEWNAME | clone NEWNAME | archive FOLDER | uninstall |')
+    print('          players | say MESSAGE | kick ID [REASON] | ban ID [REASON] | unban ID | console COMMAND')
     print('Guide: ubuntu/README.md in the installer folder, or', SITE)
 
 
@@ -1014,6 +1054,15 @@ def menu(c):
                 args = [input('New server name (lowercase letters, digits, hyphens): ').strip()]
             elif action == 'archive':
                 args = [input('Existing folder for the archive (full path, for example a USB disk): ').strip()]
+            elif action == 'console':
+                args = [input('Command (for example status or server.fps): ').strip()]
+            elif action == 'say':
+                args = [input('Message to everyone: ').strip()]
+            elif action in ('kick', 'ban'):
+                args = [input('Steam64 ID (see players): ').strip(), input('Reason (optional): ').strip()]
+                args = [value for value in args if value]
+            elif action == 'unban':
+                args = [input('Steam64 ID to unban: ').strip()]
             elif action == 'support-report':
                 folder = input('Folder for the report (Enter for the current folder): ').strip()
                 args = [folder] if folder else []
@@ -1262,7 +1311,8 @@ def serve(c, lock):
         args.extend(['+server.' + key, c[key]])
     os.environ['LD_LIBRARY_PATH'] = str(GAME)
     os.environ['SSL_CERT_FILE'] = '/etc/ssl/certs/ca-certificates.crt'
-    os.set_inheritable(lock.fileno(), True)
+    os.environ['TERM'] = 'xterm'
+    secret = cfg.read_text().split('"')[1]
     record_launch()
     # Pruning comes last, so a launch refused above never removes anything.
     if newest:
@@ -1272,7 +1322,9 @@ def serve(c, lock):
             print('Retention skipped, nothing removed: a game port is already in use.')
         else:
             apply_retention(c['identity'], newest, clean)
-    os.execv(args[0], args)
+    status = supervise(args, lock, secret)
+    if status:
+        sys.exit(status)
 
 
 def manifest(root):
@@ -1746,7 +1798,7 @@ def listening(c, pid, output):
     found = set()
     for row in output.splitlines():
         cols = row.split()
-        if len(cols) < 6 or f'pid={pid},' not in row:
+        if len(cols) < 6 or not owns(pid, row):
             continue
         endpoint = cols[4]
         if cols[0] == 'tcp' and endpoint.endswith(':' + c['rcon']):
@@ -1987,15 +2039,22 @@ def stop_server():
     saved = None
     if subprocess.run(['systemctl', 'is-active', '--quiet', UNIT]).returncode == 0:
         saved = invocation()
-        wait_for_save()
-        if invocation() != saved:
-            saved = None
+        print(f'Saving the world, then closing the server (up to {SAVE_WAIT} seconds).', flush=True)
+        if console_stop():
+            # The same process confirmed the save and sent quit, and exits successfully only then.
+            wait_until_ended()
+        else:
+            wait_for_save()
+            if invocation() != saved:
+                saved = None
     run('systemctl', 'stop', UNIT)
     if saved:
         result = run('systemctl', 'show', UNIT, '-p', 'ActiveState,Result',
                      capture_output=True, text=True).stdout.split()
         if sorted(result) == ['ActiveState=inactive', 'Result=success']:
             unclean_marker().unlink(missing_ok=True)
+        else:
+            print(f'The world was saved, but the server did not close normally. Check {command()} logs.')
 
 
 def resume_pruning(c):
@@ -2973,7 +3032,7 @@ def port_report(c, state, pid):
             status, words = ('WARN', 'not open yet or the server is not listening') if running else ('PASS', 'free')
         elif state is None:
             status, words = 'WARN', 'in use, but the server state could not be read'
-        elif running and all(f'pid={pid},' in ' '.join(cols) for cols in owners):
+        elif running and all(owns(pid, ' '.join(cols)) for cols in owners):
             status, words = 'PASS', f'open on {owners[0][4].rsplit(":", 1)[0]}'
         else:
             status, words = 'FAIL', 'used by another program'
@@ -3310,6 +3369,485 @@ def support_report(destination=None):
     print('Nothing was sent anywhere.')
 
 
+# The local console. serve runs the game on a pseudo-terminal and takes one command at a time
+# from root over a Unix socket. Nothing listens on the network and no password is involved.
+
+
+ESCAPES = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[()][A-Za-z0-9]|.)?')
+# Codes that move the cursor or erase, used to repaint over a line. The text around them is separate.
+REDRAWS = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[ABDEFGHJKdfsu]|[78])')
+# rustctl waits for exactly these lines.
+CONFIRMATIONS = ('Saving complete', 'Server startup complete')
+# Text a player controls must not be taken apart, or it could pose as one of those lines.
+PLAYER_TEXT = re.compile(r'\[|7656119[0-9]{10}')
+# Every IPv4 address except this computer's own, with any port.
+ADDRESS = re.compile(r'(?<![0-9.])(?!127\.|0\.0\.0\.0)(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}'
+                     r'(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?!\.?[0-9])(?::[0-9]+)?')
+# These end the game without the confirmed save that rustctl stop waits for.
+ENDING_COMMANDS = ('quit', 'restart', 'exit', 'shutdown', 'server.stop')
+
+
+def printable(text):
+    """Text that is safe to show in a terminal: no control codes, whatever a player calls themselves."""
+    return ''.join(ch for ch in ESCAPES.sub('', str(text)).replace('\t', ' ') if ch.isprintable())
+
+
+def check_command(command):
+    """One console line. A terminal would act on control characters, so none may reach it."""
+    require(isinstance(command, str) and command.strip() and len(command) <= 400 and command.isprintable(),
+            'Type one command of up to 400 ordinary characters.')
+    require(';' not in command, 'Send one command at a time, without semicolons.')
+    word = command.split()[0].strip('\'"').lower()
+    word = word.removeprefix('global.')
+    require(word not in ENDING_COMMANDS,
+            f'Use {command_name("stop")} or {command_name("restart")}. They save the world first.')
+    require(not word.startswith('rcon.'), 'Remote administration (RCON) stays off.')
+    return command
+
+
+def command_name(action):
+    return f'{command()} {action}'
+
+
+def quoted_text(value, what, limit=200):
+    require(value and len(value) <= limit and value.isprintable() and not set(value) & set('"\\;'),
+            f'{what}: up to {limit} ordinary characters, without double quotes, backslashes or semicolons.')
+    return f'"{value}"'
+
+
+def json_reply(text, wanted):
+    """The first complete JSON value of the wanted kind among the game's other output."""
+    decoder = json.JSONDecoder()
+    for found in re.finditer(r'(?m)^(?:> )?\s*([\[{])', text):
+        try:
+            value, _ = decoder.raw_decode(text, found.start(1))
+        except (ValueError, RecursionError):
+            continue
+        if wanted == 'serverinfo' and isinstance(value, dict) and 'Framerate' in value:
+            return value
+        if wanted == 'playerlist' and isinstance(value, list) and all(
+                isinstance(item, dict) and 'SteamID' in item for item in value):
+            return value
+    return None
+
+
+class Supervisor:
+    def __init__(self, master, secret, listener):
+        self.master, self.secret, self.listener = master, secret, listener
+        self.partial, self.open = b'', True
+        self.client, self.request = None, None
+        self.saved_at, self.quit_at, self.stop_signal = None, None, None
+        self.hide_until, self.in_reply = 0, False
+
+    def output(self, data):
+        """Turn terminal output into plain lines for the journal."""
+        pieces = re.split(rb'[\r\n]', self.partial + data)
+        self.partial = pieces.pop()
+        if len(self.partial) > 16384:
+            pieces.append(self.partial)
+            self.partial = b''
+        for piece in pieces:
+            text = piece.decode('utf-8', 'replace')
+            for part in [text] if PLAYER_TEXT.search(printable(text)) else REDRAWS.split(text):
+                line = printable(part).rstrip()
+                if self.secret:
+                    line = line.replace(self.secret, '***')
+                bare = line.strip().removeprefix('> ').strip()
+                if bare in CONFIRMATIONS:
+                    line = bare
+                if line:
+                    self.line(line)
+
+    def reply_to_us(self, line):
+        """Whether this line belongs to a serverinfo or playerlist reply that rustctl itself asked for."""
+        if time.monotonic() > self.hide_until:
+            self.in_reply = False
+            return False
+        text = line.removeprefix('> ')
+        if self.in_reply:
+            if text in ('}', ']'):
+                self.in_reply = False
+                return True
+            return line.startswith(' ')
+        if text in ('{', '['):
+            self.in_reply = True
+            return True
+        if text in ('serverinfo', 'playerlist', '[]'):
+            return True
+        if not text.startswith(('{"', '[{')):
+            return False
+        try:
+            json.loads(text)
+        except (ValueError, RecursionError):
+            return False
+        return True
+
+    def journal(self, line):
+        # Players' addresses stay out of the journal.
+        line = ADDRESS.sub('(address hidden)', line)
+        try:
+            stream = getattr(sys.stdout, 'buffer', None)
+            sys.stdout.flush()
+            if stream:
+                # Whatever the locale, a player's name must not make a line disappear.
+                stream.write((line + '\n').encode('utf-8', 'replace'))
+                stream.flush()
+            else:
+                sys.stdout.write(line + '\n')
+        except (OSError, UnicodeError):
+            pass  # A journal problem must never stop the game.
+
+    def line(self, line):
+        if not self.reply_to_us(line):
+            self.journal(line)
+        request = self.request
+        if request and request.get('stop') and line.strip().removeprefix('> ').strip() == 'server.save':
+            request['echoed'] = True
+        if line == 'Saving complete':
+            self.saved_at = time.monotonic()
+            # For a stop, only a save reported after the game echoed our own server.save counts.
+            if request and request.get('echoed'):
+                request['saved'] = True
+        if request and request['size'] < 1 << 20:
+            request['lines'].append(line)
+            request['size'] += len(line)
+            request['quiet'] = time.monotonic()
+
+    def send(self, command):
+        os.write(self.master, (command + '\r').encode())
+
+    def read_game(self):
+        try:
+            data = os.read(self.master, 65536)
+        except BlockingIOError:
+            return False
+        except OSError:
+            data = b''
+        if not data:
+            self.open = False
+            return False
+        self.output(data)
+        return True
+
+    def accept(self):
+        client, _ = self.listener.accept()
+        try:
+            _, uid, _ = struct.unpack('3i', client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+            require(uid in CONSOLE_USERS, 'Only root may use the console.')
+            client.settimeout(2)
+            data = b''
+            while not data.endswith(b'\n'):
+                block = client.recv(4096)
+                require(block and len(data) + len(block) <= 4096, 'Incomplete request.')
+                data += block
+            asked = json.loads(data)
+            # Someone who stopped waiting while this was queued was told it did not happen.
+            if io_select.select([client], [], [], 0)[0] and not client.recv(1, socket.MSG_PEEK):
+                client.close()
+                return
+            request = dict(lines=[], size=0, quiet=None, start=time.monotonic(), want=None, stop=False, saved=False,
+                           echoed=False)
+            if asked.get('stop') is True:
+                request['stop'] = True
+                self.client, self.request = client, request
+                self.send('server.save')
+            else:
+                command = check_command(asked.get('command'))
+                word = command.strip().lower().removeprefix('global.')
+                if word in ('serverinfo', 'playerlist'):
+                    request['want'] = word
+                    self.hide_until = time.monotonic() + 8
+                self.client, self.request = client, request
+                self.send(command)
+        except (OSError, ValueError, AttributeError, RecursionError) as error:
+            self.answer(client, ok=False, error=str(error))
+
+    def answer(self, client, **reply):
+        try:
+            client.settimeout(5)
+            client.sendall(json.dumps(reply).encode())
+        except OSError:
+            pass
+        client.close()
+        if client is self.client:
+            self.client, self.request = None, None
+
+    def client_left(self):
+        # Someone who gave up on a stop must not have the server quit under them later.
+        try:
+            data = self.client.recv(1)
+        except OSError:
+            data = b''
+        if not data:
+            self.client.close()
+            self.client, self.request = None, None
+
+    def progress(self):
+        request, now = self.request, time.monotonic()
+        if not request:
+            return
+        if request['stop']:
+            if request['saved']:
+                self.send('quit')
+                self.quit_at = now
+                self.answer(self.client, ok=True)
+            elif now - request['start'] > SAVE_WAIT:
+                self.answer(self.client, ok=False, error='The game did not confirm the save.')
+            return
+        text = '\n'.join(request['lines'])
+        if request['want']:
+            done = json_reply(text, request['want']) is not None
+        else:
+            done = request['quiet'] is not None and now - request['quiet'] > 1
+        if done or now - request['start'] > 5:
+            self.answer(self.client, ok=True, output=text)
+
+    def exit_status(self, returncode):
+        """What systemd should be told about how the game ended."""
+        if returncode >= 0:
+            return 1 if returncode == 75 else returncode  # 75 means "do not restart" to the unit.
+        ended_by = -returncode
+        if ended_by in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            return 0  # As systemd itself judged these when it ran the game directly.
+        # After quit the game ends itself with SIGKILL. That is a clean stop only after a confirmed save.
+        if ended_by == signal.SIGKILL:
+            saved_for_stop = (self.stop_signal is not None and self.saved_at is not None
+                              and self.saved_at >= self.stop_signal - 10)
+            quitting = self.quit_at is not None and time.monotonic() - self.quit_at < 600
+            if quitting or saved_for_stop:
+                return 0
+        return 128 + ended_by
+
+    def run(self, child):
+        while True:
+            returncode = child.poll()
+            if returncode is not None:
+                # Whatever is still in the terminal, including the last save message.
+                while self.open and io_select.select([self.master], [], [], 0.2)[0] and self.read_game():
+                    pass
+                self.output(b'\n')
+                if self.client:
+                    self.answer(self.client, ok=False, error='The game ended.')
+                return self.exit_status(returncode)
+            watched = [self.master] if self.open else []
+            if self.client:
+                watched.append(self.client)
+            elif self.listener:
+                watched.append(self.listener)
+            ready_to_read = io_select.select(watched, [], [], 0.2)[0]
+            try:
+                if self.master in ready_to_read:
+                    self.read_game()
+                if self.client and self.client in ready_to_read:
+                    self.client_left()
+                elif self.listener in ready_to_read and not self.client:
+                    self.accept()
+                self.progress()
+            except OSError as error:
+                print('Console request failed:', error, flush=True)
+                if self.client:
+                    self.client.close()
+                    self.client, self.request = None, None
+
+
+def console_listener():
+    # systemd makes this folder for the service account and removes it again. Older service files do not.
+    if not SOCKET.parent.is_dir():
+        print('No console: update the service files with sudo bash ubuntu-install.sh --upgrade', flush=True)
+        return None
+    listener = socket.socket(socket.AF_UNIX)
+    try:
+        SOCKET.unlink(missing_ok=True)
+        listener.bind(str(SOCKET))
+        os.chmod(SOCKET, 0o600)
+        listener.listen(4)
+    except OSError as error:
+        listener.close()
+        print('No console:', error, flush=True)  # The game still runs.
+        return None
+    return listener
+
+
+def supervise(args, lock, secret=None):
+    """Run the game on a terminal of its own until it ends. Returns the exit status for systemd."""
+    master, slave = os.openpty()
+    fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack('HHHH', 50, 250, 0, 0))
+    libc, parent = ctypes.CDLL(None), os.getpid()
+
+    def in_game():
+        fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+        # Losing the terminal must not end the game without a save.
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        # If this supervisor dies, the game is told to stop instead of running on unmanaged.
+        libc.prctl(1, signal.SIGINT)  # PR_SET_PDEATHSIG
+        if os.getppid() != parent:
+            os._exit(1)
+
+    supervisor = Supervisor(master, secret, console_listener())
+    child = None
+
+    def stopping(number, _):
+        supervisor.stop_signal = time.monotonic()
+        # systemd signals the game itself. Started any other way, it has to be passed on.
+        if child and os.getppid() != 1:
+            child.send_signal(signal.SIGINT)
+
+    previous = {number: signal.signal(number, stopping) for number in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        # The game inherits the installation lock, so it stays held even if the supervisor is lost.
+        child = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, start_new_session=True,
+                                 pass_fds=(lock.fileno(),) if lock else (), preexec_fn=in_game)
+        os.close(slave)
+        os.set_blocking(master, False)
+        return supervisor.run(child)
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
+        os.close(master)
+        if supervisor.listener:
+            supervisor.listener.close()
+            SOCKET.unlink(missing_ok=True)
+
+
+class NoConsole(ValueError):
+    pass
+
+
+def console_request(request, timeout):
+    """Ask the running server's supervisor. Root only."""
+    try:
+        with socket.socket(socket.AF_UNIX) as sock:
+            sock.settimeout(timeout)
+            sock.connect(str(SOCKET))
+            # Checked before anything is sent: the folder belongs to the game account.
+            _, uid, _ = struct.unpack('3i', sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+            require(uid == pwd.getpwnam(ACCOUNT).pw_uid, 'Unexpected owner of the console socket.')
+            data = bytearray()
+            # A refusal can close the connection before the request is read. Its reply still arrives.
+            with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                sock.sendall(json.dumps(request).encode() + b'\n')
+            with contextlib.suppress(ConnectionResetError):
+                for block in iter(lambda: sock.recv(65536), b''):
+                    data.extend(block)
+                    require(len(data) < 4 << 20, 'The console reply is too large.')
+    except (FileNotFoundError, ConnectionRefusedError):
+        raise NoConsole('The console is not available. The server must be running, started by this version: '
+                        f'{command_name("restart")}') from None
+    except TimeoutError:
+        raise ValueError('The console did not answer in time. It may be busy. Try again.') from None
+    require(data, 'The console closed the connection without a reply.')
+    reply = json.loads(data)
+    require(isinstance(reply, dict), 'Unreadable console reply.')
+    return reply
+
+
+def console_send(line, timeout=10):
+    reply = console_request({'command': check_command(line)}, timeout)
+    require(reply.get('ok') is True, printable(reply.get('error', 'The command was not accepted.')))
+    return str(reply.get('output', ''))
+
+
+def console_json(wanted, timeout=8):
+    value = json_reply(console_send(wanted, timeout), wanted)
+    require(value is not None, f'The game did not answer {wanted} in a readable form. Try again in a moment.')
+    return value
+
+
+def show_reply(text):
+    # The game writes most lines twice on a terminal.
+    for line in dict.fromkeys(printable(line) for line in text.splitlines()):
+        if line and not private_line(line):
+            print(line)
+
+
+def show_players():
+    players = console_json('playerlist')
+    if not players:
+        print('Nobody is connected.')
+        return
+    print(f'{"Steam64 ID":<19}{"Ping":>6}{"Minutes":>9}  Name')
+    for player in players:
+        seconds = player.get('ConnectedSeconds')
+        minutes = int(seconds) // 60 if isinstance(seconds, (int, float)) and 0 <= seconds < 1e9 else '?'
+        print(f'{printable(player.get("SteamID", "?"))[:18]:<19}{printable(player.get("Ping", "?"))[:5]:>6}'
+              f'{minutes:>9}  {printable(player.get("DisplayName", "?"))[:40]}')
+
+
+def steam_id(value):
+    require(value and valid('owner', value), 'Give the Steam64 ID (17 digits). Use players to list it.')
+    return value
+
+
+UNCONFIRMED = 'Sent, not confirmed. Read any reply above, and use players to see who is still connected.'
+
+
+def moderate(action, args):
+    """players, kick, ban, unban, say and console. Everything is checked before it is sent."""
+    if action == 'players' and not args:
+        return show_players()
+    if action == 'console' and args:
+        return show_reply(console_send(' '.join(args)))
+    if action == 'say' and args:
+        message = quoted_text(' '.join(args), 'Message')
+        print('Everyone on the server will see:', message)
+        require(ask('Send it? [y/N] ').lower() == 'y', 'Cancelled. Nothing was sent.')
+        show_reply(console_send('say ' + message))
+        print(UNCONFIRMED)
+        return
+    require(action in ('kick', 'ban', 'unban') and args and (action != 'unban' or len(args) == 1),
+            'Usage: players | kick ID [REASON] | ban ID [REASON] | unban ID | say MESSAGE | console COMMAND')
+    target = steam_id(args[0])
+    reason = quoted_text(' '.join(args[1:]) or 'No reason given', 'Reason')
+    meaning = dict(kick='disconnects the player, who can join again', ban='blocks the player from joining',
+                   unban='lets the player join again')[action]
+    print(f'{action.upper()} {target}: {meaning}.')
+    confirm(f'{action.upper()} {target}')
+    if action == 'kick':
+        show_reply(console_send(f'kick {target} {reason}'))
+    elif action == 'ban':
+        show_reply(console_send(f'banid {target} "banned" {reason}'))
+        show_reply(console_send(f'kick {target} {reason}'))
+    else:
+        show_reply(console_send(f'unban {target}'))
+    if action != 'kick':
+        # Without this the ban list is only kept in memory until the server stops.
+        show_reply(console_send('server.writecfg'))
+    print(UNCONFIRMED)
+
+
+def console_stop():
+    """Have the game save and then quit. False when there is no console to ask."""
+    try:
+        reply = console_request({'stop': True}, SAVE_WAIT + 20)
+    except (NoConsole, KeyError):
+        return False
+    require(reply.get('ok') is True, f'{printable(reply.get("error", "No save confirmed."))} Server left running. '
+            f'Check {command_name("logs")}.')
+    return True
+
+
+def wait_until_ended():
+    for _ in range(180):
+        if unit_state(UNIT) not in ('active', 'deactivating'):
+            return
+        time.sleep(1)
+    print('The world is saved, but the game has not closed yet. Asking the service to stop it.', flush=True)
+
+
+def process_ids(main):
+    """The service's main process and its children: the game runs under the supervisor."""
+    ids = [main]
+    try:
+        ids += Path(f'/proc/{int(main)}/task/{int(main)}/children').read_text().split()
+    except (OSError, ValueError):
+        pass
+    return ids
+
+
+def owns(main, row):
+    return any(f'pid={pid},' in row for pid in process_ids(main))
+
+
 def control(action, c):
     if action == 'wipes':
         wipe_menu(c)
@@ -3431,6 +3969,9 @@ def main(*argv):
     c = read_settings(SETTINGS)
     if not args and action == 'support':
         return visit(SUPPORT)
+    if action in MODERATION:
+        require(os.getuid() == 0, 'Run sudo rustctl ' + action)
+        return moderate(action, args)
     if not args and action == 'network':
         require(os.getuid() == 0, 'Run sudo rustctl network')
         return network(c)
@@ -3536,7 +4077,7 @@ def offline(c, action, args, approved=False):
             sys.exit('Usage: rustctl [--instance NAME] instances|start|stop|restart|status|logs|update|rollback|'
                      'backup|retention|resume-pruning|verify ID|restore ID|export ID DIRECTORY|import FOLDER|admin ROLE ID|'
                      'cleanup|doctor|network|support-report [DIRECTORY]|rename NAME|clone NAME|archive DIRECTORY|'
-                     'uninstall|appearance|about|help|handbook')
+                     'uninstall|players|say TEXT|kick ID|ban ID|unban ID|console COMMAND|appearance|about|help|handbook')
 
 
 if __name__ == '__main__':

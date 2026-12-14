@@ -104,7 +104,9 @@ add_instance() {
   if getent passwd "$account" || getent group "$account"; then echo 'Existing user or group. Refusing to reuse it.'; exit 1; fi
   for file in ubuntu/rust-{dedicated@.service,wipe@.service,wipe@.timer,offline-backup@.service,offline-backup@.timer}; do
     path=/etc/systemd/system/${file#ubuntu/}
-    if [[ -L $path ]] || { [[ -e $path ]] && ! cmp -s "$file" "$path"; }; then echo "Preserving changed $path"; exit 1; fi
+    if [[ -L $path ]] || { [[ -e $path ]] && ! cmp -s "$file" "$path"; }; then
+      echo "Preserving changed $path. From an older version? Run: sudo bash ubuntu-install.sh --upgrade"; exit 1
+    fi
   done
   test -x /usr/games/steamcmd
   tmp=$(mktemp -d)
