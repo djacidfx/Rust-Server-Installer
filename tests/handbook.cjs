@@ -18,7 +18,7 @@ const playwright = require('playwright');
         return new Set(ids).size === ids.length && [...document.links].every(a =>
           !a.hash || document.getElementById(a.hash.slice(1)));
       }));
-      assert.equal(await page.locator('nav a').count(), 17);
+      assert.equal(await page.locator('nav a').count(), 19);
       await page.locator('summary').first().focus();
       await page.keyboard.press('Enter');
       assert.equal(await page.locator('details').first().getAttribute('open'), null);

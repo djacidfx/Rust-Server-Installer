@@ -45,24 +45,24 @@ footer{display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;margin
 <main id="guide" tabindex="-1">
 <header><div class="kicker">WildCat Studio &nbsp; / &nbsp; Field guide 01</div>
 <h1>Rust Server Administrator Handbook</h1>
-<p>Build a private world, invite a trusted player and practise recovering your first save. This handbook travels with the preview. Only external references require internet access.</p>
-<aside class="warning"><strong>Development preview.</strong> Use disposable data. Keep public access closed. A successful download, a listening server and a player joining are three separate checks.</aside>
+<p>Build a private world, invite a trusted player and practise recovering your first save. This handbook covers version 2.0.0-rc.1 and works offline. Only external references require internet access.</p>
+<aside class="warning"><strong>Release candidate.</strong> Keep verified backups. Player joins and internet hosting have not been tested; see <b>PLATFORMS.md</b> in the docs folder. A successful download, a listening server and a player joining are three separate checks.</aside>
 <p class="flow">Verify package → choose a platform → install → start → join → save → back up → test recovery</p>
 <a href="#windows">Windows setup</a> · <a href="#ubuntu">Ubuntu setup</a> · <a href="#scripts">Every launcher</a> · <a href="#calendar">Wipe schedules</a></header>
 <section data-group="Getting started" id="prepare"><h2>Prepare a test machine</h2>
 <p>A dedicated server runs the world independently of the game client. SteamCMD is the downloader. The installer asks it for server application 258550. You still need a compatible licensed Rust client to play.</p>
 <h3>Requirements and storage</h3>
-<p>Use Windows x64 with a fixed NTFS drive or Ubuntu x86-64 with systemd. Ubuntu 24.04 is the VM test target. Start with at least 20 GiB free, a reliable internet connection and room for several additional full copies. Low memory can interrupt world generation. Below 12 GiB, try a smaller world and fewer players. Use SSD storage and watch memory, CPU and free space while people join.</p>
+<p>Use Windows x64 with a fixed NTFS drive or Ubuntu x86-64 with systemd. Ubuntu 24.04 is the tested version. Start with at least 20 GiB free, a reliable internet connection and room for several additional full copies. Low memory can interrupt world generation. Below 12 GiB, try a smaller world and fewer players. Use SSD storage and watch memory, CPU and free space while people join.</p>
 <h3>Get and verify the folder</h3>
-<p>Use a complete package supplied for testing through the <a href="https://github.com/djacidfx/Rust-Server-Installer">project</a>. The old standalone batch release cannot follow these steps. Ask for the expected SHA-256 digest independently. If it is missing or differs, stop before extracting. These examples assume the preview ZIP is in your current directory.</p>
+<p>Download the archive for your platform from the <a href="https://github.com/djacidfx/Rust-Server-Installer/releases">releases page</a>, together with its <b>SHA256SUMS</b> file. The older 2023 batch release cannot follow these steps. If the digest is missing or differs, stop before extracting. These examples assume the ZIP is in your current directory.</p>
 <p>In Windows PowerShell, calculate the file fingerprint.</p>
-<pre><code>Get-FileHash -Algorithm SHA256 .\WildCat-Rust-Server-Installer-preview-1.zip</code></pre>
+<pre><code>Get-FileHash -Algorithm SHA256 .\WildCat-Rust-Server-Installer-2.0.0-rc.1-windows.zip</code></pre>
 <p>In Ubuntu Terminal, calculate the same fingerprint.</p>
-<pre><code>sha256sum WildCat-Rust-Server-Installer-preview-1.zip</code></pre>
+<pre><code>sha256sum WildCat-Rust-Server-Installer-2.0.0-rc.1-ubuntu.zip</code></pre>
 <p>Compare every digit. Extract all files to a new private folder. Keep the folder intact. Never run setup over an old server. Keep a separate verified copy of the old installation.</p></section>
 <section data-group="Installation" id="windows"><h2>Install on Windows</h2>
 <ol><li>Sign in with your ordinary Windows account. If you downloaded a ZIP, first right-click it, choose Properties and tick <b>Unblock</b> if shown, then extract it again. Open the extracted Rust-Server-Installer folder. Open <b>Setup.bat</b>. For a persistent window, open PowerShell in that folder and use the command below.</li>
-<li>Choose Install. Accept WildCatRustServer under LocalAppData. Remember this name. An existing managed folder opens management. A partial folder must be preserved for diagnosis.</li>
+<li>Choose Install. Accept WildCatRustServer under LocalAppData. Remember this name. An existing managed folder opens management. If setup stopped part way, choose the same folder name and confirm the RESUME phrase; any other partial folder is preserved.</li>
 <li>Press Enter for Quick Start. Choose a name and short description. Keep local access while testing. For staging, different ports or a smaller world choose Advanced instead. See <a href="#settings">settings</a>.</li>
 <li>Consider a backup before every start. Leave owner blank until you know your own Steam64 number. Review the summary before approving downloads.</li>
 <li>If a Microsoft runtime is missing, review its separate elevation prompt. Keep the installer itself unelevated. Setup checks the SteamCMD archive, extracts the downloader and requests the server. If verification fails, keep the message and stop.</li>
@@ -83,7 +83,7 @@ footer{display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;margin
 <section data-group="Installation" id="join"><h2>First start and connection test</h2>
 <p>Allow several minutes for the world. Ubuntu checks for the startup message and sockets. Windows checks process and ports. If the wait expires, inspect Status before starting another process. Verify both UDP ports and look for Steam connection in private logs.</p>
 <p>Open Rust on the same PC. Press F1 and enter this example for the default game port.</p>
-<pre><code>connect 127.0.0.1:28015</code></pre>
+<pre><code>client.connect 127.0.0.1:28015</code></pre>
 <p>Confirm you enter the world. Place a small test structure. Save and stop, then start and reconnect. Confirm the structure survived. Record failures separately for local and LAN tests. A browser listing alone cannot prove joining works.</p></section>
 <section data-group="Configuration" id="settings"><h2>Name, identity, world and ports</h2>
 <p>Stable is for ordinary play. Staging is experimental and needs a matching client. Choose the branch before installation. The default procedural world uses seed 1337 and size 3500. A seed determines terrain together with size and game version. Changing either can create a different world. The wizard accepts sizes from 1000 through 6000.</p>
@@ -101,7 +101,7 @@ footer{display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;margin
 <ol><li>Test locally first. For another PC on your network, find the host’s private address using <code>ipconfig</code> on Windows or <code>hostname -I</code> on Ubuntu. Check the active adapter. Configure network binding and restart.</li>
 <li>On Windows review inbound rules in Windows Defender Firewall with Advanced Security. On Ubuntu inspect <code>sudo ufw status verbose</code>. Limit game and query UDP to trusted sources. Never disable the firewall. Preserve SSH access on a remote host.</li>
 <li>From the trusted client try the F1 example with the actual server LAN address. If direct connection works but discovery fails, check query UDP separately and allow time for listing.</li>
-<li>For future public operation, NAT translates public addresses to private ones. A router may need both UDP ports directed to a reserved LAN address. Carrier-grade NAT can prevent this. Ask the provider about inbound access. Do not expose this preview or forward administration. Only a test from another network verifies external access.</li></ol></section>
+<li>For future public operation, NAT translates public addresses to private ones. A router may need both UDP ports directed to a reserved LAN address. Carrier-grade NAT can prevent this. Ask the provider about inbound access. Internet hosting has not been tested with this installer. Never forward administration. Only a test from another network verifies external access.</li></ol></section>
 <section data-group="Server management" id="scripts"><h2>All nine management scripts</h2>
 <p><b>Windows</b> — In File Explorer enter <code>%LOCALAPPDATA%\WildCatRustServer</code> or your chosen folder. Double-click the listed name with <b>.bat</b>. Use the original ordinary account. Never elevate. Press a key after reading the result.</p>
 <p><b>Ubuntu</b> — Open Terminal and use the full path with <b>.sh</b>. Each script requests sudo. For example, start your configured server with this command.</p>
@@ -119,19 +119,42 @@ footer{display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;margin
 <tr><td>OpenServerManager</td><td>Open the menu. No game or disk changes until you select an action. Use it to review maintenance schedules.</td><td>Reopen the installer with the same folder and check permissions.</td></tr>
 </tbody></table></div>
 <p>Missing a script? Reopen setup and select <b>launchers</b>. Different existing files are preserved. If the manager itself is missing, use the matching complete package. Never mix versions.</p></section>
+<section data-group="Server management" id="screens"><h2>Menu, dashboard and appearance</h2>
+<p>Windows: open <b>OpenServerManager.bat</b>. Ubuntu: run <code>sudo rustctl</code>. A dashboard read from your server comes first, then the menu in four groups: SERVER, ADMIN, MAINTENANCE and INFORMATION.</p>
+<pre class="plain"><code>Server      My Rust Server (rustserver)
+State       Ready
+Players     0/50
+Framework   vanilla
+Free disk   26 GiB
+Last backup 2026-01-02 03:04
+Warnings    none</code></pre>
+<p><b>Stopped</b> means no server process. <b>Starting</b> means it runs but the game port is not open yet. <b>Ready</b> means the port is open, which still does not prove a player can join. A value that cannot be read shows <b>unknown</b> or <b>unavailable</b>.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Menu keys"><table><thead><tr><th>Type</th><th>Result</th></tr></thead><tbody>
+<tr><td>A number</td><td>Runs that entry. Numbers are the same in both views.</td></tr>
+<tr><td><b>a</b> / <b>b</b></td><td>Show all entries / return to the beginner view.</td></tr>
+<tr><td><b>?</b> or <b>?5</b></td><td>Help for every entry or for one.</td></tr>
+<tr><td><b>/backup</b></td><td>Lists entries whose name or help contains the word.</td></tr>
+<tr><td>Arrows, Enter, Esc</td><td>When arrow keys are on. Nothing is selected until you press an arrow.</td></tr>
+<tr><td>Enter</td><td>Leaves the menu.</td></tr>
+</tbody></table></div>
+<h3>Display modes</h3>
+<p>Choose <b>appearance</b>. <b>auto</b> picks a mode for your window. <b>enhanced</b> uses line borders and the full colours. <b>classic</b> uses plain characters and console colours. <b>plain</b> removes artwork, rules and colour, which suits screen readers, narrow windows and logs. You can also turn on arrow keys, keep all menu entries visible, or turn off the remarks shown during long waits.</p>
+<p>Saved output and services are always plain. On Windows, <code>WILDCAT_PLAIN=1</code> forces plain and <code>NO_COLOR=1</code> removes colour. On Ubuntu put them after sudo.</p>
+<pre><code>sudo WILDCAT_PLAIN=1 rustctl</code></pre>
+<p>Long downloads show the elapsed time only. SteamCMD does not report a trustworthy percentage, so none is shown.</p></section>
 <section data-group="Server management" id="lifecycle"><h2>Shutdown, startup and crash recovery</h2>
 <p>Tell players to leave. On Windows choose Stop, enter <code>server.save</code> in the dedicated server console, wait for save confirmation and then enter <code>quit</code> within 30 seconds. Stop reports success only with proof of a fresh world save. After a crash or unproven stop, check the world and run <b>confirm</b> before wiping or updating. The manager waits up to five minutes for exit. Ubuntu waits for a fresh save message before stopping the service. If in doubt, inspect logs before maintenance. Never end the process to speed up a backup.</p>
 <p>Choose <b>startup</b> for Ubuntu boot or Windows sign-in. Windows uses a limited interactive task and requires a signed-in account. Repeat the option to review removal. Ubuntu runs in the background with up to three starts per ten minutes and a 30-second retry delay after failure. Repeated failures warrant a review of logs, memory, storage and ports. Windows has no automatic crash recovery here.</p>
-<h3>Multiple servers</h3><p>On Windows run setup again and choose a new folder. Setup lists existing servers, proposes unused ports and refuses a save folder name or port another server holds. <b>list</b> shows each server. On Ubuntu, after the first server, run <code>sudo bash ubuntu-install.sh --instance NAME</code> from the complete package. <code>sudo rustctl instances</code> lists them and <code>sudo rustctl --instance NAME</code> manages one. Each server has its own game download, so budget disk and memory. Two servers have been run together on Ubuntu; this has not been tried on Windows.</p></section>
+<h3>Multiple servers</h3><p>On Windows run setup again and choose a new folder. Setup lists existing servers, proposes unused ports and refuses a save folder name or port another server holds. <b>list</b> shows each server. On Ubuntu, after the first server, run <code>sudo bash ubuntu-install.sh --instance NAME</code> from the complete package. <code>sudo rustctl instances</code> lists them and <code>sudo rustctl --instance NAME</code> manages one. Each server has its own game download, so budget disk and memory. Two servers have been run together on Ubuntu; on Windows two have been installed side by side but not run together.</p></section>
 <section data-group="Server management" id="roles"><h2>Owners, moderators and RCON</h2>
 <ol><li>Find your own 17-digit Steam64 account ID in Steam. A display name is insufficient. Protect the account with Steam Guard.</li><li>Stop and back up. Choose <b>admins</b> to review roles, then <b>admin</b> and enter <code>ownerid</code> for full control or <code>moderatorid</code> for a limited helper. Enter only the intended ID.</li><li>Review the list and restart. Verify access privately. For removal stop again, choose <b>remove</b>, check the ID and confirm. Restoring an older backup can restore old access.</li></ol>
-<p>Player moderation and bans are outside this menu. Keep a private record of changes. Remote console (RCON) authentication could not be established using the private configuration. Keep remote administration closed. Never put credentials in scripts, command arguments, issue reports or screenshots.</p></section>
+<p>Player moderation and bans are outside this menu. <b>Localhost</b> (127.0.0.1) means only the computer itself. The RCON password is generated into a private file, but Rust did not accept it from there, and the installer will not put a password on the command line, so no remote console login is offered. A VPN or SSH tunnel does not change that. Keep a private record of changes. Remote console (RCON) authentication could not be established using the private configuration. Keep remote administration closed. Never put credentials in scripts, command arguments, issue reports or screenshots.</p></section>
 <section data-group="Wipes" id="manual"><h2>Map, blueprint and combined wipes</h2>
 <p>A map wipe resets saved world entities, including bases. Terrain can look familiar because seed and size remain unchanged. A blueprint wipe removes learned crafting progress. Both selects both sets. Other player databases, roles, configuration and unrelated files stay. This is a targeted reset, not a full account reset.</p>
 <ol><li>Review update announcements. Tell players the time and scope. Disable overlapping schedules. Stop cleanly.</li><li>Run BackupServer. Verify its timestamp. Keep an independent copy. Run WipeServer and enter <code>map</code>, <code>blueprints</code> or <code>both</code>.</li><li>Read each target. Cancel by withholding the exact phrase if anything is unexpected. A verified safety copy is mandatory. No matching files means no operation.</li><li>Start manually. Check expected changes and retained data before admitting players. If wrong, stop and follow <a href="#restore">recovery</a>.</li></ol>
 <h3>Forced Rust updates</h3><p>Compatibility changes can require a fresh world regardless of your schedule. Do not infer a blueprint reset from a map reset. Facepunch has explicitly announced both together, for example in <a href="https://rust.facepunch.com/news/pivot-or-die">November 2025</a>. Check <a href="https://rust.facepunch.com/news">current announcements</a> before each maintenance window. This tool does not predict official dates, override compatibility or guarantee an old world will load. A new seed or size is a separate administrator choice.</p></section>
 <section data-group="Wipes" id="calendar"><h2>Configure automatic wipe schedules</h2>
-<aside class="warning"><strong>Ubuntu preview.</strong> Leave this off until you have restored a test world. Windows schedules require an already stopped server and the original installation account signed in. A backup task never authorizes a wipe.</aside>
+<aside class="warning"><strong>Take care.</strong> Leave this off until you have restored a test world. Windows schedules require an already stopped server and the original installation account signed in. A backup task never authorizes a wipe.</aside>
 <ol><li>At setup answer yes to automatic wipes or open <b>wipes</b> in the manager. Check the current plan and timer state. Choose <b>new</b> to create a plan. Disable an existing Windows plan before replacement. Only one recurrence is stored.</li>
 <li>Type <b>weekly</b> for seven days, <b>biweekly</b> for fourteen, <b>monthly</b> for the same calendar day or an integer such as <b>10</b> for every ten days. For Fridays choose a Friday as the first date. Day 31 skips shorter months.</li>
 <li>Enter a date within the next year using YYYY-MM-DD, then a 24-hour time such as 04:30. Windows uses the host time zone and stops on a zone change. On Ubuntu choose UTC or an installed zone such as America/New_York. A nonexistent spring time is skipped. A repeated autumn hour can run at most once. Ubuntu uses the first occurrence. A shutdown or lock conflict during the scheduled minute can skip the job. Missed wipes are never queued.</li>
@@ -150,6 +173,17 @@ footer{display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;margin
 <section data-group="Recovery" id="update"><h2>Update, repair and rollback</h2>
 <p>Stop and verify a backup. Choose <b>check</b> to compare builds. Review official compatibility and available space. Use UpdateServer to stage a validated vanilla download through SteamCMD. The downloader can refresh itself. Confirm the identity and wait for the switch. Inspect errors before retrying. Start manually and test your world.</p>
 <p>For a bad build, preserve later progress first. Stop, choose <b>rollback</b> and review the prompt. This returns to the local previous build <strong>including its older saves</strong>. A matching client may be required. There is no guarantee of access to a historical version online.</p></section>
+<section data-group="Recovery" id="upkeep"><h2>Upgrade the manager, free space, uninstall</h2>
+<h3>Upgrade from a newer download</h3>
+<p>Stop every server first. On Windows extract the newer archive, run <b>Setup.bat</b>, choose Manage with your folder name, then <b>upgrade</b>. On Ubuntu run this from the newer folder and type UPGRADE.</p>
+<pre><code>sudo bash ubuntu-install.sh --upgrade</code></pre>
+<p>This replaces only the management scripts and service files and keeps the old ones. To update the game itself use <b>update</b>.</p>
+<h3>Old version copies</h3>
+<p>Every update and rollback keeps an earlier copy of the game, several GiB each. <b>cleanup</b> lists them with sizes and deletes them after you type the phrase shown. The rollback copy and backups stay. Plugins and plugin data inside old copies are deleted with them, so save what you need first.</p>
+<h3>Uninstall</h3>
+<p>There is no uninstall command. Export the backups you want, turn off startup, backup and wipe schedules, and stop the server. On Windows delete that server's folder under LocalAppData. On Ubuntu follow "Uninstall" in <b>ubuntu/README.md</b>.</p>
+<h3>Licence</h3>
+<p>Copyright (C) 2026 WildCat Studio. Free software under the GNU General Public License version 3 only, with no warranty. The full text is in <b>LICENSE</b>; third-party software is listed in <b>THIRD_PARTY.md</b>. <b>about</b> in the manager shows where they are.</p></section>
 <section data-group="Reference" id="extensions"><h2>Mods, plugins and custom maps</h2>
 <p>On Windows, with the server stopped, <b>framework</b> installs Oxide/uMod or Carbon from the official release, checked against its recorded SHA-256, or returns to vanilla. The previous installation is kept for rollback. <b>map</b> sets a direct https link to a <code>.map</code> file. Players download the same link, so keep it online and unchanged. The RustEdit extension is not provided. Plugins run with your account’s access, so install only ones you trust. On a real server they have had only limited testing: Oxide/uMod and Carbon with a small test plugin, and a direct link to a copy of a procedural map.</p>
 <p>Ubuntu supports vanilla procedural maps only. Never mix a hand-modified game with the managed updater. Keep a separate copy of plugins, configuration, maps and their original framework and game versions.</p></section>
@@ -242,7 +276,7 @@ function highlight(){
 }
 addEventListener('scroll',highlight,{passive:true});
 highlight();
-document.querySelectorAll('pre').forEach(pre => {
+document.querySelectorAll('pre:not(.plain)').forEach(pre => {
   const button = document.createElement('button');
   button.textContent='Copy command';
   button.onclick = async () => {

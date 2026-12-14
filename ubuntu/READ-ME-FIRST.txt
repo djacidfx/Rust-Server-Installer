@@ -1,0 +1,15 @@
+WildCat Studio Rust Server Installer - Ubuntu
+
+1. Extract everything into a new folder.
+2. Open a terminal in that folder (or change into it over SSH).
+3. New installation:      sudo bash ubuntu-install.sh
+   Upgrading an install:  sudo bash ubuntu-install.sh --upgrade
+4. Choose Install, then press Enter for Quick Start.
+
+Help:       Rust_Server_Administrator_Handbook.html (open it in a browser; works offline)
+Guide:      ubuntu/README.md
+Support:    docs/PLATFORMS.md lists what is tested and what is not
+Old setups: docs/MIGRATION.md
+Licence:    LICENSE (GNU GPL version 3) and THIRD_PARTY.md
+
+Keep your own backups. Never post logs, server.cfg or backups in public.

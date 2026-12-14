@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
+import hashlib
+import io
+import os
+import posixpath
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from contextlib import redirect_stdout
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import package  # noqa: E402
+
+
+class ReleaseArchives(unittest.TestCase):
+    """Built from the last commit, so commit before relying on a result."""
+
+    @classmethod
+    def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.base = Path(tmp.name)
+        os.chdir(ROOT)
+        with redirect_stdout(io.StringIO()):
+            package.build(cls.base / 'first')
+            package.build(cls.base / 'second')
+
+    def files(self, platform):
+        path = self.base / 'first' / f'WildCat-Rust-Server-Installer-{package.VERSION}-{platform}.zip'
+        folder = f'Rust-Server-Installer-{package.VERSION}-{platform}/'
+        with zipfile.ZipFile(path) as z:
+            self.assertTrue(all(name.startswith(folder) for name in z.namelist()))
+            return {name[len(folder):]: z.read(name) for name in z.namelist()}
+
+    def test_archives_are_repeatable_and_match_their_checksums(self):
+        sums = (self.base / 'first/SHA256SUMS').read_text()
+        self.assertEqual(sums, (self.base / 'second/SHA256SUMS').read_text())
+        for line in sums.splitlines():
+            digest, name = line.split('  ')
+            self.assertEqual(hashlib.sha256((self.base / 'first' / name).read_bytes()).hexdigest(), digest)
+
+    def test_each_platform_gets_its_own_complete_set(self):
+        tracked = subprocess.check_output(['git', 'ls-files'], cwd=ROOT, text=True).split()
+        for platform, other in (('windows', 'ubuntu'), ('ubuntu', 'windows')):
+            files = self.files(platform)
+            for name in ('LICENSE', 'THIRD_PARTY.md', 'READ-ME-FIRST.txt', 'docs/PLATFORMS.md',
+                         'Rust_Server_Administrator_Handbook.html', 'RELEASE_NOTES.md', 'docs/MIGRATION.md'):
+                self.assertIn(name, files)
+            self.assertFalse([name for name in files if name.startswith(other + '/')])
+            # A new program file must be added to the archive list.
+            program = [n for n in tracked if n.startswith(platform + '/') and not n.endswith('.txt')]
+            self.assertEqual([n for n in program if n not in files], [])
+            manifest = dict(line.split('  ')[::-1] for line in files.pop('MANIFEST.sha256').decode().splitlines())
+            self.assertEqual(manifest, {n: hashlib.sha256(b).hexdigest() for n, b in files.items()})
+            for name, blob in files.items():
+                if name.endswith('.md'):
+                    for target in re.findall(r'\]\(([^)\s]+)\)', blob.decode()):
+                        if not target.startswith(('https://', '#')):
+                            local = posixpath.normpath(posixpath.join(posixpath.dirname(name), target.split('#')[0]))
+                            self.assertIn(local, files, f'{platform}: {name}')
+        self.assertIn(b'\r\n', self.files('windows')['Setup.bat'])
+        self.assertNotIn(b'\r\n', self.files('ubuntu')['ubuntu-install.sh'])
+
+    def test_the_programs_report_the_packaged_version(self):
+        for name in ('ubuntu/rustctl.py', 'windows/Interface.ps1'):
+            self.assertIn(f"| {package.VERSION}'", (ROOT / name).read_text(), name)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,6 +1,6 @@
 # WildCat Studio · Ubuntu setup
 
-Free development preview for vanilla Rust servers. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. A small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
+Free software, release candidate, for vanilla Rust servers. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. A small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
 
 **Menu and screens.** `sudo rustctl` shows a status summary read from the server and a grouped menu. See **Menu, status and appearance**.
 
@@ -65,6 +65,10 @@ Stop the server first. `sudo rustctl export ID DIRECTORY` copies one verified sn
 
 An export holds the identity folder, `manifest.json` and `settings.json`. To rebuild a lost host, install with the same save folder name (use `settings.json` as your reference for the other choices), stop, import, verify and restore. Settings are never applied automatically. A failed copy leaves a `.partial-` folder that may contain private data; delete it once you no longer need it.
 
+## Upgrading from an earlier package
+
+Extract the newer package, stop every server (`sudo rustctl stop`, and `--instance NAME` for others), then run `sudo bash ubuntu-install.sh --upgrade` from the new folder and type `UPGRADE`. It installs the newer manager, service files and documents. Game files, saves, backups and settings are not touched, and replaced files are kept in /etc/rust-dedicated. Update the game itself with `sudo rustctl update`.
+
 ## Several servers on one host
 
 Install the first server, then from the complete package run `sudo bash ubuntu-install.sh --instance NAME`. Names use 1-24 lowercase letters, digits or inner hyphens and start with a letter. `default`, `rustserver` and Windows device names such as `con` or `com1` are reserved.
@@ -96,6 +100,17 @@ Install the first server, then from the complete package run `sudo bash ubuntu-i
 Run `python3 -B -m unittest discover -s tests -v` and `shellcheck ubuntu-install.sh tests/vm/*.sh` in a source checkout. The [disposable VM test](../tests/vm/README.md) simulates game processes. Separately test a clean real install with Steam consent, stable and staging, LAN join, admin access, save/restart, update and recovery on disposable data. Rust build 27241826 ignored the private server.cfg RCON password at startup. No secret is passed as a process argument. Treat remote administration as disabled.
 
 [WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)
+
+## Uninstall
+
+There is no uninstall command. These steps remove the first server and everything it saved, so export the backups you want first.
+
+1. In `sudo rustctl`, turn off `schedule`, `wipes` and boot `startup`, then `stop`.
+2. Run `sudo systemctl disable --now rust-dedicated.service rust-offline-backup.timer rust-wipe.timer`.
+3. Delete `/etc/systemd/system/rust-dedicated.service`, `rust-offline-backup.service`, `rust-offline-backup.timer`, `rust-wipe.service` and `rust-wipe.timer`, then run `sudo systemctl daemon-reload`.
+4. Delete `/opt/rustserver`, `/etc/rust-dedicated` and `/usr/local/bin/rustctl`, and remove the account with `sudo userdel rustserver`.
+
+If you added servers with `--instance`, repeat the steps for each (`rust-dedicated@NAME`, account `rust-NAME`, folder `/opt/rustserver-instances/NAME`) before deleting the shared files. Remove only firewall rules you added. SteamCMD and the installed libraries are ordinary apt packages.
 
 ## Commands and maintenance
 

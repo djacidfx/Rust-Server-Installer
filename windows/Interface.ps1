@@ -3,7 +3,7 @@
 . "$PSScriptRoot/Theme.ps1"
 $StudioSite = 'https://wildcatstudio.us/'
 $SupportSite = $StudioSite + 'support/'
-$Product = 'WildCat Studio | Rust Server Installer | Development preview 1'
+$Product = 'WildCat Studio | Rust Server Installer | 2.0.0-rc.1'
 
 function Open-StudioPage([switch]$Website) {
     $url = if ($Website) { $StudioSite } else { $SupportSite }
@@ -178,7 +178,7 @@ function Show-Management([string]$Root,[string]$Manager) {
         if ($pick -notmatch '^\??[1-9][0-9]?$' -or [int]$pick.TrimStart('?') -gt $items.Count) { continue }
         $item = $items[[int]$pick.TrimStart('?')-1]
         $op = $item.Name
-        # The arrow menu clears the screen, so wait until the result has been read.
+        # The arrow menu is drawn again below, so wait until the result has been read.
         $hold = $preference.arrows -eq 'on' -and -not (Test-UiPlain)
         if ($pick.StartsWith('?')) { Write-Info "${op}: $($item.Help)."; continue }
         $params = @{InstallRoot=$Root; Action=$op}

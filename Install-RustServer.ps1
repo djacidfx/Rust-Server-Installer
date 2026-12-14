@@ -4,7 +4,7 @@
 <#
 WildCat Studio Rust Dedicated Server - Windows first-run wizard.
 Run in PowerShell: powershell -NoProfile -File .\Install-RustServer.ps1
-This is a development candidate; see draft PR qualification requirements.
+See windows/README.md, and docs/PLATFORMS.md for what has been tested.
 #>
 [CmdletBinding()]
 param([string]$InstallRoot = "$env:LOCALAPPDATA\WildCatRustServer")
@@ -52,7 +52,6 @@ if ($choice -eq '2' -or (Test-Path -LiteralPath $InstallRoot)) {
     }
     if (Test-Path -LiteralPath $InstallRoot) {
         $resume = Get-PendingSetup $InstallRoot
-        if ($resume) { $setupLock = Open-SetupLock $InstallRoot }
     }
     if (-not $resume) { throw 'No managed configuration found. Preserve partial files and choose a new folder.' }
 }
@@ -137,6 +136,11 @@ if (-not $resume) {
     if (-not (AskYes 'Download SteamCMD and Rust Dedicated Server, then configure this server?')) { Write-Host 'Cancelled.'; exit 0 }
 }
 try {
+# Held only inside this try, so an early stop never leaves it behind in an open window.
+if ($resume) {
+    $setupLock = Open-SetupLock $InstallRoot
+    Require ($null -ne (Get-PendingSetup $InstallRoot)) 'This setup is no longer unfinished. Run the installer again.'
+}
 Start-Stage 1 5 'Microsoft runtime'
 Install-Runtime
 Complete-Stage
@@ -195,7 +199,7 @@ Complete-Stage
     $pending = $null
     try { $pending = Get-PendingSetup $InstallRoot } catch {}
     if ($pending) { Write-Host 'Run this installer again with the same folder name to finish the setup.' }
-    elseif (-not (Test-Path -LiteralPath (Join-Path $InstallRoot 'server-config.json'))) {
+    elseif ((Test-Path -LiteralPath $InstallRoot) -and -not (Test-Path -LiteralPath (Join-Path $InstallRoot 'server-config.json'))) {
         Write-Host 'This setup cannot be resumed. Keep the folder and choose a new folder name.'
     }
     throw

@@ -1381,6 +1381,7 @@ class Additions(unittest.TestCase):
         ask.assert_not_called()
         stopped = self.home / '.version-ab12cd34'
         stopped.mkdir()
+        (self.home / '.retained-0123456789abcdef').mkdir()
         (self.home / 'previous').rename(self.home / 'moved')
         with patch('builtins.input', return_value='CLEANUP rustserver'), \
                 self.assertRaisesRegex(ValueError, 'previous is missing'):
@@ -1397,6 +1398,13 @@ class Additions(unittest.TestCase):
             r.control('start', self.c)
         ports.assert_not_called()
         run.assert_not_called()
+
+    def test_cleanup_removes_the_leftover_of_a_failed_first_update(self):
+        leftover = self.home / '.version-ab12cd34'
+        leftover.mkdir()
+        with patch('builtins.input', return_value='CLEANUP rustserver'):
+            r.cleanup('rustserver')
+        self.assertFalse(leftover.exists())
 
     def test_cleanup_needs_root_a_stopped_server_and_the_control_lock(self):
         (self.home / 'settings.json').write_text(json.dumps(self.c))
@@ -1503,6 +1511,44 @@ flock() { :; }
         result = subprocess.run(['bash', str(self.base / 'package/ubuntu-install.sh')], input=answer,
                                 capture_output=True, text=True)
         return result.returncode, result.stdout + result.stderr, (self.base / 'calls').read_text()
+
+    def upgrade(self, answer):
+        (self.base / 'calls').write_text('')
+        result = subprocess.run(['bash', str(self.base / 'package/ubuntu-install.sh'), '--upgrade'], input=answer,
+                                capture_output=True, text=True)
+        return result.returncode, result.stdout + result.stderr, (self.base / 'calls').read_text()
+
+    def test_upgrade_replaces_the_manager_and_keeps_the_previous_files(self):
+        (self.base / 'opt/rustserver/configured').touch()
+        tool, unit = self.base / 'bin/rustctl', self.base / 'etc/systemd/system/rust-dedicated.service'
+        tool.write_text('old manager')
+        unit.write_text('old unit')
+        (self.base / 'package/ubuntu/rustctl.py').write_text('pass\n')
+        code, out, calls = self.upgrade('no\n')
+        self.assertEqual((code, tool.read_text()), (1, 'old manager'), out)
+        code, out, calls = self.upgrade('UPGRADE\n')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(tool.read_text(), 'pass\n')
+        self.assertIn('daemon-reload', calls)
+        self.assertNotIn('rustctl', calls)
+        kept = self.base / 'etc/rust-dedicated'
+        self.assertEqual([p.read_text() for p in kept.glob('rustctl-previous-*')], ['old manager'])
+        self.assertEqual([p.read_text() for p in kept.glob('units-previous-*/*')], ['old unit'])
+        self.assertEqual(unit.read_text(), (ROOT / 'ubuntu/rust-dedicated.service').read_text())
+        # A template that was never installed stays absent.
+        self.assertFalse((unit.parent / 'rust-dedicated@.service').exists())
+        self.assertEqual((kept / 'settings.json').read_text(), '{"saved": true}')
+
+    def test_upgrade_refuses_a_damaged_package_and_an_unfinished_install(self):
+        code, out, _ = self.upgrade('UPGRADE\n')
+        self.assertEqual(code, 1, out)
+        self.assertIn('No finished installation', out)
+        (self.base / 'opt/rustserver/configured').touch()
+        before = (self.base / 'bin/rustctl').read_text()
+        (self.base / 'package/ubuntu/rustctl.py').write_text('def broken(:\n')
+        code, out, _ = self.upgrade('UPGRADE\n')
+        self.assertNotEqual(code, 0)
+        self.assertEqual((self.base / 'bin/rustctl').read_text(), before)
 
     def test_typed_confirmation_finishes_with_repeatable_steps_only(self):
         code, out, calls = self.install('yes\n')

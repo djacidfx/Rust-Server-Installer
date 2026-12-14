@@ -22,9 +22,11 @@ stopped() {
 }
 trap 'stopped $LINENO' ERR
 cd -- "$(dirname -- "$0")"
-instance=''
-if (( $# )); then
-  if [[ $# != 2 || $1 != --instance ]]; then echo 'Usage: sudo bash ubuntu-install.sh [--instance NAME]'; exit 1; fi
+instance='' upgrade=''
+if [[ $# == 1 && $1 == --upgrade ]]; then
+  upgrade=1
+elif (( $# )); then
+  if [[ $# != 2 || $1 != --instance ]]; then echo 'Usage: sudo bash ubuntu-install.sh [--instance NAME | --upgrade]'; exit 1; fi
   instance=$2
   # The name becomes part of account, unit and folder names. Keep in step with rustctl.py.
   if [[ ! $instance =~ ^[a-z]([a-z0-9-]{0,22}[a-z0-9])?$ || $instance =~ ^(default|rustserver|con|prn|aux|nul|com[0-9]|lpt[0-9])$ ]]; then
@@ -38,7 +40,7 @@ if [[ $(uname -m) != x86_64 || ! -d /run/systemd/system ]]; then
   echo "Requires Ubuntu x86-64 with systemd."; exit 1
 fi
 command -v python3 >/dev/null || { echo 'Install python3 with apt first.'; exit 1; }
-if [[ -z $instance && -f /etc/rust-dedicated/settings.json && -x /usr/local/bin/rustctl && -e /opt/rustserver/configured && -t 0 ]]; then
+if [[ -z $instance && -z $upgrade && -f /etc/rust-dedicated/settings.json && -x /usr/local/bin/rustctl && -e /opt/rustserver/configured && -t 0 ]]; then
   echo "Existing managed server found. Opening management without overwriting files."
   exec /usr/local/bin/rustctl menu
 fi
@@ -121,6 +123,46 @@ add_instance() {
   "$tool" --instance "$instance" installed
 }
 if [[ -n $instance ]]; then add_instance; exit 0; fi
+
+# Newer manager and service files for servers this installer already set up. Game files and saves are not touched.
+upgrade_management() {
+  local file path kept answer='' running
+  if [[ ! -f /etc/rust-dedicated/settings.json || ! -f $tool || -L $tool || ! -f $root/configured ]]; then
+    echo 'No finished installation to upgrade.'; exit 1
+  fi
+  running=$(systemctl list-units --no-legend --state=active,activating,deactivating,reloading \
+    'rust-dedicated.service' 'rust-dedicated@*.service' 'rust-wipe*.service' 'rust-offline-backup*.service')
+  if [[ -n $running ]]; then echo 'Stop every Rust server first (sudo rustctl stop), and let maintenance finish.'; exit 1; fi
+  for file in ubuntu/rust-*.{service,timer}; do
+    path=/etc/systemd/system/${file#ubuntu/}
+    if [[ -L $path || ( -e $path && ! -f $path ) ]]; then echo "Preserving unexpected $path"; exit 1; fi
+  done
+  echo 'This installs the newer manager, service files and documents from this package.'
+  echo 'Game files, saves, backups and settings stay as they are. Replaced files are kept in /etc/rust-dedicated.'
+  read -r -p 'Type UPGRADE to continue: ' answer || true
+  if [[ $answer != UPGRADE ]]; then echo 'Cancelled. Nothing changed.'; exit 1; fi
+  stages=2
+  stage 'Check and install the manager'
+  # Refuse a damaged download before replacing a working manager.
+  python3 -I -c 'import sys; compile(open(sys.argv[1], "rb").read(), sys.argv[1], "exec")' ubuntu/rustctl.py
+  install_manager
+  install_documents
+  stage 'Update the service files'
+  kept=/etc/rust-dedicated/units-previous-$(date +%Y%m%d-%H%M%S)-$$
+  for file in ubuntu/rust-*.{service,timer}; do
+    path=/etc/systemd/system/${file#ubuntu/}
+    # Template files exist only where a second server was added.
+    if [[ ! -e $path ]] || cmp -s "$file" "$path"; then continue; fi
+    install -d -m 755 "$kept"
+    cp -p -- "$path" "$kept/"
+    install -m 644 "$file" "$path"
+    echo "Updated $path (previous copy in $kept)"
+  done
+  systemctl daemon-reload
+  finished
+  echo 'Upgrade finished. Check with: sudo rustctl status'
+}
+if [[ -n $upgrade ]]; then upgrade_management; exit 0; fi
 
 # A first installation by this installer that stopped before the server was configured.
 unfinished() {
