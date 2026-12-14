@@ -49,6 +49,35 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 | wipe | Choose map, blueprints or both. Review every file. Map resets the world save, retaining terrain and other player databases. Learned items are separate. The tool requires the exact phrase and a verified safety backup. |
 | schedule, startup | Optional per-user Task Scheduler tasks run a daily offline backup at 04:00 or start the server on sign-in. They run only while signed in. A running server blocks offline backup. Choose the option again to remove the matching task. Review Last Run Result in Task Scheduler. Keep the trusted script folder at the same path. |
 
+## Players, announcements, history, updates and notices
+
+These commands are new and have not yet been qualified on a real system. The automated tests use stand-ins for the game, Steam, Task Scheduler and the webhook.
+
+The only way into a running server is its own console window. The manager types one line into it and looks for a reply in `server.log`. Whether a real Rust server writes its replies there has not been confirmed. When nothing can be read back, the manager says `sent, not confirmed`. Do not type in the server window at the same moment. RCON stays off.
+
+Run these as `./Manage-RustServer.ps1 COMMAND`; all of them are also in the menu.
+
+| Command | What it does |
+|---|---|
+| `players` | Shows the player count the server reports and, if the reply can be read, names, Steam64 IDs, ping and minutes. |
+| `say MESSAGE` | An announcement to everyone. Double quotes, backslashes and semicolons are refused. |
+| `kick ID [REASON]` | Disconnects a player, who can join again. Always `sent, not confirmed`. |
+| `ban ID [REASON]`, `unban ID` | With the server running, confirmed only when the saved ban list (`cfg/bans.cfg`) shows the change. With the server stopped, edits that file; other lines are kept, and `unban` makes a backup first. An owner or moderator must be removed before a ban. |
+| `console COMMAND` | One console command, then the new log lines. `quit`, `restart` and `rcon.` commands are refused. |
+| `history`, `history on`, `off`, `clear` | Player count and server FPS every five minutes while the server runs, kept for 30 days of samples, with no names or IDs. A value that could not be read is left empty. For FPS it types `serverinfo` into the server window and gives up for that run after three unreadable replies. |
+| `notify set`, `test`, `off` | Sends a short message to an https webhook that accepts Discord-style JSON when the server stops unexpectedly or stops answering, crash restart gives up, an update is done or fails, a backup fails or a wipe is done. You paste the address at a hidden prompt; it is stored protected for your Windows account and is not in logs, support reports or command lines. A message that cannot be sent never changes the operation. |
+| `auto-update on`, `off` | See below. |
+
+`history` and unexpected stop notices need the small minimized monitor window that starts with the server. Closing it turns them off for that run.
+
+### Automatic updates
+
+`auto-update on` adds a Task Scheduler task that runs once a day at your start time, only while you are signed in, and waits no later than your end time. It does something only when the server is running, a newer game build or framework release exists, and nobody is connected (you can allow updates with players connected). A player count that cannot be read counts as connected. It then types a save and quit, makes the verified backup, installs the update and starts the server. If the new version does not open its game ports, the previous one is rolled back and started, and that release is not tried again. A stopped server is never started. It never runs while other maintenance holds the server. With a framework installed it waits for a framework release made after the new game build; plugins are not checked. Each update keeps the older game copy, so watch free space and use `cleanup`. The typed save and quit has not been confirmed on a real Rust server: if the save is not proven, nothing is updated and the server keeps running. Results are in `auto-update`.
+
+### A server that freezes
+
+When you turn on `crash-restart` you can also allow it to close and restart a frozen server. Frozen means it answered before, then gave no reply to the status query and wrote nothing new to its log for about five minutes. Progress since the last save is lost. The same limit of three restarts in ten minutes applies. It is off unless you choose it.
+
 ## Settings, presets and maps
 
 These are new and have not yet been qualified on a real system. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. Stop the server to save one. A different map seed, size or link starts a new world: you type `NEW WORLD` and your save folder name, a verified backup is made first and earlier saves are kept.
@@ -112,8 +141,8 @@ These commands are new and have not yet been qualified on a real system.
 
 | Command | What to expect |
 |---|---|
-| crash-restart | Off until you turn it on. If the server ends unexpectedly it starts again, at most three times in ten minutes, after 10, 30 and 90 seconds. Not after a manager stop, maintenance, a quit typed in the server window or closing that window. It works only while you stay signed in, and cannot see a server that freezes. `status` says whether it is watching. |
-| rename -NewName FOLDER | Renames the installation folder and keeps the world and backups. The server must be stopped and have no scheduled tasks. |
+| crash-restart | Off until you turn it on. If the server ends unexpectedly it starts again, at most three times in ten minutes, after 10, 30 and 90 seconds. Not after a manager stop, maintenance, a quit typed in the server window or closing that window. It works only while you stay signed in. A frozen server is restarted only if you also choose that, see above. `status` says whether it is watching. |
+| rename -NewName FOLDER | Renames the installation folder and keeps the world and backups. The server must be stopped and have no scheduled tasks, including automatic updates. |
 | clone -NewName FOLDER [-WithWorld] | A separate server with its own ports, save folder name and password. If it is interrupted, run `uninstall` on the new folder. |
 | archive -Destination FOLDER | A verified copy of the world, settings and plugin files outside the installation, then offers to uninstall. |
 | doctor | Changes nothing. PASS, WARN or FAIL checks, each with what to do next. |
@@ -146,13 +175,13 @@ The first time the server runs, Windows may ask whether to let rustdedicated thr
 
 ## Troubleshooting and recovery
 
-Keep settings, private credentials, backups and logs off public sites. Back up the entire private folder separately. Nothing is deleted automatically unless you turn on backup retention; restore and update safety copies then count toward the number kept. Do not edit `server.cfg`: it must keep only the line setup generated, or every management action stops until you remove the addition. If a directory switch is interrupted, leave the server stopped. If game is missing, have an administrator verify previous/game against previous/manifest.json before moving it back. For interrupted restore or wipe, preserve the previous subfolder in the operation directory and verify the safety backup before recovery. Never delete original data on a failed install.
+Keep settings, private credentials, backups and logs off public sites. Back up the entire private folder separately. Nothing is deleted automatically unless you turn on backup retention; restore and update safety copies then count toward the number kept. Do not edit `server.cfg`: it must keep only the line setup generated, or every management action stops until you remove the addition. If an update or rollback loses power and the game folder is missing, run `rollback`: after checking the earlier installation against its record it offers to put it back. For interrupted restore or wipe, preserve the previous subfolder in the operation directory and verify the safety backup before recovery. Never delete original data on a failed install.
 
 For a download that fails during first setup, check internet and free space, then run setup again with the same folder name to resume. If setup refuses to resume, keep the folder and choose a new name. Archive changes require a maintainer to review the official distribution and refresh its pin. The Microsoft installer is checked against a pinned digest and Windows Authenticode. Valve's bootstrap ZIP has a reviewed digest and a single fixed output. Neither is bundled.
 
 ## Uninstall
 
-`uninstall` is new and has not yet been qualified on a real system. Stop the server first. It makes a verified backup, asks for a typed phrase, then removes this server's own scheduled tasks and program files. The world, backups, logs and plugin files stay, and the folder is shown. Deleting them is a separate step that asks for a folder outside LocalAppData for a last verified copy and then a second phrase. To bring a world back you need the same save folder name, the same seed and size (or custom map link) and the same framework; then `import` a backup and `restore` it. No other server is touched. Firewall rules added by an administrator stay. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
+`uninstall` is new and has not yet been qualified on a real system. Stop the server first. It makes a verified backup, asks for a typed phrase, then removes this server's own scheduled tasks, program files and notification address. The world, backups, logs and plugin files stay, and the folder is shown. Deleting them is a separate step that asks for a folder outside LocalAppData for a last verified copy and then a second phrase. To bring a world back you need the same save folder name, the same seed and size (or custom map link) and the same framework; then `import` a backup and `restore` it. No other server is touched. Firewall rules added by an administrator stay. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
 
 [WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)
 

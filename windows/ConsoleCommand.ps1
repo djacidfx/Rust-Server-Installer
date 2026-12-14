@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 WildCat Studio
-# Types one fixed command into the console of a server owned by the current user.
+# Types one command into the console of a server owned by the current user.
 # Runs as its own process because attaching to a console detaches the current one.
 # Delivery is not proof of effect. Callers verify the save separately.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][int]$ProcessId,
-    [Parameter(Mandatory)][ValidateSet('server.save','quit')][string]$Command,
+    # Only the confirmed stop names these. Any other line arrives in WILDCAT_CONSOLE_LINE and is checked.
+    [ValidateSet('server.save','quit')][string]$Command,
     [Parameter(Mandatory)][string]$ExpectedPath
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/Common.ps1"
+. "$PSScriptRoot/Console.ps1"
+$line = $Command
+if (-not $line) {
+    $line = [string]$env:WILDCAT_CONSOLE_LINE
+    Assert-ConsoleLine $line
+}
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -59,7 +67,8 @@ public static class ServerConsoleInput
                     records[i].KeyDown = i % 2 == 0 ? 1 : 0;
                     records[i].RepeatCount = 1;
                     records[i].UnicodeChar = character;
-                    records[i].VirtualKeyCode = character == '\r' ? (ushort)13 : (ushort)(VkKeyScan(character) & 0xFF);
+                    short key = VkKeyScan(character);
+                    records[i].VirtualKeyCode = character == '\r' ? (ushort)13 : key == -1 ? (ushort)0 : (ushort)(key & 0xFF);
                 }
                 uint written;
                 if (!WriteConsoleInput(input, records, (uint)records.Length, out written) || written != records.Length) return 5;
@@ -73,4 +82,4 @@ public static class ServerConsoleInput
 '@
 $target = Get-Process -Id $ProcessId
 if ($target.Path -ne $ExpectedPath) { exit 6 }
-exit [ServerConsoleInput]::Send([uint32]$ProcessId, $Command)
+exit [ServerConsoleInput]::Send([uint32]$ProcessId, $line)

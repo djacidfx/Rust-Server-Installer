@@ -75,7 +75,8 @@ function Reset-World($Config,[string]$Live,[string]$Root,[string]$Kind,[switch]$
     Write-Host "Reset verified. Prior data retained at $old"
 }
 
-function Show-Build([string]$Branch,[string]$Game,[string]$Steam) {
+# Asks Steam for the published build and records the answer for the dashboard.
+function Get-BuildState([string]$Branch,[string]$Game,[string]$Steam) {
     $manifest = Join-Path $Game 'steamapps/appmanifest_258550.acf'
     Assert-Private $manifest
     $local = [regex]::Match((Get-Content -Raw -LiteralPath $manifest),'"buildid"\s+"([0-9]+)"').Groups[1].Value
@@ -91,11 +92,19 @@ function Show-Build([string]$Branch,[string]$Game,[string]$Steam) {
     $key = if ($Branch -eq 'stable') { 'public' } else { 'staging' }
     $remote = [regex]::Match($data,('"' + $key + '"\s*\{[^{}]*?"buildid"\s*"([0-9]+)"')).Groups[1].Value
     Require ($remote.Length -gt 0) 'No published build information for this branch.'
+    $updated = [regex]::Match($data,('"' + $key + '"\s*\{[^{}]*?"timeupdated"\s*"([0-9]+)"')).Groups[1].Value
     # The dashboard shows this result with its date instead of asking Steam on every screen.
     $note = Join-Path (Split-Path $Game) 'update-check.json'
     if (Test-Path -LiteralPath $note) { Assert-Private $note }
     [ordered]@{Checked=(Get-Date -Format 'yyyy-MM-dd'); Installed=$local; Latest=$remote} |
         ConvertTo-Json | Set-Content -LiteralPath $note -Encoding ASCII
+    return [pscustomobject]@{Installed=$local; Latest=$remote; Updated=$updated}
+}
+
+function Show-Build([string]$Branch,[string]$Game,[string]$Steam) {
+    $state = Get-BuildState $Branch $Game $Steam
+    $local = $state.Installed
+    $remote = $state.Latest
     Write-Host "Installed build $local. Steam $Branch build $remote."
     if ($local -eq $remote) { Write-Host 'Build IDs match.' } else { Write-Host 'Builds differ. Review before updating.' }
 }
@@ -318,7 +327,7 @@ function Show-TaskStatus([string]$Root) {
         $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
         $prefix = 'WildCat Rust ' + $sid + ' ' + [IO.Path]::GetFileName($Root) + ' '
         $tasks = @(Get-ScheduledTask -ErrorAction Stop)
-        foreach ($operation in @('start','backup','due')) {
+        foreach ($operation in @('start','backup','due','autoupdate')) {
             $matchesForTask = @($tasks | Where-Object { $_.TaskName -eq ($prefix + $operation) })
             if (-not $matchesForTask.Count) { Write-Host "$operation task off"; continue }
             foreach ($task in $matchesForTask) {

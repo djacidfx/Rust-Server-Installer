@@ -406,7 +406,7 @@ Write-Host 'Support, menu and targeted wipe tests passed.'
         if ($name -notin @('Help','Open Administrator Handbook','Support WildCat Studio')) { Require ($name -cin $actions) "Menu entry without an action: $name" }
     }
     # Every manager action is reachable except the ones the scheduler and the menu itself use.
-    foreach ($action in $actions) { if ($action -notin @('menu','due','dashboard','watch','diagnose','edit','maps','seeds')) { Require ($action -cin $names) "Action missing from menu: $action" } }
+    foreach ($action in $actions) { if ($action -notin @('menu','due','dashboard','watch','observe','diagnose','edit','maps','seeds')) { Require ($action -cin $names) "Action missing from menu: $action" } }
 
     # Plain mode has no art, rules, colour codes or flavour text, and keeps the text tags.
     $env:WILDCAT_PLAIN = '1'
@@ -1465,7 +1465,7 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     function Start-Sleep { param($Seconds,$Milliseconds)
         if ($Seconds) { $script:waited += $Seconds; if ($script:during) { & $script:during } } }
     function New-Fake([int]$Code) {
-        $fake = [pscustomobject]@{Handle=1; ExitCode=$Code}
+        $fake = [pscustomobject]@{Id=9; Handle=1; ExitCode=$Code}
         $fake | Add-Member ScriptMethod WaitForExit { param($timeout) $script:current = $null; return $true }
         return $fake
     }
@@ -1491,7 +1491,7 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     $base = Join-Path ([IO.Path]::GetTempPath()) ('Crash ' + [guid]::NewGuid())
     $root = Join-Path $base 'Server'
     function New-Seen {
-        $fake = [pscustomobject]@{Handle=1; ExitCode=0}
+        $fake = [pscustomobject]@{Id=9; Handle=1; ExitCode=0}
         $fake | Add-Member ScriptMethod WaitForExit { param($timeout) $script:seen = Test-CrashWatching $root; $script:current = $null; return $true }
         return $fake
     }
@@ -2276,6 +2276,40 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Require ((Run doctor $fresh).Contains('A restore did not finish')) 'Doctor misses the interrupted restore.'
         Remove-Item -LiteralPath "$fresh/restore-pending.json"
 
+        # A power cut between the two moves of an update leaves no game folder. rollback puts it back.
+        $cut = New-Server 'Cut' 'cut' 28045
+        $record = Get-Tree "$cut/game"
+        New-Item -ItemType Directory -Path "$cut/previous/candidate" | Out-Null
+        Set-Content -LiteralPath "$cut/previous/candidate/new.txt" -Value 'new build'
+        [IO.Directory]::Move("$cut/game","$cut/previous/game")
+        Set-Content -LiteralPath "$cut/previous/manifest.json" -Value $record
+        foreach ($action in 'status','start','backup','update','uninstall','wipe','players') {
+            $message = ''
+            try { $null = Run $action $cut } catch { $message = $_.Exception.Message }
+            Require ($message.Contains('Run rollback')) "$action on an interrupted switch: $message"
+        }
+        Require ((Run doctor $cut).Contains('[FAIL] Version switch')) 'Doctor misses the interrupted switch.'
+        Say @('no'); Reject { Run rollback $cut }
+        Require (-not (Test-Path -LiteralPath "$cut/game")) 'Recovered without the phrase.'
+        Set-Content -LiteralPath "$cut/previous/game/extra.txt" -Value 'changed'
+        Say @('RECOVER cut'); Reject { Run rollback $cut }
+        Remove-Item -LiteralPath "$cut/previous/game/extra.txt"
+        Say @('RECOVER cut'); $null = Run rollback $cut
+        Require ((Get-Tree "$cut/game") -ceq $record -and -not (Test-Path -LiteralPath "$cut/previous")) 'Not recovered exactly.'
+        Require (@(Get-ChildItem -LiteralPath $cut -Recurse -Filter 'new.txt').Count -eq 1) 'The unfinished download was lost.'
+        $null = Run status $cut
+        Remove-Item -LiteralPath $cut -Recurse -Force
+
+        # History and notifications through the manager, and nothing of them left after uninstall.
+        $delta = New-Server 'Delta' 'delta' 28055
+        $null = Run history $delta @{Words=@('on')}
+        Require ((Run history $delta).Contains('History recording is on')) 'history'
+        Say @('https://example.com/hook/abc'); $null = Run notify $delta @{Words=@('set')}
+        $said = Run notify $delta; Require ($said.Contains('Notifications are on')) "notify: $said"
+        Say @('UNINSTALL delta',''); $null = Run uninstall $delta
+        Require (-not (Test-Path -LiteralPath "$delta/notify.json") -and -not (Test-Path -LiteralPath "$delta/history.on")) 'Opt-ins left after uninstall.'
+        Remove-Item -LiteralPath $delta -Recurse -Force
+
         # Data removal is a separate step: a copy elsewhere first, then its own phrase.
         Say @(''); $said = Run uninstall $alpha
         Require ($said.Contains('uninstall -InstallRoot') -and $said.Contains($alpha)) "No way back offered: $said"
@@ -2307,3 +2341,416 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
     }
 }
 Write-Host 'Uninstall, rename, clone, archive, doctor and support report checks passed with stand-in Windows queries.'
+
+# The menu leaves when its folder stops being a server, instead of looping on the old name.
+& {
+    . "$PSScriptRoot/../windows/Common.ps1"
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    function Show-Banner {}
+    $base = Join-Path ([IO.Path]::GetTempPath()) ('Menu ' + [guid]::NewGuid())
+    $names = @(Get-MenuItems | ForEach-Object Name)
+    try {
+        foreach ($action in 'rename','uninstall','archive') {
+            $root = Join-Path $base $action
+            New-Item -ItemType Directory -Path $root | Out-Null
+            Set-Content -LiteralPath "$root/server-config.json" -Value '{}'
+            $manager = Join-Path $base "$action.ps1"
+            Set-Content -LiteralPath $manager -Value 'param($Action,$InstallRoot) if ($Action -ne "dashboard") { Remove-Item -LiteralPath (Join-Path $InstallRoot "server-config.json") }'
+            $asked = @{Count=0}
+            $pick = [string](1 + $names.IndexOf($action))
+            function Read-Host { param($Prompt) $asked.Count++; if ($asked.Count -le 3) { $pick } }
+            $said = Show-Management $root $manager 6>&1 | Out-String
+            Require ($asked.Count -eq 1 -and $said.Contains('no longer a server')) "Menu stayed after $action ($($asked.Count) prompts)."
+        }
+    } finally { Remove-Item -LiteralPath $base -Recurse -Force }
+}
+Write-Host 'Menu leaving check passed.'
+
+# Notifications: the address is never readable in files, output or the support report, and sending never fails.
+& {
+    . "$PSScriptRoot/../windows/Common.ps1"
+    function Assert-Private($Path) {}
+    $root = Join-Path ([IO.Path]::GetTempPath()) ('Notify ' + [guid]::NewGuid())
+    $secretPart = 'Zz' + [guid]::NewGuid().ToString('N')
+    $address = "https://discord.example/api/webhooks/123/$secretPart"
+    try {
+        New-Item -ItemType Directory -Path $root | Out-Null
+        Set-Content -LiteralPath "$root/server-config.json" -Value '{"Hostname":"My Server"}'
+        $script:posts = [Collections.Generic.List[object]]::new()
+        $script:status = 204
+        function Invoke-WebRequest { param($Uri,$Method,$ContentType,$Body,[switch]$UseBasicParsing,$TimeoutSec,$MaximumRedirection,$ErrorAction)
+            if (-not $script:status) { throw "Could not reach $Uri" }
+            $script:posts.Add([pscustomobject]@{Uri=$Uri; Body=[Text.Encoding]::UTF8.GetString($Body); Timeout=$TimeoutSec; Redirects=$MaximumRedirection})
+            [pscustomobject]@{StatusCode=$script:status} }
+        function Read-Host { param($Prompt,[switch]$AsSecureString) $script:answer }
+        Send-Notice $root 'crash'
+        Require ($script:posts.Count -eq 0) 'Sent while off.'
+        foreach ($bad in 'http://discord.example/x','https://user:pw@discord.example/x','https://discord.example/a b','discord.example') {
+            $script:answer = $bad
+            Reject { Invoke-NotifyCommand $root @('set') 6>$null }
+        }
+        Reject { Invoke-NotifyCommand $root @('set',$address) 6>$null }
+        Require (-not (Test-NotifyEnabled $root)) 'A refused address was stored.'
+        $script:answer = $address
+        $said = Invoke-NotifyCommand $root @('set') 6>&1 | Out-String
+        $script:answer = "$address/second"
+        $said += Invoke-NotifyCommand $root @('set') 6>&1 | Out-String
+        $said += Invoke-NotifyCommand $root @('test') 6>&1 | Out-String
+        $said += Invoke-NotifyCommand $root @() 6>&1 | Out-String
+        Require ($script:posts.Count -eq 1 -and $script:posts[0].Uri -ceq "$address/second" -and $script:posts[0].Timeout -eq 10 -and $script:posts[0].Redirects -eq 0) 'Test message not sent as expected.'
+        $body = $script:posts[0].Body | ConvertFrom-Json
+        Require ($body.content -ceq 'Rust server My Server: Test message. Notifications work.' -and @($body.allowed_mentions.parse).Count -eq 0) "Not Discord style: $($script:posts[0].Body)"
+        Require (-not $said.Contains($secretPart)) "The address was printed: $said"
+        foreach ($file in Get-ChildItem -LiteralPath $root -File) {
+            Require (-not (Get-Content -Raw -LiteralPath $file.FullName).Contains($secretPart)) "The address is readable in $($file.Name)."
+        }
+        Require (@(Get-ChildItem -LiteralPath $root -Filter 'notify.json*').Count -eq 1) 'An earlier address was kept.'
+        Send-Notice $root 'crash'; Send-Notice $root 'crash'; Send-Notice $root 'wipe-done'
+        Require ($script:posts.Count -eq 3) 'The same notice must be limited, others not.'
+        foreach ($state in 500,0) {
+            $script:status = $state
+            $said = & { Send-Notice $root $(if ($state) { 'update-done' } else { 'update-failed' }) } 3>&1 | Out-String
+            Require ($said.Contains('could not be sent') -and -not $said.Contains($secretPart)) "Failure text: $said"
+            $message = ''
+            try { Invoke-NotifyCommand $root @('test') 6>$null } catch { $message = $_.Exception.Message }
+            Require ($message -and -not $message.Contains($secretPart)) "Test failure: $message"
+        }
+        Set-Content -LiteralPath "$root/notify.json" -Value '{broken'
+        Send-Notice $root 'restart-limit' 3>$null
+        Invoke-NotifyCommand $root @('off') 6>$null
+        Require (-not (Test-NotifyEnabled $root)) 'Not switched off.'
+
+        # A failed backup is reported and still fails; its notice cannot replace the error.
+        & {
+            $script:notices = @()
+            function Send-Notice($Root,$Kind) { $script:notices += $Kind }
+            function Save-Snapshot { throw 'Storage full' }
+            $message = ''
+            try { New-IdentityBackup $root $root } catch { $message = $_.Exception.Message }
+            Require ($message -ceq 'Storage full' -and ($script:notices -join ',') -ceq 'backup-failed') "Backup failure: $message $($script:notices)"
+        }
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Notification checks passed.'
+
+# Players, announcements, moderation and the console lines that are refused.
+& {
+    foreach ($name in 'Common','Interface','Lifecycle','Players') { . "$PSScriptRoot/../windows/$name.ps1" }
+    function Assert-Private($Path) {}
+    foreach ($bad in 'quit','  QUIT','"quit"','global.quit','restart 0','server.stop','rcon.password x','status; quit',"status`nquit",('a'*401),'') {
+        Reject { Assert-ConsoleLine $bad }
+    }
+    foreach ($good in 'status','server.fps','say "hello there"',"say `"S$([char]0xe3)o Paulo`"") { Assert-ConsoleLine $good }
+
+    $playerJson = @('[CHAT] someone[1/76561198000000001] : [{"SteamID":"fake"}]','[','  {','    "SteamID": "76561198000000001",','    "DisplayName": "Ann [x]",','    "Ping": 12,','    "ConnectedSeconds": 120','  }',']','(Filename: x Line: 1)') -join "`r`n"
+    $found = Find-ConsoleJson $playerJson 'playerlist'
+    Require ($found -and @($found.Items).Count -eq 1 -and $found.Items[0].SteamID -ceq '76561198000000001') 'Player list not read.'
+    $found = Find-ConsoleJson "> playerlist`n[]`n" 'playerlist'
+    Require ($found -and @($found.Items).Count -eq 0) 'Empty player list not read.'
+    Require ($null -eq (Find-ConsoleJson "[CHAT] a : []`nSaved 5 ents`n[ 1, 2 ]" 'playerlist')) 'Read a player list from other text.'
+    $info = Find-ConsoleJson "{`n  `"Hostname`": `"x`",`n  `"Framerate`": 57.5`n}" 'serverinfo'
+    Require ($info.Items[0].Framerate -eq 57.5) 'serverinfo not read.'
+    Require ($null -eq (Find-ConsoleJson "{`n  `"Hostname`": `"x`"`n}" 'serverinfo')) 'Accepted serverinfo without a frame rate.'
+
+    $root = Join-Path ([IO.Path]::GetTempPath()) ('Players ' + [guid]::NewGuid())
+    $InstallRoot = $root
+    $identityDir = Join-Path $root 'identity'
+    $cfg = Join-Path $identityDir 'cfg'
+    $logFile = Join-Path $root 'server.log'
+    $exe = 'example.exe'
+    $conf = [pscustomobject]@{Bind='127.0.0.1'; QueryPort=28017}
+    try {
+        New-Item -ItemType Directory -Path $cfg | Out-Null
+        $script:process = $null
+        $script:sent = [Collections.Generic.List[string]]::new()
+        $script:answers = [Collections.Queue]::new()
+        $script:effect = {}
+        function Get-ServerProcess { $script:process }
+        function Start-Sleep { param($Milliseconds,$Seconds) }
+        function Get-PlayerCount { '2/50' }
+        function New-IdentityBackup { param($Root,$Source) $script:backups++ }
+        function Read-Host { param($Prompt) if ($script:answers.Count) { $script:answers.Dequeue() } }
+        function Send-ConsoleLine($Process,[string]$Line) { Assert-ConsoleLine $Line; $script:sent.Add($Line); & $script:effect $Line }
+        function Say([string[]]$Values) { $script:answers.Clear(); foreach ($value in $Values) { $script:answers.Enqueue($value) } }
+        $id = '76561198000000009'
+        $owner = '76561198000000002'
+        $bans = Join-Path $cfg 'bans.cfg'
+        Set-Content -LiteralPath "$cfg/users.cfg" -Value "ownerid $owner `"`" `"`""
+
+        # Stopped: the ban list file is edited, other lines stay byte for byte, unban backs up first.
+        $script:backups = 0
+        Require ((Show-Players $conf 6>&1 | Out-String).Contains('not running')) 'Stopped players.'
+        Reject { Invoke-Moderation 'kick' $cfg @($id) }
+        Reject { Send-Announcement @('hello') }
+        [IO.File]::WriteAllText($bans,"// kept`r`nbanid 76561198000000005 `"a`" `"b`"`r`n")
+        Say @('no'); Reject { Invoke-Moderation 'ban' $cfg @($id) 6>$null }
+        Say @("BAN $id"); Invoke-Moderation 'ban' $cfg @($id,'cheating','again') 6>$null
+        Require ([IO.File]::ReadAllText($bans) -ceq "// kept`r`nbanid 76561198000000005 `"a`" `"b`"`r`nbanid $id `"banned`" `"cheating again`"`r`n") 'Wrong ban file.'
+        Say @("BAN $id"); Invoke-Moderation 'ban' $cfg @($id) 6>$null
+        Require (@(Select-String -LiteralPath $bans -SimpleMatch $id).Count -eq 1) 'Banned twice.'
+        Say @("BAN $owner"); Reject { Invoke-Moderation 'ban' $cfg @($owner) 6>$null }
+        Require ($script:backups -eq 0) 'A ban needs no backup.'
+        Say @("UNBAN $id"); Invoke-Moderation 'unban' $cfg @($id) 6>$null
+        Require ($script:backups -eq 1 -and [IO.File]::ReadAllText($bans) -ceq "// kept`r`nbanid 76561198000000005 `"a`" `"b`"`r`n") 'Wrong unban.'
+        Say @("UNBAN $id"); Reject { Invoke-Moderation 'unban' $cfg @($id) 6>$null }
+        foreach ($bad in @(@('123'),@($id,'say "x"'),@($id,'a;quit'))) { Reject { Invoke-Moderation 'ban' $cfg $bad 6>$null } }
+        Require ($script:sent.Count -eq 0) 'Typed into a stopped server.'
+
+        # Running: success is claimed only when the saved ban list shows it.
+        $script:process = [pscustomobject]@{Id=1}
+        Set-Content -LiteralPath $logFile -Value 'start'
+        $said = & { Say @("BAN $id"); Invoke-Moderation 'ban' $cfg @($id) } 6>&1 3>&1 | Out-String
+        Require ($said.Contains('Sent, not confirmed') -and -not $said.Contains('Confirmed in')) "Claimed an unseen ban: $said"
+        Require (($script:sent -join '|') -ceq "banid $id `"banned`" `"No reason given`"|kick $id `"No reason given`"|server.writecfg") "Ban lines: $($script:sent -join '|')"
+        $script:effect = { param($Line) if ($Line -eq 'server.writecfg') { Add-Content -LiteralPath $bans -Value "banid $id `"x`" `"y`" -1" } }
+        $said = & { Say @("BAN $id"); Invoke-Moderation 'ban' $cfg @($id) } 6>&1 3>&1 | Out-String
+        Require ($said.Contains('Confirmed in the saved ban list') -and $said.Contains('disconnected is not confirmed')) "Ban: $said"
+        $script:effect = { param($Line) if ($Line -eq 'server.writecfg') { Set-Content -LiteralPath $bans -Value '// none' } }
+        $said = & { Say @("UNBAN $id"); Invoke-Moderation 'unban' $cfg @($id) } 6>&1 3>&1 | Out-String
+        Require ($said.Contains('no longer holds')) "Unban: $said"
+        $script:sent.Clear()
+        $script:effect = { param($Line) Add-Content -LiteralPath $logFile -Value "> $Line$([char]27)[31m","password 1234" }
+        $said = & { Say @('y'); Send-Announcement @('Restart','soon') } 6>&1 3>&1 | Out-String
+        Require ($script:sent[0] -ceq 'say "Restart soon"' -and $said.Contains('Sent, not confirmed') -and -not $said.Contains('password') -and -not $said.Contains([string][char]27)) "Say: $said"
+        Say @('n'); Reject { Send-Announcement @('x') 6>$null }
+        Reject { Send-Announcement @('a"b') 6>$null }
+        Reject { Invoke-ConsoleCommandLine @('quit') 6>$null }
+        $script:effect = {}
+        $said = & { Show-Players $conf } 6>&1 3>&1 | Out-String
+        Require ($said.Contains('2/50') -and $said.Contains('Sent, not confirmed')) "Unreadable list: $said"
+        $script:effect = { param($Line) Add-Content -LiteralPath $logFile -Value $playerJson }
+        $said = & { Show-Players $conf } 6>&1 3>&1 | Out-String
+        Require ($said.Contains('Ann [x]') -and $said -match '76561198000000001\s+12\s+2\s') "Player table: $said"
+
+        # History: unknown stays empty, storage is bounded, and no names are stored.
+        function Test-Listening($Process) { $true }
+        $state = @{FpsMisses=0}
+        $script:effect = { param($Line) Add-Content -LiteralPath $logFile -Value '{','  "Framerate": 42','}' }
+        Save-HistorySample $root $conf $script:process $state
+        $script:effect = {}
+        $script:sent.Clear()
+        1..5 | ForEach-Object { Save-HistorySample $root $conf $script:process $state }
+        Require ($script:sent.Count -eq 3) 'Kept typing although nothing can be read back.'
+        function Get-PlayerCount {}
+        Save-HistorySample $root $conf $script:process $state
+        $samples = @(Get-HistorySamples $root)
+        Require ($samples.Count -eq 6 -and $samples[0].Players -eq 2 -and $samples[0].Fps -eq 42 -and $null -eq $samples[1].Fps) "Samples: $($samples.Count)"
+        Require ((Get-Content -Raw -LiteralPath "$root/history.csv") -cnotmatch '7656|Ann') 'Names or IDs in history.'
+        $said = Show-History $root 6>&1 | Out-String
+        Require ($said -match '2/2' -and $said -match '42/42' -and $said.Contains('FPS -')) "History view: $said"
+        $HistoryLimit = 4
+        Add-HistorySample $root 1 $null
+        Require (@(Get-Content -LiteralPath "$root/history.csv").Count -eq 4) 'History not bounded.'
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Player, moderation and history checks passed.'
+
+# A frozen server: when it counts, when it may be closed, and what the crash restart watch then does.
+& {
+    foreach ($name in 'Common','Interface','Lifecycle') { . "$PSScriptRoot/../windows/$name.ps1" }
+    function Assert-Private($Path) {}
+    $state = @{Answered=$false; Misses=0; LogLength=-1L}
+    foreach ($i in 1..20) { Require (-not (Test-ServerHung $state $false 10)) 'A loading server counted as frozen.' }
+    $null = Test-ServerHung $state $true 10
+    foreach ($i in 1..($HangChecks-1)) { Require (-not (Test-ServerHung $state $false 10)) 'Too soon.' }
+    Require (-not (Test-ServerHung $state $false 11)) 'A server still writing its log counted as frozen.'
+    foreach ($i in 1..($HangChecks-1)) { Require (-not (Test-ServerHung $state $false 11)) 'Too soon after activity.' }
+    Require (Test-ServerHung $state $false 11) 'Frozen server missed.'
+    Require (-not (Test-ServerHung $state $false 11)) 'Reported twice.'
+
+    $root = Join-Path ([IO.Path]::GetTempPath()) ('Hang ' + [guid]::NewGuid())
+    try {
+        New-Item -ItemType Directory -Path $root | Out-Null
+        $settings = $c.Clone(); $settings.InstallRoot = $root; $settings.CrashRestart = $true
+        $file = Join-Path $root 'server-config.json'
+        Write-JsonFile $file $settings
+        $script:watching = $true
+        function Test-CrashWatching($Root) { $script:watching }
+        function New-Frozen {
+            $fake = [pscustomobject]@{Id=77; HasExited=$false; Killed=$false}
+            $fake | Add-Member ScriptMethod Kill { $this.Killed = $true }
+            return $fake
+        }
+        $p = New-Frozen
+        Require (-not (Stop-HungServer $root $p) -and -not $p.Killed) 'Closed without opting in.'
+        $settings.HangRestart = $true; Write-JsonFile $file $settings
+        Require (Test-ObserverWanted $root) 'Nothing would watch for a freeze.'
+        $script:watching = $false
+        Require (-not (Stop-HungServer $root $p)) 'Closed with no watch to start it again.'
+        $script:watching = $true
+        $held = [IO.File]::Open("$root/manager.lock",'OpenOrCreate','ReadWrite','None')
+        try { Require (-not (Stop-HungServer $root $p)) 'Closed during maintenance.' } finally { $held.Dispose() }
+        Set-Content -LiteralPath "$root/crash-restart.history" -Value @(1..3 | ForEach-Object { [datetime]::UtcNow.Ticks })
+        Require (-not (Stop-HungServer $root $p 6>$null) -and -not $p.Killed) 'Closed past the restart limit.'
+        Remove-Item -LiteralPath "$root/crash-restart.history"
+        Require ((Stop-HungServer $root $p 6>$null) -and $p.Killed -and (Get-Content -LiteralPath "$root/crash-restart.hung") -ceq '77') 'Not closed.'
+
+        # A closed frozen server ends with the code of a quit, and is still restarted; once only.
+        $CrashDelays = @(0,0,0)
+        $script:launches = 0
+        $script:notices = @()
+        function Send-Notice($Root,$Kind) { $script:notices += $Kind }
+        function Start-Observer($Root) {}
+        function New-Ended([int]$Id) {
+            $fake = [pscustomobject]@{Id=$Id; Handle=1; ExitCode=-1}
+            $fake | Add-Member ScriptMethod WaitForExit { param($timeout) return $true }
+            return $fake
+        }
+        function Get-ServerProcess { if (-not $script:launches) { New-Ended 77 } }
+        function Invoke-CrashRestart($Root,$Token) { $script:launches++; return (New-Ended 78) }
+        Set-Content -LiteralPath "$root/crash-restart.hung" -Value 77
+        Enable-CrashWatch $root
+        Require (-not (Test-Path -LiteralPath "$root/crash-restart.hung")) 'An old mark survived arming.'
+        Set-Content -LiteralPath "$root/crash-restart.hung" -Value 77
+        Invoke-CrashWatch $root 6>$null
+        Require ($script:launches -eq 1 -and -not (Test-Path -LiteralPath "$root/crash-restart.hung") -and $script:notices.Count -eq 0) "Frozen restart: $($script:launches) $($script:notices)"
+        # A real crash is announced, and giving up too.
+        function Get-ServerProcess { if (-not $script:launches) { $p = New-Ended 77; $p.ExitCode = 3; $p } }
+        function Invoke-CrashRestart($Root,$Token) { $script:launches++; $p = New-Ended 78; $p.ExitCode = 3; return $p }
+        $script:launches = 0
+        Enable-CrashWatch $root
+        Invoke-CrashWatch $root 6>$null
+        Require (($script:notices -join ',') -ceq 'crash,crash,crash,crash,restart-limit') "Notices: $($script:notices -join ',')"
+
+        # The monitor itself: an unexpected end is reported unless the watch handles it.
+        function Test-NotifyEnabled($Root) { $true }
+        foreach ($case in @(@(5,$false,'crash'),@(5,$true,''),@(0,$false,''),@(-1,$false,''))) {
+            $script:notices = @()
+            $script:watching = $case[1]
+            Set-Content -LiteralPath "$root/observer.armed" -Value 'token'
+            function Get-ServerProcess {
+                $fake = [pscustomobject]@{Id=1; Handle=1; ExitCode=$case[0]; Waits=0}
+                $fake | Add-Member ScriptMethod WaitForExit { param($timeout) $this.Waits++; return $this.Waits -gt 1 }
+                return $fake
+            }
+            Invoke-Observer $root
+            Require (($script:notices -join ',') -ceq $case[2]) "Monitor, exit $($case[0]), watched $($case[1]): $($script:notices)"
+        }
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Frozen server and monitor checks passed.'
+
+# Automatic updates: every reason to leave the server alone, rollback, and the task.
+& {
+    foreach ($name in 'Common','Interface','Frameworks','Plugins','Lifecycle','Maintenance','Update','Instances','AutoUpdate') { . "$PSScriptRoot/../windows/$name.ps1" }
+    function Assert-Private($Path) {}
+    $window = [pscustomobject]@{Start='23:00'; End='02:00'}
+    foreach ($case in @(@('23:30',$true),@('01:59',$true),@('02:00',$false),@('12:00',$false))) {
+        Require ((Test-UpdateWindow $window ([datetime]::ParseExact($case[0],'HH:mm',$null))) -eq $case[1]) "Window at $($case[0])"
+    }
+    $base = Join-Path ([IO.Path]::GetTempPath()) ('Auto ' + [guid]::NewGuid())
+    $root = Join-Path $base 'Server'
+    try {
+        New-Item -ItemType Directory -Path $root | Out-Null
+        $settings = $c.Clone(); $settings.InstallRoot = $root; $settings.CrashRestart = $false
+        Write-JsonFile (Join-Path $root 'server-config.json') $settings
+        $world = @{}
+        function Reset-Case {
+            $world.Running = $true; $world.Count = '0/50'; $world.Need = [pscustomobject]@{What='game build 2'; Key='2'; Waiting=$false; Framework='none'}
+            $world.StopFails = $false; $world.SwitchFails = $false; $world.StartFails = 0; $world.Steps = @(); $world.Hours = 0
+            Write-JsonFile (Join-Path $root 'auto-update.json') ([ordered]@{Start='04:00'; End='06:00'; WithPlayers=$false})
+            Remove-Item -LiteralPath (Join-Path $root 'auto-update.log') -ErrorAction SilentlyContinue
+        }
+        function Get-Date { param($Format) $now = [datetime]::new(2026,1,1,4,0,0).AddHours($world.Hours); if ($Format) { $now.ToString($Format) } else { $now } }
+        function Start-Sleep { param($Seconds,$Milliseconds) $world.Hours++ }
+        function Assert-TaskPolicy {}
+        function Assert-ServerCredential($File) {}
+        function Get-RestoreNotice($Root) {}
+        function Test-ManagementCurrent($Root,$Manager) { $true }
+        function Get-ServerProcess { if ($world.Running) { [pscustomobject]@{Id=1} } }
+        function Get-PlayerCount { $world.Count }
+        function Get-UpdateNeed($Config,$Root) { $world.Need }
+        function Assert-UpdateSpace($Root) {}
+        function Assert-StartIsolated($Config,$Installations) {}
+        function Send-Notice($Root,$Kind) { $world.Steps += "notice:$Kind" }
+        function Stop-CrashWatch($Root) {}
+        function Start-Observer($Root) {}
+        function Stop-Game([switch]$UseConsole) {
+            Require $UseConsole 'The automatic stop must type the save itself.'
+            if ($world.StopFails) { throw 'No new save confirmed.' }
+            $world.Running = $false; $world.Steps += 'stop'
+        }
+        function Switch-Game($Root,$Config,$Mode,$Framework,[switch]$Approved) {
+            Require $Approved 'An unattended switch cannot prompt.'
+            if ($world.SwitchFails -and $Mode -eq 'UPDATE') { throw 'SteamCMD failed.' }
+            $world.Steps += $Mode
+        }
+        function Start-Game([switch]$SkipBackup) {
+            if ($world.StartFails) { $world.StartFails--; throw 'Exited during startup.' }
+            $world.Running = $true; $world.Steps += 'start'
+        }
+        function Run-Auto { Invoke-AutoUpdate $root 'manager' 6>$null; return ($world.Steps -join ',') }
+        function Get-Log { Get-Content -Raw -LiteralPath (Join-Path $root 'auto-update.log') }
+
+        Reset-Case; Require ((Run-Auto) -ceq 'stop,UPDATE,start,notice:update-done') "Update: $($world.Steps)"
+        Reset-Case; $world.Hours = 12; Require ((Run-Auto) -ceq '') 'Ran outside the hours.'
+        Reset-Case; $world.Running = $false; Require ((Run-Auto) -ceq '' -and (Get-Log).Contains('not running')) 'Touched a stopped server.'
+        Reset-Case; $world.Need = $null; Require ((Run-Auto) -ceq '') 'Updated without anything newer.'
+        Reset-Case; $world.Need.Waiting = $true; Require ((Run-Auto) -ceq '') 'Did not wait for the framework.'
+        foreach ($count in '3/50','') {
+            Reset-Case; $world.Count = $count
+            Require ((Run-Auto) -ceq '' -and (Get-Log).Contains('Not updated today') -and $world.Running) "Updated with count '$count'."
+        }
+        Reset-Case; $world.Count = '3/50'
+        Write-JsonFile (Join-Path $root 'auto-update.json') ([ordered]@{Start='04:00'; End='06:00'; WithPlayers=$true})
+        Require ((Run-Auto) -ceq 'stop,UPDATE,start,notice:update-done') 'Opted in with players, not updated.'
+        Reset-Case
+        $held = [IO.File]::Open("$root/manager.lock",'OpenOrCreate','ReadWrite','None')
+        try { Require ((Run-Auto) -ceq '' -and (Get-Log).Contains('other maintenance')) 'Ran beside other maintenance.' } finally { $held.Dispose() }
+        Reset-Case; $world.StopFails = $true; Require ((Run-Auto) -ceq 'notice:update-failed' -and $world.Running) "Stop refused: $($world.Steps)"
+        Reset-Case; $world.SwitchFails = $true; Require ((Run-Auto) -ceq 'stop,start,notice:update-failed') "Download failed: $($world.Steps)"
+        Reset-Case; $world.StartFails = 1
+        Set-Content -LiteralPath (Get-SessionMarker $root) -Value 'new version never ran'
+        Require ((Run-Auto) -ceq 'stop,UPDATE,notice:update-failed,ROLLBACK,start') "Rollback: $($world.Steps)"
+        Require ((Read-AutoUpdate $root).Failed -ceq '2' -and -not (Test-Path -LiteralPath (Get-SessionMarker $root))) 'Failed release not remembered.'
+        $world.Steps = @(); Require ((Run-Auto) -ceq '' -and (Get-Log).Contains('failed to start before')) 'Retried a release that failed.'
+        Reset-Case; Remove-Item -LiteralPath (Join-Path $root 'auto-update.json')
+        Require ((Run-Auto) -ceq '') 'Ran while off.'
+
+        # What counts as newer, including a framework that is older than the new game build.
+        & {
+            . "$PSScriptRoot/../windows/AutoUpdate.ps1"
+            function Get-BuildState { [pscustomobject]@{Installed='1'; Latest=$world.Latest; Updated='1700000000'} }
+            function Get-InstalledFramework { $world.Framework }
+            function Get-FrameworkRelease { [pscustomobject]@{Version='2'; Hash=$world.Hash; Published=$world.Published} }
+            New-Item -ItemType Directory -Path "$root/game" -Force | Out-Null
+            Set-Content -LiteralPath "$root/game/$FrameworkState" -Value '{"Name":"oxide","Hash":"aa"}'
+            $world.Latest = '1'; $world.Framework = 'none'; Require ($null -eq (Get-UpdateNeed $c $root)) 'Current counted as newer.'
+            $world.Framework = 'oxide'; $world.Hash = 'AA'; $world.Published = '2026-01-01T00:00:00Z'
+            Require ($null -eq (Get-UpdateNeed $c $root)) 'Same framework counted as newer.'
+            $world.Hash = 'bb'; Require ((Get-UpdateNeed $c $root).What -ceq 'oxide 2') 'Framework release missed.'
+            $world.Latest = '2'; $world.Published = '2020-01-01T00:00:00Z'; Require ((Get-UpdateNeed $c $root).Waiting) 'Old framework accepted for a new build.'
+            $world.Published = '2026-01-01T00:00:00Z'; Require (-not (Get-UpdateNeed $c $root).Waiting) 'New framework refused.'
+        }
+
+        # The task: opt-in with its phrase, the exact command line, recognised as this manager's own.
+        $made = @{}
+        function Get-ScheduledTask { if ($made.Task) { $made.Task } }
+        function New-ScheduledTaskTrigger([switch]$Daily,$At) { $At }
+        function New-ScheduledTaskPrincipal($UserId,$LogonType,$RunLevel) { Require ($RunLevel -eq 'Limited') 'Task elevation'; 'p' }
+        function New-ScheduledTaskAction($Execute,$Argument) { [pscustomobject]@{Execute=$Execute; Arguments=$Argument} }
+        function New-ScheduledTaskSettingsSet($MultipleInstances,$ExecutionTimeLimit) { $MultipleInstances }
+        function Register-ScheduledTask($TaskName,$Action,$Principal,$Trigger,$Settings) { Require ($Settings -eq 'IgnoreNew') 'Parallel runs'; $made.Task = [pscustomobject]@{TaskName=$TaskName; Actions=@($Action); At=$Trigger} }
+        function Unregister-ScheduledTask { param($InputObject,[switch]$Confirm) $made.Task = $null }
+        function Get-PolicyArgument { '' }
+        function Show-TaskPolicyNotice {}
+        if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+            $conf = Read-ServerConfig (Join-Path $root 'server-config.json')
+            $manager = Join-Path $root 'management/Manage-RustServer.ps1'
+            $script:answers = [Collections.Queue]::new()
+            function Read-Host { param($Prompt) if ($script:answers.Count) { $script:answers.Dequeue() } }
+            Remove-Item -LiteralPath (Join-Path $root 'auto-update.json') -ErrorAction SilentlyContinue
+            foreach ($answer in '','','','no') { $script:answers.Enqueue($answer) }
+            Reject { Invoke-AutoUpdateCommand $conf $manager @('on') 6>$null }
+            Require (-not $made.Task -and -not (Read-AutoUpdate $root)) 'Set up without the phrase.'
+            foreach ($answer in '','','',"AUTO UPDATE rustserver") { $script:answers.Enqueue($answer) }
+            Invoke-AutoUpdateCommand $conf $manager @('on') 6>$null
+            Require ($made.Task.At -ceq '04:00' -and -not (Read-AutoUpdate $root).WithPlayers) 'Wrong task settings.'
+            Require (Test-OwnTask $root ([pscustomobject]@{Operation='autoupdate'; Task=$made.Task})) "Not recognised: $($made.Task.Actions[0].Arguments)"
+            Require (@(Get-ServerTasks $root).Count -eq 1) 'Uninstall and rename would miss the task.'
+            $script:answers.Enqueue('DISABLE'); Invoke-AutoUpdateCommand $conf $manager @('off') 6>$null
+            Require (-not $made.Task -and -not (Read-AutoUpdate $root)) 'Not removed.'
+        }
+    } finally { Remove-Item -LiteralPath $base -Recurse -Force }
+}
+Write-Host 'Automatic update checks passed.'

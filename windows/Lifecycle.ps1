@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 WildCat Studio
+. "$PSScriptRoot/Console.ps1"
+. "$PSScriptRoot/Monitor.ps1"
 function Get-ServerProcess {
     $matchesHere = @(Get-CimInstance Win32_Process -Filter "Name='RustDedicated.exe'" | Where-Object {
         Require (-not [string]::IsNullOrEmpty($_.ExecutablePath)) 'Cannot verify a running server. Check Task Manager.'
@@ -72,7 +74,7 @@ function Start-Launch([bool]$Unverified,[bool]$SkipBackup) {
     return (Wait-ServerProcess)
 }
 
-function Start-Game {
+function Start-Game([switch]$SkipBackup) {
     Require ($null -eq (Get-ServerProcess)) 'Already running.'
     $marker = Get-SessionMarker $InstallRoot
     $unverified = Test-Path -LiteralPath $marker
@@ -82,13 +84,14 @@ function Start-Game {
     }
     # An earlier watch has to be gone first, so that it can neither take the new one's place nor cancel it.
     Stop-CrashWatch $InstallRoot
-    $p = Start-Launch $unverified
+    $p = Start-Launch $unverified $SkipBackup.IsPresent
     if (Test-CrashRestart $c) {
         try {
             Start-ConfirmedWatch $InstallRoot
             Write-Host 'Crash restart is on. Its watch runs in a minimized window; closing that window turns it off for this run.'
         } catch { Write-Warning "The server started, but crash restart is not watching it: $($_.Exception.Message)" }
     }
+    Start-Observer $InstallRoot
     for ($attempt=0; $attempt -lt 180; $attempt++) {
         Start-Sleep -Seconds 5
         Require (-not $p.HasExited) 'Exited during startup. Inspect server.log privately.'
@@ -125,9 +128,11 @@ function Test-SaveEvidence([long]$Offset,[datetime]$Since,[datetime]$ExitedAt=[d
 }
 
 function Send-ServerCommand($Process,[ValidateSet('server.save','quit')][string]$Command) {
-    $shell = (Get-Process -Id $PID).Path
-    & $shell -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'ConsoleCommand.ps1') -ProcessId $Process.Id -Command $Command -ExpectedPath $exe
-    Require ($LASTEXITCODE -eq 0) "Could not type $Command into the server console. Nothing was forced."
+    Use-ConsoleLock $InstallRoot {
+        $shell = (Get-Process -Id $PID).Path
+        & $shell -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'ConsoleCommand.ps1') -ProcessId $Process.Id -Command $Command -ExpectedPath $exe
+        Require ($LASTEXITCODE -eq 0) "Could not type $Command into the server console. Nothing was forced."
+    }
 }
 
 function Stop-Game([switch]$UseConsole) {
@@ -201,8 +206,10 @@ function Get-ArmedToken([string]$Root) { return (Read-SharedText (Join-Path $Roo
 function Enable-CrashWatch([string]$Root) {
     $history = Join-Path $Root 'crash-restart.history'
     if (Test-Path -LiteralPath $history) { Remove-Item -LiteralPath $history -Force }
-    $backup = Join-Path $Root 'crash-restart.backup'
-    if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }
+    foreach ($name in 'crash-restart.backup','crash-restart.hung') {
+        $path = Join-Path $Root $name
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    }
     $file = Join-Path $Root 'crash-restart.armed'
     $token = [guid]::NewGuid().ToString()
     Invoke-SharedFile { [IO.File]::WriteAllText($file,$token) }
@@ -272,9 +279,11 @@ function Get-CrashRestartState($Config,[string]$Root,[bool]$Running) {
     return 'on, from the next start'
 }
 
-function Write-CrashLog([string]$Root,[string]$Text) {
+function Write-CrashLog([string]$Root,[string]$Text) { Write-BoundedLog (Join-Path $Root 'crash-restart.log') $Text }
+
+# The last 200 entries of a small log of this manager's own.
+function Write-BoundedLog([string]$file,[string]$Text) {
     Write-Host $Text
-    $file = Join-Path $Root 'crash-restart.log'
     $lines = @()
     if (Test-Path -LiteralPath $file) { $lines = @(Get-Content -LiteralPath $file | Select-Object -Last 199) }
     $lines += (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $Text
@@ -351,6 +360,7 @@ function Invoke-CrashRestart([string]$Root,[string]$Token) {
         if ($c.BackupBeforeStart -eq $true) { Save-RestartBackup $Root $live }
         $process = Start-Launch $true $true
         Write-CrashLog $Root 'Server started again. The last save stays unconfirmed until a confirmed stop.'
+        Start-Observer $Root
         return $process
     } catch {
         Write-CrashLog $Root "Restart failed: $($_.Exception.Message)"
@@ -378,12 +388,19 @@ function Invoke-CrashWatch([string]$Root) {
                 while (-not $process.WaitForExit(2000)) { if ((Get-ArmedToken $Root) -cne $token) { break } }
                 if ((Get-ArmedToken $Root) -cne $token) { $process = Get-ServerProcess; continue }
                 $code = $process.ExitCode
-                if ($code -in $DeliberateExitCodes) {
+                # The monitor ends a frozen server; its exit code alone would look like a quit.
+                $mark = Join-Path $Root 'crash-restart.hung'
+                $hung = (Read-SharedText $mark) -ceq "$($process.Id)"
+                if (Test-Path -LiteralPath $mark) { Remove-Item -LiteralPath $mark -Force }
+                if (-not $hung -and $code -in $DeliberateExitCodes) {
                     Write-CrashLog $Root "The server was closed on purpose or ended normally (code $code). Not restarted."
                     Disable-CrashWatch $Root $token
                     return
                 }
-                Write-CrashLog $Root "The server ended unexpectedly (code $code)."
+                if (-not $hung) {
+                    Write-CrashLog $Root "The server ended unexpectedly (code $code)."
+                    Send-Notice $Root 'crash'
+                }
             } elseif ($first) {
                 # Without having seen it run there is no telling why it ended.
                 Write-CrashLog $Root 'The server was not running when the watch began. Not restarted.'
@@ -395,6 +412,7 @@ function Invoke-CrashWatch([string]$Root) {
             if ($recent.Count -ge $CrashLimit) {
                 Write-CrashLog $Root "Gave up after $CrashLimit restarts in $CrashWindowMinutes minutes. Check server.log, then start by hand."
                 Disable-CrashWatch $Root $token
+                Send-Notice $Root 'restart-limit'
                 return
             }
             $delay = $CrashDelays[$recent.Count]
@@ -413,7 +431,7 @@ function Set-CrashRestart($Current,[string]$File,[string]$Root) {
     Write-Host "Crash restart is $(if ($on) { 'on' } else { 'off' })."
     Write-Host "If the server ends unexpectedly it is started again, at most $CrashLimit times in $CrashWindowMinutes minutes, waiting longer each time."
     Write-Host 'It never restarts after a manager stop, a quit typed in the server window, closing that window, or during maintenance.'
-    Write-Host 'It works only while you stay signed in, and it cannot see a server that freezes without ending.'
+    Write-Host 'It works only while you stay signed in. A frozen server is handled only if you also choose that below.'
     Write-Host 'A restart loads the last save on disk without asking.'
     $log = Join-Path $Root 'crash-restart.log'
     if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 10 | ForEach-Object { Write-Host "  $_" } }
@@ -421,6 +439,13 @@ function Set-CrashRestart($Current,[string]$File,[string]$Root) {
     Require ((Read-Host "Type $word $($Current.Identity) to change it") -ceq "$word $($Current.Identity)") 'Cancelled.'
     if (-not $Current.PSObject.Properties['CrashRestart']) { $Current | Add-Member NoteProperty CrashRestart $false }
     $Current.CrashRestart = -not $on
+    $hang = $false
+    if (-not $on) {
+        Write-Host 'A frozen server: no reply to the status query and no new log line for about five minutes, after it had been answering.'
+        $hang = "$(Read-Host 'Also close a frozen server and start it again? Progress since its last save is lost [y/N]')" -match '\A(y|yes)\z'
+    }
+    if (-not $Current.PSObject.Properties['HangRestart']) { $Current | Add-Member NoteProperty HangRestart $false }
+    $Current.HangRestart = [bool]$hang
     Write-JsonFile $File $Current
     Disable-CrashWatch $Root
     if ($on) { Write-Host 'Crash restart is now off.'; return }
@@ -428,5 +453,6 @@ function Set-CrashRestart($Current,[string]$File,[string]$Root) {
     try {
         Start-ConfirmedWatch $Root
         Write-Host 'Crash restart is now on and watching the running server.'
+        Start-Observer $Root
     } catch { Write-Warning "Crash restart is on in the settings, but nothing is watching the running server: $($_.Exception.Message) Restart the server." }
 }

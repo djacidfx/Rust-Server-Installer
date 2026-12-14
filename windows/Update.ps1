@@ -73,7 +73,31 @@ function Remove-OldVersionCopies([string]$Root,[string]$Identity) {
     Write-Good "Deleted $($copies.Count) old version copies."
 }
 
-function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][string]$Mode,[string]$Framework) {
+# Puts the installation from before the switch back, after checking it against its record.
+function Repair-Switch([string]$Root,[string]$Identity) {
+    Require (Test-SwitchInterrupted $Root) 'No interrupted update or rollback to recover.'
+    $previous = Join-Path $Root 'previous'
+    $old = Join-Path $previous 'game'
+    $manifest = Join-Path $previous 'manifest.json'
+    foreach ($path in @($previous,$old,$manifest)) { Assert-Private $path }
+    Write-Host 'An update or rollback was interrupted. Checking the installation from before it; this takes a minute or two.'
+    Require (Test-ManifestMatch (Get-Content -Raw -LiteralPath $manifest).Trim() (Get-SnapshotManifest $old)) "$old does not match its record, so nothing was moved. Keep the folder and get help."
+    Write-Host "It is complete. It goes back to $(Join-Path $Root 'game'), with its saves."
+    Require ("$(Read-Host "Type RECOVER $Identity")" -ceq "RECOVER $Identity") 'Cancelled.'
+    [IO.Directory]::Move($old,(Join-Path $Root 'game'))
+    # The unfinished download is kept as an old version copy, which cleanup can delete later.
+    $candidate = Join-Path $previous 'candidate'
+    if (Test-Path -LiteralPath $candidate) {
+        $copy = Join-Path $Root ('retained-' + [guid]::NewGuid().ToString())
+        $null = New-Item -ItemType Directory -Path $copy
+        [IO.Directory]::Move($candidate,(Join-Path $copy 'game'))
+    }
+    Remove-Item -LiteralPath $manifest -Force
+    if (-not @(Get-ChildItem -LiteralPath $previous -Force).Count) { Remove-Item -LiteralPath $previous -Force }
+    Write-Good 'Recovered. Rollback is available again after the next update. Start the server and check the world.'
+}
+
+function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][string]$Mode,[string]$Framework,[switch]$Approved) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     Assert-CleanStop $Root
     $live = Join-Path $Root 'game'
@@ -115,7 +139,8 @@ function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][st
             if ($source -eq 'oxide') { Write-Host 'Oxide extensions are set aside in kept-extensions until Oxide returns.' }
         }
     }
-    Require ((Read-Host "Type $Mode $identity") -ceq "$Mode $identity") 'Cancelled.'
+    # Approved is used only by automatic updates, which were approved when they were turned on.
+    Require ($Approved -or (Read-Host "Type $Mode $identity") -ceq "$Mode $identity") 'Cancelled.'
     $folder = Join-Path $Root 'backups'
     if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
     Assert-Private $folder

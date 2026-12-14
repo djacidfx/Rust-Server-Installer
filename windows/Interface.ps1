@@ -39,6 +39,14 @@ function Get-MenuItems {
         'SERVER|status|1|Running state, ports, disk space and scheduled tasks',
         'SERVER|logs|1|Show recent server log lines, with an optional search word',
         'SERVER|confirm|0|Record that you checked the world after a run that ended badly',
+        'SERVER|players|1|List who is connected, with Steam64 IDs',
+        'SERVER|say|1|Send an announcement to everyone on the server',
+        'SERVER|history|0|Player count and server FPS over time, without names',
+        'ADMIN|kick|0|Disconnect a player, who can join again',
+        'ADMIN|ban|0|Block a Steam64 ID from joining, also while stopped',
+        'ADMIN|unban|0|Let a banned Steam64 ID join again, also while stopped',
+        'ADMIN|console|0|Type one command into the running server',
+        'ADMIN|notify|0|Opt in to chat notices of crashes, updates, backups and wipes',
         'ADMIN|admins|0|List owners and moderators',
         'ADMIN|admin|1|Add an owner (full control) or moderator',
         'ADMIN|remove|0|Remove an owner or moderator',
@@ -64,6 +72,7 @@ function Get-MenuItems {
         'MAINTENANCE|import|0|Bring an exported backup back into this server',
         'MAINTENANCE|check|0|Compare the installed build with Steam',
         'MAINTENANCE|update|1|Download and switch to the current build. Saves are backed up first',
+        'MAINTENANCE|auto-update|0|Opt in to updating daily in chosen hours, after a verified backup',
         'MAINTENANCE|rollback|0|Return to the previous installation and its older saves. Destructive',
         'MAINTENANCE|wipe|1|Reset the world, learned blueprints or both. Destructive',
         'MAINTENANCE|wipes|1|Plan automatic wipes',
@@ -360,6 +369,7 @@ function Show-Dashboard($Config,[string]$Root) {
         }
     }
     foreach ($entry in $rows.GetEnumerator()) { Write-Host ('  {0,-14}{1}' -f $entry.Key,$entry.Value) }
+    if ((Test-Path -LiteralPath (Join-Path $Root 'previous/game')) -and -not (Test-Path -LiteralPath $game)) { Write-Caution 'An update or rollback was interrupted. Run rollback to recover.' }
     if (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json')) { Write-Caution 'A restore did not finish. Run status to see where the earlier files are.' }
     if ($rows['Crash restart'] -like '*NOT watching*') { Write-Caution 'Crash restart is on but nothing is watching. Restart the server, or turn crash-restart off and on.' }
     try { if (Test-MaintenanceRunning $Root) { Write-Caution 'Maintenance is running in another window or task. Wait for it to finish.' } } catch {}
@@ -425,7 +435,8 @@ function Get-ManagementFiles([string]$Source) {
     $files = @('Manage-RustServer.ps1','windows/Common.ps1','windows/Interface.ps1',
         'windows/Maintenance.ps1','windows/Lifecycle.ps1','windows/Update.ps1',
         'windows/ConsoleCommand.ps1','windows/ServerLaunch.ps1','windows/Theme.ps1','windows/Frameworks.ps1','windows/Plugins.ps1','windows/Diagnostics.ps1',
-        'windows/Instances.ps1','windows/Doctor.ps1','windows/Config.ps1')
+        'windows/Instances.ps1','windows/Doctor.ps1','windows/Config.ps1','windows/Console.ps1','windows/Players.ps1',
+        'windows/Monitor.ps1','windows/Notify.ps1','windows/AutoUpdate.ps1')
     foreach ($extra in @('Rust_Server_Administrator_Handbook.html','LICENSE','THIRD_PARTY.md')) {
         if (Test-Path -LiteralPath (Join-Path $Source $extra)) { $files += $extra }
     }

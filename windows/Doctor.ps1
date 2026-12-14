@@ -45,6 +45,7 @@ function Get-DoctorChecks([string]$Root,[string]$Manager) {
         return
     }
     New-Check 'PASS' 'Settings' 'The settings are valid.'
+    if (Test-SwitchInterrupted $Root) { New-Check 'FAIL' 'Version switch' 'An update or rollback was interrupted and the game folder is missing.' 'Run rollback to put the earlier installation back.' }
     $gameDir = Join-Path $Root 'game'
     $identityDir = Join-Path $gameDir "server/$($c.Identity)"
     Invoke-Check 'Files' {
@@ -227,6 +228,9 @@ function Get-SupportReport([string]$Root,[string]$Manager) {
         & $add 'Player limit' { $c.MaxPlayers }
         & $add 'Ports' { "game $($c.GamePort)/UDP, query $($c.QueryPort)/UDP, reserved $($c.RconPort)/TCP, listening address setting $($c.Bind)" }
         & $add 'Crash restart' { if (Test-CrashRestart $c) { 'on' } else { 'off' } }
+        & $add 'History recording' { if (Test-HistoryEnabled $Root) { 'on' } else { 'off' } }
+        & $add 'Notifications' { if (Test-NotifyEnabled $Root) { 'on' } else { 'off' } }
+        & $add 'Automatic updates' { if (Test-Path -LiteralPath (Join-Path $Root 'auto-update.json')) { 'on' } else { 'off' } }
         & $add 'Backups kept' { "$($c.BackupKeep) (0 keeps all), before each start: $($c.PSObject.Properties['BackupBeforeStart'] -and $c.BackupBeforeStart -eq $true)" }
         & $add 'Backups' {
             $names = @(Get-ChildItem -LiteralPath (Join-Path $Root 'backups') -Directory -ErrorAction SilentlyContinue |
