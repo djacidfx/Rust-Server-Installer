@@ -71,6 +71,7 @@ SOCKET = RUN / 'rust-dedicated' / 'console.sock'
 # Who may use the console socket, and how long a stop waits for the save.
 CONSOLE_USERS = (0,)
 SAVE_WAIT = 150
+QUIT_WAIT = 60  # How long a stopping game may take to end after quit before it is signalled.
 # Actions that talk to the running game.
 MODERATION = ('console', 'players', 'kick', 'ban', 'unban', 'say')
 SETTINGS = CONFIG / 'settings.json'
@@ -4326,6 +4327,7 @@ class Supervisor:
         self.client, self.request = None, None
         self.saved_at, self.quit_at, self.stop_signal = None, None, None
         self.child, self.started, self.closing, self.closed_cleanly = None, False, False, False
+        self.interrupted = False
         self.hide_until, self.in_reply = 0, False
 
     def output(self, data):
@@ -4424,6 +4426,7 @@ class Supervisor:
         if self.client:
             self.answer(self.client, ok=False, error='The server is being stopped.')
         if not self.started:
+            print('The game has not finished starting, so it is ended without a save.', flush=True)
             self.interrupt()  # Nothing to save yet, and the game does not read commands.
             return
         try:
@@ -4502,6 +4505,12 @@ class Supervisor:
 
     def progress(self):
         request, now = self.request, time.monotonic()
+        # With KillMode=mixed only this manager can end a game that hangs after quit.
+        if (self.stop_signal is not None and self.quit_at is not None and not self.interrupted
+                and now - max(self.quit_at, self.stop_signal) > QUIT_WAIT):
+            print('The game did not end after quit. Signalling it.', flush=True)
+            self.interrupted = True
+            self.interrupt()
         if not request:
             return
         if request['stop']:
@@ -4564,7 +4573,7 @@ class Supervisor:
             watched = [self.master] if self.open else []
             if self.client:
                 watched.append(self.client)
-            elif self.listener:
+            elif self.listener and not self.request:
                 watched.append(self.listener)
             ready_to_read = io_select.select(watched, [], [], 0.2)[0]
             try:

@@ -2825,7 +2825,7 @@ while True:
         if mode != 'only-says-saved':  # As a chat message could.
             save()
         say('Saving complete')
-    elif line == 'quit':
+    elif line == 'quit' and mode != 'ignores-quit':
         os.kill(os.getpid(), signal.SIGKILL)
     elif line == 'crash':
         # Not dumpable, so the deliberate crash writes no core and raises no crash report on a desktop.
@@ -2838,7 +2838,7 @@ import os, sys
 sys.path.insert(0, sys.argv[1])
 import rustctl as r
 from pathlib import Path
-r.SOCKET, r.CONSOLE_USERS, r.SAVE_WAIT = Path(sys.argv[2]), (int(sys.argv[3]),), 2
+r.SOCKET, r.CONSOLE_USERS, r.SAVE_WAIT, r.QUIT_WAIT = Path(sys.argv[2]), (int(sys.argv[3]),), 2, 1
 sys.exit(r.supervise([sys.executable, '-B', '-c', sys.argv[5], sys.argv[4], sys.argv[6]], None, 'ab' * 32,
                      Path(sys.argv[6]), lambda: (Path(sys.argv[6]) / 'ended-cleanly').touch()))
 """
@@ -2988,6 +2988,15 @@ class Console(unittest.TestCase):
         self.assertIn('Interrupted', journal)
         self.assertNotIn('got quit', journal)
         self.assertFalse((self.base / 'ended-cleanly').exists())
+
+    def test_a_game_that_hangs_after_quit_is_still_ended_at_shutdown(self):
+        process = self.start('ignores-quit')
+        process.send_signal(r.signal.SIGINT)
+        process.wait(10)
+        journal = self.journal()
+        self.assertIn('got quit', journal)
+        self.assertIn('did not end after quit', journal)
+        self.assertIn('Interrupted', journal)
 
     def test_the_units_signal_only_the_manager_so_it_can_save(self):
         for unit in ('rust-dedicated.service', 'rust-dedicated@.service'):
