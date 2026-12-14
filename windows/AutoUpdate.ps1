@@ -155,10 +155,14 @@ function Start-AfterUpdate([string]$Root) {
     try {
         $pending = Read-UpdatePending $Root
         if ($pending) { Write-UpdatePending $Root $pending.From $pending.Key 'start' $pending.Attempts ([datetime]::UtcNow.Ticks) }
+        $script:StartExitCode = $null
         Start-Game -SkipBackup -Unattended
         return $true
     } catch { Write-UpdateLog $Root "The server did not start: $($_.Exception.Message)"; return $false }
 }
+
+# True when the last start ended because someone closed its window or signed out.
+function Test-StartClosed { return $script:StartExitCode -in $ClosedExitCodes }
 
 # Starts the server as the last step: whether it works or not, nothing is left to resume.
 function Restart-AfterUpdate([string]$Root,[string]$Said) {
@@ -166,7 +170,15 @@ function Restart-AfterUpdate([string]$Root,[string]$Said) {
     Clear-UpdatePending $Root
     if ($started) { Write-UpdateLog $Root $Said }
     elseif (Get-ServerProcess) { Write-UpdateLog $Root 'The server is running but its game ports are not confirmed. Check its window.' }
+    elseif (Test-StartClosed) { Write-UpdateLog $Root 'The server was closed while it was starting. It is left stopped.' }
     else { Write-UpdateLog $Root 'The server is stopped and needs attention.' }
+}
+
+# Closing the new version is not a fault of the release: nothing is rolled back or marked as failed.
+function Skip-ClosedUpdate([string]$Root) {
+    Clear-UpdatePending $Root
+    Write-UpdateLog $Root 'The new version was closed while it was starting. It stays installed and stopped, unchecked. Start it, or use rollback.'
+    Send-Notice $Root 'update-failed'
 }
 
 # The new version did not start. The previous one goes back without copying anything, so free space
@@ -221,7 +233,7 @@ function Invoke-LockedUpdate([string]$Root,$Config,$Need) {
             # Kept when the quit is still on its way, so that the server is started again after it.
             if ($script:QuitTyped) { $script:LateQuit = $running } else { Clear-UpdatePending $Root }
             Resume-AfterRefusedStop $Root $Config
-        } elseif (-not $script:QuitTyped -and $running.ExitCode -in $DeliberateExitCodes) {
+        } elseif ($running.ExitCode -in $ClosedExitCodes -or (-not $script:QuitTyped -and $running.ExitCode -in $DeliberateExitCodes)) {
             Clear-UpdatePending $Root
             Write-UpdateLog $Root 'The server was closed while it was being saved. It is left stopped.'
         } else {
@@ -243,6 +255,7 @@ function Invoke-LockedUpdate([string]$Root,$Config,$Need) {
         Send-Notice $Root 'update-done'
         return
     }
+    if (Test-StartClosed) { Skip-ClosedUpdate $Root; return }
     Undo-Update $Root $Need.Key
 }
 
@@ -274,6 +287,7 @@ function Complete-PendingUpdate([string]$Root) {
         Send-Notice $Root $(if ($switched) { 'update-done' } else { 'update-failed' })
         return
     }
+    if ($switched -and (Test-StartClosed)) { Skip-ClosedUpdate $Root; return }
     if ($switched -and -not (Get-ServerProcess)) { Undo-Update $Root ([string]$pending.Key); return }
     Clear-UpdatePending $Root
     Write-UpdateLog $Root 'The server could not be brought back. It needs attention.'
@@ -296,7 +310,14 @@ function Wait-LateQuit([string]$Root,$Process) {
     $held = Open-ManagerLock $Root 60
     if (-not $held) { Write-UpdateLog $Root 'An unfinished update waits: other maintenance is running.'; return }
     try {
-        if ($ended) { Complete-PendingUpdate $Root }
+        # The typed quit ends with -1. A closed window or a sign-out was the administrator, not the quit.
+        if ($ended -and $Process.ExitCode -in $ClosedExitCodes) {
+            if (Test-Path -LiteralPath (Get-UpdatePendingFile $Root)) {
+                Clear-UpdatePending $Root
+                Write-UpdateLog $Root 'The server was closed before the typed quit took effect. It is left stopped.'
+            }
+        }
+        elseif ($ended) { Complete-PendingUpdate $Root }
         elseif (Test-Path -LiteralPath (Get-UpdatePendingFile $Root)) {
             Clear-UpdatePending $Root
             Write-UpdateLog $Root 'The server is still running. It was left alone.'

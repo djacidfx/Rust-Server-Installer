@@ -86,6 +86,8 @@ function Start-Game([switch]$SkipBackup,[switch]$Unattended) {
     # An earlier watch has to be gone first, so that it can neither take the new one's place nor cancel it.
     Stop-CrashWatch $InstallRoot
     $p = Start-Launch $unverified $SkipBackup.IsPresent
+    # Held from the start, so the exit code can still be read if it ends during startup.
+    try { $null = $p.Handle } catch {}
     if (Test-CrashRestart $c) {
         try {
             Start-ConfirmedWatch $InstallRoot
@@ -95,6 +97,8 @@ function Start-Game([switch]$SkipBackup,[switch]$Unattended) {
     Start-Observer $InstallRoot
     for ($attempt=0; $attempt -lt 180; $attempt++) {
         Start-Sleep -Seconds 5
+        # An automatic update tells a closed window from a failed start by this.
+        if ($p.HasExited) { try { $script:StartExitCode = $p.ExitCode } catch {} }
         Require (-not $p.HasExited) 'Exited during startup. Inspect server.log privately.'
         if (Test-Listening $p) {
             Write-Host "Listening. Try client.connect 127.0.0.1:$($c.GamePort) from Rust on this PC."
@@ -185,6 +189,8 @@ $CrashWindowMinutes = 10
 $CrashDelays = @(10,30,90)
 # 0 and -1: quit (Rust ends itself with -1). Then: window closed, and Windows ending the session.
 $DeliberateExitCodes = @(0,-1,-1073741510,1073807364)
+# Only a person ends it with these: the window closed, or Windows ending the session.
+$ClosedExitCodes = @(-1073741510,1073807364)
 
 function Test-CrashRestart($Config) {
     if ($Config -is [Collections.IDictionary]) { return $Config['CrashRestart'] -eq $true }
