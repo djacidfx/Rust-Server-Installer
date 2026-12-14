@@ -26,18 +26,18 @@ None of this is in the 2.0.0-rc.1 archives. It is covered by automated tests; no
 
 - Oxide/uMod, Carbon, custom maps, copying plugins between frameworks, and a network report.
 - A local server console that only root can use.
-- The world is saved and the game quits on `stop`, shutdown, reboot and `systemctl stop`.
+- `stop`, shutdown, reboot and `systemctl stop` ask the game to save and then quit. If no save is confirmed within 150 seconds, a manual `rustctl stop` leaves the server running; on shutdown or `systemctl stop` the game is signalled and ends without saving. A game that is still starting is then ended without a save.
 - `restore undo` for a restore that was cut off.
 
 ### Fixed since 2.0.0-rc.1
 
-- Ubuntu: a reboot, shutdown or `systemctl stop` no longer ends the game without asking it to save.
+- Ubuntu: a reboot, shutdown or `systemctl stop` now asks a running game to save before it ends. The limits are listed above.
 - Windows: changing the framework carries plugins, settings and data, and `update` and `framework` carry `HarmonyMods` and `HarmonyConfig`.
 - Windows: Carbon's own updater is switched off.
 
 ### Upgrading from 2.0.0-rc.1
 
-Stop every server, then run `upgrade` from the newer package on Windows, or `sudo bash ubuntu-install.sh --upgrade` on Ubuntu. Upgrading turns no optional feature on.
+Stop every server. On Windows, run `upgrade` from the newer package once for each server, because it updates only the server folder it runs on. On Ubuntu, run `sudo bash ubuntu-install.sh --upgrade`. Upgrading turns no optional feature on.
 
 ### Known limitations
 

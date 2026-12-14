@@ -66,7 +66,7 @@ Facepunch [currently lists](https://wiki.facepunch.com/rust/Creating-a-server) 1
 - **Windows: switching or removing a framework leaves plugins behind.** `framework` does not carry plugins, settings or data to the new installation, and its confirmation does not say so. The old copy stays in `previous` only until a later update or switch sets it aside, and `cleanup` then deletes it. Copy `game\oxide` or `game\carbon` (and `game\HarmonyMods` and `game\HarmonyConfig`, if you use them) somewhere safe first. `HarmonyMods` and `HarmonyConfig` are not carried by `update` either.
 - **Windows: Carbon updates itself.** Carbon's own updater is left switched on, so a server start can replace Carbon's files with downloads that no checksum has checked.
 
-All three are fixed for 2.0.0, which is not released yet.
+All three are addressed for 2.0.0, which is not released yet. The [release notes](RELEASE_NOTES.md) give the limits.
 
 ## Modding on Ubuntu and Linux
 
@@ -88,7 +88,7 @@ Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. Wha
 | Server Doctor, support report, uninstall, rename, clone, archive | Yes | Yes |
 | Oxide/uMod, Carbon, custom maps, network report | Already in rc.1 | New |
 | Crash restart with limits | New | Already in rc.1 |
-| Save and quit on shutdown and reboot | Not included | New |
+| Asks the game to save on shutdown and reboot (not guaranteed) | Not included | New |
 | Guided recovery of interrupted work | Wipe, update and rollback | Restore |
 
 The [platform guides](docs/PLATFORMS.md#coming-in-200) say how each works. Remote console (RCON) is not offered; a safe design is planned for consideration in 2.1.0. Other deferred work is listed in the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65), and progress toward 2.0.0 in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66). No dates are promised.

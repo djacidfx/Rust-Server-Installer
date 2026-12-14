@@ -337,7 +337,7 @@ sudo rustctl import /media/you/disk/ID</code></pre>
 <section data-group="Recovery" id="upkeep"><h2>Upgrade the manager, free space, uninstall</h2>
 <h3>Upgrade from a newer download</h3>
 <p>This replaces the management scripts, not the game. To update the game use <a href="#update">update</a>.</p>
-<p><span class="os win">Windows</span> Stop every server. Extract the newer package, run its <b>Setup.bat</b>, choose Manage with your folder name, then <b>upgrade</b> and type the phrase shown. Close other manager windows first. The old scripts are kept.</p>
+<p><span class="os win">Windows</span> Stop every server. Extract the newer package, run its <b>Setup.bat</b>, choose Manage with your folder name, then <b>upgrade</b> and type the phrase shown. It updates only that server folder, so repeat this for each server. Close other manager windows first. The old scripts are kept.</p>
 <p><span class="os ubu">Ubuntu</span> Stop every server. Run this from the newer folder, compare the versions shown and type <code>UPGRADE</code>.</p>
 <pre><code>sudo bash ubuntu-install.sh --upgrade</code></pre>
 <h3>Free up disk space</h3>
@@ -356,7 +356,7 @@ sudo userdel rustserver</code></pre>
 <p><span class="os ubu">Ubuntu</span> SteamCMD and the libraries are ordinary Ubuntu packages and stay.</p></section>
 <section data-group="Coming in 2.0.0" id="coming"><h2>Coming in 2.0.0: what is new</h2>
 <aside class="warning"><strong>Not in 2.0.0-rc.1.</strong> This is built for 2.0.0 and is not released. It has not been qualified on a real system with a release candidate.</aside>
-<p>Everything else in this handbook is about 2.0.0-rc.1. The chapters in this group describe what 2.0.0 adds. A manager installed from rc.1 has none of these commands, and the screenshots do not show them.</p>
+<p>Everything else in this handbook is about 2.0.0-rc.1. The chapters in this group describe what 2.0.0 adds. A manager installed from rc.1 lacks the new commands and behaviour. Some names used here are already in rc.1, such as <code>stop</code>, <code>wipe</code> and <code>rollback</code>, and on Windows <code>map</code> and <code>framework</code>; there they work without these additions. The screenshots do not show them.</p>
 <ul><li><a href="#coming-stop">Saving on shutdown, crash restart and frozen servers</a></li>
 <li><a href="#coming-settings">Settings editor, presets, saved configurations and map rotation</a></li>
 <li><a href="#coming-plugins">Plugin frameworks on Ubuntu, and plugin handling on both</a></li>
@@ -364,15 +364,15 @@ sudo userdel rustserver</code></pre>
 <li><a href="#coming-care">History, automatic updates and notifications</a></li>
 <li><a href="#coming-recovery">Interrupted work, and managing whole servers</a></li></ul>
 <h3>Moving from rc.1</h3>
-<p>Stop every server first. <span class="os win">Windows</span> Open the newer package, choose Manage, then run <b>upgrade</b>. <span class="os ubu">Ubuntu</span> Run this from the newer folder. It also installs the new service files that several of these features need.</p>
+<p>Stop every server first. <span class="os win">Windows</span> Open the newer package, choose Manage, then run <b>upgrade</b>. Windows <b>upgrade</b> updates only the server folder it runs on, so run it once for each server. <span class="os ubu">Ubuntu</span> Run this from the newer folder. It also installs the new service files that several of these features need.</p>
 <pre><code>sudo bash ubuntu-install.sh --upgrade</code></pre>
-<p><span class="os">Windows and Ubuntu</span> Upgrading turns none of the optional features on. It also ends the rc.1 problems listed under <a href="#version">known issues</a>: Ubuntu saves on shutdown, and on Windows framework changes carry plugin files and Carbon's own updater is switched off.</p>
+<p><span class="os">Windows and Ubuntu</span> Upgrading turns none of the optional features on. It also ends the rc.1 problems listed under <a href="#version">known issues</a>: Ubuntu asks the game to save on shutdown, and on Windows framework changes carry plugin files and Carbon's own updater is switched off.</p>
 <h3>Not offered</h3>
 <p><span class="os">Windows and Ubuntu</span> Remote console (RCON) is not part of 2.0.0; a safe design is planned for consideration in 2.1.0. Also left for later: more settings and search in the editor, rechecking a custom map's fingerprint when you switch to it by hand, map caching, and one command that removes every server and the installer. See the <a href="https://github.com/djacidfx/Rust-Server-Installer/issues/65">roadmap issue</a>.</p></section>
 <section data-group="Coming in 2.0.0" id="coming-stop"><h2>Coming in 2.0.0: shutdown, crashes and frozen servers</h2>
 <aside class="warning"><strong>Not in 2.0.0-rc.1.</strong> This is built for 2.0.0 and is not released. It has not been qualified on a real system with a release candidate.</aside>
 <h3><span class="os ubu">Ubuntu</span> Saving on shutdown</h3>
-<p><span class="os ubu">Ubuntu</span> <code>sudo rustctl stop</code> asks the game to save, waits for it to confirm and then has it quit. A reboot, shutdown or <code>systemctl stop</code> asks the same. If no save is confirmed within 150 seconds, a manual <code>rustctl stop</code> leaves the server running, while a shutdown ends the game without one. This needs the new service files from the upgrade.</p>
+<p><span class="os ubu">Ubuntu</span> <code>sudo rustctl stop</code> asks the game to save, waits for it to confirm and then has it quit. A reboot, shutdown or <code>systemctl stop</code> also asks the game to save. Saving is not guaranteed. If no save is confirmed within 150 seconds, a manual <code>rustctl stop</code> leaves the server running, while on a shutdown or <code>systemctl stop</code> the game is signalled and ends without saving. A game that is still starting is then ended without a save. This needs the new service files from the upgrade.</p>
 <h3><span class="os win">Windows</span> Crash restart</h3>
 <p><span class="os win">Windows</span> Choose <b>crash-restart</b> to turn it on. A server that ends unexpectedly is started again, at most three times in ten minutes. It works only while you stay signed in, and not after a manager stop, a typed <code>quit</code>, closing the server window or signing out. You can also allow it to close and restart a frozen server: one that had been answering, then gave no status reply and wrote nothing to its log for about five minutes.</p>
 <h3><span class="os ubu">Ubuntu</span> A server that stops answering</h3>
@@ -391,7 +391,7 @@ sudo userdel rustserver</code></pre>
 <tr><td><code>map save NAME</code>, <code>map use NAME</code>, <code>map random</code></td><td>Saves the current map, switches to a saved one or to a new random seed.</td></tr>
 <tr><td><code>map rotation NAME NAME ...</code></td><td>Each map wipe, by hand or scheduled, moves to the next map. <code>map rotation off</code> stops it.</td></tr>
 </tbody></table></div>
-<p><span class="os">Windows and Ubuntu</span> A rotation changes nothing until a wipe. Before a wipe moves to a custom map, its link is downloaded and compared; if that fails or the file changed, nothing is wiped. The wipe removes saves of the map you leave and of the map you enter, after a checked backup. Presets are starting points, not performance promises. Whether the game accepts game mode, PvE, website and header image has not been confirmed.</p></section>
+<p><span class="os">Windows and Ubuntu</span> A rotation changes nothing until a wipe. Before a wipe moves to a different custom map, its link is downloaded again; if that fails, nothing is wiped. A changed file is detected only when a SHA-256 was recorded for that saved map, as <code>map save NAME LINK</code> does. <code>map save NAME</code> without a link records none, so a changed file is not detected and the wipe goes ahead. The wipe removes saves of the map you leave and of the map you enter, after a checked backup. Presets are starting points, not performance promises. Whether the game accepts game mode, PvE, website and header image has not been confirmed.</p></section>
 <section data-group="Coming in 2.0.0" id="coming-plugins"><h2>Coming in 2.0.0: plugin frameworks and plugins</h2>
 <aside class="warning"><strong>Not in 2.0.0-rc.1.</strong> This is built for 2.0.0 and is not released. It has not been qualified on a real system with a release candidate.</aside>
 <aside class="warning">Plugins are programs with full access to everything the server account can reach. Install only plugins you trust.</aside>
@@ -411,7 +411,7 @@ sudo userdel rustserver</code></pre>
 <tr><td><code>ban ID [REASON]</code>, <code>unban ID</code></td><td>Blocks a player, or lifts the block.</td></tr>
 <tr><td><code>console COMMAND</code></td><td>One console command. Commands that end the server and <code>rcon.</code> commands are refused.</td></tr>
 </tbody></table></div>
-<p><span class="os ubu">Ubuntu</span> The server must be running. The console is local and only root can use it. Results are reported as <b>sent, not confirmed</b>.</p>
+<p><span class="os ubu">Ubuntu</span> The server must be running. The console is local and only root can use it. <b>say</b>, <b>kick</b>, <b>ban</b> and <b>unban</b> are reported as <b>sent, not confirmed</b>.</p>
 <p><span class="os win">Windows</span> The manager types into the server's own window, so do not type there at the same moment. A reply it cannot read back is reported as sent, not confirmed, and the player list may not be readable. A ban is confirmed only when the saved ban list shows it. <b>ban</b> and <b>unban</b> also work while the server is stopped. Remove an owner or moderator role before banning that ID.</p></section>
 <section data-group="Coming in 2.0.0" id="coming-care"><h2>Coming in 2.0.0: history, updates and notices</h2>
 <aside class="warning"><strong>Not in 2.0.0-rc.1.</strong> This is built for 2.0.0 and is not released. It has not been qualified on a real system with a release candidate.</aside>

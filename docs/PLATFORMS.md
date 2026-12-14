@@ -89,10 +89,11 @@ None of this is in 2.0.0-rc.1 or any other download. It is built on `main` and c
 
 Things to know:
 
+- On Ubuntu, saving on shutdown is not guaranteed. A shutdown or `systemctl stop` with no confirmed save within 150 seconds ends the game without saving, and a game still starting is ended without a save. A manual `rustctl stop` with no confirmed save leaves the server running.
 - On Windows the only way into a running server is its own console window. A reply that cannot be read back is reported as `sent, not confirmed`.
 - On Windows, automatic updates, crash restart, history and notices of unexpected stops need you to stay signed in.
 - On Windows, restarting the PC or signing out while an automatic update is still starting the server may leave it stopped, and it is then not started at your next sign-in.
-- Upgrade with `upgrade` (Windows) or `sudo bash ubuntu-install.sh --upgrade` (Ubuntu). No optional feature is turned on by upgrading.
+- Upgrade with `upgrade` (Windows, once for each server, because it updates only the folder it runs on) or `sudo bash ubuntu-install.sh --upgrade` (Ubuntu). No optional feature is turned on by upgrading.
 - Deferred work, including RCON for consideration in 2.1.0, is listed in the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65).
 
 Details: [Windows guide](../windows/README.md) and [Ubuntu guide](../ubuntu/README.md).

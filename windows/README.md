@@ -2,7 +2,7 @@
 
 > **This guide describes what is coming in 2.0.0, which is not released.** The published 2.0.0-rc.1 download does not have players, announcements, kick, ban and the console, history, automatic updates, notifications, crash restart, the `config` settings editor, presets and map rotation, plugin management and plugins in backups, `doctor`, `uninstall` and other server care, or the guided recovery of an interrupted wipe or update. For rc.1 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
 
-Free software, release candidate. Start on a test PC. Windows 11 Pro x64 has been tested with a real Rust server using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
+Free software, release candidate. Start on a test PC. 2.0.0-rc.1 was tested on Windows 11 Pro x64 with a real Rust server, using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
 
 ## Menu and screens
 
@@ -115,7 +115,7 @@ Presets are starting points, not performance promises. Under 12 GiB of memory, s
 | `map rotation NAME NAME ...` | Each wipe of the map, by hand or scheduled, then moves to the next one and round again. `map rotation off` stops this. |
 | `map forget NAME` | Removes a saved name. World saves and backups stay. |
 
-A rotation changes nothing until a wipe, and a blueprint-only wipe keeps the map. The wipe removes saves of the map you leave and of the map you enter, after a verified backup, so the next map starts fresh. A custom map in the rotation is downloaded and compared first; if the link fails or the file changed, nothing is wiped. A custom map file named `proceduralmap` is refused, because its saves could not be told from procedural worlds. An approved wipe schedule follows the rotation. Changing the map any other way means setting up the schedule again.
+A rotation changes nothing until a wipe, and a blueprint-only wipe keeps the map. The wipe removes saves of the map you leave and of the map you enter, after a verified backup, so the next map starts fresh. Before a wipe moves to a different custom map in the rotation, its link is downloaded again; if that fails, nothing is wiped. A changed file is detected only when a SHA-256 was recorded for that saved map, as `map save NAME LINK` does. `map save NAME` without a link records none, so a changed file is not detected and the wipe goes ahead. A custom map file named `proceduralmap` is refused, because its saves could not be told from procedural worlds. An approved wipe schedule follows the rotation. Changing the map any other way means setting up the schedule again.
 
 The password for the remote console is not part of any of this and is never stored with settings.
 
@@ -165,7 +165,7 @@ Choose `config` to keep the newest 3 to 999 backups, or 0 to keep all (the defau
 
 ## Upgrading the management scripts
 
-Launchers and scheduled tasks run the copy kept in the server folder. After downloading a newer package, open it, choose Manage and run `upgrade` with the server stopped. Until then the newer package refuses to start or change that server. The old scripts are kept beside the new ones.
+Launchers and scheduled tasks run the copy kept in the server folder. After downloading a newer package, open it, choose Manage and run `upgrade` with the server stopped. It updates only the server folder it runs on, so run it once for each server. Until then the newer package refuses to start or change that server. The old scripts are kept beside the new ones.
 
 ## Windows firewall question
 
