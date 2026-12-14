@@ -71,6 +71,7 @@ SOCKET = RUN / 'rust-dedicated' / 'console.sock'
 # Who may use the console socket, and how long a stop waits for the save.
 CONSOLE_USERS = (0,)
 SAVE_WAIT = 150
+QUIT_WAIT = 60  # How long a stopping game may take to end after quit before it is signalled.
 # Actions that talk to the running game.
 MODERATION = ('console', 'players', 'kick', 'ban', 'unban', 'say')
 SETTINGS = CONFIG / 'settings.json'
@@ -1345,7 +1346,9 @@ def serve(c, lock):
             apply_retention(c['identity'], newest, clean)
     # Only the game, not this manager, loads a framework's library.
     os.environ.update(extra)
-    status = supervise(args, lock, secret, cfg.parent.parent)
+    # A shutdown that saved and ended cleanly counts as a clean run, as rustctl stop does.
+    status = supervise(args, lock, secret, cfg.parent.parent,
+                       lambda: unclean_marker().unlink(missing_ok=True))
     if status:
         sys.exit(status)
 
@@ -4323,6 +4326,8 @@ class Supervisor:
         self.partial, self.open = b'', True
         self.client, self.request = None, None
         self.saved_at, self.quit_at, self.stop_signal = None, None, None
+        self.child, self.started, self.closing, self.closed_cleanly = None, False, False, False
+        self.interrupted = False
         self.hide_until, self.in_reply = 0, False
 
     def output(self, data):
@@ -4390,6 +4395,8 @@ class Supervisor:
         if not self.reply_to_us(line):
             self.journal(line)
         request = self.request
+        if line == 'Server startup complete':
+            self.started = True
         if line == 'Saving complete':
             self.saved_at = time.monotonic()
             if request and request['stop']:
@@ -4401,6 +4408,33 @@ class Supervisor:
 
     def send(self, command):
         os.write(self.master, (command + '\r').encode())
+
+    def stop_request(self):
+        return dict(lines=[], size=0, quiet=None, start=time.monotonic(), want=None, stop=True, reported=False,
+                    before=world_saves(self.world))
+
+    def interrupt(self):
+        """Pass a stop on to the game as a signal. It ends without saving."""
+        if self.child:
+            self.child.send_signal(signal.SIGINT)
+
+    def close_down(self):
+        """systemd wants the service stopped, for example at shutdown: save, then quit, as rustctl stop does."""
+        self.closing = True
+        if self.quit_at is not None:
+            return
+        if self.client:
+            self.answer(self.client, ok=False, error='The server is being stopped.')
+        if not self.started:
+            print('The game has not finished starting, so it is ended without a save.', flush=True)
+            self.interrupt()  # Nothing to save yet, and the game does not read commands.
+            return
+        try:
+            self.request = self.stop_request()
+            self.send('server.save')
+        except OSError:
+            self.request = None
+            self.interrupt()
 
     def read_game(self):
         try:
@@ -4426,6 +4460,7 @@ class Supervisor:
                 block = client.recv(4096)
                 require(block and len(data) + len(block) <= 4096, 'Incomplete request.')
                 data += block
+            require(not self.closing, 'The server is being stopped.')
             asked = json.loads(data)
             # Someone who stopped waiting while this was queued was told it did not happen.
             if io_select.select([client], [], [], 0)[0] and not client.recv(1, socket.MSG_PEEK):
@@ -4434,8 +4469,7 @@ class Supervisor:
             request = dict(lines=[], size=0, quiet=None, start=time.monotonic(), want=None, stop=False,
                            reported=False, before={})
             if asked.get('stop') is True:
-                request['stop'] = True
-                request['before'] = world_saves(self.world)
+                request = self.stop_request()
                 self.client, self.request = client, request
                 self.send('server.save')
             else:
@@ -4471,6 +4505,12 @@ class Supervisor:
 
     def progress(self):
         request, now = self.request, time.monotonic()
+        # With KillMode=mixed only this manager can end a game that hangs after quit.
+        if (self.stop_signal is not None and self.quit_at is not None and not self.interrupted
+                and now - max(self.quit_at, self.stop_signal) > QUIT_WAIT):
+            print('The game did not end after quit. Signalling it.', flush=True)
+            self.interrupted = True
+            self.interrupt()
         if not request:
             return
         if request['stop']:
@@ -4480,9 +4520,17 @@ class Supervisor:
                                            for name, now_is in world_saves(self.world).items()):
                 self.send('quit')
                 self.quit_at = now
-                self.answer(self.client, ok=True)
+                if self.client:
+                    self.answer(self.client, ok=True)
+                else:
+                    self.request, self.closed_cleanly = None, True
             elif now - request['start'] > SAVE_WAIT:
-                self.answer(self.client, ok=False, error='The game did not confirm the save.')
+                if self.client:
+                    self.answer(self.client, ok=False, error='The game did not confirm the save.')
+                else:
+                    print('The game did not confirm the save. Stopping it anyway.', flush=True)
+                    self.request = None
+                    self.interrupt()
             return
         text = '\n'.join(request['lines'])
         if request['want']:
@@ -4509,6 +4557,7 @@ class Supervisor:
         return 128 + ended_by
 
     def run(self, child):
+        self.child = child
         while True:
             returncode = child.poll()
             if returncode is not None:
@@ -4519,10 +4568,12 @@ class Supervisor:
                 if self.client:
                     self.answer(self.client, ok=False, error='The game ended.')
                 return self.exit_status(returncode)
+            if self.stop_signal is not None and not self.closing:
+                self.close_down()
             watched = [self.master] if self.open else []
             if self.client:
                 watched.append(self.client)
-            elif self.listener:
+            elif self.listener and not self.request:
                 watched.append(self.listener)
             ready_to_read = io_select.select(watched, [], [], 0.2)[0]
             try:
@@ -4530,7 +4581,7 @@ class Supervisor:
                     self.read_game()
                 if self.client and self.client in ready_to_read:
                     self.client_left()
-                elif self.listener in ready_to_read and not self.client:
+                elif self.listener in ready_to_read and not self.client and not self.request:
                     self.accept()
                 self.progress()
             except OSError as error:
@@ -4558,7 +4609,7 @@ def console_listener():
     return listener
 
 
-def supervise(args, lock, secret=None, world=None):
+def supervise(args, lock, secret=None, world=None, saved_and_closed=None):
     """Run the game on a terminal of its own until it ends. Returns the exit status for systemd."""
     master, slave = os.openpty()
     fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack('HHHH', 50, 250, 0, 0))
@@ -4577,10 +4628,8 @@ def supervise(args, lock, secret=None, world=None):
     child = None
 
     def stopping(number, _):
+        # The unit signals only this supervisor, which saves and quits the game itself.
         supervisor.stop_signal = time.monotonic()
-        # systemd signals the game itself. Started any other way, it has to be passed on.
-        if child and os.getppid() != 1:
-            child.send_signal(signal.SIGINT)
 
     previous = {number: signal.signal(number, stopping) for number in (signal.SIGINT, signal.SIGTERM)}
     try:
@@ -4589,7 +4638,10 @@ def supervise(args, lock, secret=None, world=None):
                                  pass_fds=(lock.fileno(),) if lock else (), preexec_fn=in_game)
         os.close(slave)
         os.set_blocking(master, False)
-        return supervisor.run(child)
+        status = supervisor.run(child)
+        if status == 0 and supervisor.closed_cleanly and saved_and_closed:
+            saved_and_closed()
+        return status
     finally:
         for number, handler in previous.items():
             signal.signal(number, handler)
