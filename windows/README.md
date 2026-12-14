@@ -2,16 +2,31 @@
 
 Free development preview. Start on a test PC. Windows 11 Pro x64 has been tested with a real Rust server using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
 
-**Menu and screens.** The manager menu is grouped and shows a short status summary read from the server folder. Type `?` before a number for help on that item. Set `WILDCAT_PLAIN=1` to remove the artwork, rules and colors, or `NO_COLOR=1` to remove only the colors.
+## Menu and screens
+
+The manager opens with a dashboard read from your server folder: state (Stopped, Starting or Ready), players, uptime, framework, installed build, last update check, world, ports, CPU and memory, free disk, last backup, next wipe and any warnings. Players come from the server's own query port, so no password is involved. Anything that cannot be read says `unknown` or `unavailable`.
+
+The menu is grouped into SERVER, ADMIN, MAINTENANCE and INFORMATION. It starts in a beginner view; `a` shows every entry and `b` returns. Numbers are the same in both views, so a hidden entry still works if you type its number. Type `?` before a number for help on one entry, `?` alone for all, or `/word` to search.
+
+`appearance` chooses, for your Windows account:
+
+| Setting | Choices |
+|---|---|
+| Display mode | `auto` (default), `enhanced` (line borders and the full palette), `classic` (plain characters and console colors), `plain` (no artwork, rules or colors) |
+| Menu view | `beginner` or `all` |
+| Arrow-key menu | `off` (default) or `on`: arrows move, Enter selects, Esc leaves, typing a number still works |
+| Humour on long waits | `on` or `off` |
+
+Redirected output and `WILDCAT_PLAIN=1` are always plain. `NO_COLOR=1` removes colors only.
 
 ## Set up a local server
 
 1. Before extracting, right-click the downloaded ZIP, choose Properties, tick **Unblock** if it is shown and select OK. Extract the whole Windows ZIP into a folder only you control. Double-click the **included** Setup.bat. The original standalone 2023 download is different. Never run the wizard as administrator. A new Windows PC refuses scripts until a policy is chosen. When nobody has chosen one, Setup.bat and the management launchers allow these local scripts for their own window only (`RemoteSigned`); no setting is saved. A policy set by you or your administrator is left in charge. If it blocks scripts, ask your administrator. Do not disable protections.
    Scheduled tasks record the same choice when you create them. If you later choose a policy of your own, remove and create the tasks again. A task refuses to run if you have since chosen Restricted or AllSigned.
 2. Choose Install and press Enter to use WildCatRustServer under your private LocalAppData folder. A different name creates a separate installation. Never share a folder or set of ports. Existing managed folders open management. Keep partial or legacy directories intact.
-3. Press Enter for Quick Start. Give your server a short name and description. Leave owner blank or supply your own Steam64 ID. An owner has full control. For LAN play choose Advanced, select network play only on a protected network, and leave the stable build selected. Staging is experimental. World size and player limits increase memory use.
+3. Press Enter for Quick Start. World size and player limit are suggested from your memory: 3000 and 25 below 12 GiB, otherwise 3500 and 50. They are a starting point, not a guarantee. Give your server a short name and description. Leave owner blank or supply your own Steam64 ID. An owner has full control. For LAN play choose Advanced, select network play only on a protected network, and leave the stable build selected. Staging is experimental. World size and player limits increase memory use.
 4. Review settings. Optional backups before each launch accumulate on disk. You can start immediately or later. SteamCMD goes into your private folder. Only the verified Microsoft runtime setup requests elevation if required. Check the displayed publisher. It then shows Microsoft's license terms in its own window, which may be behind the setup window. If cancelled, retry from a normal PowerShell window. If Windows asks for a restart, restart at a convenient time before continuing.
-5. Expect a large download. The installer checks Steam's result and the executable header. It never opens firewall ports. The first launch may take minutes. Confirm joining separately. On the same PC press F1 in Rust and enter `client.connect 127.0.0.1:28015`. Substitute your game port. Steam query may listen on all interfaces. RCON is unavailable. Do not open administrative ports.
+5. Setup shows five numbered stages. If it stops part way (network loss, a closed window), run it again with the same folder name and confirm the RESUME phrase; it reuses your answers and checks what was already downloaded. Expect a large download. The installer checks Steam's result and the executable header. It never opens firewall ports. The first launch may take minutes. Confirm joining separately. On the same PC press F1 in Rust and enter `client.connect 127.0.0.1:28015`. Substitute your game port. Steam query may listen on all interfaces. RCON is unavailable. Do not open administrative ports.
 6. Successful interactive setup offers voluntary support. Enter skips this. No features require payment.
 
 ## Daily management
@@ -20,14 +35,14 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 
 | Action | What to expect |
 |---|---|
-| start, status, logs | Start checks the server's actual executable and UDP listeners. Logs follows recent output until Ctrl+C. If startup times out, check status before retrying. |
+| start, status, logs | Start checks the server's actual executable and UDP listeners. From the menu, logs shows the last 100 lines, optionally filtered by a word. Run `./Manage-RustServer.ps1 logs` to follow the log until Ctrl+C. The last five earlier logs are kept as `server-DATE-TIME.log`. If startup times out, check status before retrying. |
 | stop, restart | The server has its own window, titled with the path of RustDedicated.exe. In that window enter `server.save`, wait for `Saving complete`, then enter `quit`. Enter `quit` within 30 seconds of the save. Management reports success only when the log records a new save after your request and the world file was rewritten no more than 30 seconds before exit. An automatic save can satisfy this, even if something else then ended the server. It waits five minutes and never forces termination. |
 | confirm | Use after a crash, a closed console window, a restart of Windows or a failed stop. Check the world first. Until you confirm, wipes, updates and rollback are blocked and start asks for confirmation, so sign-in startup does not relaunch. Backup and restore stay available. |
 | edit | Stop first. Review the name, description, player limit and bind address. APPLY retains a copy of the previous settings. |
 | admins, admin, remove | Review roles. While stopped, add a limited moderator with `./Manage-RustServer.ps1 admin -Role moderatorid -SteamId YOUR_STEAM64_ID`. Use ownerid only for trusted operators. Removing a role requires confirmation and backup. |
 | backup, snapshots, verify | A stopped server can create a SHA-256 verified identity snapshot. Copy the timestamp from snapshots. Check with `./Manage-RustServer.ps1 verify -Snapshot TIMESTAMP`. Backups include private files. |
 | restore | While stopped, select a timestamp. This verifies the snapshot, makes a safety copy, asks for confirmation, then replaces the whole identity including permissions in users.cfg. Global setup settings are separate. |
-| check, update, rollback | Compare Steam build IDs. Stop first for changes. Update also repairs by staging a new validated vanilla server. Keep space for several full copies. Rollback restores the previous version **and its saves**. Start manually and confirm the world before inviting players. |
+| check, update, rollback | Compare Steam build IDs. Stop first for changes. Update also repairs by staging a new validated vanilla server. Update needs 20 GiB free and keeps older copies of the game; `cleanup` lists them with their size and deletes them after a typed confirmation, keeping the rollback copy and your backups. Rollback restores the previous version **and its saves**. Start manually and confirm the world before inviting players. |
 | wipe | Choose map, blueprints or both. Review every file. Map resets the world save, retaining terrain and other player databases. Learned items are separate. The tool requires the exact phrase and a verified safety backup. |
 | schedule, startup | Optional per-user Task Scheduler tasks run a daily offline backup at 04:00 or start the server on sign-in. They run only while signed in. A running server blocks offline backup. Choose the option again to remove the matching task. Review Last Run Result in Task Scheduler. Keep the trusted script folder at the same path. |
 
@@ -65,11 +80,15 @@ The first time the server runs, Windows may ask whether to let rustdedicated thr
 
 Keep settings, private credentials, backups and logs off public sites. Back up the entire private folder separately. Nothing is deleted automatically unless you turn on backup retention; restore and update safety copies then count toward the number kept. Do not edit `server.cfg`: it must keep only the line setup generated, or every management action stops until you remove the addition. If a directory switch is interrupted, leave the server stopped. If game is missing, have an administrator verify previous/game against previous/manifest.json before moving it back. For interrupted restore or wipe, preserve the previous subfolder in the operation directory and verify the safety backup before recovery. Never delete original data on a failed install.
 
-For a failed download, check internet and free space, preserve the partial folder and choose another fresh name. Archive changes require a maintainer to review the official distribution and refresh its pin. The Microsoft installer is checked against a pinned digest and Windows Authenticode. Valve's bootstrap ZIP has a reviewed digest and a single fixed output. Neither is bundled.
+For a download that fails during first setup, check internet and free space, then run setup again with the same folder name to resume. If setup refuses to resume, keep the folder and choose a new name. Archive changes require a maintainer to review the official distribution and refresh its pin. The Microsoft installer is checked against a pinned digest and Windows Authenticode. Valve's bootstrap ZIP has a reviewed digest and a single fixed output. Neither is bundled.
 
 ## Qualification still needed
 
 From the source checkout run tests/windows.ps1 in both PowerShell versions. The tests use temporary files and simulated server operations. In an isolated standard-user Windows session confirm paths with spaces, restricted folders, Unicode, a second user's access denial, UAC cancellation, actual Steam installation, real server lifecycle and console save, local join, persistence after restore, update and rollback, scheduled execution and interrupted recovery. Keep firewall changes off the qualification PC unless authorized.
+
+## Uninstall
+
+There is no uninstall command. To remove one server: stop it; turn off its scheduled tasks with `startup`, `schedule` and `wipes`; copy the backups you want to keep elsewhere (`export`); then delete that server's folder under LocalAppData. Deleting the folder removes its world, roles, settings and backups. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
 
 [WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)
 

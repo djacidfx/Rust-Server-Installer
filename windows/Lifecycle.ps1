@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 function Get-ServerProcess {
     $matchesHere = @(Get-CimInstance Win32_Process -Filter "Name='RustDedicated.exe'" | Where-Object {
         Require (-not [string]::IsNullOrEmpty($_.ExecutablePath)) 'Cannot verify a running server. Check Task Manager.'
@@ -41,6 +43,17 @@ function Wait-ServerProcess {
     throw 'Exited during startup. Inspect server.log privately.'
 }
 
+# The game overwrites its log at each start, so the last few are kept under a dated name.
+function Backup-ServerLog([string]$Path,[int]$Keep = 5) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return }
+    Assert-Private $Path
+    $folder = Split-Path $Path
+    [IO.File]::Copy($Path,(Join-Path $folder ('server-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '.log')),$false)
+    $old = @(Get-ChildItem -LiteralPath $folder -File | Where-Object Name -CMatch '\Aserver-[0-9]{8}-[0-9]{6}-[0-9]{3}\.log\z' |
+        Sort-Object Name -Descending | Select-Object -Skip $Keep)
+    foreach ($file in $old) { Remove-Item -LiteralPath $file.FullName -Force }
+}
+
 function Start-Game {
     Require ($null -eq (Get-ServerProcess)) 'Already running.'
     $marker = Get-SessionMarker $InstallRoot
@@ -55,6 +68,7 @@ function Start-Game {
         $keep = if ($c.PSObject.Properties['BackupKeep']) { $c.BackupKeep } else { 0 }
         if ($keep -and -not $unverified) { Remove-OldSnapshots (Join-Path $InstallRoot 'backups') $keep }
     }
+    Backup-ServerLog $logFile
     $line = Get-LaunchLine $c $logFile
     Start-ServerWindow $line
     Set-Content -LiteralPath $marker -Value "$($c.Identity) $([datetime]::UtcNow.ToString('o'))" -Encoding ASCII

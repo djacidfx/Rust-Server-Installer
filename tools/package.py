@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 """Build a deterministic preview ZIP from explicit source commits."""
 import hashlib
 import posixpath

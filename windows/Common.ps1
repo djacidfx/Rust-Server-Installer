@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
 function Require([bool]$Condition,[string]$Message) {
     if (-not $Condition) { throw $Message }
 }
@@ -337,6 +339,25 @@ function Get-Installations([string]$Base) {
     }
 }
 
+# Starting values from the memory Windows reports. A starting point, not a guarantee of performance.
+function Get-RecommendedSettings([long]$MemoryBytes) {
+    if ($MemoryBytes -lt 12GB) { return [pscustomobject]@{WorldSize='3000'; MaxPlayers='25'} }
+    return [pscustomobject]@{WorldSize='3500'; MaxPlayers='50'}
+}
+
+# A first setup that stopped part way can be finished when no world or settings exist yet.
+function Get-PendingSetup([string]$Root) {
+    $file = Join-Path $Root 'reservation.json'
+    if ((Test-Path -LiteralPath (Join-Path $Root 'server-config.json')) -or -not (Test-Path -LiteralPath $file) -or
+        (Test-Path -LiteralPath (Join-Path $Root 'game/server'))) { return }
+    Assert-Private $file
+    $data = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
+    if (-not $data.PSObject.Properties['Settings']) { return }
+    Assert-Settings $data.Settings
+    Require ($data.Settings.InstallRoot -eq $Root) 'The unfinished setup belongs to another folder.'
+    return [pscustomobject]@{Config=$data.Settings; Owner=[string]$data.Owner}
+}
+
 function Assert-Isolated($Config,[object[]]$Installations) {
     $mine = @([int]$Config.GamePort,[int]$Config.QueryPort,[int]$Config.RconPort)
     foreach ($other in $Installations) {
@@ -440,7 +461,7 @@ function Show-TaskPolicyNotice {
 }
 
 # Raise this whenever the management scripts change, so an older package cannot replace a newer copy.
-$ManagementRevision = 5
+$ManagementRevision = 6
 
 function Get-ManifestEntries($Node,[string]$Prefix) {
     # get_Keys, because a file named Keys would otherwise answer for the property.

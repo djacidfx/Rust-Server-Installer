@@ -1,5 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
+. "$PSScriptRoot/Theme.ps1"
 function Invoke-Steam([string]$Program,[string[]]$Arguments,[string]$Log) {
-    $report = Start-DownloadReport
+    # The waiting indicator is optional; a console that cannot run it must not stop the download.
+    $report = $null
+    try { $report = Start-DownloadReport } catch { Write-Host 'Downloading without a waiting indicator.' }
     try {
         & $Program @Arguments | Out-File -LiteralPath $Log
         return $LASTEXITCODE
@@ -16,6 +21,7 @@ function Install-Game([string]$InstallRoot,[string]$gameDir,$Config) {
     if ($Config.Branch -eq 'staging') { $steamArgs += @('-beta','staging') }
     $steamArgs += @('validate','+quit')
     Write-Host 'Installing Rust Dedicated Server; this can take considerable time.'
+    Show-Quip -Download
     $installLog = Join-Path $InstallRoot 'install.log'
     Push-Location -LiteralPath $steamDir
     try {
@@ -37,6 +43,30 @@ function Install-Game([string]$InstallRoot,[string]$gameDir,$Config) {
     Require (-not (Test-Path -LiteralPath (Join-Path $gameDir 'server'))) 'Unexpected existing data.'
 }
 
+function Assert-UpdateSpace([string]$Root) {
+    $free = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Root)).AvailableFreeSpace
+    Require ($free -ge 20GB) "Free at least 20 GiB before updating ($([Math]::Floor($free/1GB)) GiB free). The cleanup action deletes old version copies."
+}
+
+# Deletes only the set-aside copies that updates leave behind. Saves, backups and the rollback copy stay.
+function Remove-OldVersionCopies([string]$Root,[string]$Identity) {
+    Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+    $copies = @(Get-OldVersionCopies $Root)
+    if (-not $copies.Count) { Write-Host 'No old version copies to delete.'; return }
+    foreach ($copy in $copies) {
+        Assert-Private $copy.FullName
+        # A link inside a copy could lead the deletion elsewhere.
+        $links = @(Get-ChildItem -LiteralPath $copy.FullName -Recurse -Force -Attributes ReparsePoint)
+        Require (-not $links.Count) "A link was found in $($copy.FullName). Nothing was deleted."
+        $size = (Get-ChildItem -LiteralPath $copy.FullName -Recurse -Force -File | Measure-Object Length -Sum).Sum
+        Write-Host ('{0,6:0.0} GiB  {1}' -f ($size/1GB),$copy.FullName)
+    }
+    Write-Danger 'These older copies of the game and their saves are removed for good. previous (rollback) and backups stay.'
+    Require ((Read-Host "Type DELETE COPIES $Identity") -ceq "DELETE COPIES $Identity") 'Cancelled.'
+    foreach ($copy in $copies) { Remove-Item -LiteralPath $copy.FullName -Recurse -Force }
+    Write-Good "Deleted $($copies.Count) old version copies."
+}
+
 function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][string]$Mode,[string]$Framework) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     Assert-CleanStop $Root
@@ -47,6 +77,7 @@ function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][st
     $target = Join-Path $data $identity
     Assert-Private $target
     Require (@(Get-ChildItem -Force -LiteralPath $data).Count -eq 1) 'Only one managed identity is supported.'
+    if ($Mode -eq 'UPDATE') { Assert-UpdateSpace $Root }
     $release = $null
     $current = 'none'
     if ($Mode -eq 'UPDATE') {
