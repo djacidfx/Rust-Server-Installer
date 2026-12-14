@@ -43,7 +43,7 @@ Run `sudo rustctl` to open the menu. Enter returns to the shell. Reopening setup
 | Retention | `sudo rustctl retention`. Off by default. See **Snapshot retention**. |
 | Copy elsewhere | Stop first. `sudo rustctl export ID /media/you/disk` and `sudo rustctl import /media/you/disk/ID`. See **Export and import**. |
 | Rollback | Stop first. `sudo rustctl rollback` verifies the previous local installation and backs up current data. This returns saves, the framework, plugins and plugin data to the earlier state too. Steam does not provide arbitrary historical versions here. |
-| Restore | Stop first. `sudo rustctl restore ID` verifies the backup, takes a safety snapshot, asks for confirmation and atomically swaps the identity folder. This replaces the saves, player data, admin roles and server.cfg **within that identity**. Server name, map settings and ports are kept in /etc/rust-dedicated and do not change. A backup that holds plugin files asks whether to restore those too; the ones replaced are kept in the .restore-* folder. |
+| Restore | Stop first. `sudo rustctl restore ID` verifies the backup, takes a safety snapshot, asks for confirmation and atomically swaps the identity folder. This replaces the saves, player data, admin roles and server.cfg **within that identity**. Server name, map settings and ports are kept in /etc/rust-dedicated and do not change. A backup that holds plugin files asks whether to restore those too; the ones replaced are kept in the .restore-* folder. If the backup was made with the other plugin framework, the installed framework's plugins and data are left as they are. |
 | Cleanup | Stop first. Every update and rollback keeps an earlier copy of the installation. `sudo rustctl cleanup` lists the `.retained-*` copies with their sizes and, after you type `CLEANUP IDENTITY`, deletes them permanently, together with `.version-*` folders left by an unfinished update. `previous`, which rollback uses, and your backups are kept; nothing is deleted if `previous` is missing. |
 | Wipe | Stop first. `sudo rustctl wipe map` resets entities for the configured procedural map, keeping the same terrain. Use blueprints for learned items or both for both categories. Inspect exact files before typing the phrase. Other player databases are retained. |
 
@@ -95,7 +95,7 @@ Put a plugin's `.cs` file in /opt/rustserver/game/oxide/plugins or /opt/rustserv
 | `sudo rustctl plugins enable NAME` | Moves it back. |
 | `sudo rustctl plugins migrate` | After switching framework, copies plugins, settings, data and language files from the other framework's folder. Existing files are not overwritten. Not every plugin or data file works with both, and permissions may not carry over. |
 
-Backups, export, archive and copies include the oxide and carbon plugins, settings and data, and Harmony mod folders, and say so. Framework program files, logs and Oxide extensions (`Oxide.Ext.*.dll`) are not included. A backup is refused if these folders contain links.
+Backups, export, archive and copies include the oxide and carbon plugins, settings and data, and Harmony mod folders, and say so. Oxide extensions you added (`Oxide.Ext.*.dll`) are included; while another framework or none is installed they are kept in the game's kept-extensions folder and return with Oxide. Framework program files and logs are not included. Links, special files and files the server account cannot read are not followed: they are left out with a warning, so check the output. Update and rollback still refuse a game folder that holds links.
 
 ### Custom maps
 

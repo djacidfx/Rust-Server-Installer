@@ -2501,11 +2501,140 @@ class Mods(ServerTree):
         self.assertEqual((r.GAME / 'oxide/data/Kit.json').read_text(), 'data of Kit')
 
     def test_a_framework_added_by_hand_is_left_alone(self):
-        (r.GAME / 'oxide').mkdir()
-        with self.assertRaisesRegex(ValueError, 'by hand'):
-            r.update(self.c, switch='oxide')
-        self.assertEqual(r.framework_environment(), {})
-        self.assertEqual(r.framework_label(), 'added by hand, not managed')
+        marker = r.GAME / r.FRAMEWORKS['oxide']['marker']
+        for earlier_release in (False, True):
+            if earlier_release:
+                (r.GAME / r.FRAMEWORK_RECORD).unlink()
+                marker.unlink()
+                (r.GAME / 'oxide').mkdir()
+            else:
+                marker.parent.mkdir(parents=True)
+                marker.write_text('by hand')
+            with self.answer('OXIDE second'), self.assertRaisesRegex(ValueError, 'by hand'):
+                r.update(self.c, switch='oxide')
+            self.assertEqual(r.framework_environment(), {})
+            self.assertEqual(r.framework_label(), 'added by hand, not managed')
+
+    def test_a_server_from_an_earlier_release_can_restore_plugins_and_still_be_managed(self):
+        self.switch('oxide')
+        self.plugin('oxide')
+        name = r.backup('second')
+        r.select('default')
+        (self.usb / 'x').mkdir()
+        r.select('second')
+        with self.answer('EXPORT second'):
+            r.export_snapshot('second', name, str(self.usb / 'x'))
+        # The same world on a server installed by an earlier release, which kept no record.
+        shutil.rmtree(r.GAME)
+        shutil.rmtree(r.BACKUPS)
+        (r.HOME / 'configured').unlink()
+        r.download(self.c)
+        self.assertEqual(json.loads((r.GAME / r.FRAMEWORK_RECORD).read_text()), dict(name='none'))
+        (r.GAME / r.FRAMEWORK_RECORD).unlink()
+        with self.answer('IMPORT second'):
+            r.import_snapshot('second', str(self.usb / 'x' / name), (os.getuid(), os.getgid()))
+        with self.answer('y', 'RESTORE second'):
+            r.restore('second', name)
+        shown = self.output.getvalue()
+        self.assertIn('full access', shown[shown.rindex('This backup also holds') - 400:])
+        self.assertIn('framework oxide', shown)
+        self.assertEqual(r.installed_framework(), 'none')
+        with self.answer('UPDATE second'):
+            r.update(self.c)
+        self.switch('oxide')
+        self.assertEqual((r.GAME / 'oxide/data/Kit.json').read_text(), 'data of Kit')
+
+    def test_extensions_survive_switching_backups_and_copies(self):
+        self.switch('oxide')
+        self.plugin('oxide')
+        extension = f'{r.MANAGED}/Oxide.Ext.Mine.dll'
+        (r.GAME / extension).write_text('mine')
+        self.switch('carbon')
+        self.assertFalse((r.GAME / extension).exists())
+        self.assertEqual((r.GAME / 'kept-extensions/Oxide.Ext.Mine.dll').read_text(), 'mine')
+        kept = r.backup('second')
+        self.assertEqual((r.BACKUPS / kept / 'plugins.d/kept-extensions/Oxide.Ext.Mine.dll').read_text(), 'mine')
+        self.switch('oxide')
+        self.assertEqual((r.GAME / extension).read_text(), 'mine')
+        self.assertFalse((r.GAME / 'kept-extensions').exists())
+        r.time.sleep(1.01)
+        live = r.backup('second')
+        self.assertEqual((r.BACKUPS / live / 'plugins.d/kept-extensions/Oxide.Ext.Mine.dll').read_text(), 'mine')
+        # Restoring on Oxide puts it back among Oxide's files, and takes away one added since.
+        (r.GAME / extension).write_text('changed')
+        (r.GAME / r.MANAGED / 'Oxide.Ext.Later.dll').write_text('later')
+        with self.answer('y', 'RESTORE second'):
+            r.restore('second', live)
+        self.assertEqual((r.GAME / extension).read_text(), 'mine')
+        self.assertFalse((r.GAME / r.MANAGED / 'Oxide.Ext.Later.dll').exists())
+        self.assertFalse((r.GAME / 'kept-extensions').exists())
+        r.select('second')
+        with self.answer('n', '', 'y', 'CLONE third'):
+            r.clone('third')
+        self.assertEqual((r.layout('third')['GAME'] / extension).read_text(), 'mine')
+        r.select('second')
+        with self.answer('UNINSTALL second', ''):
+            r.uninstall()
+        [kept_folder] = r.KEPT.iterdir()
+        self.assertEqual((kept_folder / 'addons/managed-extensions/Oxide.Ext.Mine.dll').read_text(), 'mine')
+
+    def test_a_backup_from_the_other_framework_does_not_empty_this_one(self):
+        self.switch('oxide')
+        self.plugin('oxide')
+        oxide = r.backup('second')
+        self.assertEqual(r.verify_plugins(r.BACKUPS / oxide)['framework'], 'oxide')
+        self.switch('carbon')
+        self.plugin('carbon', 'Newer')
+        (r.GAME / 'oxide/data/Kit.json').write_text('changed')
+        with self.answer('y', 'RESTORE second'):
+            r.restore('second', oxide)
+        self.assertEqual((r.GAME / 'carbon/plugins/Newer.cs').read_text(), 'code of Newer')
+        self.assertEqual((r.GAME / 'oxide/data/Kit.json').read_text(), 'data of Kit')
+        self.assertIn('made with Oxide/uMod, but Carbon is installed', self.output.getvalue())
+        self.assertEqual(r.installed_framework(), 'carbon')
+
+    def test_migrating_again_leaves_a_disabled_plugin_off(self):
+        self.switch('oxide')
+        self.plugin('oxide')
+        self.switch('carbon')
+        with self.answer('MIGRATE second'):
+            r.plugins_command(('migrate',))
+        with self.answer('DISABLE Kit'):
+            r.plugins_command(('disable', 'Kit'))
+        with self.answer('MIGRATE second'):
+            r.plugins_command(('migrate',))
+        self.assertFalse((r.GAME / 'carbon/plugins/Kit.cs').exists())
+        self.assertTrue((r.GAME / 'carbon/plugins-disabled/Kit.cs').is_file())
+
+    def test_a_plugin_restore_that_fails_changes_nothing(self):
+        self.switch('oxide')
+        self.plugin('oxide')
+        name = r.backup('second')
+        (r.GAME / 'oxide/data/Kit.json').write_text('changed')
+        (r.GAME / 'server/second/world.sav').write_text('newer world')
+        rename, failed = Path.rename, []
+
+        def failing(path, target):
+            # The first new plugin folder to be moved into place.
+            if 'plugins-new' in str(path) and not failed:
+                failed.append(path)
+                raise OSError('disk error')
+            return rename(path, target)
+
+        with patch.object(Path, 'rename', failing), self.answer('y', 'RESTORE second'), \
+                self.assertRaisesRegex(OSError, 'disk error'):
+            r.restore('second', name)
+        self.assertEqual((r.GAME / 'server/second/world.sav').read_text(), 'newer world')
+        self.assertEqual((r.GAME / 'oxide/data/Kit.json').read_text(), 'changed')
+        self.assertEqual((r.GAME / 'oxide/plugins/Kit.cs').read_text(), 'code of Kit')
+        # A link where the backup would write is refused before anything changes, and never followed.
+        shutil.rmtree(r.GAME / 'oxide/data')
+        (r.GAME / 'oxide/data').symlink_to(self.usb)
+        r.time.sleep(1.01)
+        with self.answer('y', 'RESTORE second'), self.assertRaisesRegex(ValueError, 'link'):
+            r.restore('second', name)
+        self.assertEqual((r.GAME / 'server/second/world.sav').read_text(), 'newer world')
+        self.assertEqual(list(self.usb.iterdir()), [])
 
     def test_backups_carry_plugins_and_restore_them_only_when_asked(self):
         self.switch('oxide')
@@ -2543,12 +2672,31 @@ class Mods(ServerTree):
             r.import_snapshot('second', str(self.usb / name), (os.getuid(), os.getgid()))
         r.verify('second', name)
 
-    def test_a_link_in_plugin_data_stops_the_backup(self):
-        self.switch('oxide')
+    def test_links_and_special_files_in_plugin_folders_are_left_out_of_backups(self):
+        # A server from an earlier release with a framework added by hand, started with a backup first.
+        (r.GAME / r.FRAMEWORK_RECORD).unlink()
         self.plugin('oxide')
-        (r.GAME / 'oxide/data/link').symlink_to(r.layout('default')['GAME'] / 'server/rustserver/cfg/server.cfg')
-        with self.assertRaises(ValueError):
-            r.backup('second')
+        secret = r.layout('default')['GAME'] / 'server/rustserver/cfg/server.cfg'
+        (r.GAME / 'oxide/data/link').symlink_to(secret)
+        (r.GAME / 'oxide/data/folder').symlink_to(secret.parent)
+        os.mkfifo(r.GAME / 'oxide/data/pipe')
+        (r.GAME / 'HarmonyMods').symlink_to(secret.parent)
+        (r.GAME / 'carbon').write_text('not a folder')
+        locked = r.GAME / 'oxide/data/locked.json'
+        locked.write_text('x')
+        locked.chmod(0)
+        (r.GAME / r.MANAGED).mkdir(parents=True)
+        (r.GAME / r.MANAGED / 'Oxide.Ext.Link.dll').symlink_to(secret)
+        name = r.backup('second', prune=True)
+        saved = r.BACKUPS / name / 'plugins.d'
+        self.assertEqual((saved / 'oxide/data/Kit.json').read_text(), 'data of Kit')
+        self.assertEqual(sorted(os.listdir(saved / 'oxide/data')), ['Kit.json'])
+        self.assertEqual(sorted(os.listdir(saved)), ['oxide'])
+        self.assertIsNone(r.verify_plugins(r.BACKUPS / name)['framework'])
+        r.verify('second', name)
+        shown = self.output.getvalue()
+        for left_out in ('data/link', 'data/folder', 'data/pipe', 'HarmonyMods', 'carbon', 'Oxide.Ext.Link.dll'):
+            self.assertRegex(shown, f'WARNING: not copied.*{left_out}')
 
     def test_a_copy_can_take_the_framework_and_plugins(self):
         self.switch('oxide')
@@ -2940,6 +3088,18 @@ class Console(unittest.TestCase):
             _, lines = self.terminal(player)
             self.assertNotIn('Saving complete', lines, player)
 
+
+    def test_one_vanished_save_does_not_hide_the_others(self):
+        def entry(name, stat):
+            return SimpleNamespace(name=name, is_file=lambda **_: True, stat=stat)
+
+        def gone(**_):
+            raise FileNotFoundError
+
+        kept = SimpleNamespace(st_ino=1, st_mtime_ns=2, st_size=3)
+        entries = [entry('gone.sav', gone), entry('kept.sav', lambda **_: kept)]
+        with patch.object(r.os, 'scandir', lambda _: contextlib.nullcontext(entries)):
+            self.assertEqual(r.world_saves('world'), {'kept.sav': (1, 2, 3)})
 
     def test_player_addresses_stay_out_of_the_journal(self):
         _, lines = self.terminal(b'203.0.113.5:54321/76561198000000009/Bo joined\r\n'

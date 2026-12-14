@@ -54,7 +54,7 @@ FIRST_UNITS = ('rust-dedicated.service', 'rust-offline-backup.service', 'rust-of
 # Everything else found directly in a server folder is kept by uninstall, not deleted.
 PROGRAM_ENTRIES = {'game', 'previous', 'configured', 'install.log', 'unclean-run', 'update-check.json', '.lock',
                    '.steam', '.local', '.cache', '.config', 'Steam', '.bashrc', '.profile', '.bash_logout'}
-ADDONS = ('oxide', 'carbon', 'HarmonyMods', 'HarmonyConfig')
+ADDONS = ('oxide', 'carbon', 'HarmonyMods', 'HarmonyConfig', 'kept-extensions')
 # These change which servers exist, so they name their target and may remove it.
 MANAGE = ('uninstall', 'rename', 'clone', 'archive')
 # The selected instance. These values describe the original installation until select() runs.
@@ -1245,6 +1245,7 @@ def download(c):
     GAME.mkdir(exist_ok=True)
     require(not GAME.is_symlink(), 'Unexpected game directory link.')
     fetch(c, GAME)
+    write_record(GAME, dict(name='none'))
     cfg = GAME / 'server' / c['identity'] / 'cfg'
     cfg.mkdir(parents=True)
     write_credentials(cfg / 'server.cfg')
@@ -1647,7 +1648,7 @@ def transfer(source, parent, name, identity, settings, owner):
                 os.close(copy)
             write_new(folder, 'manifest.json', [recorded], owner)
             if recorded_plugins is not None:
-                transfer_plugins(source, folder, json.loads(recorded_plugins), owner)
+                transfer_plugins(source, folder, json.loads(recorded_plugins)['files'], owner)
                 write_new(folder, 'plugins.json', [recorded_plugins], owner)
             if settings is not None:
                 write_new(folder, 'settings.json', [settings], owner)
@@ -1808,17 +1809,10 @@ def update(c, rollback=False, switch=None):
             add_framework(candidate, release, stage / 'framework.download')
         else:
             write_record(candidate, dict(name='none'))
-        # The owner's plugins, settings and data go along, whichever framework runs next.
-        copy_items(GAME, candidate, plugin_items(GAME))
+        # The owner's plugins, settings, data and extensions go along, whichever framework runs next.
+        carry_plugins(candidate, wanted)
         if release and release['name'] == 'carbon':
             disable_carbon_updates(candidate)
-        if wanted == current == 'oxide':
-            # Extensions the owner added sit beside the framework's own files.
-            for extension in sorted((GAME / 'RustDedicated_Data/Managed').glob('Oxide.Ext.*.dll')):
-                copy = candidate / 'RustDedicated_Data/Managed' / extension.name
-                if not os.path.lexists(copy) and extension.is_file() and not extension.is_symlink():
-                    shutil.copy2(extension, copy)
-                    print(f'Carried your extension {extension.name}. Check that it supports the new build.')
     require(manifest(GAME) == before, 'Live installation changed during staging.')
     (stage / 'manifest.json').write_text(json.dumps(before))
     if os.path.lexists(previous):
@@ -1833,23 +1827,46 @@ def restore(identity, name):
     live = GAME / 'server' / identity
     check_credentials(src / 'cfg' / 'server.cfg')
     backup(identity)
-    plugins = verify_plugins(BACKUPS / name)
+    saved = verify_plugins(BACKUPS / name)
+    current = known(lambda: framework_record()['name'])
     print(f'Replace all files in {live} with snapshot {name}, including credentials and admins.')
-    with_plugins = False
-    if plugins is not None:
-        print('This backup also holds plugins, their settings and data:', ', '.join(recorded_items(plugins)) or 'none')
+    with_plugins, keep = False, None
+    if saved:
+        say('DANGER', PLUGIN_WARNING, 'danger')
+        print('This backup also holds plugins, their settings and data:',
+              ', '.join(recorded_items(saved['files'])) or 'none')
+        made, files = saved['framework'], saved['files']
+        # The other framework's backup says nothing about this one, so it must not empty it.
+        if current in FRAMEWORKS and made != current and (made in FRAMEWORKS or current not in files):
+            keep = current
+            title = FRAMEWORKS[current]['title']
+            was = FRAMEWORKS[made]['title'] if made in FRAMEWORKS else 'no managed framework'
+            print(f'Note: this backup was made with {was}, but {title} is installed now.')
+            print(f'The current {title} plugins, settings and data stay as they are. To use the ones in the backup, '
+                  f'run {command()} framework or {command()} plugins migrate afterwards.')
         with_plugins = ask('Replace the current ones with these too? [y/N] ').lower() == 'y'
     require(input('Type RESTORE ' + identity + ' to continue: ') == 'RESTORE ' + identity, 'Cancelled.')
+    # A server from an earlier release has no record. Without one, restored plugin folders would look
+    # as if a framework had been added by hand, and it could no longer be installed or updated.
+    if current == 'none' and not os.path.lexists(GAME / FRAMEWORK_RECORD):
+        write_record(GAME, dict(name='none'))
     work = Path(tempfile.mkdtemp(dir=GAME, prefix='.restore-'))
     checked_copy(src, work / 'new', expected)
+    # Copied and checked before anything live changes.
+    moves = plugin_moves(BACKUPS / name, saved['files'], work, current, keep) if with_plugins else []
     exchange(live, work / 'new')
-    if manifest(live) != expected:
+    try:
+        require(manifest(live) == expected, 'Verification failed. Original retained.')
+        move_all(moves)
+    except BaseException:
         exchange(live, work / 'new')
-        raise ValueError('Verification failed. Original retained.')
+        raise
     (work / 'new').rename(work / 'previous')
     if with_plugins:
-        restore_plugins(BACKUPS / name, plugins, work)
         print('Plugins restored. The ones replaced are in', work / 'plugins-previous')
+        made = saved['framework']
+        if current == 'none' and made in FRAMEWORKS:
+            print(f'No framework is installed. To use these plugins, run {command()} framework {made}.')
     print('Previous files retained at', work / 'previous')
 
 
@@ -1867,7 +1884,11 @@ FRAMEWORKS = {
 }
 # Which installation this is. Kept in the game folder, so update and rollback move it with the files.
 FRAMEWORK_RECORD = 'installer-framework.json'
-PLUGIN_FOLDERS = ('oxide', 'carbon', 'HarmonyMods', 'HarmonyConfig')
+# Extensions the owner added to Oxide sit among its own files. Backups, and a server running something
+# else, keep them in a folder of their own.
+EXTENSIONS = 'kept-extensions'
+MANAGED = 'RustDedicated_Data/Managed'
+PLUGIN_FOLDERS = ('oxide', 'carbon', 'HarmonyMods', 'HarmonyConfig', EXTENSIONS)
 # Parts of those folders that are program or scratch files. Everything else belongs to the owner.
 NOT_OWNED = {'oxide': {'logs'}, 'carbon': {'managed', 'native', 'tools', 'temp', 'logs', 'compiler'}}
 MIGRATED_FOLDERS = {'oxide': ('plugins', 'config', 'data', 'lang'), 'carbon': ('plugins', 'configs', 'data', 'lang')}
@@ -2007,15 +2028,19 @@ def extract_framework(archive, target, name):
 
 def framework_record():
     """'none', 'oxide' or 'carbon' plus the saved release, for the selected server."""
+    by_hand = 'A framework was added by hand. The manager cannot change or update it safely.'
     with folder(GAME.name) as fd:
         try:
             record = json.loads(small_text(FRAMEWORK_RECORD, fd))
         except FileNotFoundError:
-            added = {'oxide', 'carbon'} & set(os.listdir(fd))
-            if added or os.path.lexists(GAME / FRAMEWORKS['oxide']['marker']):
-                raise AddedByHand('A framework was added by hand. The manager cannot change or update it safely.')
+            # A server from an earlier release. Framework folders there can only have been put in by hand.
+            if {'oxide', 'carbon'} & set(os.listdir(fd)) or os.path.lexists(GAME / FRAMEWORKS['oxide']['marker']):
+                raise AddedByHand(by_hand) from None
             return dict(name='none')
     require(isinstance(record, dict) and record.get('name') in ('none', *FRAMEWORKS), 'Unreadable framework record.')
+    # Kept plugin folders are normal on a server recorded as vanilla. A framework's own program is not.
+    if record['name'] == 'none' and any(os.path.lexists(GAME / item['marker']) for item in FRAMEWORKS.values()):
+        raise AddedByHand(by_hand)
     return record
 
 
@@ -2094,12 +2119,23 @@ def plugin_items(game):
         path = game / top
         if not os.path.lexists(path):
             continue
-        require(path.is_dir() and not path.is_symlink(), f'{path} should be an ordinary folder.')
-        if top in NOT_OWNED:
-            items += [f'{top}/{child}' for child in sorted(os.listdir(path)) if child not in NOT_OWNED[top]]
-        else:
-            items.append(top)
+        # A link or file in place of the folder is listed as it is and never looked into.
+        if top in NOT_OWNED and path.is_dir() and not path.is_symlink():
+            try:
+                items += [f'{top}/{child}' for child in sorted(os.listdir(path)) if child not in NOT_OWNED[top]]
+                continue
+            except PermissionError:
+                pass
+        items.append(top)
     return items
+
+
+def live_extensions(game):
+    """Extensions the owner added beside Oxide's own files."""
+    managed = game / MANAGED
+    if managed.parent.is_symlink() or managed.is_symlink():
+        return []
+    return sorted(managed.glob('Oxide.Ext.*.dll'))
 
 
 def recorded_items(expected):
@@ -2116,13 +2152,24 @@ def recorded_items(expected):
     return items
 
 
-def entry_manifest(path):
-    require(not path.is_symlink(), 'Plugin files may not be links.')
-    if path.is_dir():
-        return manifest(path)
-    require(path.is_file(), 'Plugin files must be ordinary files.')
-    with path.open('rb') as stream:
-        return hashlib.file_digest(stream, 'sha256').hexdigest()
+def plain_manifest(path, skipped):
+    """Like manifest, but links, special and unreadable files are left out and listed in `skipped`."""
+    try:
+        mode = os.lstat(path).st_mode
+        if stat.S_ISDIR(mode):
+            found = {}
+            for name in sorted(os.listdir(path)):
+                content = plain_manifest(path / name, skipped)
+                if content is not None:
+                    found[name] = content
+            return found
+        if stat.S_ISREG(mode):
+            with path.open('rb') as stream:
+                return hashlib.file_digest(stream, 'sha256').hexdigest()
+    except PermissionError:
+        pass
+    skipped.append(path)
+    return None
 
 
 def holds(found, expected):
@@ -2133,61 +2180,143 @@ def holds(found, expected):
     return found == expected
 
 
+def copy_plain(source, target, expected):
+    """Write the files of a plain_manifest, never through a link at the destination."""
+    if isinstance(expected, dict):
+        require(not target.is_symlink() and (target.is_dir() or not os.path.lexists(target)),
+                f'{target} should be an ordinary folder.')
+        target.mkdir(parents=True, exist_ok=True)
+        for name, content in expected.items():
+            copy_plain(source / name, target / name, content)
+    else:
+        require(target.is_symlink() or not target.is_dir(), f'{target} is a folder where a file is expected.')
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.unlink(missing_ok=True)
+        shutil.copy2(source, target, follow_symlinks=False)
+
+
 def copy_items(source, target, items):
-    """Verified copies of plugin items from one game or backup folder into another."""
+    """Verified copies of plugin items from one game or backup folder into another.
+
+    A link or special file is reported and left out. It is never followed, and it never stops a backup.
+    """
     for item in items:
         first, last = source / item, target / item
         require(not first.parent.is_symlink() and not last.parent.is_symlink(), 'Plugin files may not be links.')
-        expected = entry_manifest(first)
-        last.parent.mkdir(parents=True, exist_ok=True)
-        if isinstance(expected, dict):
-            if os.path.lexists(last):
-                entry_manifest(last)  # Refuses links, so nothing is written through one.
-            shutil.copytree(first, last, symlinks=True, dirs_exist_ok=True)
-        else:
-            require(not last.is_dir(), f'{last} is a folder where a file is expected.')
-            last.unlink(missing_ok=True)
-            shutil.copy2(first, last, follow_symlinks=False)
-        require(holds(entry_manifest(last), expected) and entry_manifest(first) == expected,
+        skipped = []
+        expected = plain_manifest(first, skipped)
+        if item in PLUGIN_FOLDERS and expected is not None and not isinstance(expected, dict):
+            skipped.append(first)
+            expected = None
+        for path in skipped:
+            print(f'WARNING: not copied, because it is a link, a special file or unreadable: {path}')
+        if expected is None:
+            continue
+        copy_plain(first, last, expected)
+        require(holds(plain_manifest(last, []), expected) and plain_manifest(first, []) == expected,
                 'A plugin file copy failed its check.')
+
+
+def carry_plugins(candidate, wanted):
+    """Take the owner's plugin files and extensions into a new game folder."""
+    kept = GAME / EXTENSIONS
+    folder_is_plain = kept.is_dir() and not kept.is_symlink()
+    copy_items(GAME, candidate, [item for item in plugin_items(GAME) if item != EXTENSIONS or not folder_is_plain])
+    found = {name: kept for name in sorted(os.listdir(kept))} if folder_is_plain else {}
+    found.update((path.name, path.parent) for path in live_extensions(GAME))
+    target = candidate / (MANAGED if wanted == 'oxide' else EXTENSIONS)
+    for name, parent in found.items():
+        # The new release's own file wins.
+        if wanted == 'oxide' and os.path.lexists(target / name):
+            continue
+        copy_items(parent, target, [name])
+        if wanted == 'oxide' and os.path.lexists(target / name):
+            print(f'Carried your extension {name}. Check that it supports the new build.')
 
 
 def save_plugins(snapshot):
     """Add the plugins, their settings and data to an unfinished backup. True if there are any."""
-    items = plugin_items(GAME)
-    if not items:
+    items, extensions = plugin_items(GAME), live_extensions(GAME)
+    if not items and not extensions:
         return False
-    size = sum(path.stat().st_size for item in items for path in [GAME / item, *(GAME / item).rglob('*')]
-               if path.is_file() and not path.is_symlink())
+    size = sum(path.stat().st_size for path in extensions if path.is_file() and not path.is_symlink())
+    for item in items:
+        path = GAME / item
+        if path.is_symlink():
+            continue
+        if path.is_file():
+            size += path.stat().st_size
+        for root, _, names in os.walk(path):
+            size += sum(info.st_size for info in (os.lstat(os.path.join(root, name)) for name in names)
+                        if stat.S_ISREG(info.st_mode))
     require(shutil.disk_usage(snapshot).free > size + 1024**3, 'Insufficient free space.')
-    copy_items(GAME, snapshot / 'plugins.d', items)
-    (snapshot / 'plugins.json').write_text(json.dumps(manifest(snapshot / 'plugins.d')))
+    data = snapshot / 'plugins.d'
+    copy_items(GAME, data, items)
+    copy_items(GAME / MANAGED, data / EXTENSIONS, [path.name for path in extensions])
+    if not data.is_dir():
+        return False
+    (snapshot / 'plugins.json').write_text(json.dumps(
+        dict(framework=known(lambda: framework_record()['name']), files=manifest(data))))
     return True
 
 
 def verify_plugins(snapshot):
-    """The plugin part of a backup: its manifest, or None when the backup has none."""
+    """The plugin part of a backup: the framework it was made with and its manifest, or None."""
     data, record = snapshot / 'plugins.d', snapshot / 'plugins.json'
     if not os.path.lexists(data) and not os.path.lexists(record):
         return None
     require(not record.is_symlink(), 'Unexpected link.')
-    expected = json.loads(record.read_text())
-    recorded_items(expected)
-    require(manifest(data) == expected, 'Snapshot failed verification.')
-    return expected
+    saved = json.loads(record.read_text())
+    require(isinstance(saved, dict) and saved.get('framework') in (None, 'none', *FRAMEWORKS),
+            'Unexpected plugin backup.')
+    recorded_items(saved.get('files'))
+    require(manifest(data) == saved['files'], 'Snapshot failed verification.')
+    return saved
 
 
-def restore_plugins(snapshot, expected, work):
-    """Make the plugin files match a backup. The current ones are moved into `work`, not deleted."""
-    items = recorded_items(expected)
-    copy_items(snapshot / 'plugins.d', work / 'plugins-new', items)
-    for item in plugin_items(GAME):
-        (work / 'plugins-previous' / item).parent.mkdir(parents=True, exist_ok=True)
-        (GAME / item).rename(work / 'plugins-previous' / item)
+def plugin_moves(snapshot, files, work, current, keep):
+    """The renames that make the plugin files match a backup, staged and checked before any is done.
+
+    The current files are moved into `work`, not deleted. Those of the framework `keep` stay.
+    """
+    stays = {keep, EXTENSIONS if keep == 'oxide' else None}
+    items = [item for item in recorded_items(files) if item.split('/')[0] not in stays]
+    staged = work / 'plugins-new'
+    copy_items(snapshot / 'plugins.d', staged, items)
+    incoming = []
     for item in items:
-        require(not (GAME / item).parent.is_symlink(), 'Plugin files may not be links.')
-        (GAME / item).parent.mkdir(exist_ok=True)
-        (work / 'plugins-new' / item).rename(GAME / item)
+        if item == EXTENSIONS and current == 'oxide':
+            incoming += [(staged / item / name, GAME / MANAGED / name) for name in sorted(os.listdir(staged / item))]
+        else:
+            incoming.append((staged / item, GAME / item))
+    # Links stay where the owner put them.
+    outgoing = [item for item in plugin_items(GAME)
+                if item.split('/')[0] not in stays and not (GAME / item).is_symlink()]
+    if EXTENSIONS not in stays:
+        outgoing += [f'{MANAGED}/{path.name}' for path in live_extensions(GAME)]
+    leaving = {GAME / item for item in outgoing}
+    for _, destination in incoming:
+        for parent in list(destination.relative_to(GAME).parents)[:-1]:
+            path = GAME / parent
+            require(not path.is_symlink() and (path.is_dir() or not os.path.lexists(path) or path in leaving),
+                    f'{path} is a link or a file. Move it aside first. Nothing was changed.')
+        require(destination in leaving or not os.path.lexists(destination),
+                f'{destination} is a link or is in the way. Move it aside first. Nothing was changed.')
+    return [(GAME / item, work / 'plugins-previous' / item) for item in outgoing] + incoming
+
+
+def move_all(moves):
+    """Do every rename, or put back the ones already done."""
+    done = []
+    try:
+        for source, destination in moves:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            source.rename(destination)
+            done.append((source, destination))
+    except BaseException:
+        for source, destination in reversed(done):
+            destination.rename(source)
+        raise
 
 
 def choose_framework():
@@ -2263,7 +2392,11 @@ def migration_files():
     require(old.is_dir() and not old.is_symlink(), f'There is no {other} folder to copy from.')
     pairs = list(zip(MIGRATED_FOLDERS[other], MIGRATED_FOLDERS[name]))
     pairs.append(('plugins-disabled', 'plugins-disabled'))
-    found, skipped = [], 0
+    found, skipped, taken = [], 0, set()
+    for state in ('plugins', 'plugins-disabled'):
+        if (base / state).is_dir():
+            taken |= {stem for stem, suffix in map(os.path.splitext, os.listdir(base / state))
+                      if suffix in PLUGIN_SUFFIXES}
     for first, second in pairs:
         if not os.path.lexists(old / first):
             continue
@@ -2272,9 +2405,14 @@ def migration_files():
             if path.is_dir():
                 continue
             destination = base / second / path.relative_to(old / first)
-            if os.path.lexists(destination):
+            # A plugin already there, on or off, stays as the owner left it.
+            plugin = (second.startswith('plugins') and path.parent == old / first
+                      and path.suffix in PLUGIN_SUFFIXES)
+            if os.path.lexists(destination) or plugin and path.stem in taken:
                 skipped += 1
             else:
+                if plugin:
+                    taken.add(path.stem)
                 found.append((path, destination))
     return other, found, skipped
 
@@ -2994,7 +3132,7 @@ def final_backup(identity):
 
         # server.cfg alone holds only the generated password, which setup can make again.
         data = [name for _, _, files in os.walk(live, onerror=unreadable) for name in files if name != 'server.cfg']
-        return backup(identity) if data or plugin_items(GAME) else None
+        return backup(identity) if data or plugin_items(GAME) or live_extensions(GAME) else None
 
     return as_account(work)
 
@@ -3056,6 +3194,8 @@ def data_to_keep():
 
     items = [(('game',), 'server', 'world'), ((), 'backups', 'backups')]
     items += [(('game',), name, f'addons/{name}') for name in ADDONS]
+    items += [(('game', *MANAGED.split('/')), path.name, f'addons/managed-extensions/{path.name}')
+              for path in live_extensions(GAME)]
     # Older copies of the world that updates, rollbacks, restores and wipes left behind.
     items.append((('previous', 'game'), 'server', 'earlier-worlds/previous'))
     for name in entries():
@@ -3597,7 +3737,7 @@ def copy_plugins(entry):
         saved = handles[-1]
         if 'plugins.json' not in os.listdir(saved):
             return
-        expected = json.loads(small_file(saved, 'plugins.json'))
+        expected = json.loads(small_file(saved, 'plugins.json'))['files']
         recorded_items(expected)
         with folder(GAME.name) as game:
             handles.append(make_dir(game, stage, owner))
@@ -3607,9 +3747,16 @@ def copy_plugins(entry):
             os.close(fd)
 
     def place():
-        copy_items(GAME / stage / 'plugins.d', GAME, recorded_items(expected))
+        data, items = GAME / stage / 'plugins.d', recorded_items(expected)
+        framework = installed_framework()
+        if framework == 'oxide' and EXTENSIONS in items:
+            items.remove(EXTENSIONS)
+            copy_items(data / EXTENSIONS, GAME / MANAGED,
+                       [name for name in sorted(os.listdir(data / EXTENSIONS))
+                        if not os.path.lexists(GAME / MANAGED / name)])
+        copy_items(data, GAME, items)
         shutil.rmtree(GAME / stage)
-        if installed_framework() == 'carbon':
+        if framework == 'carbon':
             disable_carbon_updates(GAME)
 
     as_account(place)
@@ -4159,9 +4306,12 @@ def world_saves(world):
     try:
         with os.scandir(world) as entries:
             for entry in entries:
-                if entry.name.endswith('.sav') and entry.is_file(follow_symlinks=False):
-                    info = entry.stat(follow_symlinks=False)
-                    found[entry.name] = (info.st_ino, info.st_mtime_ns, info.st_size)
+                try:
+                    if entry.name.endswith('.sav') and entry.is_file(follow_symlinks=False):
+                        info = entry.stat(follow_symlinks=False)
+                        found[entry.name] = (info.st_ino, info.st_mtime_ns, info.st_size)
+                except OSError:
+                    pass  # One file that vanished, as an autosave renames it, hides no other.
     except OSError:
         pass  # Without the folder no save can be confirmed, and the server is left running.
     return found
