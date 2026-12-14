@@ -146,7 +146,7 @@ These are new and **have not been tested on a real system**: the timers, the ser
 
 A timer asks the running game through the local console every 5 minutes and keeps player count and server FPS for 30 days. No player names or Steam IDs are stored. While the server is stopped or does not answer, nothing is recorded and the chart says `no data`. The figures describe those samples, not every moment between them.
 
-With recording on, a server that answered before and then misses three checks in a row is reported as not responding. Restarting it is a separate choice: `history health on`. The server is then ended and started again by its service, within the limit of three starts in ten minutes. Progress since the last automatic save is lost. A server that never finishes starting is not detected this way.
+With recording on, a server that answered before and then misses three checks in a row is reported as not responding. Restarting it is a separate choice: `history health on`. The server is then ended and started again by its service, at most three times in 24 hours; after that it is left alone and the restart limit is reported. Progress since the last automatic save is lost. A server that never finishes starting is not detected this way.
 
 ### Automatic updates
 
@@ -154,15 +154,15 @@ With recording on, a server that answered before and then misses three checks in
 
 - Inside the window the server is checked every 10 minutes. It is updated only when Steam has a newer build and, with Oxide/uMod or Carbon installed, a framework release newer than that build. A framework release alone does not trigger an update.
 - A server you stopped is left alone. Nothing runs while a wipe, backup or other management operation is running, or when a scheduled wipe is less than three hours away.
-- With players connected, **wait** (the default) announces the update once and installs it only when everyone has left, or in a later window. **warn** announces a countdown of 1 to 30 minutes and then updates.
-- The world is saved, the server quits, a checked backup is made, the update is installed and the start is verified, allowing up to 30 minutes for a new world. If the new version does not start, the previous installation is put back and started, and that build is not tried again. A failed download leaves the earlier version running and is tried again in a later window.
+- With players connected, **wait** (the default) announces the update once and installs it only when everyone has left, or in a later window. **warn** announces a countdown of 1 to 30 minutes and then updates. Other management, including `stop`, is refused during the countdown; `auto-update off` cancels it within a minute.
+- The world is saved, the server quits, a checked backup is made, the update is installed and the start is verified, allowing up to 30 minutes for a new world. If the new version does not start, the previous installation changes places with it, which needs no free space, and is started; that build is not tried again. Files of the failed version, its world included, stay in `previous`. A failed download leaves the earlier version running and is tried again in a later window. An update cut off by a power cut or a stopped service is finished or undone at the next check, within 10 minutes; with start at boot on, the new version may already be running and is then checked there.
 - A monthly Rust update can start a new world, as with `update`. Each update keeps an earlier copy of the installation and a backup: watch free disk space and use `cleanup` and `retention`. With less than 20 GiB free nothing is updated.
 
 ### Notifications
 
 `sudo rustctl notify set` asks for an https webhook address at a hidden prompt, for example one from Discord. `notify test` sends a test message and `notify off` deletes the address. The message is `{"content": "..."}`, the form Discord accepts; other services may need a different form.
 
-Messages are sent for: a server that stopped unexpectedly, a reached restart limit, a server that stopped answering, an automatic update done or failed, a failed daily, before-start or maintenance backup, and a finished scheduled wipe. Manual commands you run yourself send nothing. A message carries the instance name, the server name and what happened. A message that cannot be sent never changes what the server or a maintenance task does.
+Messages are sent for: a server that stopped unexpectedly, a reached restart limit, a server that stopped answering, an automatic update done or failed, a failed daily, before-start or maintenance backup, and a finished scheduled wipe, and a scheduled wipe skipped because the next rotation map could not be checked (after three tries a minute apart; the next chance is the next scheduled wipe). Manual commands you run yourself send nothing. A message carries the instance name, the server name and what happened. A message that cannot be sent never changes what the server or a maintenance task does.
 
 The address is a password for posting to your channel. It is kept in a file only root can read, is never shown, and is not in backups, exports, copies or support reports. Uninstall deletes it. A rename keeps history, schedule and notifications; a copy made with `clone` starts with all of them off.
 

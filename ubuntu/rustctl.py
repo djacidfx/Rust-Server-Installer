@@ -3594,7 +3594,16 @@ def run_due(c):
     if plan['scope'] != 'blueprints':
         save_pattern(c)  # Refused now, while the server is still running.
     if step:
-        check_next_map(c, step)
+        # The wipe has only this minute, so a passing download fault is retried here.
+        for attempt in (1, 2, 3):
+            try:
+                check_next_map(c, step)
+                break
+            except ValueError:
+                if attempt == 3:
+                    notify('wipe-skipped')
+                    raise
+                time.sleep(60)
     if state == 'active':
         control('stop', c)
     run('systemctl', 'is-enabled', '--quiet', WIPE_UNIT + '.timer')
@@ -5657,11 +5666,13 @@ EVENTS = {
     'update-failed': 'an automatic update did not succeed. Run auto-update on the server to see why.',
     'backup-failed': 'a backup could not be made.',
     'wipe-done': 'the scheduled wipe finished.',
+    'wipe-skipped': 'a scheduled wipe was skipped because the next map could not be checked. The map was kept.',
     'test': 'this is a test message.',
 }
 SAMPLE_KEEP = 30 * 86400
 SAMPLE_LIMIT = 9000  # 30 days at one sample every 5 minutes, with some room.
 HUNG_AFTER = 3  # Missed samples in a row, 5 minutes apart.
+HANG_RESTARTS = 3  # In 24 hours. Each cycle outlasts the ten minutes of the service's own limit.
 UPDATE_WAIT = 360  # Startup checks of 5 seconds each: the first start of a new build can make a new world.
 
 
@@ -5730,7 +5741,7 @@ def notify_command(args):
         print('A webhook is set.' if webhook() else 'Notifications are off.')
         print('A message is sent for: a crash, the restart limit, a server that stops answering (with history on), '
               'an automatic update done or failed, a failed daily, before-start or maintenance backup, and a '
-              'finished scheduled wipe.')
+              'finished or skipped scheduled wipe.')
         action = ask('set, test, off or Enter to leave: ')
         if not action:
             return
@@ -5775,7 +5786,14 @@ def stopped_hook():
 
 
 def failure_alert():
-    if properties(UNIT, 'Result')['Result'] == 'start-limit-hit':
+    """Report a reached restart limit. systemd also runs this at each failure before an automatic restart."""
+    shown = properties(UNIT, 'ActiveState', 'Result', 'NRestarts', 'ExecMainStatus')
+    if shown.get('ActiveState') != 'failed':
+        return  # A restart is coming.
+    # A refused automatic restart keeps the result of the last run. Only a refused start says start-limit-hit.
+    exhausted = (shown.get('NRestarts') not in (None, '', '0') and shown.get('Result') != 'timeout'
+                 and shown.get('ExecMainStatus') != '75')
+    if exhausted or shown.get('Result') == 'start-limit-hit':
         notify('restart-limit')
 
 
@@ -5818,6 +5836,7 @@ def restart_hung(seen):
             print('The server has not answered for several checks. Ending it, so that the service starts it again.')
             # Treated as a crash: systemd restarts it, within its limit of three starts in ten minutes.
             run('systemctl', 'kill', '--signal=SIGKILL', UNIT)
+            return True
     except BlockingIOError:
         pass  # Maintenance is running. The next check decides.
 
@@ -5835,7 +5854,8 @@ def sample():
         numbers = None
     health = read_record('health.json')
     if health.get('invocation') != current:
-        health = dict(invocation=current, answered=False, misses=0, reported=False)
+        health = dict(invocation=current, answered=False, misses=0, reported=False,
+                      restarts=health.get('restarts', []))
     if numbers:
         add_sample(*numbers, int(time.time()))
         health.update(answered=True, misses=0, reported=False)
@@ -5849,8 +5869,18 @@ def sample():
     if tell:
         print('The server is running but has stopped answering.')
         notify('hung')
-    if hung and health_restart_on():
-        restart_hung(current)
+    if not (hung and health_restart_on()):
+        return
+    now = time.time()
+    recent = [at for at in health.get('restarts') or [] if type(at) in (int, float) and 0 <= now - at < 86400]
+    if len(recent) >= HANG_RESTARTS:
+        if not health.get('capped'):
+            print(f'The server was already restarted {HANG_RESTARTS} times in a day for not answering. '
+                  'It is left alone.')
+            notify('restart-limit')
+            write_record_file('health.json', dict(health, capped=True))
+    elif restart_hung(current):
+        write_record_file('health.json', dict(health, restarts=[*recent, now]))
 
 
 def day_rows(rows):
@@ -5900,8 +5930,7 @@ def set_health_restart(on):
         print('A server that stops answering is no longer restarted.')
         return
     print('A server that answered before and then misses three checks in a row (about 15 minutes) is ended and '
-          'started again, under the same limit of three starts in ten minutes. Progress since its last automatic '
-          'save is lost.')
+          f'started again, at most {HANG_RESTARTS} times in 24 hours. Progress since its last automatic save is lost.')
     require(ask('Turn this on? [y/N] ').lower() == 'y', 'Cancelled. Nothing was changed.')
     set_recording(True)
     write_file(path, b'', 0o600)
@@ -6055,17 +6084,95 @@ def stop_unconfirmed_start():
     require(unit_state(UNIT) == 'inactive', 'The server did not stop.')
 
 
+def recover_server(c):
+    """Never leave the server down without trying to start it, and say which it is."""
+    if unit_state(UNIT) == 'active':
+        return 'The server is running.'
+    return 'The server was started again.' if try_start(c) else 'The server is stopped. Run status.'
+
+
+def verified(c):
+    try:
+        ready(c, UPDATE_WAIT)
+    except Exception as error:
+        print('The server is not ready:', error, flush=True)
+        return False
+    return True
+
+
+def revert_update(c):
+    """Change places with the previous installation. Unlike rollback it copies nothing, so it needs no space.
+
+    The new version's files, world included, stay in previous, and the backup made before the update remains.
+    """
+    previous = HOME / 'previous'
+    require(previous.is_dir() and not previous.is_symlink(), 'No previous installation.')
+    expected = json.loads((previous / 'manifest.json').read_text())
+    require(manifest(previous / 'game') == expected, 'Previous installation changed.')
+    check_credentials(previous / 'game' / 'server' / c['identity'] / 'cfg' / 'server.cfg')
+    leaving = known(lambda: manifest(GAME))
+    exchange(GAME, previous / 'game')
+    if leaving is not None:
+        # So that rollback can still tell that previous is unchanged.
+        with contextlib.suppress(OSError):
+            write_file(previous / 'manifest.json', json.dumps(leaving).encode(), 0o600)
+
+
+def go_back(c, key, description):
+    """Put the earlier installation back after a new one did not start."""
+    record_update('Putting the previous version back.', reverting=True)
+    try:
+        stop_unconfirmed_start()
+        require(child_status(lambda: offline(c, 'revert', (), approved=True)) == 0,
+                'The previous installation could not be put back.')
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        finish_update(f'The update to {description} failed and could not be undone: {error} {recover_server(c)}',
+                      'update-failed', failed=key)
+        return
+    finish_update(f'The new version did not start, so the previous one was put back. {recover_server(c)} '
+                  f'({description})', 'update-failed', failed=key)
+
+
+def recover_update(c, reason):
+    """Finish or undo an update that stopped part way. Call with the locks held."""
+    state = read_record('auto-update-state.json')
+    key, old, stages = state.get('key'), state.get('game'), state.get('stages')
+    if isinstance(stages, list):
+        for name in stage_folders() - set(stages):
+            as_account(lambda: shutil.rmtree(HOME / name))
+    now = known(lambda: os.lstat(GAME).st_ino)
+    before = known(lambda: os.lstat(HOME / 'previous' / 'game').st_ino)
+    if type(old) is int and now == old:
+        # Not switched yet, or already put back.
+        finish_update(f'{reason} The earlier installation is in place. {recover_server(c)}', 'update-failed',
+                      failed=key if state.get('reverting') else state.get('failed'))
+    elif type(old) is int and before == old:
+        # The new version is in place and was never seen to start.
+        if verified(c) if unit_state(UNIT) == 'active' else try_start(c):
+            finish_update(f'{reason} The new version is running and was checked.', 'update-done', failed=None)
+        elif player_count():
+            finish_update(f'{reason} Startup could not be verified. Players are connected, so it was left running.',
+                          'update-failed', failed=key)
+        else:
+            go_back(c, key, 'the new build')
+    else:
+        finish_update(f'{reason} The installation was changed since, so it was left as it is. {recover_server(c)}',
+                      'update-failed')
+
+
 def apply_update(c, window, key, description):
     """With the locks held: save and stop, back up, update, start, verify, and go back if that fails."""
-    record_update(f'Updating to {description}.', running=True, window=window)
     before = stage_folders()
+    # Enough to finish or undo this after a power cut.
+    record_update(f'Updating to {description}.', running=True, reverting=False, window=window, key=key,
+                  game=os.lstat(GAME).st_ino, stages=sorted(before))
     try:
         stop_server()
     except (ValueError, OSError, subprocess.SubprocessError) as error:
-        finish_update(f'Not updated: {error}', 'update-failed')
+        finish_update(f'Not updated: {error} {recover_server(c)}', 'update-failed')
         return
     if unit_state(UNIT) != 'inactive':
-        finish_update('Not updated: the server did not close normally. Check status and logs.', 'update-failed')
+        finish_update(f'Not updated: the server did not close normally. {recover_server(c)}', 'update-failed')
         return
     # The update takes its own verified backup before it changes anything.
     status = child_status(lambda: offline(c, 'update', (), approved=True))
@@ -6074,44 +6181,31 @@ def apply_update(c, window, key, description):
             as_account(lambda: shutil.rmtree(HOME / name))
         if status == BACKUP_STATUS:
             notify('backup-failed')
-        again = 'The previous version is running again.' if try_start(c) else \
-            'The server did not start again. Run status.'
-        finish_update(f'The update to {description} failed. {again}', 'update-failed')
+        finish_update(f'The update to {description} failed. {recover_server(c)}', 'update-failed')
         return
     if try_start(c):
         finish_update(f'Updated to {description}.', 'update-done', failed=None)
-        return
-    if player_count():
+    elif player_count():
         finish_update('Updated, but startup could not be verified. Players are connected, so it was left running.',
                       'update-failed', failed=key)
-        return
-    try:
-        stop_unconfirmed_start()
-        require(child_status(lambda: offline(c, 'rollback', (), approved=True)) == 0, 'Rollback was refused.')
-        require(try_start(c), 'The earlier version did not start either.')
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
-        finish_update(f'The update to {description} failed and could not be undone: {error} Run status and logs.',
-                      'update-failed', failed=key)
-        return
-    finish_update(f'The new version did not start, so the previous one was put back and is running. '
-                  f'({description})', 'update-failed', failed=key)
+    else:
+        go_back(c, key, description)
 
 
 def auto_update_run():
     """One check by the timer. Does nothing unless everything about this moment allows it."""
+    if read_record('auto-update-state.json').get('running'):
+        try:
+            with exclusive(NAME):
+                recover_update(read_settings(SETTINGS), 'An automatic update was interrupted.')
+        except BlockingIOError:
+            print('Another operation is running.')
+        return
     plan = update_settings()
     if not plan or not plan['enabled']:
         print('Automatic updates are off.')
         return
     state = read_record('auto-update-state.json')
-    if state.get('running'):
-        try:
-            with exclusive(NAME):
-                finish_update('An automatic update was interrupted. Run status before anything else.',
-                              'update-failed')
-        except BlockingIOError:
-            print('Another operation is running.')
-        return
     window = update_window(plan, datetime.now(ZoneInfo(plan['zone'])))
     if not window or state.get('window') == window:
         return
@@ -6147,20 +6241,15 @@ def auto_update_run():
             announce('A server update is ready. It is installed when everyone has left.')
         record_update(f'Waiting for {players} connected players to leave.', announced=window)
         return
-    if players:
-        left = plan['warn']
-        for mark in sorted({left, 5, 1}, reverse=True):
-            if mark > left:
-                continue
-            time.sleep((left - mark) * 60)
-            announce(f'The server restarts for an update in {mark} minute{"" if mark == 1 else "s"}.')
-            left = mark
-        time.sleep(left * 60)
     try:
-        # Held from here on, so no wipe, backup or manual maintenance runs at the same time.
+        # Held from here on, countdown included, so no wipe, backup or manual maintenance runs at the same time,
+        # and players are not warned of a restart that cannot happen.
         with exclusive(NAME):
+            if players and not count_down(plan):
+                record_update('Not updated: the server or the schedule changed during the countdown.')
+                return
             if not SETTINGS.is_file():
-                return  # Renamed or uninstalled while waiting.
+                return  # Renamed or uninstalled meanwhile.
             if update_settings() != plan or unit_state(UNIT) != 'active':
                 record_update('Not updated: the server or the schedule changed while waiting.')
                 return
@@ -6172,12 +6261,24 @@ def auto_update_run():
                 apply_update(c, window, key, description)
             except Exception as error:
                 # Whatever went wrong, do not leave a stopped server without trying and saying so.
-                running = unit_state(UNIT) == 'active' or try_start(c)
-                again = 'The server is running.' if running else 'The server is stopped. Run status.'
-                finish_update(f'The automatic update stopped with an error: {error} {again}', 'update-failed',
-                              window=window)
+                reason = f'The automatic update stopped with an error: {error}.'
+                if read_record('auto-update-state.json').get('running'):
+                    recover_update(c, reason)
+                else:
+                    finish_update(f'{reason} {recover_server(c)}', 'update-failed', window=window)
     except BlockingIOError:
         record_update('Postponed: another management operation is running.')
+
+
+def count_down(plan):
+    """Warn the players minute by minute. False when the schedule is switched off or the server stops meanwhile."""
+    for left in range(plan['warn'], 0, -1):
+        if left in (plan['warn'], 5, 1):
+            announce(f'The server restarts for an update in {left} minute{"" if left == 1 else "s"}.')
+        time.sleep(60)
+        if update_settings() != plan or unit_state(UNIT) != 'active':
+            return False
+    return True
 
 
 def show_update_settings():
@@ -6220,6 +6321,8 @@ def enable_updates():
     warn = number_answer('Minutes of warning', old['warn'], 1, 30) if players == 'warn' else old['warn']
     with exclusive(NAME):
         confirm(f'AUTOMATIC UPDATES {c["identity"]}')
+        if read_record('auto-update-state.json').get('running'):
+            recover_update(c, 'An automatic update was interrupted.')
         run('systemctl', 'enable', '--now', UPDATE_UNIT + '.timer')
         write_record_file('auto-update.json', dict(enabled=True, time=start, hours=hours, zone=zone,
                                                    players=players, warn=warn))
@@ -6228,6 +6331,12 @@ def enable_updates():
 
 
 def disable_updates():
+    if read_record('auto-update-state.json').get('running'):
+        try:
+            with exclusive(NAME):
+                recover_update(read_settings(SETTINGS), 'An automatic update was interrupted.')
+        except BlockingIOError:
+            print('An update is running now. It finishes; no further ones start.')
     run('systemctl', 'disable', '--now', UPDATE_UNIT + '.timer')
     plan = update_settings()
     if plan:
@@ -6462,6 +6571,12 @@ def main(*argv):
         if action == 'scheduled' and state != 'inactive':
             print('Skipped daily backup because server is not offline.')
             return
+        if state == 'failed' and action == 'restore' and args == ('undo',):
+            # A refused start of a half-restored server leaves the unit failed. A game still running keeps
+            # its lock, which the undo checks.
+            run('systemctl', 'reset-failed', UNIT)
+            state = run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT,
+                        capture_output=True, text=True).stdout.strip()
         require(state != 'failed', f'The service failed and may not have saved. Read {command()} logs and check the world. '
                 f'Make sure nothing is left running (pgrep -u {ACCOUNT} RustDedicated shows nothing), '
                 f'then run: sudo systemctl reset-failed {UNIT}')
@@ -6492,13 +6607,15 @@ def offline(c, action, args, approved=False, incoming=None):
             print('The game or another management operation still holds this installation. Nothing was changed.', file=sys.stderr)
             sys.exit(75)
         if action in ('admins', 'wipe', 'remove', 'admin', 'backup', 'restore', 'verify', 'update', 'rollback',
-                      'cleanup', 'framework'):
+                      'cleanup', 'framework', 'revert'):
             require((HOME / 'configured').is_file(), 'Incomplete installation.')
         if action == 'serve' and not args:
             os.chdir(GAME)
             serve(c, lock)
         elif action == 'download' and not args:
             download(c)
+        elif action == 'revert' and not args and approved:
+            revert_update(c)
         elif action in ('update', 'rollback') and not args:
             screen(action.upper(), danger=action == 'rollback', art=WORKBENCH)
             update(c, rollback=action == 'rollback', approved=approved)
