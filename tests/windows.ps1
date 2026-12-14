@@ -1654,6 +1654,103 @@ Write-Host 'Crash restart limit, backoff and cancellation checks passed.'
 }
 Write-Host 'Crash restart status reporting checks passed.'
 
+# An ended or ending process stays listed without its path for a while. That is not a running server
+# that cannot be verified, and a running one that cannot be verified is still refused.
+& {
+    . "$PSScriptRoot/../windows/Common.ps1"
+    . "$PSScriptRoot/../windows/Lifecycle.ps1"
+    $exe = 'C:\here\game\RustDedicated.exe'
+    $ExitPatience = 30
+    $VerifyPatience = 1
+    $world = @{Lists=@(); Calls=0; Processes=@{}}
+    function Get-CimInstance { param($ClassName,$Filter)
+        $at = [Math]::Min($world.Calls,$world.Lists.Count-1); $world.Calls++
+        $world.Lists[$at] | Where-Object { $_ }
+    }
+    function Get-Process { param($Id,$ErrorAction) $world.Processes[[int]$Id] }
+    function Entry([int]$Id,$Path,[int]$Handles=190) { [pscustomobject]@{ProcessId=$Id; ExecutablePath=$Path; HandleCount=$Handles} }
+    function Set-World($Lists,$Processes) { $world.Lists = @($Lists); $world.Calls = 0; $world.Processes = $Processes }
+    $alive = [pscustomobject]@{Id=1; Path=$exe; HasExited=$false}
+    $ended = [pscustomobject]@{Id=2; Path=$null; HasExited=$true}
+    $leaving = [pscustomobject]@{Id=3; Path=$null; HasExited=$false}
+    # Access denied reads as neither.
+    $denied = [pscustomobject]@{Id=4; Path=$null; HasExited=$null}
+
+    Set-World (,@(Entry 2 $null)) @{2=$ended}
+    Require ($null -eq (Get-ServerProcess) -and $world.Calls -eq 1) 'An ended process counted.'
+    Set-World (,@(Entry 2 $exe)) @{2=$ended}
+    Require ($null -eq (Get-ServerProcess)) 'An ended process counted as running.'
+    Set-World (,@(Entry 9 $null)) @{}
+    Require ($null -eq (Get-ServerProcess)) 'A process that has gone counted.'
+    Set-World (,@(@((Entry 1 $exe),(Entry 2 $null 0)))) @{1=$alive; 2=$ended}
+    Require ((Get-ServerProcess).Id -eq 1) 'The running server was missed beside an ended one.'
+    # Leaving: no handles, not yet signalled. Waited for, also past the short grace.
+    $lists = @(1..8 | ForEach-Object { ,@(Entry 3 $null 0) }) + @(,@())
+    Set-World $lists @{3=$leaving}
+    Require ($null -eq (Get-ServerProcess) -and $world.Calls -eq 9) "A leaving process was not waited for: $($world.Calls)"
+    foreach ($case in @(@($leaving,3),@($denied,4))) {
+        Set-World (,@(Entry $case[1] $null)) @{($case[1])=$case[0]}
+        $message = ''
+        try { $null = Get-ServerProcess } catch { $message = $_.Exception.Message }
+        Require ($message.Contains('Cannot verify a running server')) "A running unverifiable process was accepted: $($case[1]) $message"
+    }
+    Set-World (,@(Entry 1 $exe)) @{1=[pscustomobject]@{Id=1; Path='C:\other\RustDedicated.exe'; HasExited=$false}}
+    Reject { Get-ServerProcess }
+}
+Write-Host 'Ended process checks passed.'
+
+if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+    # A real child that takes a moment to leave memory, as Rust does, with a handle to it still held.
+    & {
+        . "$PSScriptRoot/../windows/Common.ps1"
+        . "$PSScriptRoot/../windows/Lifecycle.ps1"
+        $root = Join-Path $PSScriptRoot ('Native exit ' + [guid]::NewGuid())
+        $exe = Join-Path $root 'game\RustDedicated.exe'
+        New-Item -ItemType Directory -Path (Split-Path $exe) | Out-Null
+        try {
+            Set-Content -LiteralPath "$root/stand.cs" -Value @'
+using System; using System.Diagnostics; using System.Threading; using System.Collections.Generic;
+public static class Program {
+    public static void Main(string[] args) {
+        var held = new List<byte[]>();
+        for (int i = 0; i < 16; i++) { var b = new byte[64 * 1024 * 1024]; for (int j = 0; j < b.Length; j += 4096) b[j] = 1; held.Add(b); }
+        for (int i = 0; i < 100; i++) new Thread(() => Thread.Sleep(Timeout.Infinite)) { IsBackground = true }.Start();
+        System.IO.File.WriteAllText(args[0], "ready");
+        while (!System.IO.File.Exists(args[0] + ".end")) Thread.Sleep(20);
+        Process.GetCurrentProcess().Kill();
+    }
+}
+'@
+            $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+            & $compiler /nologo /platform:x64 "/out:$exe" "$root\stand.cs" | Out-Null
+            Require (Test-Path -LiteralPath $exe) 'The stand-in was not built.'
+            $listedEnding = 0
+            foreach ($round in 1..5) {
+                $ready = Join-Path $root "ready$round"
+                $started = Start-Process -FilePath $exe -ArgumentList "`"$ready`"" -WindowStyle Hidden -PassThru
+                try {
+                    for ($i=0; $i -lt 300 -and -not (Test-Path -LiteralPath $ready); $i++) { Start-Sleep -Milliseconds 100 }
+                    Require (Test-Path -LiteralPath $ready) 'The stand-in did not start.'
+                    $held = Get-ServerProcess
+                    Require ($held.Id -eq $started.Id) 'The running stand-in was not found.'
+                    $null = $held.Handle
+                    Set-Content -LiteralPath "$ready.end" -Value x
+                    $clock = [Diagnostics.Stopwatch]::StartNew()
+                    do {
+                        $listedEnding += @(Get-CimInstance Win32_Process -Filter "Name='RustDedicated.exe'" | Where-Object { -not $_.ExecutablePath }).Count
+                        # Throws "Cannot verify a running server" if an ending process is taken for one.
+                        $found = Get-ServerProcess
+                    } while ($found -and $clock.Elapsed.TotalSeconds -lt 60)
+                    Require (-not $found -and $held.HasExited -and $held.ExitCode -eq -1) 'The ended stand-in still counts as running.'
+                    foreach ($again in 1..10) { Require ($null -eq (Get-ServerProcess)) 'It came back.' }
+                } finally { if (-not $started.HasExited) { $started.Kill() } }
+            }
+            Write-Host "Ending processes seen without a path: $listedEnding"
+        } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    Write-Host 'Native ended process checks passed.'
+}
+
 if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     # Real processes: a copy of cmd.exe named like the server, so the process search and exit codes are native.
     & {

@@ -2,17 +2,35 @@
 # Copyright (C) 2026 WildCat Studio
 . "$PSScriptRoot/Console.ps1"
 . "$PSScriptRoot/Monitor.ps1"
+# Seconds to wait for a process that is leaving, and for one that only cannot be read at this moment.
+$ExitPatience = 180
+$VerifyPatience = 5
+
+# The running server of this folder, or nothing. Windows keeps listing a process for a while after it
+# ends, without its path: Rust takes long to leave memory. That is not a server that cannot be verified.
 function Get-ServerProcess {
-    $matchesHere = @(Get-CimInstance Win32_Process -Filter "Name='RustDedicated.exe'" | Where-Object {
-        Require (-not [string]::IsNullOrEmpty($_.ExecutablePath)) 'Cannot verify a running server. Check Task Manager.'
-        $_.ExecutablePath -eq $exe
-    })
-    Require ($matchesHere.Count -le 1) 'Multiple servers detected in this folder.'
-    if ($matchesHere.Count) {
-        $process = Get-Process -Id $matchesHere[0].ProcessId
-        Require ($process.Path -eq $exe) 'Process changed. Try again.'
-        return $process
+    $waiting = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        $unsure = $null
+        $matchesHere = @()
+        foreach ($entry in @(Get-CimInstance Win32_Process -Filter "Name='RustDedicated.exe'")) {
+            if ($entry.ExecutablePath -and $entry.ExecutablePath -ne $exe) { continue }
+            $process = Get-Process -Id $entry.ProcessId -ErrorAction SilentlyContinue
+            # Gone, or ended and only still listed. Neither is running, whoever still holds a handle to it.
+            if (-not $process -or ($process.PSObject.Properties['HasExited'] -and $process.HasExited)) { continue }
+            if (-not $entry.ExecutablePath -or -not $process.Path) { $unsure = $entry; continue }
+            Require ($process.Path -eq $exe) 'Process changed. Try again.'
+            $matchesHere += $process
+        }
+        if (-not $unsure) { break }
+        # A process with no handles left is on its way out and is waited for. One that still has them is
+        # running, and after a moment's grace it is refused.
+        $patience = if ($unsure.PSObject.Properties['HandleCount'] -and $unsure.HandleCount -eq 0) { $ExitPatience } else { $VerifyPatience }
+        Require ($waiting.Elapsed.TotalSeconds -lt $patience) 'Cannot verify a running server. Check Task Manager.'
+        [Threading.Thread]::Sleep(250)
     }
+    Require ($matchesHere.Count -le 1) 'Multiple servers detected in this folder.'
+    if ($matchesHere.Count) { return $matchesHere[0] }
 }
 
 function Test-Listening($Process) {
