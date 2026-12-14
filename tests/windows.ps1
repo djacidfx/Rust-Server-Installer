@@ -1690,7 +1690,16 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
                 Require ($log.Contains($case[2])) "Native watch for exit $($case[0]): $log"
                 Require ([regex]::Matches($log,'Server started again').Count -eq $case[1]) "Wrong native restart count: $log"
             }
-            # The command line that start uses runs the installed copy.
+            # A frozen server closed by the monitor ends with a quit's exit code, and is still restarted.
+            Remove-Item -LiteralPath "$root/crash-restart.log","$root/crash-restart.history" -ErrorAction SilentlyContinue
+            Enable-CrashWatch $root
+            $frozen = Start-Process -FilePath $exe -ArgumentList '/d /c "ping -n 60 127.0.0.1 >nul"' -WindowStyle Hidden -PassThru
+            Set-Content -LiteralPath "$root/crash-restart.hung" -Value $frozen.Id -Encoding ASCII
+            $script:code = 0
+            $killer = Start-Process -FilePath $env:ComSpec -ArgumentList "/d /c `"ping -n 4 127.0.0.1 >nul & taskkill /F /PID $($frozen.Id) >nul`"" -WindowStyle Hidden -PassThru
+            Invoke-CrashWatch $root 6>$null
+            $log = Get-Content -Raw -LiteralPath "$root/crash-restart.log"
+            Require ([regex]::Matches($log,'Server started again').Count -eq 1 -and $log.Contains('ended normally (code 0)')) "Native frozen restart: $log"
             New-Item -ItemType Directory -Path "$root/management" | Out-Null
             Set-Content -LiteralPath "$root/management/Manage-RustServer.ps1" -Encoding ASCII -Value 'param($Action,$InstallRoot) Set-Content -LiteralPath (Join-Path $InstallRoot "watch-proof.txt") -Value $Action'
             Start-CrashWatch $root
@@ -2724,7 +2733,7 @@ Write-Host 'Frozen server and monitor checks passed.'
         }
 
         # The task: opt-in with its phrase, the exact command line, recognised as this manager's own.
-        $made = @{}
+        $made = @{Task=$null}
         function Get-ScheduledTask { if ($made.Task) { $made.Task } }
         function New-ScheduledTaskTrigger([switch]$Daily,$At) { $At }
         function New-ScheduledTaskPrincipal($UserId,$LogonType,$RunLevel) { Require ($RunLevel -eq 'Limited') 'Task elevation'; 'p' }
