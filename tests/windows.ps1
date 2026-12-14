@@ -346,6 +346,14 @@ Write-Host 'Simulated SteamCMD stable, staging, failure and executable checks pa
     Show-Support $true $true
     Show-Management 'Example' 'unused'
     Require (($calls -join ',') -ceq 'https://wildcatstudio.us/support/,https://wildcatstudio.us/,https://wildcatstudio.us/support/') 'Wrong destination.'
+    # At the end of redirected input Read-Host returns nothing at all; the menu must just leave.
+    function Read-Host { param($Prompt) }
+    Show-Management 'Example' 'unused'
+    # One cast of an empty result is still null, so prompts that call a method must quote it.
+    $repo = Split-Path $PSScriptRoot
+    $unsafe = @(Get-ChildItem -Path "$repo/*.ps1","$repo/windows/*.ps1" | Select-String -Pattern '(?<!\$)\(Read-Host\b.*\)\.(Trim|To[A-Z])')
+    Require (-not $unsafe.Count) "A prompt fails when input ends: $($unsafe -join '; ')"
+    Require ("$(Read-Host 'x')".Trim() -ceq '') 'Ended input is not an empty answer.'
 }
 & {
     . "$PSScriptRoot/../windows/Interface.ps1"

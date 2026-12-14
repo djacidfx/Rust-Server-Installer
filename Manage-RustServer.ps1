@@ -70,7 +70,7 @@ if ($Action -eq 'logs') {
     $hidden = 'password|[a-f0-9]{64}'
     # From the menu, show recent lines and come back: Ctrl+C would close the whole menu.
     if ($env:WILDCAT_FROM_MENU) {
-        $word = ([string](Read-Host 'Search word, or Enter for the latest lines')).Trim()
+        $word = "$(Read-Host 'Search word, or Enter for the latest lines')".Trim()
         $lines = @(Get-Content -LiteralPath $logFile | Where-Object { $_ -notmatch $hidden -and
             (-not $word -or $_.IndexOf($word,[StringComparison]::OrdinalIgnoreCase) -ge 0) } | Select-Object -Last 100)
         if ($lines.Count) { $lines } else { Write-Host 'No matching lines.' }
