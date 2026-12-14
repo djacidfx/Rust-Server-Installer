@@ -13,6 +13,8 @@ ExecStart=/usr/local/bin/rustctl --instance %i serve
 Restart=on-failure
 RestartPreventExitStatus=75
 RestartSec=30
+# Only the manager is signalled, so it can save the world before the game ends.
+KillMode=mixed
 KillSignal=SIGINT
 TimeoutStopSec=300
 SendSIGKILL=no

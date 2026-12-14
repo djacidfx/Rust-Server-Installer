@@ -2454,7 +2454,7 @@ class Mods(ServerTree):
         r.SETTINGS.write_text(json.dumps(dict(self.c, mapurl='https://maps.example/My%20Isle.map')))
         seen = {}
 
-        def supervise(args, lock, secret, world=None):
+        def supervise(args, lock, secret, world=None, saved_and_closed=None):
             seen.update(args=args, preload=os.environ.get('LD_PRELOAD'))
             return 0
 
@@ -2840,7 +2840,7 @@ import rustctl as r
 from pathlib import Path
 r.SOCKET, r.CONSOLE_USERS, r.SAVE_WAIT = Path(sys.argv[2]), (int(sys.argv[3]),), 2
 sys.exit(r.supervise([sys.executable, '-B', '-c', sys.argv[5], sys.argv[4], sys.argv[6]], None, 'ab' * 32,
-                     Path(sys.argv[6])))
+                     Path(sys.argv[6]), lambda: (Path(sys.argv[6]) / 'ended-cleanly').touch()))
 """
 
 
@@ -2970,6 +2970,28 @@ class Console(unittest.TestCase):
         process.send_signal(r.signal.SIGINT)
         self.assertEqual(process.wait(10), 128 + r.signal.SIGKILL)
         self.assertIn('Interrupted', self.journal())
+
+    def test_a_shutdown_saves_then_quits_and_counts_as_a_clean_run(self):
+        process = self.start()
+        process.send_signal(r.signal.SIGINT)  # What systemd sends the manager at shutdown.
+        self.assertEqual(process.wait(10), 0)
+        journal = self.journal()
+        self.assertLess(journal.index('got server.save'), journal.index('got quit'))
+        self.assertNotIn('Interrupted', journal)
+        self.assertTrue((self.base / 'ended-cleanly').exists())
+
+    def test_a_shutdown_without_a_confirmed_save_still_stops_but_is_not_clean(self):
+        process = self.start('never-saves')
+        process.send_signal(r.signal.SIGTERM)
+        self.assertNotEqual(process.wait(15), 0)
+        journal = self.journal()
+        self.assertIn('Interrupted', journal)
+        self.assertNotIn('got quit', journal)
+        self.assertFalse((self.base / 'ended-cleanly').exists())
+
+    def test_the_units_signal_only_the_manager_so_it_can_save(self):
+        for unit in ('rust-dedicated.service', 'rust-dedicated@.service'):
+            self.assertIn('\nKillMode=mixed\n', (ROOT / 'ubuntu' / unit).read_text(), unit)
 
     def test_a_stop_signal_reaches_the_game(self):
         process = self.start('save-on-interrupt')
