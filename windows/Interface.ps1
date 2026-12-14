@@ -386,7 +386,7 @@ function Set-UiAppearance {
     foreach ($name in $choices.Keys) {
         $label,$values = $choices[$name]
         $list = (0..($values.Count-1) | ForEach-Object { "[$($_+1)] $($values[$_])" }) -join '  '
-        $answer = ([string](Read-Host "$label (now $($preference[$name])): $list, Enter keeps")).Trim()
+        $answer = "$(Read-Host "$label (now $($preference[$name])): $list, Enter keeps")".Trim()
         if (-not $answer) { continue }
         if ($answer -notmatch '^[1-9]$' -or [int]$answer -gt $values.Count) { Write-Caution "Not a choice. Keeping $($preference[$name])."; continue }
         $preference[$name] = $values[[int]$answer-1]

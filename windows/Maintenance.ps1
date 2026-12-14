@@ -105,12 +105,14 @@ function Edit-Settings($Current,[string]$File) {
 function Set-CustomMap($Current,[string]$File,[string]$WorkFolder) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     Write-Host "Current map: $(if ($Current.MapUrl) { $Current.MapUrl } else { 'procedural' })"
-    $url = (Read-Host 'Direct https .map link, the word procedural, or Enter to cancel').Trim()
+    $url = "$(Read-Host 'Direct https .map link, the word procedural, or Enter to cancel')".Trim()
     if (-not $url) { return }
     if ($url -eq 'procedural') { $Current.MapUrl = '' }
     else {
         Assert-MapUrl $url
-        $expected = (Read-Host 'Expected SHA-256 from the map author, or Enter to skip').Trim().ToLowerInvariant()
+        $digest = Read-Host 'Expected SHA-256 from the map author, or Enter to skip'
+        Require ($null -ne $digest) 'Cancelled.'
+        $expected = $digest.Trim().ToLowerInvariant()
         $digest = Get-MapDigest $url $WorkFolder
         Require (-not $expected -or $expected -ceq $digest) 'The map does not match the expected digest.'
         Write-Host "Map downloaded. SHA-256 $digest"

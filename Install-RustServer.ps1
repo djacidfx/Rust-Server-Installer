@@ -109,7 +109,7 @@ if ($resume) {
     $config.BackupBeforeStart = AskYes 'Verify a local backup before each managed start? Copies accumulate until manually archived.'
     Assert-Settings $config
     Assert-Isolated $config $installed
-    $owner = ([string](Read-Host 'Owner Steam64 ID (optional)')).Trim()
+    $owner = "$(Read-Host 'Owner Steam64 ID (optional)')".Trim()
     Require (-not $owner -or (Test-Steam64 $owner)) 'Invalid Steam64 ID.'
     if ($owner) { Write-Host "Owner ID $owner. An owner has full control of the server." }
     else { Write-Host 'No owner added. You can add one later with admin in server management.' }
