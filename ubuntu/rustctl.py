@@ -2053,6 +2053,7 @@ def control(action, c):
         if action in ('stop', 'restart'):
             stop_server()
         if action in ('start', 'restart'):
+            require(unit_state(UNIT) != 'active', 'The server is already running. Use status, stop or restart.')
             conflicts(c)
             available(c)
             screen('SERVER START')

@@ -1391,6 +1391,13 @@ class Additions(unittest.TestCase):
             r.cleanup('rustserver')
         self.assertFalse(stopped.exists())
 
+    def test_start_says_plainly_that_the_server_is_already_running(self):
+        with patch.object(r, 'unit_state', return_value='active'), patch.object(r, 'available') as ports, \
+                patch.object(r, 'run') as run, self.assertRaisesRegex(ValueError, 'already running'):
+            r.control('start', self.c)
+        ports.assert_not_called()
+        run.assert_not_called()
+
     def test_cleanup_needs_root_a_stopped_server_and_the_control_lock(self):
         (self.home / 'settings.json').write_text(json.dumps(self.c))
         with patch.object(r, 'select'), patch.dict(os.environ), patch.object(r, 'offline') as work:
