@@ -67,6 +67,13 @@ class ReleaseArchives(unittest.TestCase):
         self.assertIn(b'\r\n', self.files('windows')['Setup.bat'])
         self.assertNotIn(b'\r\n', self.files('ubuntu')['ubuntu-install.sh'])
 
+    def test_both_archives_carry_every_handbook_screenshot(self):
+        for platform in package.PLATFORMS:
+            files = self.files(platform)
+            shown = set(re.findall(r'<img src="([^"]+)"', files['Rust_Server_Administrator_Handbook.html'].decode()))
+            self.assertTrue(shown)
+            self.assertEqual(sorted(shown - set(files)), [], platform)
+
     def test_the_programs_report_the_packaged_version(self):
         for name in ('ubuntu/rustctl.py', 'windows/Interface.ps1'):
             self.assertIn(f"| {package.VERSION}'", (ROOT / name).read_text(), name)
