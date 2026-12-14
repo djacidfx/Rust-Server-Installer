@@ -4144,7 +4144,9 @@ class Care(ServerTree):
         self.assertIsNone(r.update_window(plan, at(3, 22)))
 
     def test_nothing_happens_when_off_stopped_or_already_current(self):
-        with patch.object(r, 'newer_version', side_effect=AssertionError):
+        # The window is pinned: the real clock is outside the scheduled one for an hour every day.
+        with patch.object(r, 'newer_version', side_effect=AssertionError), \
+                patch.object(r, 'update_window', return_value='2030-01-01'):
             r.auto_update_run()
             self.schedule()
             self.active.clear()
