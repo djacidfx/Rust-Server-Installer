@@ -4,7 +4,7 @@
 <#
 WildCat Studio Rust Dedicated Server - Windows first-run wizard.
 Run in PowerShell: powershell -NoProfile -File .\Install-RustServer.ps1
-This is a development candidate; see draft PR qualification requirements.
+See windows/README.md, and docs/PLATFORMS.md for what has been tested.
 #>
 [CmdletBinding()]
 param([string]$InstallRoot = "$env:LOCALAPPDATA\WildCatRustServer")
@@ -52,7 +52,6 @@ if ($choice -eq '2' -or (Test-Path -LiteralPath $InstallRoot)) {
     }
     if (Test-Path -LiteralPath $InstallRoot) {
         $resume = Get-PendingSetup $InstallRoot
-        if ($resume) { $setupLock = Open-SetupLock $InstallRoot }
     }
     if (-not $resume) { throw 'No managed configuration found. Preserve partial files and choose a new folder.' }
 }
@@ -114,7 +113,7 @@ if ($resume) {
     Require (-not $owner -or (Test-Steam64 $owner)) 'Invalid Steam64 ID.'
     if ($owner) { Write-Host "Owner ID $owner. An owner has full control of the server." }
     else { Write-Host 'No owner added. You can add one later with admin in server management.' }
-    Write-Host 'Remote console access (RCON) is not available in this preview.'
+    Write-Host 'Remote console access (RCON) is not offered by this installer.'
     Write-Host "Description $description. Game address $bind. Query may listen on all interfaces."
     Write-Host "Backup before launch $($config.BackupBeforeStart). Microsoft runtime present $(Test-Runtime)."
     Write-Host 'SteamCMD is installed in this folder only. Firewall settings stay unchanged.'
@@ -137,6 +136,11 @@ if (-not $resume) {
     if (-not (AskYes 'Download SteamCMD and Rust Dedicated Server, then configure this server?')) { Write-Host 'Cancelled.'; exit 0 }
 }
 try {
+# Held only inside this try, so an early stop never leaves it behind in an open window.
+if ($resume) {
+    $setupLock = Open-SetupLock $InstallRoot
+    Require ($null -ne (Get-PendingSetup $InstallRoot)) 'This setup is no longer unfinished. Run the installer again.'
+}
 Start-Stage 1 5 'Microsoft runtime'
 Install-Runtime
 Complete-Stage
@@ -195,7 +199,7 @@ Complete-Stage
     $pending = $null
     try { $pending = Get-PendingSetup $InstallRoot } catch {}
     if ($pending) { Write-Host 'Run this installer again with the same folder name to finish the setup.' }
-    elseif (-not (Test-Path -LiteralPath (Join-Path $InstallRoot 'server-config.json'))) {
+    elseif ((Test-Path -LiteralPath $InstallRoot) -and -not (Test-Path -LiteralPath (Join-Path $InstallRoot 'server-config.json'))) {
         Write-Host 'This setup cannot be resumed. Keep the folder and choose a new folder name.'
     }
     throw

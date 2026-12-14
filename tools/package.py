@@ -1,68 +1,98 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 WildCat Studio
-"""Build a deterministic preview ZIP from explicit source commits."""
+"""Build the Windows and Ubuntu archives from one committed tree.
+
+Usage: python3 tools/package.py OUTPUT_DIRECTORY [COMMIT]
+The same commit always produces byte-identical archives.
+"""
 import hashlib
 import posixpath
 from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 import zipfile
+
+VERSION = '2.0.0-rc.1'
+REPOSITORY = 'https://github.com/djacidfx/Rust-Server-Installer/blob/main/'
+COMMON = ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'THIRD_PARTY.md', 'SECURITY.md',
+          'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/PLATFORMS.md', 'docs/MIGRATION.md',
+          'docs/OPERATIONS.md', 'docs/EXTENSIONS.md']
+PLATFORMS = {
+    'windows': ['Setup.bat', 'Install-RustServer.ps1', 'Manage-RustServer.ps1', 'windows/README.md',
+                'windows/Common.ps1', 'windows/Prerequisites.ps1', 'windows/Update.ps1', 'windows/Lifecycle.ps1',
+                'windows/Maintenance.ps1', 'windows/Interface.ps1', 'windows/ConsoleCommand.ps1',
+                'windows/ServerLaunch.ps1', 'windows/Theme.ps1', 'windows/Frameworks.ps1',
+                'windows/Diagnostics.ps1'],
+    'ubuntu': ['ubuntu-install.sh', 'ubuntu/README.md', 'ubuntu/rustctl.py',
+               *(f'ubuntu/{unit}' for unit in (
+                   'rust-dedicated.service', 'rust-dedicated@.service', 'rust-offline-backup.service',
+                   'rust-offline-backup.timer', 'rust-offline-backup@.service', 'rust-offline-backup@.timer',
+                   'rust-wipe.service', 'rust-wipe.timer', 'rust-wipe@.service', 'rust-wipe@.timer'))],
+}
 
 
 def git(*args):
     return subprocess.check_output(['git', *args])
 
 
-def build(output, ubuntu, windows):
-    legacy = git('rev-parse', 'HEAD').decode().strip()
-    sources = [
-        (legacy, ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'Setup.bat', 'CONTRIBUTING.md', 'SECURITY.md',
-                  'THIRD_PARTY.md', 'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/MIGRATION.md',
-                  'docs/OPERATIONS.md', 'docs/EXTENSIONS.md']),
-        (ubuntu, ['ubuntu-install.sh', 'ubuntu/README.md', 'tests/vm/README.md', 'ubuntu/rustctl.py',
-                  'ubuntu/rust-dedicated.service', 'ubuntu/rust-offline-backup.service',
-                  'ubuntu/rust-offline-backup.timer', 'ubuntu/rust-wipe.timer', 'ubuntu/rust-wipe.service',
-                  'ubuntu/rust-dedicated@.service', 'ubuntu/rust-offline-backup@.service',
-                  'ubuntu/rust-offline-backup@.timer', 'ubuntu/rust-wipe@.service', 'ubuntu/rust-wipe@.timer']),
-        (windows, ['Install-RustServer.ps1', 'Manage-RustServer.ps1', 'windows/README.md',
-                   'windows/Common.ps1', 'windows/Prerequisites.ps1', 'windows/Update.ps1',
-                   'windows/Lifecycle.ps1', 'windows/Maintenance.ps1', 'windows/Interface.ps1',
-                   'windows/ConsoleCommand.ps1', 'windows/ServerLaunch.ps1', 'windows/Theme.ps1', 'windows/Frameworks.ps1', 'windows/Diagnostics.ps1'])
-    ]
-    files = {}
-    for sha, names in sources:
-        if not re.fullmatch('[a-f0-9]{40}', sha):
-            raise ValueError('Full commit IDs required')
-        for name in names:
-            if not git('ls-tree', sha, '--', name).startswith((b'100644 blob ', b'100755 blob ')):
-                raise ValueError('Expected a tracked regular file: ' + name)
-            files[name] = git('show', sha + ':' + name)
-            if name.endswith('.bat'):
-                # cmd can miss labels in LF files, and the package carries raw repository bytes.
-                files[name] = files[name].replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
+def content(commit, name):
+    if not git('ls-tree', commit, '--', name).startswith((b'100644 blob ', b'100755 blob ')):
+        raise ValueError('Expected a tracked regular file: ' + name)
+    return git('show', commit + ':' + name)
+
+
+def linked(commit, name, blob, files):
+    """Point links that leave this archive at the published copy; refuse links to nothing."""
+    def rewrite(match):
+        target = match.group(1)
+        if target.startswith(('https://', '#')):
+            return match.group(0)
+        path, mark, anchor = target.partition('#')
+        local = posixpath.normpath(posixpath.join(posixpath.dirname(name), path))
+        if local in files:
+            return match.group(0)
+        if not git('ls-tree', commit, '--', local):
+            raise ValueError(f'Missing documentation link in {name}: {target}')
+        return f']({REPOSITORY}{local}{mark}{anchor})'
+    return re.sub(r'\]\(([^)\s]+)\)', rewrite, blob.decode()).encode()
+
+
+def archive(output, commit, platform, stamp):
+    files = {name: content(commit, name) for name in COMMON + PLATFORMS[platform]}
+    files['READ-ME-FIRST.txt'] = content(commit, f'{platform}/READ-ME-FIRST.txt')
     for name, blob in files.items():
         if name.endswith('.md'):
-            for target in re.findall(r'\]\(([^)]+)\)', blob.decode()):
-                if target.startswith(('https://', '#')):
-                    continue
-                local = posixpath.normpath(posixpath.join(posixpath.dirname(name), target.split('#')[0]))
-                if local not in files:
-                    raise ValueError(f'Missing documentation link in {name}: {target}')
-    files['SOURCES.txt'] = f'Documentation and launcher {legacy}\nUbuntu {ubuntu}\nWindows {windows}\n'.encode()
+            files[name] = linked(commit, name, blob, files)
+        elif name.endswith(('.bat', '.txt')) and platform == 'windows':
+            # cmd can miss labels in LF files, and the archive carries raw repository bytes.
+            files[name] = blob.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
+    files['SOURCE.txt'] = f'Version {VERSION}\nCommit {commit}\n'.encode()
     files['MANIFEST.sha256'] = ''.join(f'{hashlib.sha256(blob).hexdigest()}  {name}\n'
                                        for name, blob in sorted(files.items())).encode()
-    output.mkdir()
-    package = output / 'WildCat-Rust-Server-Installer-preview-1.zip'
-    with zipfile.ZipFile(package, 'x') as archive:
+    package = output / f'WildCat-Rust-Server-Installer-{VERSION}-{platform}.zip'
+    folder = f'Rust-Server-Installer-{VERSION}-{platform}/'
+    with zipfile.ZipFile(package, 'x') as out:
         for name, blob in sorted(files.items()):
-            entry = zipfile.ZipInfo('Rust-Server-Installer/' + name, date_time=(2026, 12, 13, 0, 0, 0))
+            entry = zipfile.ZipInfo(folder + name, date_time=stamp)
             entry.create_system = 3
             entry.external_attr = (0o100755 if name.endswith(('.py', '.sh')) else 0o100644) << 16
-            archive.writestr(entry, blob, compress_type=zipfile.ZIP_DEFLATED)
-    digest = hashlib.sha256(package.read_bytes()).hexdigest()
-    (output / 'SHA256SUMS').write_text(f'{digest}  {package.name}\n')
-    print(digest)
+            out.writestr(entry, blob, compress_type=zipfile.ZIP_DEFLATED)
+    return package
+
+
+def build(output, commit='HEAD'):
+    commit = git('rev-parse', '--verify', commit + '^{commit}').decode().strip()
+    # The commit time, so that rebuilding later gives the same bytes.
+    stamp = time.gmtime(int(git('show', '-s', '--format=%ct', commit)))[:6]
+    output.mkdir()
+    sums = ''
+    for platform in PLATFORMS:
+        package = archive(output, commit, platform, stamp)
+        sums += f'{hashlib.sha256(package.read_bytes()).hexdigest()}  {package.name}\n'
+    (output / 'SHA256SUMS').write_text(sums)
+    print(sums, end='')
 
 
 if __name__ == '__main__':

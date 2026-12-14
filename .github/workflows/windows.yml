@@ -13,3 +13,7 @@ jobs:
         run: ./tests/windows.ps1
       - shell: pwsh
         run: ./tests/windows.ps1
+      - shell: powershell
+        run: ./tests/legacy.ps1
+      - shell: pwsh
+        run: ./tests/legacy.ps1

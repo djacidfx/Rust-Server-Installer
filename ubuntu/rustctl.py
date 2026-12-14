@@ -746,7 +746,7 @@ def available(c):
 
 SITE = 'https://wildcatstudio.us/'
 SUPPORT = SITE + 'support/'
-PRODUCT = 'WildCat Studio | Rust Server Installer | Development preview 1'
+PRODUCT = 'WildCat Studio | Rust Server Installer | 2.0.0-rc.1'
 
 
 HANDBOOK = 'Rust_Server_Administrator_Handbook.html'
@@ -1655,7 +1655,8 @@ def cleanup(identity):
             unfinished = sorted(entry.name for entry in entries
                                 if re.fullmatch(r'\.version-[a-z0-9_]{8}', entry.name) and entry.is_dir(follow_symlinks=False))
         # Without previous, one of these may be the only way back.
-        require(not names and not unfinished or os.path.isdir(HOME / 'previous'),
+        # previous only goes missing after it was set aside as a .retained copy.
+        require(not names or os.path.isdir(HOME / 'previous'),
                 'The rollback copy named previous is missing. Nothing was deleted.')
     names += unfinished
     if not names:

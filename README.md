@@ -5,12 +5,12 @@
 **[WildCat Studio](https://wildcatstudio.us/)** · [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
 > [!IMPORTANT]
-> **Active development — not yet release-ready.** The Windows and Ubuntu installers, automated server management, backups, wipe scheduling, and documentation are being actively developed and qualified. Features under development may be incomplete or change. Do not rely on development branches for production servers; use a verified backup and review the latest release notes before installing or upgrading.
+> **Version 2.0.0-rc.1 is a release candidate.** It has been tested with real servers on one Windows 11 and one Ubuntu 24.04 virtual machine, but no player has joined yet. Read [platforms and known limitations](docs/PLATFORMS.md) and keep verified backups.
 
 [![License GPL v3](https://img.shields.io/badge/license-GPL_v3-blue)](LICENSE)
-[![Development preview](https://img.shields.io/badge/status-development_preview-orange)](RELEASE_NOTES.md)
-[![Windows](https://img.shields.io/badge/Windows-under_test-0078D4)](windows/README.md)
-[![Ubuntu](https://img.shields.io/badge/Ubuntu-under_test-E95420)](ubuntu/README.md)
+[![Release candidate](https://img.shields.io/badge/status-release_candidate-orange)](RELEASE_NOTES.md)
+[![Windows](https://img.shields.io/badge/Windows-11_x64-0078D4)](windows/README.md)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04_LTS-E95420)](ubuntu/README.md)
 [![Issues](https://img.shields.io/github/issues/djacidfx/Rust-Server-Installer)](https://github.com/djacidfx/Rust-Server-Installer/issues)
 
 ## 📚 Administrator Wiki
@@ -24,14 +24,14 @@
 
 Set up a dedicated server for the multiplayer survival game Rust. The guided installer downloads the server through SteamCMD, helps you choose a world and gives you a menu for day-to-day administration.
 
-**Free to use. Development preview for isolated testing.** Public hosting and recovery of valuable worlds still require qualification. The [release archive](https://github.com/djacidfx/Rust-Server-Installer/releases) contains an older standalone batch installer. It does not contain this preview. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
+**Free to use.** From version 2.0.0, each platform has its own archive on the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases). Until a 2.0.0 release is listed there, the only download is the older 2023 batch installer, which is a different program. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
 
 ## At a glance
 
 | Topic | What to know |
 |---|---|
 | Product | Setup and management for **Rust Dedicated Server**, Steam app **258550** |
-| Platforms | Windows 11 x64 and Ubuntu 24.04 LTS x86-64, both under test |
+| Platforms | Windows 11 x64 and Ubuntu 24.04 LTS x86-64. See [what is tested](docs/PLATFORMS.md) |
 | Server types | Vanilla on both. Oxide/uMod, Carbon and custom maps on Windows only |
 | Audience | First-time administrators, hobby communities and experienced self-hosters |
 | Cost | Free software under GPLv3. No paid feature unlocks |
@@ -39,14 +39,14 @@ Set up a dedicated server for the multiplayer survival game Rust. The guided ins
 
 ## Get started
 
-Use a complete preview checkout or verification package containing both platform folders. Extract it before running anything. For the first trial choose Quick Start and leave internet access to the game closed.
+Download the archive for your platform, check it against `SHA256SUMS`, and extract it before running anything. `READ-ME-FIRST.txt` gives the first steps. For the first run choose Quick Start and leave internet access to the game closed.
 
-| Platform | Requirements for testing | Install | Manage |
+| Platform | Requirements | Install | Manage |
 |---|---|---|---|
 | [Ubuntu](ubuntu/README.md) | 24.04 LTS x86-64, Python 3, sudo, systemd | Open Terminal here and run `sudo bash ubuntu-install.sh` | `sudo rustctl` |
 | [Windows](windows/README.md) | Windows 11 x64, local NTFS, ordinary account, 64-bit PowerShell | Double-click the included Setup.bat | OpenServerManager.bat in the server folder |
 
-Windows 11 has been exercised with a real Rust server from first install through day-to-day maintenance, on one test virtual machine with the server set up for that computer only; no player has joined it. Ubuntu 24.04 has been exercised the same way with the server set up for that computer only, including two servers running together and a scheduled wipe. Windows 10 and Windows Server, standard (non-administrator) Windows accounts, player connections, internet hosting and staging remain unqualified. No supported production matrix has been declared.
+The manager shows a dashboard and a grouped menu. `appearance` chooses enhanced, classic or plain screens. Exactly what has and has not been tested is listed in [platforms and known limitations](docs/PLATFORMS.md).
 
 Allow at least 20 GiB free before installing and additional space for each retained backup, update and rollback. Start with a small world and light player load. A 14 GiB VM was used for Ubuntu testing. Actual memory needs vary. Both platforms require internet access, Steam terms review and a substantial download. The setup uses anonymous Steam access. Do not enter personal Steam passwords.
 
@@ -79,7 +79,7 @@ Use `ownerid` instead of `moderatorid` only for people you fully trust.
 
 - Choose a name, description, player limit, terrain seed, map size and network settings. Try local play before sharing.
 - Start, inspect, stop and restart the selected server. Windows shutdown requires console participation.
-- Review owner and moderator access. Remote console login is unavailable in this preview. Do not expose RCON.
+- Review owner and moderator access. Remote console login is not available. Do not expose RCON.
 - Make verified offline copies, stage a restore, validate a new server build or return to the previous local version.
 - Schedule offline backups and preview the exact files for a world or blueprint reset.
 
@@ -94,6 +94,7 @@ Keep copies on a separate private disk. A local snapshot shares the server's per
 | [Windows](windows/README.md) / [Ubuntu](ubuntu/README.md) | Installing and managing on each platform |
 | [Quick start](docs/QUICK_START.md) | A first private server |
 | [Operations](docs/OPERATIONS.md) | Backups, updates, restores and networking |
+| [Platforms and limitations](docs/PLATFORMS.md) | What is tested, what is not |
 | [Frameworks and custom maps](docs/EXTENSIONS.md) | Oxide/uMod, Carbon and `.map` files |
 | [Administrator Handbook](Rust_Server_Administrator_Handbook.html) | Offline reference |
 | [Wiki home](https://github.com/djacidfx/Rust-Server-Installer/wiki) | All Wiki chapters |
@@ -105,7 +106,7 @@ Keep copies on a separate private disk. A local snapshot shares the server's per
 
 ## Security checklist
 
-- Do not expose RCON. It is not available in this preview.
+- Do not expose RCON. The installer does not offer it.
 - Keep the operating system, Rust server and frameworks updated.
 - Open only the game and query ports you need, and only to the networks you intend.
 - Treat backups and exports as private. They contain credentials, administrator lists and player data.
@@ -118,14 +119,11 @@ Keep copies on a separate private disk. A local snapshot shares the server's per
 |---|---|
 | SteamCMD or Rust does not download | Check the internet connection and free disk space, then read the platform guide's recovery section |
 | Server does not start | Check status and logs. Look for busy ports and low memory |
+| Setup stopped part way | Run setup again the same way; it offers to finish the same installation |
 | Friends cannot connect | Confirm the server is running, then check the address, game port, firewall and router. On Windows, run `diagnose` |
 | Plugins fail after an update | Check that the framework supports the new build. Rolling back also returns saves to their earlier state |
 
 When you [report a problem](https://github.com/djacidfx/Rust-Server-Installer/issues), include your operating system, the step that failed and whether you use Oxide or Carbon. Remove passwords, Steam details and IP addresses first.
-
-## Before a release
-
-Both platforms still need complete real-server qualification, player connection tests and recovery drills. The [issue tracker](https://github.com/djacidfx/Rust-Server-Installer/issues) shows what remains.
 
 ## Community
 

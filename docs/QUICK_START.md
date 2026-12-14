@@ -1,6 +1,6 @@
 # Your first private server
 
-Use only a complete test package from a trusted source. Check its SHA-256 against the separately supplied checksum. Use Get-FileHash in PowerShell or sha256sum in Ubuntu. If they differ, stop. Extract to a new directory you control.
+Use the archive for your platform, downloaded from the project's releases page. Check its SHA-256 against the `SHA256SUMS` file of the same release. Use Get-FileHash in PowerShell or sha256sum in Ubuntu. If they differ, stop. Extract to a new directory you control.
 
 1. Choose [Windows](../windows/README.md) or [Ubuntu](../ubuntu/README.md). Follow that guide with a new test installation. Read the changes before approving them. Windows uses an ordinary account. Ubuntu uses sudo for machine setup and a dedicated account for the game.
 2. Select Quick Start. The **name** is what players see. The **identity** keeps one world's files together. Use the default identity for your first trial. The **seed** changes the terrain. Keep the initial map small.

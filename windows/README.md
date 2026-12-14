@@ -1,6 +1,6 @@
 # WildCat Studio · Windows setup
 
-Free development preview. Start on a test PC. Windows 11 Pro x64 has been tested with a real Rust server using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
+Free software, release candidate. Start on a test PC. Windows 11 Pro x64 has been tested with a real Rust server using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
 
 ## Menu and screens
 
@@ -81,10 +81,6 @@ The first time the server runs, Windows may ask whether to let rustdedicated thr
 Keep settings, private credentials, backups and logs off public sites. Back up the entire private folder separately. Nothing is deleted automatically unless you turn on backup retention; restore and update safety copies then count toward the number kept. Do not edit `server.cfg`: it must keep only the line setup generated, or every management action stops until you remove the addition. If a directory switch is interrupted, leave the server stopped. If game is missing, have an administrator verify previous/game against previous/manifest.json before moving it back. For interrupted restore or wipe, preserve the previous subfolder in the operation directory and verify the safety backup before recovery. Never delete original data on a failed install.
 
 For a download that fails during first setup, check internet and free space, then run setup again with the same folder name to resume. If setup refuses to resume, keep the folder and choose a new name. Archive changes require a maintainer to review the official distribution and refresh its pin. The Microsoft installer is checked against a pinned digest and Windows Authenticode. Valve's bootstrap ZIP has a reviewed digest and a single fixed output. Neither is bundled.
-
-## Qualification still needed
-
-From the source checkout run tests/windows.ps1 in both PowerShell versions. The tests use temporary files and simulated server operations. In an isolated standard-user Windows session confirm paths with spaces, restricted folders, Unicode, a second user's access denial, UAC cancellation, actual Steam installation, real server lifecycle and console save, local join, persistence after restore, update and rollback, scheduled execution and interrupted recovery. Keep firewall changes off the qualification PC unless authorized.
 
 ## Uninstall
 
