@@ -1540,6 +1540,7 @@ def apply_retention(identity, newest, clean=None):
         print('Retention skipped, nothing removed:', pruning_paused())
         return
     sound = {}
+    latest = snapshot_order(newest)
     for item in sorted(BACKUPS.iterdir(), key=lambda p: p.name, reverse=True):
         if item.name == newest:
             continue
@@ -1549,6 +1550,11 @@ def apply_retention(identity, newest, clean=None):
         if os.path.lexists(SETTINGS.with_name('keep-' + item.name)):
             print('Retention kept a snapshot that an unfinished copy needs', item.name)
             continue
+        made = snapshot_order(item.name)
+        if made[0] > latest[0] or made[1] > latest[1]:
+            # The clock was ahead, or it came from a host that is. It says nothing about what is older.
+            print('Retention kept a snapshot dated after the one just made', item.name)
+            continue
         try:
             require(not item.is_symlink() and set(os.listdir(item)) <= SNAPSHOT_FILES | {identity},
                     'Unexpected contents.')
@@ -1556,7 +1562,7 @@ def apply_retention(identity, newest, clean=None):
         except Exception:
             print('Retention kept damaged or unverifiable snapshot', item.name)
             continue
-        sound[item.name] = snapshot_order(item.name)
+        sound[item.name] = made
     for name, made in sound.items():
         # The backup just made counts as one of those kept, whatever the clock says.
         if 1 + sum(surely_newer(other, made) for other in sound.values()) < keep:
@@ -4323,8 +4329,12 @@ def offer_to_delete(kept, identity, snapshot):
     latest = [snapshot] if snapshot else []
     if not latest and backups.is_dir():
         made = {n: snapshot_order(n, backups) for n in os.listdir(backups) if re.fullmatch(SNAPSHOT, n)}
-        # Where names and file times disagree, every backup that could be the latest is copied.
-        latest = sorted(n for n, one in made.items() if not any(surely_newer(other, one) for other in made.values()))
+        # Where names and file times disagree, every backup that could be the latest is copied. So is the latest
+        # of those not dated in the future, in case a clock that was ahead made the others look newer.
+        stamp, now = time.strftime('%Y%m%d-%H%M%S'), time.time_ns()
+        past = {n: one for n, one in made.items() if one[0] <= stamp and one[1] <= now}
+        latest = sorted({n for group in (made, past) for n, one in group.items()
+                         if not any(surely_newer(other, one) for other in group.values())})
     if latest:
         print(SECRET_WARNING)
         for name in latest:

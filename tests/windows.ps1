@@ -693,10 +693,10 @@ Write-Host 'Management launcher tests passed.'
         Require (Test-Path -LiteralPath "$backups/$($names[0])/settings.json") 'Settings not kept with backup.'
         Set-Content -LiteralPath "$backups/$($names[1])/manifest.json" -Value '{}'
         New-Item -ItemType Directory -Path "$backups/20000101-000000-000.partial","$backups/manual" | Out-Null
-        Remove-OldSnapshots $backups 0
+        Remove-OldSnapshots $backups 0 $names[5]
         Require (@(Get-ChildItem -LiteralPath $backups).Count -eq 8) 'Zero must keep everything.'
-        Reject { Remove-OldSnapshots $backups 2 }
-        Remove-OldSnapshots $backups 3 3>$null
+        Reject { Remove-OldSnapshots $backups 2 $names[5] }
+        Remove-OldSnapshots $backups 3 $names[5] 3>$null
         $left = @(Get-ChildItem -LiteralPath $backups | ForEach-Object Name)
         foreach ($kept in @($names[1],$names[3],$names[4],$names[5],'manual','20000101-000000-000.partial')) {
             Require ($kept -in $left) "Removed $kept"
@@ -718,7 +718,7 @@ Write-Host 'Management launcher tests passed.'
         $imported = @(Get-ChildItem -LiteralPath $backups -Directory | Where-Object Name -Match '^[0-9]{8}-' | Sort-Object Name | ForEach-Object Name)[-1]
         Require ($imported -cgt $names[5]) 'Import not named by import time.'
         $null = Test-Snapshot $backups $imported
-        Remove-OldSnapshots $backups 3 3>$null
+        Remove-OldSnapshots $backups 3 $imported 3>$null
         Require (Test-Path -LiteralPath "$backups/$imported") 'Retention removed the import.'
         Remove-Item -LiteralPath "$backups/$imported" -Recurse -Force
         # The clock was corrected backwards, so the backup just made has the earliest name. It stays.
@@ -732,9 +732,8 @@ Write-Host 'Management launcher tests passed.'
             }
         }
         $made = @(New-Aged 0,0,0,-30)
-        Remove-OldSnapshots $backups 3 $made[3] 6>$null
-        Require (-not (Test-Path -LiteralPath "$backups/$($made[0])")) 'The oldest backup stayed.'
-        foreach ($name in $made[1..3]) { Require (Test-Path -LiteralPath "$backups/$name") "Removed the newer backup $name" }
+        Remove-OldSnapshots $backups 3 $made[3] 3>$null 6>$null
+        foreach ($name in $made) { Require (Test-Path -LiteralPath "$backups/$name") "Removed the backup $name" }
         # A copied folder has file times in copy order. Nothing goes while the two orders disagree.
         Get-ChildItem -LiteralPath $backups -Directory | Where-Object Name -Match '^[0-9]{8}-' | Remove-Item -Recurse -Force
         $copied = @(New-Aged -600,-180,-60,-20)
@@ -743,8 +742,18 @@ Write-Host 'Management launcher tests passed.'
             $at = $at.AddSeconds(-1)
             (Get-Item -LiteralPath "$backups/$name/manifest.json").LastWriteTimeUtc = $at
         }
-        Remove-OldSnapshots $backups 3 6>$null
+        $latest = @(New-Aged 0)[0]
+        Remove-OldSnapshots $backups 3 $latest 6>$null
         foreach ($name in $copied) { Require (Test-Path -LiteralPath "$backups/$name") "Removed the copied backup $name" }
+        # Made in order, the oldest go. One from a computer whose clock is ahead is kept and counts for nothing.
+        Get-ChildItem -LiteralPath $backups -Directory | Where-Object Name -Match '^[0-9]{8}-' | Remove-Item -Recurse -Force
+        $made = @(New-Aged -600,-180,1440,0)
+        Remove-OldSnapshots $backups 3 $made[3] 3>$null 6>$null
+        foreach ($name in $made) { Require (Test-Path -LiteralPath "$backups/$name") "A future backup counted: $name" }
+        $latest = @(New-Aged 0)[0]
+        Remove-OldSnapshots $backups 3 $latest 3>$null 6>$null
+        Require (-not (Test-Path -LiteralPath "$backups/$($made[0])")) 'The oldest backup stayed.'
+        foreach ($name in @($made[1..3]) + $latest) { Require (Test-Path -LiteralPath "$backups/$name") "Removed the newer backup $name" }
         # The other PowerShell edition may have written the same manifest in another order and with escapes.
         $stored = Get-Content -Raw -LiteralPath "$export/manifest.json" | ConvertFrom-Json
         $reordered = [ordered]@{}
@@ -1960,6 +1969,21 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         $alpha = New-Server 'Alpha' 'alpha' 28015
         $other = New-Server 'Other' 'other' 28025
         $untouched = Get-Tree $other
+
+        # A backup by the manager, with three dated in the future and three to keep: the new one stays.
+        $delta = New-Server 'Delta' 'delta' 28045
+        $settings = Get-Content -Raw -LiteralPath "$delta/server-config.json" | ConvertFrom-Json
+        $settings | Add-Member -NotePropertyName BackupKeep -NotePropertyValue 3
+        $settings | ConvertTo-Json | Set-Content -LiteralPath "$delta/server-config.json"
+        foreach ($day in 1..3) {
+            $null = Run backup $delta
+            $newest = Get-ChildItem -LiteralPath "$delta/backups" -Directory | Where-Object Name -NotLike '2099*' | Select-Object -First 1
+            Rename-Item -LiteralPath $newest.FullName -NewName "2099010$day-000000-000"
+        }
+        $null = Run backup $delta
+        $left = @(Get-ChildItem -LiteralPath "$delta/backups" -Directory | ForEach-Object Name)
+        Require ($left.Count -eq 4 -and @($left -notlike '2099*').Count -eq 1) "The backup just made was removed: $left"
+        Remove-Item -LiteralPath $delta -Recurse -Force
 
         # Settings, presets, saved configurations, maps and rotation, through the real manager.
         $gamma = New-Server 'Gamma' 'gamma' 28035

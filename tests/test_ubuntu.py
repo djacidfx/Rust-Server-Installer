@@ -665,7 +665,7 @@ echo "Success! App '258550' fully installed."
 
     def test_retention_removes_only_older_verified_snapshots(self):
         r.select('second')
-        for _ in range(5):
+        for _ in range(6):
             r.backup('second')
         names = self.snapshots()
         damaged, extra, linked, foreign = names[:4]
@@ -681,7 +681,7 @@ echo "Success! App '258550' fully installed."
         r.backup('second', prune=True)
         newest = [n for n in self.snapshots() if n.startswith('2026')][-1]
         self.assertEqual(self.snapshots(), sorted([damaged, extra, linked, foreign, 'my-copy',
-                                                   names[-1], newest, future]))
+                                                   *names[-2:], newest, future]))
         self.assertTrue((r.BACKUPS / '.partial-20250101-000000-00000000').is_dir())
         self.assertIn('damaged or unverifiable snapshot ' + damaged, self.output.getvalue())
 
@@ -760,6 +760,27 @@ echo "Success! App '258550' fully installed."
             time.sleep(0.02)
             newest = r.backup('second', prune=True)
         self.assertEqual(len(self.snapshots()), 3)
+
+    def test_backups_dated_after_the_new_one_count_for_nothing(self):
+        r.select('second')
+        # Two real ones, two from a clock that was ahead by name, and one by file time.
+        old, recent, ahead, further, rewritten = self.aged(20, 10, -24, -48, 30)
+        os.utime(r.BACKUPS / rewritten / 'manifest.json', (time.time() + 3600,) * 2)
+        self.keep('3')
+        newest = r.backup('second', prune=True)
+        self.assertEqual(self.snapshots(), sorted([old, recent, ahead, further, rewritten, newest]))
+
+    def test_the_last_copy_includes_the_latest_backup_not_dated_in_the_future(self):
+        r.select('second')
+        older, real, ahead = self.aged(20, 1, -24)
+        kept, target = self.base / 'kept/second-1', self.base / 'out'
+        kept.mkdir(parents=True)
+        target.mkdir()
+        shutil.copytree(r.BACKUPS, kept / 'backups')
+        with self.answer(str(target), 'DELETE DATA second'), patch.object(r, 'KEPT', kept.parent), \
+                patch.object(r, 'destination_outside', return_value=target):
+            r.offer_to_delete(kept, 'second', None)
+        self.assertEqual(sorted(p.name for p in target.iterdir()), sorted([real, ahead]))
 
     def test_newest_survives_a_clock_set_back(self):
         r.select('second')

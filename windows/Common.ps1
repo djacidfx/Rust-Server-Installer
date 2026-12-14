@@ -568,24 +568,27 @@ function New-IdentityBackup([string]$Root,[string]$Source,[string]$Name = (Get-D
     else { Write-Host 'This server has no plugin files, so the backup holds none.' }
 }
 
-# Runs only after a new backup, named by New, which is never removed. Damaged and unfinished copies are kept.
+# Runs only after a new backup, named by New, which is never removed. Damaged and unfinished copies are kept, as
+# are backups dated after the new one: the clock was ahead, or they came from a computer that is.
 # Another backup goes only when enough are newer by both the name and the file list's time: copying changes
 # file times, and local time repeats or steps back.
-function Remove-OldSnapshots([string]$Folder,[int]$Keep,[string]$New) {
+function Remove-OldSnapshots([string]$Folder,[int]$Keep,[Parameter(Mandatory=$true)][string]$New) {
     if ($Keep -eq 0) { return }
     Require ($Keep -ge 3) 'Retention keeps at least three backups.'
     Assert-Private $Folder
+    $made = (Get-Item -LiteralPath (Join-Path (Join-Path $Folder $New) 'manifest.json') -Force).LastWriteTimeUtc
     $sound = @(foreach ($item in (Get-ChildItem -LiteralPath $Folder -Directory | Sort-Object Name -Descending)) {
         if ($item.Name -match '\.partial\z') { Write-Warning "Unfinished backup kept: $($item.Name)" }
         if ($item.Name -cnotmatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z' -or $item.Name -ceq $New) { continue }
         try { $null = Test-Snapshot $Folder $item.Name }
         catch { Write-Warning "Backup $($item.Name) did not verify and was kept."; continue }
-        [pscustomobject]@{Name=$item.Name; Path=$item.FullName
-            Written=(Get-Item -LiteralPath (Join-Path $item.FullName 'manifest.json') -Force).LastWriteTimeUtc}
+        $written = (Get-Item -LiteralPath (Join-Path $item.FullName 'manifest.json') -Force).LastWriteTimeUtc
+        if ($item.Name -cgt $New -or $written -gt $made) { Write-Warning "Backup $($item.Name) is dated after the new one and was kept."; continue }
+        [pscustomobject]@{Name=$item.Name; Path=$item.FullName; Written=$written}
     })
     $old = @(foreach ($backup in $sound) {
-        $newer = @($sound | Where-Object { $_.Name -cgt $backup.Name -and $_.Written -gt $backup.Written }).Count
-        if ($New) { $newer++ }
+        # The new backup counts as one of those kept.
+        $newer = 1 + @($sound | Where-Object { $_.Name -cgt $backup.Name -and $_.Written -gt $backup.Written }).Count
         if ($newer -ge $Keep) { $backup }
     })
     foreach ($backup in $old) {
