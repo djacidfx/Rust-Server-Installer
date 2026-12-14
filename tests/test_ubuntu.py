@@ -18,6 +18,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 import urllib.error
@@ -411,6 +412,7 @@ echo "Success! App '258550' fully installed."
                              if form == '%Y%m%d-%H%M%S-' else real(form, *a))
         clock.start()
         self.addCleanup(clock.stop)
+        self.name_clock = clock
         self.quiet = contextlib.redirect_stdout(io.StringIO())
         self.output = self.quiet.__enter__()
         self.addCleanup(self.quiet.__exit__, None, None, None)
@@ -663,7 +665,7 @@ echo "Success! App '258550' fully installed."
 
     def test_retention_removes_only_older_verified_snapshots(self):
         r.select('second')
-        for _ in range(5):
+        for _ in range(6):
             r.backup('second')
         names = self.snapshots()
         damaged, extra, linked, foreign = names[:4]
@@ -679,18 +681,117 @@ echo "Success! App '258550' fully installed."
         r.backup('second', prune=True)
         newest = [n for n in self.snapshots() if n.startswith('2026')][-1]
         self.assertEqual(self.snapshots(), sorted([damaged, extra, linked, foreign, 'my-copy',
-                                                   names[-1], newest, future]))
+                                                   *names[-2:], newest, future]))
         self.assertTrue((r.BACKUPS / '.partial-20250101-000000-00000000').is_dir())
         self.assertIn('damaged or unverifiable snapshot ' + damaged, self.output.getvalue())
+
+    def test_backups_made_within_one_second_are_ordered_by_creation(self):
+        r.select('second')
+        now = datetime.datetime.now()  # Not formatted with strftime, which this class fakes.
+        prefix = f'{now.year}{now.month:02}{now.day:02}-{now.hour:02}{now.minute:02}{now.second:02}-'
+        made = [prefix + end for end in ('ffffffff', 'aaaaaaaa', 'bbbbbbbb', '00000000')]
+        with patch.object(r.time, 'strftime', return_value=prefix), \
+                patch.object(r.secrets, 'token_hex', side_effect=[name[-8:] for name in made]):
+            for name in made[:3]:
+                r.backup('second')
+                time.sleep(0.02)
+            self.assertEqual([n for n in r.snapshot_names() if n in made], made[:3])
+            self.keep('3')
+            r.backup('second', prune=True)
+        self.assertEqual(self.snapshots(), sorted(made[1:]))
+        self.assertEqual(r.snapshot_names(), made[1:])
+
+    def aged(self, *hours_old):
+        """Verified backups named and written this many hours ago, replacing what is there."""
+        self.name_clock.stop()  # Names and file times must be on the same clock here.
+        source = self.base / 'source'
+        if not source.exists():
+            (r.BACKUPS / self.snapshots()[0]).rename(source)
+        shutil.rmtree(r.BACKUPS)
+        r.BACKUPS.mkdir()
+        names = []
+        for number, hours in enumerate(hours_old):
+            when = datetime.datetime.now().timestamp() - hours * 3600
+            t = time.localtime(when)
+            name = f'{t.tm_year}{t.tm_mon:02}{t.tm_mday:02}-{t.tm_hour:02}{t.tm_min:02}{t.tm_sec:02}-{number:08x}'
+            shutil.copytree(source, r.BACKUPS / name)
+            os.utime(r.BACKUPS / name / 'manifest.json', (when, when))
+            names.append(name)
+        return names
+
+    def test_an_imported_backup_counts_as_made_on_its_date(self):
+        r.select('second')
+        imported, three_hours, one_hour = self.aged(20, 3, 1)
+        (r.BACKUPS / imported).rename(self.disk / imported)
+        with self.answer('IMPORT second'):
+            r.import_snapshot('second', str(self.disk / imported), (os.getuid(), os.getgid()))
+        self.assertLess(r.snapshot_order(imported), r.snapshot_order(three_hours))
+        self.keep('3')
+        newest = r.backup('second', prune=True)
+        self.assertEqual(self.snapshots(), sorted([three_hours, one_hour, newest]))
+
+    def test_the_last_copy_keeps_every_backup_that_could_be_the_latest(self):
+        r.select('second')
+        for swapped, expected in ((False, 1), (True, 2)):
+            old, new = self.aged(20, 1) if not swapped else self.aged(20, 1)
+            if swapped:  # Copied folder by folder: the older one was written last.
+                os.utime(r.BACKUPS / old / 'manifest.json')
+            kept, target = self.base / f'kept/second-{expected}', self.base / f'out{expected}'
+            kept.mkdir(parents=True)
+            target.mkdir()
+            shutil.copytree(r.BACKUPS, kept / 'backups')
+            with self.answer(str(target), 'DELETE DATA second'), \
+                    patch.object(r, 'KEPT', kept.parent), \
+                    patch.object(r, 'destination_outside', return_value=target):  # Tested elsewhere.
+                r.offer_to_delete(kept, 'second', None)
+            self.assertEqual(sorted(p.name for p in target.iterdir()), sorted([old, new])[-expected:]
+                             if expected == 2 else [new])
+
+    def test_copying_the_backups_folder_never_costs_a_newer_backup(self):
+        r.select('second')
+        names = self.aged(20, 10, 3, 1)
+        for name in reversed(names):  # As after cp -r, in an order unrelated to age.
+            os.utime(r.BACKUPS / name / 'manifest.json')
+            time.sleep(0.02)
+        self.keep('3')
+        newest = r.backup('second', prune=True)
+        self.assertEqual(self.snapshots(), sorted([*names, newest]))
+        for _ in range(3):  # Later backups are newer by both, so the copied ones age out.
+            time.sleep(0.02)
+            newest = r.backup('second', prune=True)
+        self.assertEqual(len(self.snapshots()), 3)
+
+    def test_backups_dated_after_the_new_one_count_for_nothing(self):
+        r.select('second')
+        # Two real ones, two from a clock that was ahead by name, and one by file time.
+        old, recent, ahead, further, rewritten = self.aged(20, 10, -24, -48, 30)
+        os.utime(r.BACKUPS / rewritten / 'manifest.json', (time.time() + 3600,) * 2)
+        self.keep('3')
+        newest = r.backup('second', prune=True)
+        self.assertEqual(self.snapshots(), sorted([old, recent, ahead, further, rewritten, newest]))
+
+    def test_the_last_copy_includes_the_latest_backup_not_dated_in_the_future(self):
+        r.select('second')
+        older, real, ahead = self.aged(20, 1, -24)
+        kept, target = self.base / 'kept/second-1', self.base / 'out'
+        kept.mkdir(parents=True)
+        target.mkdir()
+        shutil.copytree(r.BACKUPS, kept / 'backups')
+        with self.answer(str(target), 'DELETE DATA second'), patch.object(r, 'KEPT', kept.parent), \
+                patch.object(r, 'destination_outside', return_value=target):
+            r.offer_to_delete(kept, 'second', None)
+        self.assertEqual(sorted(p.name for p in target.iterdir()), sorted([real, ahead]))
 
     def test_newest_survives_a_clock_set_back(self):
         r.select('second')
         for name in ('20990101-000000-00000001', '20990101-000000-00000002', '20990101-000000-00000003'):
             shutil.copytree(r.BACKUPS / self.snapshots()[0], r.BACKUPS / name)
         self.keep('3')
-        r.backup('second', prune=True)
-        self.assertEqual(sum(n.startswith('2026') for n in self.snapshots()), 1)
-        self.assertEqual(len(self.snapshots()), 3)
+        newest = r.backup('second', prune=True)
+        self.assertIn(newest, self.snapshots())
+        time.sleep(0.02)
+        later = r.backup('second', prune=True)
+        self.assertLessEqual({newest, later}, set(self.snapshots()))
 
     def test_safety_copies_never_prune(self):
         r.select('second')

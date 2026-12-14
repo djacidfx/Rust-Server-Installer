@@ -294,9 +294,10 @@ try {
             if ((Get-ServerProcess) -and [Environment]::GetCommandLineArgs() -contains '-NonInteractive') { Send-Notice $InstallRoot 'backup-failed' }
             Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
             Show-Screen 'BACKUP' -Art 'cache'
-            New-IdentityBackup $InstallRoot $identityDir
+            $made = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+            New-IdentityBackup $InstallRoot $identityDir $made
             if (-not (Test-Path -LiteralPath (Get-SessionMarker $InstallRoot))) {
-                Remove-OldSnapshots (Join-Path $InstallRoot 'backups') $c.BackupKeep
+                Remove-OldSnapshots (Join-Path $InstallRoot 'backups') $c.BackupKeep $made
             }
         }
         'admin' {
