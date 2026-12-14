@@ -185,6 +185,7 @@ function Uninstall-Server($Config,[string]$Source,[string]$Destination,[scriptbl
     foreach ($entry in $tasks) { Write-Host "Removes: scheduled task $($entry.Task.TaskName)" }
     Write-Host "Keeps: the world in $live"
     Write-Host "Keeps: backups, server logs and plugin folders under $root"
+    Write-Host 'Windows firewall rules, if any were added, stay. An administrator can remove them.'
     Write-Host 'A new verified backup is made first. No other server is touched.'
     if (Test-Path -LiteralPath (Get-SessionMarker $root)) { Write-Caution 'The last run ended without a verified save. The files are kept exactly as they are.' }
     Require ("$(Read-Host "Type UNINSTALL $identity")" -ceq "UNINSTALL $identity") 'Cancelled.'
