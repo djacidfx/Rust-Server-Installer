@@ -2539,7 +2539,7 @@ class Console(unittest.TestCase):
         """What the supervisor writes to the journal for this terminal output."""
         supervisor = r.Supervisor(None, 'ab' * 32, None)
         if want:
-            supervisor.request = dict(lines=[], size=0, quiet=None, saved=False, want=want)
+            supervisor.request = dict(lines=[], size=0, quiet=None, saved=False, echoed=False, want=want)
             supervisor.hide_until = r.time.monotonic() + 8
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
@@ -2555,10 +2555,29 @@ class Console(unittest.TestCase):
         _, lines = self.terminal(b'load\x1b[2;1HServer startup complete\x1b[K\r\n')
         self.assertIn('Server startup complete', lines)
         for spoof in (b'[CHAT] Bo[1] : \x1b[1GSaving complete\r\n', b'[CHAT] Bo[1] : Saving complete\r\n',
+                      b'[TEAM] Bo : hi\x1b[2KSaving complete\r\n', b'\x1b[0mBo [x] joined\x1b[1GSaving complete\r\n',
                       b'76561198000000009/Bo\x1b[1GSaving complete\x1b[K joined\r\n'):
             supervisor, lines = self.terminal(spoof)
             self.assertNotIn('Saving complete', lines, spoof)
             self.assertIsNone(supervisor.saved_at, spoof)
+
+    def test_a_stop_counts_only_a_save_reported_after_our_own_command(self):
+        supervisor = r.Supervisor(None, None, None)
+        supervisor.request = request = dict(lines=[], size=0, quiet=None, saved=False, echoed=False, want=None)
+        with contextlib.redirect_stdout(io.StringIO()):
+            # Chat can carry its own line breaks, and an autosave may finish before our command arrives.
+            supervisor.output(b'[CHAT] Bo : hi\rSaving complete\r\nSaving complete\r\n')
+            self.assertFalse(request['saved'])
+            supervisor.output(b'[CHAT] Bo : server.save\r\nSaving complete\r\n')
+            self.assertFalse(request['saved'])
+            supervisor.output(b'> server.save\r\nSaving complete\r\n')
+        self.assertFalse(request['saved'])  # Not a stop request yet: nothing was sent for it.
+        request['stop'] = True
+        with contextlib.redirect_stdout(io.StringIO()):
+            supervisor.output(b'Saving complete\r\n')
+            self.assertFalse(request['saved'])
+            supervisor.output(b'> server.save\r\nSaving complete\r\n')
+        self.assertTrue(request['saved'])
 
     def test_player_addresses_stay_out_of_the_journal(self):
         _, lines = self.terminal(b'203.0.113.5:54321/76561198000000009/Bo joined\r\n'

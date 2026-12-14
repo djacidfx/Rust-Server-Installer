@@ -3379,7 +3379,7 @@ REDRAWS = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[ABDEFGHJKdfsu]|[78])')
 # rustctl waits for exactly these lines.
 CONFIRMATIONS = ('Saving complete', 'Server startup complete')
 # Text a player controls must not be taken apart, or it could pose as one of those lines.
-PLAYER_TEXT = re.compile(r'CHAT\]|7656119[0-9]{10}')
+PLAYER_TEXT = re.compile(r'\[|7656119[0-9]{10}')
 # Every IPv4 address except this computer's own, with any port.
 ADDRESS = re.compile(r'(?<![0-9.])(?!127\.|0\.0\.0\.0)(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}'
                      r'(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?!\.?[0-9])(?::[0-9]+)?')
@@ -3501,9 +3501,12 @@ class Supervisor:
         if not self.reply_to_us(line):
             self.journal(line)
         request = self.request
+        if request and request.get('stop') and line.strip().removeprefix('> ').strip() == 'server.save':
+            request['echoed'] = True
         if line == 'Saving complete':
             self.saved_at = time.monotonic()
-            if request:
+            # For a stop, only a save reported after the game echoed our own server.save counts.
+            if request and request.get('echoed'):
                 request['saved'] = True
         if request and request['size'] < 1 << 20:
             request['lines'].append(line)
@@ -3542,7 +3545,8 @@ class Supervisor:
             if io_select.select([client], [], [], 0)[0] and not client.recv(1, socket.MSG_PEEK):
                 client.close()
                 return
-            request = dict(lines=[], size=0, quiet=None, start=time.monotonic(), want=None, stop=False, saved=False)
+            request = dict(lines=[], size=0, quiet=None, start=time.monotonic(), want=None, stop=False, saved=False,
+                           echoed=False)
             if asked.get('stop') is True:
                 request['stop'] = True
                 self.client, self.request = client, request
