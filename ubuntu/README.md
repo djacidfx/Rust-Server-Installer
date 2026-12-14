@@ -35,7 +35,7 @@ Run `sudo rustctl` to open the menu. Enter returns to the shell. Reopening setup
 | Inspect | `sudo rustctl status` shows state, players, resources, backups and warnings. `sudo rustctl logs` follows filtered output. Ctrl+C returns to the shell. |
 | Lifecycle | `sudo rustctl start`, `sudo rustctl stop`, `sudo rustctl restart`. Have players disconnect first. Stop asks the game to save, waits for it to confirm, then has it quit. Without a confirmed save the server is left running. A server without the console, for example before the service files were upgraded, is stopped by waiting up to 150 seconds for a **new** automatic save and then sending SIGINT. A plain `systemctl stop` or a reboot also asks the game to save and quit; if no save is confirmed within 150 seconds the game is signalled and ends without one. This needs the current service files (`sudo bash ubuntu-install.sh --upgrade`). |
 | Console | While the server runs: `sudo rustctl players`, `kick ID [REASON]`, `ban ID [REASON]`, `unban ID`, `say MESSAGE` and `console COMMAND`. Changes ask you to confirm and are reported as sent, not confirmed. The console is local and only root can use it. Player IP addresses are left out of the service log. These are new and have not yet been tested on a real system through these commands. |
-| Preferences | Stop first. `sudo rustctl edit` changes the name, description, limit or game address after confirmation. Old settings stay under /etc/rust-dedicated. Identity and terrain stay fixed. |
+| Settings | `sudo rustctl config`, `sudo rustctl presets` and `sudo rustctl map`. Stop the server to save a change. `sudo rustctl edit` remains as a short form for the name, description, limit and game address. See **Settings, presets and maps**. |
 | Permissions | Stop first. Use `sudo rustctl admins`, `sudo rustctl admin moderatorid YOUR_STEAM64_ID` or `sudo rustctl remove YOUR_STEAM64_ID`. Substitute ownerid for full control. Removing a role requires confirmation and backup. |
 | Timing | `sudo rustctl startup` controls boot launch. `sudo rustctl schedule` enables or disables daily 04:00 local snapshots. Running servers are skipped. Inspect `sudo journalctl -u rust-offline-backup.service`. Use `sudo rustctl wipes` for separately approved recurring resets. Updates remain manual. |
 | Backup | Stop first. Run `sudo rustctl backup`, `sudo rustctl snapshots` and `sudo rustctl verify ID`. Substitute the printed timestamp and suffix. |
@@ -45,7 +45,7 @@ Run `sudo rustctl` to open the menu. Enter returns to the shell. Reopening setup
 | Rollback | Stop first. `sudo rustctl rollback` verifies the previous local installation and backs up current data. This returns saves, the framework, plugins and plugin data to the earlier state too. Steam does not provide arbitrary historical versions here. |
 | Restore | Stop first. `sudo rustctl restore ID` verifies the backup, takes a safety snapshot, asks for confirmation and atomically swaps the identity folder. This replaces the saves, player data, admin roles and server.cfg **within that identity**. Server name, map settings and ports are kept in /etc/rust-dedicated and do not change. A backup that holds plugin files asks whether to restore those too; the ones replaced are kept in the .restore-* folder. If the backup was made with the other plugin framework, the installed framework's plugins and data are left as they are. |
 | Cleanup | Stop first. Every update and rollback keeps an earlier copy of the installation. `sudo rustctl cleanup` lists the `.retained-*` copies with their sizes and, after you type `CLEANUP IDENTITY`, deletes them permanently, together with `.version-*` folders left by an unfinished update. `previous`, which rollback uses, and your backups are kept; nothing is deleted if `previous` is missing. |
-| Wipe | Stop first. `sudo rustctl wipe map` resets entities for the configured procedural map, keeping the same terrain. Use blueprints for learned items or both for both categories. Inspect exact files before typing the phrase. Other player databases are retained. |
+| Wipe | Stop first. `sudo rustctl wipe map` resets entities for the configured procedural map, keeping the same terrain. Use blueprints for learned items or both for both categories. With a map rotation on, a map or both wipe then switches to the next map. Inspect exact files before typing the phrase. Other player databases are retained. |
 
 ## Check a server and ask for help
 
@@ -54,6 +54,39 @@ These three only read. Add `--instance NAME` for an added server.
 - `sudo rustctl doctor` lists PASS, WARN and FAIL lines and says what to do next.
 - `sudo rustctl network` shows who can connect and what a firewall or router needs. It contacts no outside service.
 - `sudo rustctl support-report` writes a text file to share when asking for help, in the current folder or one you name. It is built from a fixed list of facts and leaves out passwords, Steam IDs, user names, public addresses and logs. Read it before you share it.
+
+## Settings, presets and maps
+
+These are new and have not yet been tested on a real system. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. A different map seed, size or link starts a new world: you type `NEW WORLD IDENTITY`, a checked backup is made first and earlier saves are kept.
+
+`sudo rustctl config` opens the editor: server name, description, website and header image links, player limit, game mode, PvE, map seed and size, who can join, and ports. It explains each one and refuses values that are not allowed. Ports used by another server are refused. The save folder name and stable or staging build cannot be changed. Game mode, PvE, website and header image are passed to the game only once you choose them; `-` returns them to the game's default. Whether the game accepts them has not been confirmed on a real server.
+
+| Command | What it does |
+|---|---|
+| `sudo rustctl config show` | Lists the current settings. |
+| `sudo rustctl config set NAME VALUE` | Changes one, for example `config set maxplayers 20`. `config reset NAME` returns it to the default. |
+| `sudo rustctl config history` | Lists recorded changes, newest first. |
+| `sudo rustctl config restore ID` | Brings back the settings from before that change. |
+| `sudo rustctl config repair` | If the settings file is damaged or missing, restores the newest usable copy from the history or a backup, after showing every setting. From a backup, which the server account can write, the owner is not taken and you say which build it is. |
+| `sudo rustctl config save NAME` | Keeps name, description, player limit, map and game settings under a name that any server on this computer can use. Ports, address and owner are not included. |
+| `sudo rustctl config load NAME` | Applies it. `config saved` lists them and `config delete NAME` removes one. |
+| `sudo rustctl presets` | Ready-made choices: `small` (10 players, size 2500), `medium` (25, 3000), `standard` (50, 3500), `large` (100, 4250), `normal-rules`, `peaceful` (PvE), `softcore` and `hardcore`. |
+
+Presets are starting points, not performance promises. Under 12 GiB of memory, sizes above 3000 or more than 25 players bring a warning.
+
+### Saved maps and rotation
+
+`sudo rustctl map` shows the current map, saved maps and the worlds that have saves, and offers a numbered menu.
+
+| Command | What it does |
+|---|---|
+| `sudo rustctl map save NAME` | Saves the current map. `map save NAME SEED SIZE` or `map save NAME LINK` saves another one. |
+| `sudo rustctl map use NAME` | Switches to a saved map. |
+| `sudo rustctl map random [SIZE]` | Switches to a new random seed. |
+| `sudo rustctl map rotation NAME NAME ...` | Each wipe of the map, by hand or scheduled, then moves to the next one and round again. `map rotation off` stops this. |
+| `sudo rustctl map forget NAME` | Removes a saved name. World saves and backups stay. |
+
+A rotation changes nothing until a wipe, and a blueprint-only wipe keeps the map. The wipe removes saves of the map you leave and of the map you enter, after a checked backup, so the next map starts fresh. A custom map file named `proceduralmap` is refused, because its saves could not be told from procedural worlds. An approved wipe schedule follows the rotation. Changing the map any other way means setting up the schedule again.
 
 ## Manage whole servers
 
@@ -99,7 +132,7 @@ Backups, export, archive and copies include the oxide and carbon plugins, settin
 
 ### Custom maps
 
-`sudo rustctl map` takes a direct https link to a `.map` file, or `procedural` to go back. The file is downloaded once to check it, against the author's SHA-256 if you give one. The server and every player download the link again, and those downloads are not checked, so keep the file online and unchanged. A different map starts a new world; earlier saves are kept. Map wipes then remove only saves named after the current map. Set up any wipe schedule again after changing the map.
+`sudo rustctl map LINK` takes a direct https link to a `.map` file, and `sudo rustctl map procedural` goes back; both are also in the `sudo rustctl map` menu. The file is downloaded once to check it, against the author's SHA-256 if you give one. The server and every player download the link again, and those downloads are not checked, so keep the file online and unchanged. A different map starts a new world; earlier saves are kept. Map wipes then remove only saves named after the current map. Set up any wipe schedule again after changing the map.
 
 ## Snapshot retention
 

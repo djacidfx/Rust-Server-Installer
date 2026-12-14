@@ -2787,6 +2787,356 @@ class Mods(ServerTree):
         self.assertNotIn('mapurl', r.read_settings(r.SETTINGS))
 
 
+class Settings(ServerTree):
+    """The settings editor, history, presets, saved configurations, saved maps and rotation."""
+
+    def setUp(self):
+        super().setUp()
+        r.select('second')
+
+    def saved(self):
+        return r.read_settings(r.SETTINGS)
+
+    def set(self, key, value, phrase='APPLY second'):
+        with self.answer(phrase):
+            r.config_command(('set', key, value))
+
+    def saves(self, *names):
+        live = r.GAME / 'server/second'
+        for name in names:
+            (live / name).write_text('save')
+        return live
+
+    def test_a_change_is_previewed_confirmed_recorded_and_can_be_undone(self):
+        before = r.SETTINGS.read_bytes()
+        with self.answer('no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+            r.config_command(('set', 'maxplayers', '20'))
+        self.assertEqual(r.SETTINGS.read_bytes(), before)
+        self.assertIn('Player limit: 50 -> 20', self.output.getvalue())
+        self.assertEqual(r.history(), [])
+        self.set('maxplayers', '20')
+        self.set('hostname', 'Friday Night')
+        self.assertEqual((self.saved()['maxplayers'], self.saved()['hostname']), ('20', 'Friday Night'))
+        self.assertEqual(r.SETTINGS.stat().st_mode & 0o777, 0o644)
+        self.assertFalse(r.BACKUPS.exists())  # Nothing that removes data, so no backup is forced.
+        entries = r.history()
+        self.assertEqual([entry['after']['maxplayers'] for _, entry in entries], ['20', '20'])
+        with self.answer('APPLY second'):
+            r.config_command(('restore', entries[-1][0]))
+        self.assertEqual(self.saved(), json.loads(before))
+        self.assertEqual(len(r.history()), 3)
+        with self.assertRaisesRegex(ValueError, 'No recorded change'):
+            r.config_command(('restore', '../settings'))
+
+    def test_invalid_values_and_a_running_server_change_nothing(self):
+        before = r.SETTINGS.read_bytes()
+        for key, value in (('maxplayers', '0'), ('hostname', 'a|b'), ('gamemode', 'creative'), ('pve', 'yes'),
+                           ('website', 'http://example.com'), ('headerimage', 'https://example.com/a.gif'),
+                           ('identity', 'other'), ('port', '28015'), ('queryport', '28025')):
+            with self.answer('APPLY second'), self.assertRaises(ValueError, msg=(key, value)):
+                r.config_command(('set', key, value))
+        self.active.add('rust-dedicated@second.service')
+        with self.assertRaisesRegex(ValueError, 'Stop the server'):
+            r.config_command(('set', 'maxplayers', '20'))
+        self.assertEqual(r.SETTINGS.read_bytes(), before)
+
+    def test_game_settings_reach_the_game_only_once_chosen(self):
+        def launched():
+            with patch.object(r, 'supervise', return_value=0) as launch, (r.HOME / 'lock-test').open('w') as lock:
+                r.serve(self.saved(), lock)
+            return launch.call_args.args[0]
+
+        self.assertFalse({'+server.pve', '+server.gamemode', '+server.url', '+server.headerimage'} & set(launched()))
+        self.set('pve', 'true')
+        self.set('website', 'https://example.com/clan')
+        args = launched()
+        self.assertEqual(args[args.index('+server.pve') + 1], 'true')
+        self.assertEqual(args[args.index('+server.url') + 1], 'https://example.com/clan')
+        with self.answer('APPLY second'):
+            r.config_command(('reset', 'pve'))
+        self.assertNotIn('pve', self.saved())
+
+    def test_the_editor_collects_changes_and_shows_them_before_saving(self):
+        numbers = {entry[1]: str(n) for n, entry in enumerate(r.EDITABLE, 1)}
+        with self.answer(numbers['maxplayers'], 'lots', numbers['maxplayers'], '30', numbers['gamemode'],
+                         'softcore', numbers['description'], '', '', 'APPLY second'):
+            r.config_command(())
+        self.assertEqual((self.saved()['maxplayers'], self.saved()['gamemode']), ('30', 'softcore'))
+        self.assertIn('Not a valid value', self.output.getvalue())
+        self.assertEqual(len(r.history()), 1)
+        with self.answer(''):
+            r.config_command(())
+        with self.answer(numbers['maxplayers'], '40', EOFError(), 'no'), self.assertRaisesRegex(ValueError, 'Cancel'):
+            r.config_command(())
+        self.assertEqual(self.saved()['maxplayers'], '30')
+
+    def test_a_new_size_needs_its_own_phrase_and_a_backup_first(self):
+        with self.answer('APPLY second'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+            r.presets_command(('small',))
+        self.assertFalse(r.BACKUPS.exists())
+        with self.answer('1', 'NEW WORLD second'):
+            r.presets_command(())
+        self.assertEqual((self.saved()['maxplayers'], self.saved()['worldsize']), ('10', '2500'))
+        r.verify('second', self.only(r.BACKUPS).name)
+        self.assertEqual((r.GAME / 'server/second/world.sav').read_text(), 'world of second')
+        with self.answer('APPLY second'):
+            r.presets_command(('peaceful',))
+        with self.answer('APPLY second'):
+            r.presets_command(('normal-rules',))
+        self.assertNotIn('pve', self.saved())
+        for name in r.PRESETS:
+            changed = self.saved()
+            for key, value in r.PRESETS[name][1].items():
+                changed = r.with_value(changed, key, value)
+            r.check_settings(changed)
+        with self.assertRaisesRegex(ValueError, 'Presets:'):
+            r.presets_command(('huge',))
+
+    def test_saved_configurations_move_between_servers_without_ports_or_identity(self):
+        self.set('maxplayers', '12')
+        self.set('pve', 'true')
+        r.config_command(('save', 'weekend'))
+        with self.answer('no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+            r.config_command(('save', 'weekend'))
+        r.select('default')
+        with self.answer('APPLY rustserver'):
+            r.config_command(('load', 'weekend'))
+        first = r.read_settings(r.SETTINGS)
+        self.assertEqual((first['maxplayers'], first['pve'], first['identity'], first['port']),
+                         ('12', 'true', 'rustserver', '28015'))
+        for bad in ('../x', 'Weekend', 'missing'):
+            with self.assertRaises(ValueError):
+                r.config_command(('load', bad))
+        path = r.CONFIG / 'saved-configurations/weekend.json'
+        data = json.loads(path.read_text())
+        data['settings']['identity'] = 'second'
+        path.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'damaged'):
+            r.config_command(('load', 'weekend'))
+        path.write_text(json.dumps(dict(data, settings={})))
+        with self.answer('DELETE weekend'):
+            r.config_command(('delete', 'weekend'))
+        self.assertFalse(path.exists())
+
+    def test_damaged_settings_are_repaired_from_history_or_a_backup(self):
+        with self.assertRaisesRegex(ValueError, 'readable'):
+            r.repair_settings()
+        r.backup('second')
+        r.SETTINGS.write_text('{ broken')
+        with self.assertRaisesRegex(ValueError, 'config repair'):
+            r.load_settings()
+        with self.answer('', 'no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+            r.repair_settings()
+        with self.answer('', 'REPAIR second'):
+            r.repair_settings()
+        self.assertEqual(self.saved(), dict(self.configs['second'], owner=''))
+        self.assertEqual(self.only(r.SETTINGS.parent, 'settings-damaged-*').read_text(), '{ broken')
+        self.set('maxplayers', '20')
+        r.SETTINGS.unlink()
+        with self.answer('REPAIR second'):
+            r.repair_settings()
+        self.assertEqual(self.saved()['maxplayers'], '20')
+
+    def test_a_backup_copy_cannot_choose_the_owner_or_the_build(self):
+        name = r.backup('second')
+        forged = dict(self.configs['second'], owner='76561198000000009', branch='staging', ip='0.0.0.0', extra='x')
+        (r.BACKUPS / name / 'settings.json').write_text(json.dumps(forged))
+        r.SETTINGS.write_text('{ broken')
+        with self.answer('nightly'), self.assertRaisesRegex(ValueError, 'stable or staging'):
+            r.repair_settings()
+        with self.answer('', 'REPAIR second'):
+            r.repair_settings()
+        self.assertEqual(self.saved(), dict(self.configs['second'], owner='', ip='0.0.0.0'))
+        shown = self.output.getvalue()
+        for words in ('Check every line', 'Who can join: 0.0.0.0', 'Map seed: 1337', 'Save folder name: second',
+                      'Owner Steam64 ID (optional): none', 'Build (staging is experimental): stable'):
+            self.assertIn(words, shown)
+        self.assertNotIn('76561198000000009', shown)
+
+    def test_repair_restores_a_missing_settings_file_of_an_added_server(self):
+        def reaches_repair(name):
+            # main() sends the command on although there is no settings file; the repair itself is called below.
+            with patch.object(os, 'getuid', return_value=0), patch.object(r, 'repair_settings') as repair:
+                r.main('--instance', name, 'config', 'repair')
+            repair.assert_called_once_with()
+
+        self.set('maxplayers', '20')
+        r.SETTINGS.unlink()
+        for action in ('status', 'config'):
+            with self.assertRaisesRegex(ValueError, 'config repair'):
+                r.main('--instance', 'second', action)
+        reaches_repair('second')
+        with self.answer('REPAIR second'):
+            r.repair_settings()
+        self.assertEqual(self.saved()['maxplayers'], '20')
+        r.backup('second')
+        shutil.rmtree(r.SETTINGS.parent)  # History gone too, leaving the backup.
+        reaches_repair('second')
+        with self.answer('', 'REPAIR second'):
+            r.repair_settings()
+        self.assertEqual(self.saved()['identity'], 'second')
+        with self.assertRaisesRegex(ValueError, 'No instance named'):
+            reaches_repair('third')
+
+    def schedule(self):
+        r.save_plan(dict(first='2026-01-31', days=7, last='', enabled=True, time='03:15', scope='map',
+                         restart=False, zone='UTC', server=r.plan_world(self.saved())))
+
+    def planned(self):
+        return json.loads((r.SETTINGS.parent / 'wipe.json').read_text())['server']
+
+    def test_the_schedule_survives_seed_and_size_changes_on_a_custom_map(self):
+        r.SETTINGS.write_text(json.dumps(dict(self.saved(), mapurl='https://maps.example/Isle.map')))
+        self.schedule()
+        for change in (lambda: self.set('worldsize', '3000'), lambda: self.set('seed', '9')):
+            change()
+            self.assertEqual(self.planned(), r.plan_world(self.saved()))
+        with self.answer('APPLY second'):
+            r.presets_command(('large',))
+        r.config_command(('save', 'big'))
+        with self.answer('APPLY second'):
+            r.config_command(('restore', r.history()[0][0]))
+        with self.answer('APPLY second'):
+            r.config_command(('load', 'big'))
+        self.assertEqual(self.planned(), r.plan_world(self.saved()))
+        self.assertNotIn('approved for the old map', self.output.getvalue())
+
+    def test_a_new_world_still_needs_the_schedule_approved_again(self):
+        self.schedule()
+        approved = self.planned()
+        self.set('seed', '9', 'NEW WORLD second')
+        self.assertEqual(self.planned(), approved)
+        self.assertIn('approved for the old map', self.output.getvalue())
+
+    def test_a_custom_map_cannot_take_the_procedural_save_name(self):
+        for name in ('proceduralmap', 'ProceduralMap', 'proceduralmap.3500', 'proceduralm%61p'):
+            url = f'https://maps.example/{name}.map'
+            for args in ((url,), ('save', 'bad', url)):
+                with self.assertRaisesRegex(ValueError, 'proceduralmap', msg=args):
+                    r.map_command(args)
+            with self.assertRaisesRegex(ValueError, 'proceduralmap'):
+                r.check_settings(dict(self.saved(), mapurl=url))
+        r.check_settings(dict(self.saved(), mapurl='https://maps.example/proceduralmap-isle.map'))
+        # One set by an earlier release stays readable and can be left, but is never wiped by that name.
+        r.SETTINGS.write_text(json.dumps(dict(self.saved(), mapurl='https://maps.example/proceduralmap.map')))
+        live = self.saves('proceduralmap.3500.1337.291.sav')
+        with self.assertRaisesRegex(ValueError, 'proceduralmap'):
+            r.wipe(self.saved(), 'map', approved=True)
+        self.assertTrue((live / 'proceduralmap.3500.1337.291.sav').exists())
+        with self.assertRaisesRegex(ValueError, 'proceduralmap'):
+            r.map_command(('save', 'bad'))
+        with self.answer('MAP second'):
+            r.map_command(('procedural',))
+        self.assertNotIn('mapurl', self.saved())
+
+    def test_an_impossible_save_time_does_not_break_the_map_list(self):
+        with patch.object(r, 'world_inventory', return_value={'custom map Isle': (1e20, 4)}):
+            r.map_command(('list',))
+        self.assertIn('custom map Isle: last saved at an unknown time', self.output.getvalue())
+
+    def test_saved_maps_are_listed_used_and_forgotten(self):
+        r.map_command(('save', 'home'))
+        r.map_command(('save', 'island', '42', '3000'))
+        for bad in (('save', 'x', '0', '3000'), ('save', 'x', 'http://example.com/a.map'), ('save', 'Bad Name')):
+            with self.assertRaises(ValueError):
+                r.map_command(bad)
+        self.saves('proceduralmap.3500.1337.291.sav', 'proceduralmap.3500.1337.291.sav.1', 'My Isle.3500.1.291.sav')
+        with self.answer('NEW WORLD second'):
+            r.map_command(('use', 'island'))
+        self.assertEqual((self.saved()['seed'], self.saved()['worldsize']), ('42', '3000'))
+        r.map_command(('list',))
+        shown = self.output.getvalue()
+        for words in ('island: procedural, seed 42, size 3000  (current)', 'procedural, seed 1337, size 3500: last saved',
+                      'custom map My Isle: last saved'):
+            self.assertIn(words, shown)
+        with self.answer('NEW WORLD second'):
+            r.map_command(('random', '2000'))
+        self.assertEqual(self.saved()['worldsize'], '2000')
+        with self.answer('no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+            r.map_command(('forget', 'island'))
+        with self.answer('FORGET island'):
+            r.map_command(('forget', 'island'))
+        self.assertEqual(list(r.read_maps()['maps']), ['home'])
+        (r.SETTINGS.parent / 'maps.json').write_text('{"format": 1, "maps": {"a": {"seed": "x"}}, "rotation": []}')
+        with self.assertRaisesRegex(ValueError, 'damaged'):
+            r.map_command(('list',))
+
+    def rotation(self):
+        r.map_command(('save', 'one', '1337', '3500'))
+        r.map_command(('save', 'two', '42', '3000'))
+        with self.answer('ROTATE second'):
+            r.map_command(('rotation', 'one', 'two'))
+
+    def test_a_map_wipe_moves_to_the_next_map_and_keeps_the_schedule_valid(self):
+        self.rotation()
+        self.assertIn('also deletes the saves of the map being switched to', self.output.getvalue())
+        for bad in (('rotation', 'one', 'three'), ('rotation', 'one', 'one')):
+            with self.assertRaises(ValueError):
+                r.map_command(bad)
+        self.assertIsNone(r.rotation_step(self.saved(), 'blueprints'))
+        r.save_plan(dict(first='2026-01-31', days=7, last='', enabled=True, time='03:15', scope='map',
+                         restart=False, zone='UTC', server=r.plan_world(self.saved())))
+        live = self.saves('proceduralmap.3500.1337.291.sav', 'proceduralmap.3000.42.291.sav',
+                          'proceduralmap.4000.7.291.sav')
+        step = r.rotation_step(self.saved(), 'map')
+        self.assertEqual(step[0], 'two')
+        with self.answer('no'), self.assertRaises(ValueError):
+            r.wipe(self.saved(), 'map', incoming=step[1])
+        with self.answer('WIPE map second'):
+            r.wipe(self.saved(), 'map', incoming=step[1])
+        r.commit_rotation(self.saved(), step)
+        self.assertEqual([p.name for p in live.glob('*.sav') if p.name.startswith('procedural')],
+                         ['proceduralmap.4000.7.291.sav'])
+        self.assertEqual(self.saved()['seed'], '42')
+        plan = json.loads((r.SETTINGS.parent / 'wipe.json').read_text())
+        self.assertEqual(plan['server'], r.plan_world(self.saved()))
+        self.assertEqual(r.rotation_step(self.saved(), 'both')[0], 'one')  # Round again.
+        with self.answer('ROTATE second'):
+            r.map_command(('rotation', 'off'))
+        self.assertIsNone(r.rotation_step(self.saved(), 'map'))
+
+    def test_a_scheduled_wipe_rotates_only_after_it_succeeds(self):
+        self.rotation()
+        r.save_plan(dict(first='2026-01-31', days=1, last='', enabled=True, time='03:15', scope='map',
+                         restart=False, zone='UTC', server=r.plan_world(self.saved())))
+        live = self.saves('proceduralmap.3500.1337.291.sav')
+        now = patch.object(r, 'clock', return_value=r.datetime(2026, 11, 1, 3, 15))
+        quiet = patch.object(r, 'run', return_value=SimpleNamespace(stdout='inactive\n'))
+        with now, quiet, patch.object(r, 'offline', side_effect=ValueError('wipe failed')), \
+                self.assertRaisesRegex(ValueError, 'Check snapshots'):
+            r.run_due(self.saved())
+        self.assertEqual(self.saved()['seed'], '1337')
+        plan = json.loads((r.SETTINGS.parent / 'wipe.json').read_text())
+        r.save_plan(dict(plan, last=''))
+        with now, quiet, patch.object(r, 'drop_privileges'):
+            r.run_due(self.saved())
+        self.assertFalse((live / 'proceduralmap.3500.1337.291.sav').exists())
+        self.assertEqual(self.saved()['seed'], '42')
+
+    def test_a_wipe_by_hand_also_rotates_and_a_cancelled_one_does_not(self):
+        self.rotation()
+        live = self.saves('proceduralmap.3500.1337.291.sav')
+        step = r.rotation_step(self.saved(), 'map')
+        with self.answer('no'), self.assertRaisesRegex(ValueError, 'did not succeed'):
+            r.wipe_and_rotate(self.saved(), 'map', step)
+        self.assertEqual(self.saved()['seed'], '1337')
+        with self.answer('WIPE map second'):
+            r.wipe_and_rotate(self.saved(), 'map', step)
+        self.assertFalse((live / 'proceduralmap.3500.1337.291.sav').exists())
+        self.assertEqual(self.saved()['seed'], '42')
+        with patch.object(os, 'getuid', return_value=0), patch.object(r, 'wipe_and_rotate') as wipe, \
+                patch.object(r, 'run', return_value=SimpleNamespace(stdout='inactive\n')):
+            r.main('--instance', 'second', 'wipe', 'map')
+        self.assertEqual(wipe.call_args.args[1:], ('map', ('one', r.with_map(self.saved(), dict(
+            seed='1337', worldsize='3500')))))
+
+    def test_the_commands_need_root(self):
+        for action in ('config', 'presets', 'map'):
+            with patch.object(os, 'getuid', return_value=1000), self.assertRaisesRegex(ValueError, 'sudo'):
+                r.main('--instance', 'second', action)
+        with patch.object(os, 'getuid', return_value=1000), self.assertRaisesRegex(ValueError, 'sudo'):
+            r.main('--instance', 'second', 'config', 'repair')
+
 # A stand-in game, speaking on its terminal the way the real one was seen to.
 GAME = r"""
 import ctypes, json, os, signal, sys, time
