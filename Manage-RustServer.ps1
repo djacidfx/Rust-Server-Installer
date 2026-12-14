@@ -52,9 +52,9 @@ $identityDir = Join-Path $server $c.Identity
 $cfg = Join-Path $identityDir 'cfg'
 $secret = Join-Path $cfg 'server.cfg'
 $logFile = Join-Path $InstallRoot 'server.log'
-# An interrupted uninstall has already removed some of these and must be able to finish.
+# An interrupted uninstall has already removed some of these. It must be able to finish, also from the menu.
 foreach ($path in @($gameDir,$exe,$server,$identityDir,$cfg,$secret)) {
-    if ($Action -ne 'uninstall' -or (Test-Path -LiteralPath $path)) { Assert-Private $path }
+    if ($Action -notin @('uninstall','menu') -or (Test-Path -LiteralPath $path)) { Assert-Private $path }
 }
 
 function Get-SnapshotNames([string]$Root) {

@@ -413,7 +413,7 @@ Write-Host 'Support, menu and targeted wipe tests passed.'
         $text = & { Show-Banner; Show-Screen 'WORLD WIPE' -Danger; Show-Quip; Write-Danger 'careful'; Write-Good 'done' } 6>&1 | Out-String
     } finally { $env:WILDCAT_PLAIN = '' }
     Require (($text -replace "`r",'').Trim() -ceq "== WORLD WIPE ==`n[DANGER] careful`n[ OK ] done") 'Unexpected plain output.'
-    foreach ($file in @('windows/Theme.ps1','windows/Interface.ps1','Install-RustServer.ps1','Manage-RustServer.ps1')) {
+    foreach ($file in @('windows/Theme.ps1','windows/Interface.ps1','windows/Instances.ps1','windows/Doctor.ps1','windows/Lifecycle.ps1','Install-RustServer.ps1','Manage-RustServer.ps1')) {
         Require (-not ([IO.File]::ReadAllText("$PSScriptRoot/../$file") -cmatch '[^\x00-\x7F]')) "$file must stay ASCII for Windows PowerShell 5.1."
     }
 
@@ -1300,6 +1300,33 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
         } finally { Start-Sleep -Seconds 1; Remove-Item -LiteralPath $root -Recurse -Force }
     }
     Write-Host 'Native crash restart checks passed with a stand-in program.'
+    # Doctor against the real Windows queries: every check must be able to read what it needs.
+    & {
+        . "$PSScriptRoot/../windows/Common.ps1"
+        . "$PSScriptRoot/../windows/Interface.ps1"
+        . "$PSScriptRoot/../windows/Frameworks.ps1"
+        . "$PSScriptRoot/../windows/Diagnostics.ps1"
+        . "$PSScriptRoot/../windows/Lifecycle.ps1"
+        . "$PSScriptRoot/../windows/Instances.ps1"
+        . "$PSScriptRoot/../windows/Doctor.ps1"
+        function Assert-Private($Path) { $null = Get-Item -LiteralPath $Path -Force -ErrorAction Stop }
+        $base = Join-Path $PSScriptRoot ('Doctor ' + [guid]::NewGuid())
+        $root = Join-Path $base 'Server'
+        try {
+            New-Item -ItemType Directory -Path "$root/game/server/rustserver/cfg","$root/game/steamapps" | Out-Null
+            New-LocalConfig "$root/game/server/rustserver/cfg/server.cfg"
+            Set-Content -LiteralPath "$root/game/steamapps/appmanifest_258550.acf" -Value '"buildid" "123"'
+            $settings = $c.Clone(); $settings.InstallRoot = $root; $settings.Bind = '0.0.0.0'
+            Write-JsonFile (Join-Path $root 'server-config.json') $settings
+            $checks = @(Get-DoctorChecks $root (Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1'))
+            $blind = @($checks | Where-Object Detail -Like 'This could not be checked*' | ForEach-Object Name)
+            Require (-not $blind.Count) "Doctor could not read: $($blind -join ', ')"
+            Require ($checks.Count -ge 15) "Only $($checks.Count) checks ran."
+            $report = @(Get-SupportReport $root (Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1')) -join "`n"
+            Require ($report.Contains('Server Doctor') -and -not $report.Contains($root)) "Native report failed: $report"
+        } finally { Remove-Item -LiteralPath $base -Recurse -Force }
+    }
+    Write-Host 'Native doctor and support report checks passed.'
 }
 
 # Uninstall, rename, clone, archive, doctor and support report through the real manager script.
@@ -1487,6 +1514,8 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         # It can be run again after stopping part way, here with the program already gone.
         New-TaskFile $alpha ''
         Remove-Item -LiteralPath "$alpha/game/RustDedicated.exe"
+        # The menu still opens, so the uninstall can be finished from there.
+        Say @(''); $null = Run menu $alpha
         New-Item -ItemType Directory -Path "$alpha/previous/game/server/alpha" | Out-Null
         Set-Content -LiteralPath "$alpha/previous/game/server/alpha/old.sav" -Value 'older world'
         Set-Content -LiteralPath "$alpha/previous/game/RustDedicated.exe" -Value 'older program'
