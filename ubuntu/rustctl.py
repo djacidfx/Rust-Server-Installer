@@ -1151,9 +1151,11 @@ def wipe(c, scope, approved=False, incoming=None):
     before = manifest(live)
     # Only saves of the current map, and of the next one in a rotation so that it starts fresh.
     # Saves of other worlds stay.
-    pattern = save_pattern(c)
-    if incoming:
-        pattern = f'(?:{pattern}|{save_pattern(incoming)})'
+    pattern = None
+    if scope != 'blueprints':
+        pattern = save_pattern(c)
+        if incoming:
+            pattern = f'(?:{pattern}|{save_pattern(incoming)})'
     bp = r'player\.blueprints\.[0-9]+\.db(?:-wal|-shm|-journal)?'
     targets = sorted(name for name, digest in before.items() if isinstance(digest, str)
                      and ((scope != 'blueprints' and re.fullmatch(pattern, name))
@@ -2498,6 +2500,16 @@ def map_stem(url):
     return urllib.parse.unquote(os.path.splitext(os.path.basename(urllib.parse.urlsplit(url).path))[0])
 
 
+def reserved_map(url):
+    """A custom map saved under the procedural name would share, and lose, procedural worlds' saves on a wipe."""
+    return bool(url) and bool(re.fullmatch(r'(?i)proceduralmap(\.[0-9]+)*', map_stem(url)))
+
+
+def require_own_save_name(url):
+    require(not reserved_map(url), 'A custom map file cannot be named proceduralmap, because its saves would be '
+            f'mistaken for procedural worlds. Use a link with another file name, or {command()} map procedural.')
+
+
 def map_digest(url):
     """Download the map once to show that the link serves a file. The game downloads it again itself."""
     digest, first = hashlib.sha256(), bytearray()
@@ -2568,6 +2580,7 @@ def check_settings(c):
     require(isinstance(c, dict) and all(valid(k, c.get(k)) for k in FIELDS), 'Invalid settings.')
     require(len({c[k] for k in PORTS}) == 3, 'Choose three different ports.')
     require(valid_map(c) and all(valid_option(k, c[k]) for k in OPTIONS if k in c), 'Invalid settings.')
+    require_own_save_name(c.get('mapurl'))
 
 
 def world_of(c):
@@ -2674,6 +2687,9 @@ def apply_settings(c, updated, reason):
             final_backup(identity)
         record_change(c, updated, reason)
         write_file(SETTINGS, json.dumps(updated).encode(), 0o644)
+        # A custom map server can change its unused seed or size. The approval still covers the same world.
+        if not new_world:
+            follow_schedule(c, updated)
     if new_world and os.path.lexists(SETTINGS.parent / 'wipe.json'):
         print(f'The wipe schedule was approved for the old map. Set it up again with {command()} wipes.')
     print(f'Saved. To undo: {command()} config history, then {command()} config restore ID.')
@@ -2796,6 +2812,10 @@ def repair_settings():
             f'a change, use {command()} config restore.')
     for source, found in earlier_settings():
         try:
+            if source.startswith('backup '):
+                # The server account can write this copy, so it decides neither who owns the server nor its build.
+                found = {key: found[key] for key in (*FIELDS, 'mapurl', 'launch', *OPTIONS) if key in found}
+                found.update(owner='', branch='stable')
             check_settings(found)
             require((GAME / 'server' / found['identity']).is_dir() and isinstance(found.get('launch', True), bool),
                     'Not for this server.')
@@ -2805,15 +2825,24 @@ def repair_settings():
         break
     else:
         raise ValueError('No usable earlier copy of the settings was found. Nothing was changed.')
-    print(f'The settings cannot be read. The newest usable copy is from {source}:')
-    for key in ('identity', 'hostname', 'maxplayers', 'ip', 'port', 'queryport'):
-        print(f'  {LABELS.get(key, "Save folder name")}: {found[key]}')
+    print(f'The settings cannot be read. The newest usable copy is from {source}.')
+    if source.startswith('backup '):
+        print('That copy could have been changed by anything running as the server account. Check every line.')
+        print('The owner is not taken from it. Owners and moderators already in the game are not changed.')
+        found['branch'] = ask('Which build does this server use, stable or staging? [stable] ') or 'stable'
+        require(valid('branch', found['branch']), 'Type stable or staging. Nothing was changed.')
+    for key in (*FIELDS, 'mapurl', *OPTIONS):
+        if key in found:
+            print(f'  {LABELS.get(key, FIELDS.get(key, (key,))[0])}: {found[key] or "none"}')
     print('  World:', describe_world(found))
     with stopped_server():
         confirm(f'REPAIR {found["identity"]}')
         if os.path.lexists(SETTINGS):
             write_file(SETTINGS.with_name('settings-damaged-' + secrets.token_hex(4)), SETTINGS.read_bytes(), 0o600)
+        public_directory(SETTINGS.parent, 0o755)
         write_file(SETTINGS, json.dumps(found).encode(), 0o644)
+        if os.path.lexists(SETTINGS.parent / 'wipe.json'):
+            print(f'Check the wipe schedule with {command()} wipes.')
     print(f'Repaired. Check the settings with {command()} config show before starting.')
 
 
@@ -2962,6 +2991,17 @@ def rotation_step(c, scope):
     return name, updated
 
 
+def follow_schedule(before, after):
+    """Keep a wipe plan that was valid before this change valid after it."""
+    path = SETTINGS.parent / 'wipe.json'
+    if plan_world(before) == plan_world(after) or not os.path.lexists(path):
+        return
+    plan = json.loads(path.read_text())
+    if plan.get('server') == plan_world(before):
+        plan['server'] = plan_world(after)
+        save_plan(plan)
+
+
 def commit_rotation(c, step):
     """After a verified wipe: make the next map current, and keep an approved schedule valid for it."""
     name, updated = step
@@ -2969,12 +3009,7 @@ def commit_rotation(c, step):
         return
     record_change(c, updated, f'map rotation to {name}')
     write_file(SETTINGS, json.dumps(updated).encode(), 0o644)
-    path = SETTINGS.parent / 'wipe.json'
-    if os.path.lexists(path):
-        plan = json.loads(path.read_text())
-        if plan.get('server') == plan_world(c):
-            plan['server'] = plan_world(updated)
-            save_plan(plan)
+    follow_schedule(c, updated)
     print(f'Map rotation: the next start uses {name} ({describe_world(updated)}).', flush=True)
 
 
@@ -2987,6 +3022,7 @@ def wipe_and_rotate(c, scope, step):
 def save_pattern(c):
     """Names of the world save files of the map these settings describe."""
     if c.get('mapurl'):
+        require_own_save_name(c['mapurl'])
         return rf"(?i:{re.escape(map_stem(c['mapurl']))})(?:\.[0-9]+)+\.sav(?:\.[0-9]+)?"
     return rf"proceduralmap\.{c['worldsize']}\.{c['seed']}\.[0-9]+\.sav(?:\.[0-9]+)?"
 
@@ -3028,7 +3064,9 @@ def show_maps():
     worlds = world_inventory(c['identity'])
     print('Worlds with saves in this server:' if worlds else 'No world saves yet.')
     for world, (newest, size) in sorted(worlds.items(), key=lambda item: -item[1][0]):
-        print(f'  {world}: last saved {datetime.fromtimestamp(newest):%Y-%m-%d %H:%M}, {size_text(size)}')
+        # The server account sets these times, so one may be out of range.
+        when = known(lambda: f'{datetime.fromtimestamp(newest):%Y-%m-%d %H:%M}') or 'at an unknown time'
+        print(f'  {world}: last saved {when}, {size_text(size)}')
 
 
 def save_map(name, source=()):
@@ -3044,9 +3082,11 @@ def save_map(name, source=()):
         url = source[0]
         require(len(source) == 1 and len(url) <= 500 and re.fullmatch(MAP_URL, url),
                 'Give SEED SIZE, or a direct https link to a .map file.')
+        require_own_save_name(url)
         print('Downloading the map once to check it.', flush=True)
         print('Map downloaded. SHA-256', as_account(lambda: map_digest(url)))
         saved = dict(mapurl=url)
+    require_own_save_name(saved.get('mapurl'))
     with exclusive(NAME):
         book = read_maps()
         if name in book['maps'] and book['maps'][name] != saved:
@@ -3100,8 +3140,12 @@ def set_rotation(names):
             require(not missing, f'Save these maps first: {", ".join(missing)}')
             worlds = [world_of(with_map(c, book['maps'][name])) for name in names]
             require(len(set(worlds)) == len(worlds), 'Name each map only once.')
+            for name in names:
+                require_own_save_name(book['maps'][name].get('mapurl'))
         if names:
             print('Every map wipe, by hand or scheduled, then switches to the next map:', ' -> '.join(names))
+            print('Each of those wipes also deletes the saves of the map being switched to, so that it starts fresh. '
+                  'A checked backup is made first.')
             print('A blueprint-only wipe keeps the map. A scheduled wipe you already approved includes this.')
         else:
             print('A map wipe will keep the same map.')
@@ -3167,6 +3211,7 @@ def change_map(url):
         else:
             require(len(url) <= 500 and re.fullmatch(MAP_URL, url),
                     'Use a direct https link to a .map file, without spaces or quotes.')
+            require_own_save_name(url)
             expected = ask('SHA-256 from the map author, or Enter to skip: ').lower()
             print('Downloading the map once to check it.', flush=True)
             digest = as_account(lambda: map_digest(url))
@@ -3437,6 +3482,8 @@ def run_due(c):
     # The wipe would be refused, so say so while the server is still running.
     check_credentials(GAME / 'server' / c['identity'] / 'cfg/server.cfg')
     step = rotation_step(c, plan['scope'])
+    if plan['scope'] != 'blueprints':
+        save_pattern(c)  # Refused now, while the server is still running.
     if state == 'active':
         control('stop', c)
     run('systemctl', 'is-enabled', '--quiet', WIPE_UNIT + '.timer')
@@ -5565,10 +5612,14 @@ def main(*argv):
         require(os.getuid() == 0, 'Run sudo rustctl support-report')
         require(NAME == 'default' or SETTINGS.parent.is_dir(), f'No instance named {NAME}. Run sudo rustctl instances.')
         return support_report(*args)
-    require(NAME == 'default' or SETTINGS.is_file(), f'No instance named {NAME}. Run sudo rustctl instances.')
     if action == 'config' and args == ('repair',):
         require(os.getuid() == 0, 'Run sudo rustctl config repair')
+        # The settings file may be gone altogether, which is why this comes before the check below.
+        require(NAME == 'default' or SETTINGS.parent.is_dir() or HOME.is_dir(),
+                f'No instance named {NAME}. Run sudo rustctl instances.')
         return repair_settings()
+    require(NAME == 'default' or SETTINGS.is_file(), f'No instance named {NAME}. Run sudo rustctl instances.'
+            + (f' If its settings file is lost, run {command()} config repair.' if SETTINGS.parent.is_dir() else ''))
     c = load_settings()
     if not args and action == 'support':
         return visit(SUPPORT)

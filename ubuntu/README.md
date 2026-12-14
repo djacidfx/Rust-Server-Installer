@@ -67,7 +67,7 @@ These are new and have not yet been tested on a real system. You do not need to 
 | `sudo rustctl config set NAME VALUE` | Changes one, for example `config set maxplayers 20`. `config reset NAME` returns it to the default. |
 | `sudo rustctl config history` | Lists recorded changes, newest first. |
 | `sudo rustctl config restore ID` | Brings back the settings from before that change. |
-| `sudo rustctl config repair` | If the settings file can no longer be read, restores the newest usable copy from the history or a backup. |
+| `sudo rustctl config repair` | If the settings file is damaged or missing, restores the newest usable copy from the history or a backup, after showing every setting. From a backup, which the server account can write, the owner is not taken and you say which build it is. |
 | `sudo rustctl config save NAME` | Keeps name, description, player limit, map and game settings under a name that any server on this computer can use. Ports, address and owner are not included. |
 | `sudo rustctl config load NAME` | Applies it. `config saved` lists them and `config delete NAME` removes one. |
 | `sudo rustctl presets` | Ready-made choices: `small` (10 players, size 2500), `medium` (25, 3000), `standard` (50, 3500), `large` (100, 4250), `normal-rules`, `peaceful` (PvE), `softcore` and `hardcore`. |
@@ -86,7 +86,7 @@ Presets are starting points, not performance promises. Under 12 GiB of memory, s
 | `sudo rustctl map rotation NAME NAME ...` | Each wipe of the map, by hand or scheduled, then moves to the next one and round again. `map rotation off` stops this. |
 | `sudo rustctl map forget NAME` | Removes a saved name. World saves and backups stay. |
 
-A rotation changes nothing until a wipe, and a blueprint-only wipe keeps the map. The wipe removes saves of the map you leave and of the map you enter, after a checked backup, so the next map starts fresh. An approved wipe schedule follows the rotation. Changing the map any other way means setting up the schedule again.
+A rotation changes nothing until a wipe, and a blueprint-only wipe keeps the map. The wipe removes saves of the map you leave and of the map you enter, after a checked backup, so the next map starts fresh. A custom map file named `proceduralmap` is refused, because its saves could not be told from procedural worlds. An approved wipe schedule follows the rotation. Changing the map any other way means setting up the schedule again.
 
 ## Manage whole servers
 

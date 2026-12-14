@@ -2925,17 +2925,114 @@ class Settings(ServerTree):
         r.SETTINGS.write_text('{ broken')
         with self.assertRaisesRegex(ValueError, 'config repair'):
             r.load_settings()
-        with self.answer('no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+        with self.answer('', 'no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
             r.repair_settings()
-        with self.answer('REPAIR second'):
+        with self.answer('', 'REPAIR second'):
             r.repair_settings()
-        self.assertEqual(self.saved(), self.configs['second'])
+        self.assertEqual(self.saved(), dict(self.configs['second'], owner=''))
         self.assertEqual(self.only(r.SETTINGS.parent, 'settings-damaged-*').read_text(), '{ broken')
         self.set('maxplayers', '20')
         r.SETTINGS.unlink()
         with self.answer('REPAIR second'):
             r.repair_settings()
         self.assertEqual(self.saved()['maxplayers'], '20')
+
+    def test_a_backup_copy_cannot_choose_the_owner_or_the_build(self):
+        name = r.backup('second')
+        forged = dict(self.configs['second'], owner='76561198000000009', branch='staging', ip='0.0.0.0', extra='x')
+        (r.BACKUPS / name / 'settings.json').write_text(json.dumps(forged))
+        r.SETTINGS.write_text('{ broken')
+        with self.answer('nightly'), self.assertRaisesRegex(ValueError, 'stable or staging'):
+            r.repair_settings()
+        with self.answer('', 'REPAIR second'):
+            r.repair_settings()
+        self.assertEqual(self.saved(), dict(self.configs['second'], owner='', ip='0.0.0.0'))
+        shown = self.output.getvalue()
+        for words in ('Check every line', 'Who can join: 0.0.0.0', 'Map seed: 1337', 'Save folder name: second',
+                      'Owner Steam64 ID (optional): none', 'Build (staging is experimental): stable'):
+            self.assertIn(words, shown)
+        self.assertNotIn('76561198000000009', shown)
+
+    def test_repair_restores_a_missing_settings_file_of_an_added_server(self):
+        def reaches_repair(name):
+            # main() sends the command on although there is no settings file; the repair itself is called below.
+            with patch.object(os, 'getuid', return_value=0), patch.object(r, 'repair_settings') as repair:
+                r.main('--instance', name, 'config', 'repair')
+            repair.assert_called_once_with()
+
+        self.set('maxplayers', '20')
+        r.SETTINGS.unlink()
+        for action in ('status', 'config'):
+            with self.assertRaisesRegex(ValueError, 'config repair'):
+                r.main('--instance', 'second', action)
+        reaches_repair('second')
+        with self.answer('REPAIR second'):
+            r.repair_settings()
+        self.assertEqual(self.saved()['maxplayers'], '20')
+        r.backup('second')
+        shutil.rmtree(r.SETTINGS.parent)  # History gone too, leaving the backup.
+        reaches_repair('second')
+        with self.answer('', 'REPAIR second'):
+            r.repair_settings()
+        self.assertEqual(self.saved()['identity'], 'second')
+        with self.assertRaisesRegex(ValueError, 'No instance named'):
+            reaches_repair('third')
+
+    def schedule(self):
+        r.save_plan(dict(first='2026-01-31', days=7, last='', enabled=True, time='03:15', scope='map',
+                         restart=False, zone='UTC', server=r.plan_world(self.saved())))
+
+    def planned(self):
+        return json.loads((r.SETTINGS.parent / 'wipe.json').read_text())['server']
+
+    def test_the_schedule_survives_seed_and_size_changes_on_a_custom_map(self):
+        r.SETTINGS.write_text(json.dumps(dict(self.saved(), mapurl='https://maps.example/Isle.map')))
+        self.schedule()
+        for change in (lambda: self.set('worldsize', '3000'), lambda: self.set('seed', '9')):
+            change()
+            self.assertEqual(self.planned(), r.plan_world(self.saved()))
+        with self.answer('APPLY second'):
+            r.presets_command(('large',))
+        r.config_command(('save', 'big'))
+        with self.answer('APPLY second'):
+            r.config_command(('restore', r.history()[0][0]))
+        with self.answer('APPLY second'):
+            r.config_command(('load', 'big'))
+        self.assertEqual(self.planned(), r.plan_world(self.saved()))
+        self.assertNotIn('approved for the old map', self.output.getvalue())
+
+    def test_a_new_world_still_needs_the_schedule_approved_again(self):
+        self.schedule()
+        approved = self.planned()
+        self.set('seed', '9', 'NEW WORLD second')
+        self.assertEqual(self.planned(), approved)
+        self.assertIn('approved for the old map', self.output.getvalue())
+
+    def test_a_custom_map_cannot_take_the_procedural_save_name(self):
+        for name in ('proceduralmap', 'ProceduralMap', 'proceduralmap.3500', 'proceduralm%61p'):
+            url = f'https://maps.example/{name}.map'
+            for args in ((url,), ('save', 'bad', url)):
+                with self.assertRaisesRegex(ValueError, 'proceduralmap', msg=args):
+                    r.map_command(args)
+            with self.assertRaisesRegex(ValueError, 'proceduralmap'):
+                r.check_settings(dict(self.saved(), mapurl=url))
+        r.check_settings(dict(self.saved(), mapurl='https://maps.example/proceduralmap-isle.map'))
+        # One set by an earlier release stays readable and can be left, but is never wiped by that name.
+        r.SETTINGS.write_text(json.dumps(dict(self.saved(), mapurl='https://maps.example/proceduralmap.map')))
+        live = self.saves('proceduralmap.3500.1337.291.sav')
+        with self.assertRaisesRegex(ValueError, 'proceduralmap'):
+            r.wipe(self.saved(), 'map', approved=True)
+        self.assertTrue((live / 'proceduralmap.3500.1337.291.sav').exists())
+        with self.assertRaisesRegex(ValueError, 'proceduralmap'):
+            r.map_command(('save', 'bad'))
+        with self.answer('MAP second'):
+            r.map_command(('procedural',))
+        self.assertNotIn('mapurl', self.saved())
+
+    def test_an_impossible_save_time_does_not_break_the_map_list(self):
+        with patch.object(r, 'world_inventory', return_value={'custom map Isle': (1e20, 4)}):
+            r.map_command(('list',))
+        self.assertIn('custom map Isle: last saved at an unknown time', self.output.getvalue())
 
     def test_saved_maps_are_listed_used_and_forgotten(self):
         r.map_command(('save', 'home'))
@@ -2972,6 +3069,7 @@ class Settings(ServerTree):
 
     def test_a_map_wipe_moves_to_the_next_map_and_keeps_the_schedule_valid(self):
         self.rotation()
+        self.assertIn('also deletes the saves of the map being switched to', self.output.getvalue())
         for bad in (('rotation', 'one', 'three'), ('rotation', 'one', 'one')):
             with self.assertRaises(ValueError):
                 r.map_command(bad)
