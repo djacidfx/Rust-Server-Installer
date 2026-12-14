@@ -157,7 +157,7 @@ function Get-SnapshotManifest([string]$Directory) {
     Require ($root.PSIsContainer -and -not ($root.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'Invalid backup directory.'
     $manifest = [ordered]@{}
     foreach ($entry in (Get-ChildItem -Force -LiteralPath $Directory | Sort-Object Name)) {
-        Require (-not ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'Cannot copy file links.'
+        Require (-not ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)) "Cannot copy file links: $($entry.FullName)"
         if ($entry.PSIsContainer) {
             $manifest[$entry.Name] = Get-SnapshotManifest $entry.FullName
         } else {
@@ -167,23 +167,113 @@ function Get-SnapshotManifest([string]$Directory) {
     return $manifest
 }
 
-function Save-Snapshot([string]$Source,[string]$Destination) {
+# Folders Carbon ships as program files. Everything else under oxide or carbon belongs to the administrator.
+$CarbonProgramFolders = @('managed','native','tools','temp')
+# Inside a backup: which framework's folder held the newest plugin files.
+$SnapshotFramework = 'framework.txt'
+
+function Get-AddedExtensions([string]$Root) {
+    $managed = Join-Path $Root 'game/RustDedicated_Data/Managed'
+    if (Test-Path -LiteralPath $managed) { Get-ChildItem -LiteralPath $managed -Filter 'Oxide.Ext.*.dll' -File }
+}
+
+# Plugins, their settings and data, Harmony mods and added extensions, with the place each has in a backup.
+function Get-ModParts([string]$Root) {
+    foreach ($name in @('oxide','carbon','HarmonyMods','HarmonyConfig','kept-extensions')) {
+        $path = if ($name -eq 'kept-extensions') { Join-Path $Root $name } else { Join-Path $Root "game/$name" }
+        if (-not (Test-Path -LiteralPath $path)) { continue }
+        $folder = Get-Item -LiteralPath $path -Force
+        Require ($folder.PSIsContainer -and -not ($folder.Attributes -band [IO.FileAttributes]::ReparsePoint)) "Cannot copy file links: $path"
+        if ($name -notin @('oxide','carbon')) { [pscustomobject]@{Name=$name; Path=$path}; continue }
+        foreach ($child in Get-ChildItem -LiteralPath $path -Force) {
+            if ($name -eq 'carbon' -and $child.Name -in $CarbonProgramFolders) { continue }
+            [pscustomobject]@{Name="$name/$($child.Name)"; Path=$child.FullName}
+        }
+    }
+    foreach ($file in @(Get-AddedExtensions $Root)) { [pscustomobject]@{Name="extensions/$($file.Name)"; Path=$file.FullName} }
+}
+
+# Copies a file or folder that holds no links, then compares every hash.
+function Copy-Verified([string]$Source,[string]$Target) {
+    $item = Get-Item -LiteralPath $Source -Force
+    Require (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) "Cannot copy file links: $Source"
+    if ($item.PSIsContainer) {
+        $before = Get-SnapshotManifest $Source | ConvertTo-Json -Depth 100 -Compress
+        Copy-Item -LiteralPath $Source -Destination $Target -Recurse -Force
+        $same = (Get-SnapshotManifest $Target | ConvertTo-Json -Depth 100 -Compress) -ceq $before
+    } else {
+        Copy-Item -LiteralPath $Source -Destination $Target -Force
+        $same = (Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $Target).Hash
+    }
+    Require $same "The copy of $Source could not be verified."
+}
+
+function Get-ItemSize([string]$Path) {
     $size = 0L
+    foreach ($file in Get-ChildItem -LiteralPath $Path -Recurse -File -Force) { $size += $file.Length }
+    return $size
+}
+
+# The world and settings go into data. With a server folder given, plugin files go into mods beside it.
+function Save-Snapshot([string]$Source,[string]$Destination,[string]$Root) {
     $before = Get-SnapshotManifest $Source | ConvertTo-Json -Depth 100 -Compress
-    foreach ($file in Get-ChildItem -LiteralPath $Source -Recurse -File -Force) { $size += $file.Length }
+    $size = Get-ItemSize $Source
+    $parts = @(if ($Root) { Get-ModParts $Root })
+    foreach ($part in $parts) {
+        # Refuses links before anything is measured or copied.
+        Require (-not ((Get-Item -LiteralPath $part.Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) "Cannot copy file links: $($part.Path)"
+        if (Test-Path -LiteralPath $part.Path -PathType Container) { $null = Get-SnapshotManifest $part.Path }
+        $size += Get-ItemSize $part.Path
+    }
     $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Destination))
     Require ($drive.AvailableFreeSpace -gt ($size + 1GB)) 'Insufficient space for a verified backup.'
     $partial = "$Destination.partial"
     Require (-not (Test-Path -LiteralPath $Destination)) 'Snapshot already exists.'
     New-Item -ItemType Directory -Path $partial | Out-Null
-    $copy = Join-Path $partial 'data'
-    Copy-Item -LiteralPath $Source -Destination $copy -Recurse -Force
-    foreach ($dir in @($copy,$Source)) {
-        $after = Get-SnapshotManifest $dir | ConvertTo-Json -Depth 100 -Compress
-        Require ($after -ceq $before) 'Snapshot verification failed.'
+    try {
+        $copy = Join-Path $partial 'data'
+        Copy-Item -LiteralPath $Source -Destination $copy -Recurse -Force
+        foreach ($dir in @($copy,$Source)) {
+            $after = Get-SnapshotManifest $dir | ConvertTo-Json -Depth 100 -Compress
+            Require ($after -ceq $before) 'Snapshot verification failed.'
+        }
+        Set-Content -LiteralPath (Join-Path $partial 'manifest.json') -Value $before -Encoding UTF8
+        # Recorded even without plugin files, so a restore knows what was there and for which framework.
+        if ($Root -and (Test-Path -LiteralPath (Join-Path $Root 'game'))) {
+            $mods = Join-Path $partial 'mods'
+            New-Item -ItemType Directory -Path $mods | Out-Null
+            foreach ($part in $parts) {
+                $target = Join-Path $mods $part.Name
+                $null = [IO.Directory]::CreateDirectory((Split-Path $target))
+                Copy-Verified $part.Path $target
+            }
+            $framework = try { Get-PluginFramework (Join-Path $Root 'game') } catch { 'unknown' }
+            Set-Content -LiteralPath (Join-Path $mods $SnapshotFramework) -Value $framework -Encoding ASCII
+            Set-Content -LiteralPath (Join-Path $partial 'mods-manifest.json') -Value (Get-SnapshotManifest $mods | ConvertTo-Json -Depth 100 -Compress) -Encoding UTF8
+        }
+        [IO.Directory]::Move($partial,$Destination)
+    } catch {
+        # Only the folder made above. It holds copies and no links.
+        if (Test-Path -LiteralPath $partial) { Remove-Item -LiteralPath $partial -Recurse -Force -ErrorAction SilentlyContinue }
+        throw
     }
-    Set-Content -LiteralPath (Join-Path $partial 'manifest.json') -Value $before -Encoding UTF8
-    [IO.Directory]::Move($partial,$Destination)
+}
+
+# Names of the plugin files and folders a backup holds, without the framework record.
+function Get-SnapshotModNames([string]$Snapshot) {
+    $mods = Join-Path $Snapshot 'mods'
+    if (Test-Path -LiteralPath $mods) {
+        Get-ChildItem -LiteralPath $mods -Force | Where-Object Name -NE $SnapshotFramework | Sort-Object Name | ForEach-Object Name
+    }
+}
+
+# Plugin files in a backup are optional, but when present they must match their own list.
+function Assert-SnapshotMods([string]$Snapshot) {
+    $mods = Join-Path $Snapshot 'mods'
+    $list = Join-Path $Snapshot 'mods-manifest.json'
+    if (-not (Test-Path -LiteralPath $mods) -and -not (Test-Path -LiteralPath $list)) { return }
+    Require ((Test-Path -LiteralPath $mods) -and (Test-Path -LiteralPath $list) -and
+        (Test-ManifestMatch (Get-Content -Raw -LiteralPath $list).Trim() (Get-SnapshotManifest $mods))) 'Damaged plugin files in the backup.'
 }
 
 function Test-Snapshot([string]$Folder,[string]$Name) {
@@ -194,39 +284,165 @@ function Test-Snapshot([string]$Folder,[string]$Name) {
     foreach ($path in @($Folder,$snapshot,$manifest,$data)) { Assert-Private $path }
     $expected = (Get-Content -Raw -LiteralPath $manifest).Trim()
     Require (Test-ManifestMatch $expected (Get-SnapshotManifest $data)) 'Damaged snapshot.'
+    foreach ($name in @('mods','mods-manifest.json')) {
+        if (Test-Path -LiteralPath (Join-Path $snapshot $name)) { Assert-Private (Join-Path $snapshot $name) }
+    }
+    Assert-SnapshotMods $snapshot
     $savedConfig = Join-Path $data 'cfg/server.cfg'
     Assert-Private $savedConfig
     Require ((Get-Content -Raw -LiteralPath $savedConfig) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Invalid snapshot configuration.'
     return $expected
 }
 
-function Restore-Snapshot([string]$Live,[string]$Folder,[string]$Name,[string]$Identity) {
+# A plain rename. Move-Item can fall back to copying and deleting a folder that is in use.
+function Move-Path([string]$From,[string]$To) {
+    if (Test-Path -LiteralPath $From -PathType Container) { [IO.Directory]::Move($From,$To) } else { [IO.File]::Move($From,$To) }
+}
+
+# Each step moves what is there out of the way, then moves the replacement in. A failure undoes them all.
+# While the marker exists the moves are unfinished. It goes once they are done or fully undone.
+function Invoke-Swaps([object[]]$Swaps,[scriptblock]$Check,[string]$Marker) {
+    $done = [Collections.Generic.Stack[object]]::new()
+    try {
+        foreach ($swap in $Swaps) {
+            if (Test-Path -LiteralPath $swap.Live) {
+                $null = [IO.Directory]::CreateDirectory((Split-Path $swap.Old))
+                Move-Path $swap.Live $swap.Old
+                $done.Push(@($swap.Old,$swap.Live))
+            }
+            if ($swap.Staged) {
+                $null = [IO.Directory]::CreateDirectory((Split-Path $swap.Live))
+                Move-Path $swap.Staged $swap.Live
+                $done.Push(@($swap.Live,$swap.Staged))
+            }
+        }
+        if ($Check) { & $Check }
+    } catch {
+        while ($done.Count) { $move = $done.Pop(); Move-Path $move[0] $move[1] }
+        if ($Marker) { Remove-Item -LiteralPath $Marker -Force }
+        throw
+    }
+    if ($Marker) { Remove-Item -LiteralPath $Marker -Force }
+}
+
+# What to tell the administrator when a restore was cut off, or nothing.
+function Get-RestoreNotice([string]$Root) {
+    $file = Join-Path $Root 'restore-pending.json'
+    if (-not (Test-Path -LiteralPath $file)) { return }
+    $lock = Join-Path $Root 'manager.lock'
+    if (Test-Path -LiteralPath $lock) {
+        try { [IO.File]::Open($lock,'Open','ReadWrite','None').Dispose() }
+        catch [IO.IOException] { return 'Another management operation is running for this server.' }
+    }
+    $plan = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    $lines = @("A restore of backup $($plan.Snapshot) was interrupted, so this server may be half restored. Nothing is lost.",
+        "Your files from before it are in $(Join-Path $plan.Work 'previous') and $(Join-Path $plan.Work 'previous-mods'),",
+        "and in the safety backup $($plan.Safety). To go back, move each of these to the place after the arrow,",
+        'first moving aside anything already there:')
+    foreach ($move in @($plan.Moves)) {
+        if (Test-Path -LiteralPath $move.Old) { $lines += "  $($move.Old) -> $($move.Live)" }
+    }
+    $lines += "Then delete $file."
+    return $lines -join [Environment]::NewLine
+}
+
+# What has to move so that the plugin files match the backup. An oxide or carbon folder the backup lacks is
+# left alone; Harmony mods and extensions added since are set aside.
+function Get-ModSwaps([string]$Root,[string]$Staged,[string]$Old) {
+    $game = Join-Path $Root 'game'
+    foreach ($name in @('oxide','carbon')) {
+        $source = Join-Path $Staged $name
+        if (-not (Test-Path -LiteralPath $source)) { continue }
+        $live = Join-Path $game $name
+        $names = @(foreach ($folder in @($source,$live)) {
+            if (Test-Path -LiteralPath $folder) { Get-ChildItem -LiteralPath $folder -Force | ForEach-Object Name } }) | Sort-Object -Unique
+        foreach ($child in $names) {
+            # Program files are never written from a backup.
+            if ($name -eq 'carbon' -and $child -in $CarbonProgramFolders) { continue }
+            $from = Join-Path $source $child
+            [pscustomobject]@{Live=(Join-Path $live $child); Staged=$(if (Test-Path -LiteralPath $from) { $from }); Old=(Join-Path $Old "$name/$child")}
+        }
+    }
+    foreach ($name in @('HarmonyMods','HarmonyConfig')) {
+        $source = Join-Path $Staged $name
+        [pscustomobject]@{Live=(Join-Path $game $name); Staged=$(if (Test-Path -LiteralPath $source) { $source }); Old=(Join-Path $Old $name)}
+    }
+    # Extensions go beside Oxide when it is installed, and are set aside safely when it is not.
+    $extensions = @{}
+    foreach ($name in @('kept-extensions','extensions')) {
+        $source = Join-Path $Staged $name
+        if (Test-Path -LiteralPath $source) { foreach ($file in Get-ChildItem -LiteralPath $source -File -Force) { $extensions[$file.Name] = $file.FullName } }
+    }
+    $managed = Join-Path $game 'RustDedicated_Data/Managed'
+    $oxide = (Test-Path -LiteralPath (Join-Path $managed 'Oxide.Rust.dll'))
+    $target = if ($oxide) { $managed } else { Join-Path $Root 'kept-extensions' }
+    $present = @(if ($oxide) { Get-AddedExtensions $Root }
+        elseif (Test-Path -LiteralPath $target) { Get-ChildItem -LiteralPath $target -Filter 'Oxide.Ext.*.dll' -File })
+    foreach ($file in $present) {
+        if (-not $extensions.ContainsKey($file.Name)) { [pscustomobject]@{Live=$file.FullName; Staged=$null; Old=(Join-Path $Old "extensions/$($file.Name)")} }
+    }
+    foreach ($name in $extensions.Keys) {
+        if ($name -notmatch '\AOxide\.Ext\.[\w.-]+\.dll\z') { continue }
+        [pscustomobject]@{Live=(Join-Path $target $name); Staged=$extensions[$name]; Old=(Join-Path $Old "extensions/$name")}
+    }
+}
+
+function Restore-Snapshot([string]$Live,[string]$Folder,[string]$Name,[string]$Identity,[string]$Root) {
     $expected = Test-Snapshot $Folder $Name
     $data = Join-Path (Join-Path $Folder $Name) 'data'
+    $mods = Join-Path (Join-Path $Folder $Name) 'mods'
     $safety = Join-Path $Folder (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
-    Save-Snapshot $Live $safety
+    Save-Snapshot $Live $safety $Root
     Write-Host "Safety snapshot $safety. Replace all files under $Live including admins and credentials with $Name."
-    Require ((Read-Host "Type RESTORE $Identity") -ceq "RESTORE $Identity") 'Cancelled.'
+    $withMods = $false
+    $offer = $false
+    $made = 'unknown'
+    $installed = 'none'
+    if ($Root -and (Test-Path -LiteralPath $mods)) {
+        $offer = [bool](@(Get-SnapshotModNames (Join-Path $Folder $Name)).Count -or @(Get-ModParts $Root).Count)
+        $record = Join-Path $mods $SnapshotFramework
+        if (Test-Path -LiteralPath $record) { $made = "$(Get-Content -LiteralPath $record)".Trim() }
+        try { $installed = Get-InstalledFramework (Join-Path $Root 'game') } catch { $installed = 'by hand' }
+    }
+    # Plugin files go only where the manager knows what would load them.
+    $refusal = if ($installed -eq 'by hand') { 'A framework was added to this server by hand, so plugin files are not restored over it.' }
+        elseif ($offer -and $installed -ne 'none' -and $made -in @('oxide','carbon') -and $made -ne $installed) {
+            "This backup's plugin files were made with $made and this server runs $installed. To get them, run framework $made first, then restore again." }
+    if ($offer -and $refusal) {
+        Write-Warning $refusal
+        Require ((Read-Host "Type RESTORE WORLD $Identity to restore the world and settings only") -ceq "RESTORE WORLD $Identity") 'Cancelled.'
+    } elseif ($offer) {
+        Write-Host 'This backup records the plugin files, settings and data of its time. Restoring them replaces the current ones.'
+        Write-Host 'Harmony mods and extensions added since are set aside.'
+        $answer = "$(Read-Host "Type RESTORE $Identity for everything, or RESTORE WORLD $Identity to keep the current plugins")"
+        Require ($answer -ceq "RESTORE $Identity" -or $answer -ceq "RESTORE WORLD $Identity") 'Cancelled.'
+        $withMods = $answer -ceq "RESTORE $Identity"
+    } else {
+        if ($Root -and -not (Test-Path -LiteralPath $mods)) { Write-Host 'This backup holds no plugin files. The current plugin folders stay as they are.' }
+        Require ((Read-Host "Type RESTORE $Identity") -ceq "RESTORE $Identity") 'Cancelled.'
+    }
     $work = Join-Path $Folder ([guid]::NewGuid().ToString())
     New-Item -ItemType Directory -Path $work | Out-Null
     $stage = Join-Path $work 'staged'
     $old = Join-Path $work 'previous'
     Copy-Item -LiteralPath $data -Destination $stage -Recurse -Force
     Require (Test-ManifestMatch $expected (Get-SnapshotManifest $stage)) 'Staging failed.'
+    $swaps = @([pscustomobject]@{Live=$Live; Staged=$stage; Old=$old})
+    if ($withMods) {
+        $stagedMods = Join-Path $work 'staged-mods'
+        Copy-Verified $mods $stagedMods
+        $swaps += @(Get-ModSwaps $Root $stagedMods (Join-Path $work 'previous-mods'))
+    }
     Require ($null -eq (Get-ServerProcess)) 'Server running.'
-    [IO.Directory]::Move($Live,$old)
-    try {
-        [IO.Directory]::Move($stage,$Live)
-    } catch {
-        [IO.Directory]::Move($old,$Live)
-        throw
+    $marker = $null
+    if ($Root) {
+        $marker = Join-Path $Root 'restore-pending.json'
+        Write-JsonFile $marker ([ordered]@{Snapshot=$Name; Safety=$safety; Work=$work
+            Moves=@($swaps | ForEach-Object { [ordered]@{Live=$_.Live; Old=$_.Old} })})
     }
-    if (-not (Test-ManifestMatch $expected (Get-SnapshotManifest $Live))) {
-        [IO.Directory]::Move($Live,$stage)
-        [IO.Directory]::Move($old,$Live)
-        throw 'Restoration could not be verified. Original data restored.'
-    }
-    Write-Host "Restored. Previous data retained at $old"
+    Invoke-Swaps $swaps { Require (Test-ManifestMatch $expected (Get-SnapshotManifest $Live)) 'Restoration could not be verified. Original data restored.' } $marker
+    if ($withMods -and $installed -eq 'none') { Set-PreservedFramework (Join-Path $Root 'game') $made }
+    Write-Host "Restored. Previous data retained in $work"
 }
 
 function Add-ServerAdmin([string]$Directory,[string]$Role,[string]$SteamId) {
@@ -259,11 +475,14 @@ function New-IdentityBackup([string]$Root,[string]$Source,[string]$Name = (Get-D
     if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
     Assert-Private $folder
     $dest = Join-Path $folder $Name
-    Save-Snapshot $Source $dest
+    Save-Snapshot $Source $dest $Root
     $settings = Join-Path $Root 'server-config.json'
     if (-not (Test-Path -LiteralPath $settings)) { $settings = Join-Path $Root 'uninstalled-server.json' }
     if (Test-Path -LiteralPath $settings) { Copy-Item -LiteralPath $settings -Destination (Join-Path $dest 'settings.json') }
     Write-Host "Verified private identity backup in $dest"
+    $names = @(Get-SnapshotModNames $dest)
+    if ($names.Count) { Write-Host "It includes plugin files, settings and data: $($names -join ', ')." }
+    else { Write-Host 'This server has no plugin files, so the backup holds none.' }
 }
 
 # Runs only after a new backup. Damaged and unfinished copies are reported and kept.
@@ -288,6 +507,7 @@ function Copy-Snapshot([string]$From,[string]$To,[string]$Expected) {
     Require (-not (Test-Path -LiteralPath $To)) 'That backup already exists at the destination.'
     $partial = "$To.partial"
     Require (-not (Test-Path -LiteralPath $partial)) "An earlier copy did not finish. Check and remove $partial, then try again."
+    Assert-SnapshotMods $From
     New-Item -ItemType Directory -Path $partial -ErrorAction Stop | Out-Null
     Copy-Item -LiteralPath (Join-Path $From 'data') -Destination (Join-Path $partial 'data') -Recurse -Force
     foreach ($file in @('manifest.json','settings.json')) {
@@ -295,6 +515,12 @@ function Copy-Snapshot([string]$From,[string]$To,[string]$Expected) {
         if (Test-Path -LiteralPath $source) { Copy-Item -LiteralPath $source -Destination (Join-Path $partial $file) }
     }
     Require (Test-ManifestMatch $Expected (Get-SnapshotManifest (Join-Path $partial 'data'))) 'The copy could not be verified.'
+    $mods = Join-Path $From 'mods'
+    if (Test-Path -LiteralPath $mods) {
+        Copy-Verified $mods (Join-Path $partial 'mods')
+        Copy-Item -LiteralPath (Join-Path $From 'mods-manifest.json') -Destination (Join-Path $partial 'mods-manifest.json')
+        Assert-SnapshotMods $partial
+    }
     [IO.Directory]::Move($partial,$To)
 }
 
@@ -339,6 +565,9 @@ function Import-Snapshot([string]$Root,[string]$Identity,[string]$Source) {
     Assert-Private $folder
     Copy-Snapshot $item.FullName (Join-Path $folder $name) $expected
     Write-Host "Imported backup $name. Use restore to apply it."
+    if (@(Get-SnapshotModNames (Join-Path $folder $name)).Count) {
+        Write-Warning "It holds plugin files, which run with your Windows account's access. Restore them only from a source you trust."
+    }
 }
 
 # Every installation is a folder directly under one base, so this list is complete.
@@ -499,7 +728,7 @@ function Show-TaskPolicyNotice {
 }
 
 # Raise this whenever the management scripts change, so an older package cannot replace a newer copy.
-$ManagementRevision = 7
+$ManagementRevision = 8
 
 function Get-ManifestEntries($Node,[string]$Prefix) {
     # get_Keys, because a file named Keys would otherwise answer for the property.

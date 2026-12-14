@@ -150,6 +150,11 @@ function Get-DoctorChecks([string]$Root,[string]$Manager) {
         elseif (@(Get-RecentRestarts $Root).Count -ge $CrashLimit) { New-Check 'WARN' 'Crash restart' 'On, and the restart limit was just reached.' 'Read server.log before starting again.' }
         else { New-Check 'PASS' 'Crash restart' 'On, while you stay signed in.' }
     }
+    Invoke-Check 'Restore' {
+        if (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json')) {
+            New-Check 'FAIL' 'Restore' 'A restore did not finish.' 'Run status to see where the earlier files are.'
+        }
+    }
     Invoke-Check 'Unfinished work' {
         $folder = Join-Path $Root 'backups'
         $clones = @(Get-ChildItem -LiteralPath (Split-Path $Root) -Directory -Force -ErrorAction SilentlyContinue |
@@ -228,8 +233,7 @@ function Get-SupportReport([string]$Root,[string]$Manager) {
                 Where-Object Name -CMatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z' | Sort-Object Name | ForEach-Object Name)
             if ($names.Count) { "$($names.Count), newest $($names[-1].Substring(0,8))" } else { 'none' }
         }
-        & $add 'Plugin files' { @(foreach ($name in 'oxide','carbon') {
-            Get-ChildItem -LiteralPath (Join-Path $game "$name/plugins") -Filter '*.cs' -File -ErrorAction SilentlyContinue }).Count }
+        & $add 'Plugin files' { $found = @(Get-Plugins $game); "$(@($found | Where-Object Enabled).Count), disabled: $(@($found | Where-Object { -not $_.Enabled }).Count)" }
     }
     $lines.Add('')
     $lines.Add('Server Doctor')

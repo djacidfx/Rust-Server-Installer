@@ -52,12 +52,53 @@ function Expand-Framework([string]$Archive,[string]$Target,[string]$Marker) {
     } finally { $zip.Dispose() }
 }
 
+# Carbon otherwise replaces its own program files at each start, from the internet and unverified.
+function Disable-CarbonUpdates([string]$Game) {
+    $folder = Join-Path $Game 'carbon'
+    if (-not (Test-Path -LiteralPath (Join-Path $folder 'managed'))) { return }
+    $file = Join-Path $folder 'config.json'
+    foreach ($path in @($folder,$file)) {
+        if (Test-Path -LiteralPath $path) {
+            Require (-not ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) "Unexpected link at $path."
+        }
+    }
+    $unreadable = "$file cannot be read, so Carbon's self-update cannot be switched off. Correct or move that file."
+    $config = [pscustomobject]@{}
+    if (Test-Path -LiteralPath $file) {
+        $text = "$([IO.File]::ReadAllText($file))".Trim()
+        if ($text) {
+            Require ($text.StartsWith('{')) $unreadable
+            try { $config = $text | ConvertFrom-Json } catch { throw $unreadable }
+        }
+    }
+    if (-not $config.PSObject.Properties['SelfUpdating'] -or $null -eq $config.SelfUpdating) {
+        $config | Add-Member NoteProperty SelfUpdating ([pscustomobject]@{}) -Force
+    }
+    $updates = $config.SelfUpdating
+    Require ($updates -is [pscustomobject]) $unreadable
+    $changed = $false
+    foreach ($name in @('Enabled','HookUpdates')) {
+        $property = $updates.PSObject.Properties[$name]
+        if ($property -and $property.Value -is [bool] -and -not $property.Value) { continue }
+        $updates | Add-Member NoteProperty $name $false -Force
+        $changed = $true
+    }
+    if (-not $changed) { return }
+    $temp = "$file.$([guid]::NewGuid())"
+    [IO.File]::WriteAllText($temp,($config | ConvertTo-Json -Depth 100),[Text.UTF8Encoding]::new($false))
+    if (Test-Path -LiteralPath $file) {
+        [IO.File]::Replace($temp,$file,"$temp.old")
+        Remove-Item -LiteralPath "$temp.old" -Force
+    } else { [IO.File]::Move($temp,$file) }
+}
+
 function Install-Framework([string]$Stage,[string]$WorkFolder,$Release) {
     $archive = Join-Path $WorkFolder "$($Release.Name).zip"
     try {
         Save-Download $Release.Url $archive
         Require ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -eq $Release.Hash) 'Framework download does not match its published digest.'
         Expand-Framework $archive $Stage $FrameworkSources[$Release.Name].Marker
+        if ($Release.Name -eq 'carbon') { Disable-CarbonUpdates $Stage }
     } finally { if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive } }
     $Release | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Stage $FrameworkState) -Encoding UTF8
 }
@@ -66,7 +107,8 @@ function Get-InstalledFramework([string]$Game) {
     $file = Join-Path $Game $FrameworkState
     if (Test-Path -LiteralPath $file) {
         $name = [string](Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).Name
-        Require ($FrameworkSources.ContainsKey($name)) 'Unknown framework record.'
+        # A vanilla server that keeps plugin files records that too.
+        Require ($name -ceq 'none' -or $FrameworkSources.ContainsKey($name)) 'Unknown framework record.'
         return $name
     }
     foreach ($mod in @('carbon','oxide')) {
