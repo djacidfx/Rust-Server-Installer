@@ -6,6 +6,7 @@ WildCat Studio Rust Server Installer - Windows
 4. Choose Install, then press Enter for Quick Start.
 
 Help:       Rust_Server_Administrator_Handbook.html (open it in a browser; works offline)
+Online:     https://wildcatstudio.us/rust-server-installer/handbook/
 Guide:      windows\README.md
 Support:    docs\PLATFORMS.md lists what is tested and what is not
 Upgrading:  windows\README.md, "Upgrading the management scripts"

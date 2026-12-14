@@ -1,6 +1,6 @@
 # Platforms, features and known limitations
 
-Version 2.0.0-rc.1. "Tested" means it was run with a real Rust server in a test virtual machine, on the computer itself. It does not mean that a player has joined. Automated tests with stand-in programs are not counted as tested.
+Version 2.0.0-rc.1, the [published pre-release](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1). Changes on `main` after it are not covered here; see the [release notes](../RELEASE_NOTES.md). "Tested" means it was run with a real Rust server in a test virtual machine, on the computer itself. It does not mean that a player has joined. Automated tests with stand-in programs are not counted as tested.
 
 ## Platforms
 
@@ -32,8 +32,8 @@ Version 2.0.0-rc.1. "Tested" means it was run with a real Rust server in a test 
 | Map and blueprint wipes | Tested | Map wipe tested, blueprint wipe automated tests only |
 | Scheduled wipes | Tested (blueprint) | Tested (map) |
 | Several servers on one computer | Two run together | Two run together |
-| Oxide/uMod and Carbon | Tested with a small test plugin | Not available |
-| Custom maps | Tested with a direct link to a copy of a procedural map | Not available |
+| Oxide/uMod and Carbon | Tested with a small test plugin | Not automated in this version |
+| Custom maps | Tested with a direct link to a copy of a procedural map | Not automated in this version |
 | Read-only network report | Tested | Not available |
 | Remote console (RCON) | Not available | Not available |
 
@@ -45,6 +45,15 @@ Version 2.0.0-rc.1. "Tested" means it was run with a real Rust server in a test 
 - Running out of disk space while installing or updating.
 - Third-party plugins, custom-built maps and RustEdit maps.
 
+Linux Rust servers, Ubuntu included, run Oxide/uMod and Carbon. "Not automated" means only that this version of the installer does not install or manage them there.
+
+## Known issues in 2.0.0-rc.1
+
+- Ubuntu: a reboot, shutdown or `systemctl stop` does not save the world. Up to about a minute of play, since the last automatic save, is lost. Run `sudo rustctl stop` first.
+- Windows: `framework` does not carry plugins, settings or data when you switch or remove a framework, and its confirmation does not say so. They stay in the `previous` installation until a later update or switch sets it aside, and `cleanup` then deletes it. Copy `game\oxide` or `game\carbon` first. `rollback` straight after a switch brings the old installation back, with its earlier saves.
+- Windows: `HarmonyMods` and `HarmonyConfig` are not carried by `update` or `framework`.
+- Windows: Carbon's own updater is left switched on. A server start can replace Carbon's files with downloads that no checksum has checked.
+
 ## Known limitations
 
 - Remote console is unavailable: Rust did not accept a password from the private configuration file, and the installer never puts a password on the command line.
@@ -54,4 +63,4 @@ Version 2.0.0-rc.1. "Tested" means it was run with a real Rust server in a test 
 - A Unity TLS certificate message can appear in the Ubuntu server log. No certificate checks were disabled.
 - There is no uninstall command. The platform guides give the manual steps.
 - Existing batch installations are not imported. See [Migration](MIGRATION.md).
-- Downloads are checked against recorded SHA-256 values where the publisher offers no signature.
+- Downloads by the installer are checked against recorded SHA-256 values where the publisher offers no signature; Carbon’s own self-updates in rc.1 are not checked.
