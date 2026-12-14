@@ -88,6 +88,7 @@ function Get-MenuSelection($Items,[string]$View,[string]$Filter) {
 function Show-Menu($Items,[int]$Width,[int[]]$Visible = @(0..($Items.Count-1)),[int]$Selected = -1) {
     $short = @{'Help'='help'; 'Open Administrator Handbook'='handbook'; 'Support WildCat Studio'='support'}
     $columns = [Math]::Max(1,[int][Math]::Floor(($Width - 13) / 19))
+    $script:MenuRows = 0
     foreach ($group in @($Items | ForEach-Object Group | Select-Object -Unique)) {
         $cells = @()
         foreach ($i in $Visible) {
@@ -100,6 +101,7 @@ function Show-Menu($Items,[int]$Width,[int[]]$Visible = @(0..($Items.Count-1)),[
             $title = if ($start -eq 0) { $group } else { '' }
             $row = $cells[$start..([Math]::Min($start + $columns,$cells.Count) - 1)] -join ''
             Write-Ui ('{0,-12}{1}' -f $title,$row.TrimEnd()) 'text'
+            $script:MenuRows++
         }
     }
 }
@@ -123,15 +125,19 @@ function Read-MenuChoice($Items,[int[]]$Visible,[string]$View,[bool]$Keys) {
     $prompt = if ($View -eq 'all') { 'Number, ?number help, /word search, b basics, Enter exits' }
         else { 'Number, ?number help, /word search, a all, Enter exits' }
     $interactive = $false
-    try { $interactive = $Keys -and -not (Test-UiPlain) -and -not [Console]::IsInputRedirected -and $Visible.Count } catch {}
+    # Redrawing in place needs rows that do not wrap.
+    try { $interactive = $Keys -and -not (Test-UiPlain) -and -not [Console]::IsInputRedirected -and $Visible.Count -and (Get-UiWidth) -ge 64 } catch {}
     if ($interactive) {
         try {
             $position = -1
             $typed = ''
+            $height = 0
             while ($true) {
-                Clear-Host
+                # Move back over the previous menu only, so the dashboard above stays on screen.
+                if ($height) { [Console]::SetCursorPosition(0,[Math]::Max(0,[Console]::CursorTop - $height)) }
                 Show-Menu $Items (Get-UiWidth) $Visible $(if ($position -lt 0) { -1 } else { $Visible[$position] })
-                Write-Host "Arrows and Enter, or type a number. Esc exits. $typed"
+                Write-Host ("Arrows and Enter, or type a number. Esc exits. $typed".PadRight(62))
+                $height = $script:MenuRows + 1
                 $pressed = [Console]::ReadKey($true)
                 $step = Step-MenuKey $Visible $position $typed ([string]$pressed.Key) $pressed.KeyChar
                 $position = $step.Position
