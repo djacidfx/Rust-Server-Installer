@@ -5135,7 +5135,7 @@ STATUS = re.compile(r' ?\[\d{1,2}:\d{2}\] \[\d+/\d+\] .{0,200}?\d+fps \d+gc (?:\
 ADDRESS = re.compile(r'(?<![0-9.])(?!127\.|0\.0\.0\.0)(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.){3}'
                      r'(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])(?!\.?[0-9])(?::[0-9]+)?')
 # These end the game without the confirmed save that rustctl stop waits for.
-ENDING_COMMANDS = ('quit', 'restart', 'exit', 'shutdown', 'server.stop')
+ENDING_COMMANDS = ('quit', 'restart', 'exit', 'shutdown', 'server.stop', 'server.restart')
 
 
 def printable(text):
