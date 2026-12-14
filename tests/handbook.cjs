@@ -41,7 +41,7 @@ const book = path.join(root,'Rust_Server_Administrator_Handbook.html');
         return new Set(ids).size === ids.length && [...document.links].every(a =>
           !a.hash || document.getElementById(a.hash.slice(1)));
       }));
-      assert.equal(await page.locator('nav a').count(), 26);
+      assert.equal(await page.locator('nav a').count(), 33);
       await page.locator('summary').first().focus();
       await page.keyboard.press('Enter');
       assert.equal(await page.locator('details').first().getAttribute('open'), null);
