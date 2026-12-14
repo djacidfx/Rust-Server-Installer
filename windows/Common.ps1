@@ -82,6 +82,10 @@ function Write-JsonFile([string]$File,$Value) {
     else { [IO.File]::Move($temp,$File) }
 }
 
+function Assert-ServerCredential([string]$File) {
+    Require ((Get-Content -Raw -LiteralPath $File) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Check private server.cfg.'
+}
+
 function Assert-Root([string]$Path) {
     Require ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) 'Requires Windows.'
     $user = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
@@ -427,7 +431,8 @@ function Get-FreeDefaults([object[]]$Installations) {
 function Show-Installations([object[]]$Installations) {
     $running = @(Get-CimInstance Win32_Process -Filter "Name='RustDedicated.exe'" | ForEach-Object ExecutablePath)
     foreach ($item in @($Installations | Where-Object { $_ })) {
-        $state = if (-not $item.Complete) { 'setup unfinished' }
+        $state = if (Test-Path -LiteralPath (Join-Path $item.Root 'clone-unfinished.json')) { 'unfinished clone (uninstall removes it)' }
+            elseif (-not $item.Complete) { 'setup unfinished' }
             elseif ((Join-Path $item.Root 'game\RustDedicated.exe') -in $running) { 'running' }
             elseif (Test-Path -LiteralPath (Get-SessionMarker $item.Root)) { 'stopped, save unverified' }
             else { 'stopped' }

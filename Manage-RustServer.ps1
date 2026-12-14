@@ -38,6 +38,11 @@ $cfgPath = Join-Path $InstallRoot 'server-config.json'
 Complete-PendingRename $InstallRoot
 # Get-ServerProcess compares against this, also where no settings are left to read.
 $exe = Join-Path (Join-Path $InstallRoot 'game') 'RustDedicated.exe'
+if (Test-Path -LiteralPath (Join-Path $InstallRoot 'clone-unfinished.json')) {
+    Require ($Action -eq 'uninstall') 'This clone did not finish, or is still being made. Run uninstall for this folder to remove the unfinished copy.'
+    Remove-UnfinishedClone $InstallRoot $PSScriptRoot
+    return
+}
 if (-not (Test-Path -LiteralPath $cfgPath) -and (Test-Path -LiteralPath (Join-Path $InstallRoot 'uninstalled-server.json'))) {
     Require ($Action -eq 'uninstall') 'This server was uninstalled. Its world and backups are still in this folder. Run uninstall again to remove them.'
     Remove-UninstalledData $InstallRoot $Destination
@@ -106,7 +111,7 @@ for ($attempt = 1; ; $attempt++) {
 }
 try {
     if ($Action -ne 'uninstall') {
-        Require ((Get-Content -Raw -LiteralPath $secret) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Check private server.cfg.'
+        Assert-ServerCredential $secret
     }
     # Uninstall compares script revisions instead, so that it can finish after being interrupted.
     if ($Action -notin @('upgrade','status','snapshots','verify','admins','check','list','diagnose','network','uninstall')) {
@@ -174,7 +179,7 @@ try {
             Show-TaskStatus $InstallRoot
             Write-Host "$($c.Hostname) | $($c.Identity) | $gameDir | UDP $($c.GamePort), $($c.QueryPort)"
             Write-Host "Free disk $([math]::Floor([IO.DriveInfo]::new([IO.Path]::GetPathRoot($InstallRoot)).AvailableFreeSpace/1GB)) GiB"
-            Write-Host "Crash restart $(if (Test-CrashRestart $c) { 'on' } else { 'off' })"
+            Write-Host "Crash restart $(Get-CrashRestartState $c $InstallRoot ([bool](Get-ServerProcess)))"
 
             $p = Get-ServerProcess
             if ($p) { Write-Host "Started $($p.StartTime) | RAM $([math]::Floor($p.WorkingSet64/1MB)) MiB | CPU seconds $($p.CPU) | Running PID $($p.Id), ports ready = $(Test-Listening $p)" }

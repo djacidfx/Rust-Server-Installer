@@ -100,12 +100,26 @@ function Resolve-OutsideFolder([string]$Destination,[string]$Root) {
     return $full
 }
 
-# Plugins and hand-added extensions. Identity backups do not hold them.
+# Plugins and hand-added extensions, also those an uninstall set aside. Identity backups do not hold them.
 function Get-ModFolders([string]$Root) {
-    foreach ($name in @('oxide','carbon','HarmonyMods','HarmonyConfig')) {
-        $path = Join-Path $Root "game/$name"
-        if (Test-Path -LiteralPath $path) { [pscustomobject]@{Name=$name; Path=$path} }
+    foreach ($relative in @('game/oxide','game/carbon','game/HarmonyMods','game/HarmonyConfig','kept-extensions')) {
+        $path = Join-Path $Root $relative
+        if (Test-Path -LiteralPath $path) { [pscustomobject]@{Name=($relative -split '/')[-1]; Path=$path} }
     }
+}
+
+# The command that runs this same package again for a folder, ready to paste into PowerShell.
+function Get-UninstallCommand([string]$Root) {
+    $script = Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1'
+    $quoted = @((Get-Process -Id $PID).Path,$script,$Root | ForEach-Object { "'" + $_.Replace("'","''") + "'" })
+    return "& $($quoted[0]) -NoProfile $(Get-PolicyArgument)-File $($quoted[1]) uninstall -InstallRoot $($quoted[2])"
+}
+
+# A world only loads on a server with the same save folder, seed and size; plugins are not in backups.
+function Write-RecoveryNote($Config,[string]$Plugins) {
+    $map = if (Get-MapUrl $Config) { "the custom map link $(Get-MapUrl $Config)" } else { "world seed $($Config.Seed) and world size $($Config.WorldSize)" }
+    Write-Host "To bring this world back you need a server with save folder name $($Config.Identity), $map,"
+    Write-Host "the same framework and your plugin folders from $Plugins. Then import a backup and restore it."
 }
 
 function Get-AddedExtensions([string]$Root) {
@@ -216,7 +230,8 @@ function Uninstall-Server($Config,[string]$Source,[string]$Destination,[scriptbl
     Write-Good 'Uninstalled. The world and backups were kept.'
     Write-Host "Still in $root`:"
     foreach ($item in Get-ChildItem -LiteralPath $root -Force | Sort-Object Name) { Write-Host "  $($item.Name)" }
-    Write-Host "To bring the world back, install a new server with the save folder name $identity, then import a folder from $(Join-Path $root 'backups') and restore it."
+    Write-RecoveryNote $Config "$(Join-Path $root 'game') and $(Join-Path $root 'kept-extensions')"
+    Write-Host "Backups to import are in $(Join-Path $root 'backups')."
     Remove-UninstalledData $root $Destination $Release
 }
 
@@ -232,11 +247,17 @@ function Remove-UninstalledData([string]$Root,[string]$Destination,[scriptblock]
     if (-not $Destination) {
         $Destination = "$(Read-Host 'To delete them, enter a folder for one last verified copy, or press Enter to keep everything')".Trim()
     }
-    if (-not $Destination) { Write-Host 'Everything listed above is kept. To delete it later, run uninstall for this folder again.'; return }
+    if (-not $Destination) {
+        Write-Host "Everything is kept. To delete it later, open Setup.bat, choose 2 and enter $([IO.Path]::GetFileName($Root)),"
+        Write-Host 'or paste this into PowerShell:'
+        Write-Host (Get-UninstallCommand $Root)
+        return
+    }
     Assert-NoLinks $Root
     $copy = Export-Server $Root $config $Destination
     $backups = @(Get-ChildItem -LiteralPath (Join-Path $Root 'backups') -Directory | Where-Object Name -CMatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z')
     Write-Danger "Deletes the whole folder $Root, including all $($backups.Count) backups in it and any files you added there."
+    Write-Danger 'Older copies of the game kept by updates, and the worlds inside them, are deleted and are not in that copy.'
     Write-Danger "Only the copy in $copy remains. This cannot be undone."
     $phrase = "DELETE DATA $($config.Identity)"
     Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled. Everything is kept.'
@@ -256,7 +277,8 @@ function Export-Archive($Config,[string]$Source,[string]$Destination,[scriptbloc
     if (Test-Path -LiteralPath (Get-SessionMarker $root)) { Write-Caution 'The last run ended without a verified save. The archive holds the last save on disk.' }
     $phrase = "ARCHIVE $($Config.Identity)"
     Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled.'
-    $null = Export-Server $root $Config $Destination
+    $copy = Export-Server $root $Config $Destination
+    Write-RecoveryNote $Config (Join-Path $copy 'framework-files')
     if ("$(Read-Host 'Uninstall this server now? The world and backups are kept unless you choose otherwise [y/N]')" -match '^(y|yes)$') {
         Uninstall-Server $Config $Source '' $Release
     }
@@ -293,6 +315,7 @@ function Get-NewServerRoot([string]$Root,[string]$Name) {
     Require ($Name -cmatch '\A[\w][\w -]{0,49}\z') 'Enter only a folder name.'
     $target = Join-Path (Split-Path $Root) $Name
     Assert-Root $target
+    Require (-not (Test-Path -LiteralPath (Join-Path $target 'clone-unfinished.json'))) "An unfinished clone is there. Remove it first: $(Get-UninstallCommand $target)"
     Require (-not (Test-Path -LiteralPath $target)) 'Something already exists with that name. Choose another.'
     Require (-not @(Get-ServerTasks $target).Count) 'Scheduled tasks already use that name. Remove them in Task Scheduler or choose another.'
     return $target
@@ -333,6 +356,11 @@ function Copy-Server($Config,[string]$Manager,[string]$NewName,[bool]$WithWorld)
     Write-Host "From $($Config.Hostname) | $($Config.Identity) | $root"
     Write-Host 'The new server gets its own folder, save folder, ports and credential. The two never share data.'
     $base = Split-Path $root
+    foreach ($left in Get-ChildItem -LiteralPath $base -Directory -Force -ErrorAction SilentlyContinue) {
+        if (Test-Path -LiteralPath (Join-Path $left.FullName 'clone-unfinished.json')) {
+            Write-Warning "A clone in $($left.FullName) did not finish. To remove it: $(Get-UninstallCommand $left.FullName)"
+        }
+    }
     if (-not $NewName) { $NewName = "$(Read-Host 'Folder name for the new server')".Trim() }
     $target = Get-NewServerRoot $root $NewName
     $installed = @(Get-Installations $base)
@@ -373,11 +401,16 @@ function Copy-Server($Config,[string]$Manager,[string]$NewName,[bool]$WithWorld)
     Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled.'
     # The same gate setup uses, so two of them cannot take the same ports.
     $gate = [Threading.Mutex]::new($false,'Local\WildCatRustSetup')
+    $marker = Join-Path $target 'clone-unfinished.json'
+    $making = $null
     try {
         Require ($gate.WaitOne(30000)) 'Another setup is busy. Try again.'
         try {
             Assert-Isolated $new @(Get-Installations $base)
             New-PrivateRoot $target
+            # Held while copying. The marker stays if this window is closed, until the copy is removed.
+            $making = [IO.File]::Open((Join-Path $target 'clone.lock'),'CreateNew','ReadWrite','None')
+            Write-JsonFile $marker ([ordered]@{Source=$root})
             Write-JsonFile (Join-Path $target 'reservation.json') ([ordered]@{InstallRoot=$target; Identity=$identity
                 GamePort=$new.GamePort; QueryPort=$new.QueryPort; RconPort=$new.RconPort})
         } finally { $gate.ReleaseMutex() }
@@ -410,7 +443,11 @@ function Copy-Server($Config,[string]$Manager,[string]$NewName,[bool]$WithWorld)
         New-LocalConfig (Join-Path $newCfg 'server.cfg')
         Write-JsonFile (Join-Path $target 'server-config.json') $new
         Install-Launchers $target $Manager
+        Remove-Item -LiteralPath $marker -Force
+        $making.Dispose()
+        Remove-Item -LiteralPath (Join-Path $target 'clone.lock') -Force
     } catch {
+        $making.Dispose()
         # Only the folder created above, which holds nothing but these copies.
         try { Assert-NoLinks $target; Remove-Item -LiteralPath $target -Recurse -Force }
         catch { Write-Warning "The unfinished copy was left in $target. Delete it before trying again." }
@@ -418,4 +455,24 @@ function Copy-Server($Config,[string]$Manager,[string]$NewName,[bool]$WithWorld)
     }
     Write-Good "Cloned into $target"
     Write-Host 'No scheduled tasks, wipe plan, backups or crash restart were copied. Manage it with -InstallRoot or its own launchers.'
+}
+
+# What a clone leaves behind when its window is closed. It holds only copies; the source is untouched.
+function Remove-UnfinishedClone([string]$Root,[string]$Source) {
+    Assert-FolderChangeAllowed $Root $Source
+    $lockFile = Join-Path $Root 'clone.lock'
+    $own = $null
+    if (Test-Path -LiteralPath $lockFile) {
+        try { $own = [IO.File]::Open($lockFile,'Open','ReadWrite','None') }
+        catch [IO.IOException] { throw 'This clone is still being made in another window.' }
+    }
+    try {
+        Assert-NoLinks $Root
+        Write-Host "An unfinished clone: $Root"
+        Write-Host 'It holds only copies made from another server, which was not changed.'
+        $phrase = "DELETE UNFINISHED $([IO.Path]::GetFileName($Root))"
+        Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled.'
+    } finally { if ($own) { $own.Dispose() } }
+    Remove-Item -LiteralPath $Root -Recurse -Force
+    Write-Good "Deleted $Root"
 }

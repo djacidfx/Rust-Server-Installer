@@ -38,7 +38,9 @@ function Get-DoctorChecks([string]$Root,[string]$Manager) {
     } catch {}
     if (-not $c) {
         if (Test-Path -LiteralPath (Join-Path $Root 'uninstalled-server.json')) {
-            New-Check 'FAIL' 'Settings' 'This server was uninstalled. Its world and backups were kept.' 'Install a new server, or run uninstall again to remove the data.'
+            New-Check 'FAIL' 'Settings' 'This server was uninstalled. Its world and backups were kept.' 'To remove the data too, open Setup.bat, choose Manage and enter this folder name.'
+        } elseif (Test-Path -LiteralPath (Join-Path $Root 'clone-unfinished.json')) {
+            New-Check 'FAIL' 'Settings' 'A clone into this folder did not finish.' 'Run uninstall for this folder to remove it, then clone again.'
         } else { New-Check 'FAIL' 'Settings' 'server-config.json is missing, unreadable or has a value that is not allowed.' 'Compare it with the newest server-config.json.*.previous or a backup settings.json.' }
         return
     }
@@ -144,11 +146,15 @@ function Get-DoctorChecks([string]$Root,[string]$Manager) {
     }
     Invoke-Check 'Crash restart' {
         if (-not (Test-CrashRestart $c)) { New-Check 'PASS' 'Crash restart' 'Off. A crashed server stays stopped.' }
+        elseif ($process -and -not (Test-CrashWatching $Root)) { New-Check 'WARN' 'Crash restart' 'On, but nothing is watching the running server.' 'Restart the server, or turn crash-restart off and on again.' }
         elseif (@(Get-RecentRestarts $Root).Count -ge $CrashLimit) { New-Check 'WARN' 'Crash restart' 'On, and the restart limit was just reached.' 'Read server.log before starting again.' }
         else { New-Check 'PASS' 'Crash restart' 'On, while you stay signed in.' }
     }
     Invoke-Check 'Unfinished work' {
         $folder = Join-Path $Root 'backups'
+        $clones = @(Get-ChildItem -LiteralPath (Split-Path $Root) -Directory -Force -ErrorAction SilentlyContinue |
+            Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'clone-unfinished.json') })
+        if ($clones.Count) { New-Check 'WARN' 'Unfinished clone' "$($clones.Count) clone did not finish, or is still being made." 'See list, then run uninstall for that folder.' }
         $partial = @(if (Test-Path -LiteralPath $folder) { Get-ChildItem -LiteralPath $folder -Directory | Where-Object Name -Like '*.partial' })
         if ($partial.Count) { New-Check 'WARN' 'Unfinished work' "$($partial.Count) backup copy did not finish. It is not used." 'Delete the .partial folder in backups after a new backup.' }
         else { New-Check 'PASS' 'Unfinished work' 'No unfinished backup copies.' }

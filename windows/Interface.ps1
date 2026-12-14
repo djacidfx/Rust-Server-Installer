@@ -328,7 +328,7 @@ function Show-Dashboard($Config,[string]$Root) {
     $rows = [ordered]@{
         Server = "$($Config.Hostname) ($($Config.Identity))"
         State = $state
-        Recovery = if ($Config.PSObject.Properties['CrashRestart'] -and $Config.CrashRestart -eq $true) { 'restarts after a crash' } else { 'no crash restart' }
+        'Crash restart' = if ($Config.PSObject.Properties['CrashRestart'] -and $Config.CrashRestart -eq $true) { Get-DashboardValue { Get-CrashRestartState $Config $Root ([bool]$process) } } else { 'off' }
         Players = if ($process) { $count = Get-DashboardValue { Get-PlayerCount $Config.Bind $Config.QueryPort }; if ($count -eq 'unknown') { 'unavailable' } else { $count } } else { "0/$(Get-DashboardValue { $Config.MaxPlayers }) (server stopped)" }
         Uptime = if ($process) { Get-DashboardValue { $up = (Get-Date) - $process.StartTime; '{0}d {1:00}h {2:00}m' -f $up.Days,$up.Hours,$up.Minutes } } else { '-' }
         Framework = Get-DashboardValue { $name = Get-InstalledFramework $game; if ($name -eq 'none') { 'vanilla' } else { $name } }
@@ -357,7 +357,8 @@ function Show-Dashboard($Config,[string]$Root) {
             if ($next) { "$($plan.Scope) on $($next.ToString('yyyy-MM-dd HH:mm')) local time" }
         }
     }
-    foreach ($entry in $rows.GetEnumerator()) { Write-Host ('  {0,-12}{1}' -f $entry.Key,$entry.Value) }
+    foreach ($entry in $rows.GetEnumerator()) { Write-Host ('  {0,-14}{1}' -f $entry.Key,$entry.Value) }
+    if ($rows['Crash restart'] -like '*NOT watching*') { Write-Caution 'Crash restart is on but nothing is watching. Restart the server, or turn crash-restart off and on.' }
     try { if (Test-MaintenanceRunning $Root) { Write-Caution 'Maintenance is running in another window or task. Wait for it to finish.' } } catch {}
     if ($free -ne 'unknown' -and [int]$free -lt 20) { Write-Caution 'Under 20 GiB free. Updates need that much. See cleanup.' }
     if ($state -like '*not confirmed*') { Write-Caution 'The last run ended without a verified save. Check the world, then use confirm.' }

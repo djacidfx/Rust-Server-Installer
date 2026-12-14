@@ -55,8 +55,8 @@ function Backup-ServerLog([string]$Path,[int]$Keep = 5) {
 }
 
 # Writes the backup, keeps the old log and launches. Returns the running process.
-function Start-Launch([bool]$Unverified) {
-    if ($c.BackupBeforeStart -eq $true) {
+function Start-Launch([bool]$Unverified,[bool]$SkipBackup) {
+    if ($c.BackupBeforeStart -eq $true -and -not $SkipBackup) {
         New-IdentityBackup $InstallRoot $identityDir
         # Get-Member rather than indexing, because settings arrive as an object.
         $keep = if ($c.PSObject.Properties['BackupKeep']) { $c.BackupKeep } else { 0 }
@@ -78,17 +78,14 @@ function Start-Game {
         Write-Warning 'The last run ended without a verified save. Starting loads the last save on disk.'
         Require ((Read-Host "Type START $($c.Identity) to continue") -ceq "START $($c.Identity)") 'Cancelled.'
     }
-    Disable-CrashWatch $InstallRoot
+    # An earlier watch has to be gone first, so that it can neither take the new one's place nor cancel it.
+    Stop-CrashWatch $InstallRoot
     $p = Start-Launch $unverified
     if (Test-CrashRestart $c) {
         try {
-            Enable-CrashWatch $InstallRoot
-            Start-CrashWatch $InstallRoot
+            Start-ConfirmedWatch $InstallRoot
             Write-Host 'Crash restart is on. Its watch runs in a minimized window; closing that window turns it off for this run.'
-        } catch {
-            Disable-CrashWatch $InstallRoot
-            Write-Warning "The server started, but crash restart is not watching it: $($_.Exception.Message)"
-        }
+        } catch { Write-Warning "The server started, but crash restart is not watching it: $($_.Exception.Message)" }
     }
     for ($attempt=0; $attempt -lt 180; $attempt++) {
         Start-Sleep -Seconds 5
@@ -184,33 +181,91 @@ function Test-CrashRestart($Config) {
 }
 
 # The watch acts only while this file exists and still holds the value it saw.
-function Get-ArmedToken([string]$Root) {
-    $file = Join-Path $Root 'crash-restart.armed'
-    if (-not (Test-Path -LiteralPath $file)) { return '' }
-    return "$(Get-Content -LiteralPath $file -Raw -ErrorAction SilentlyContinue)".Trim()
+# Thread sleeps, because another process holds these files only for an instant.
+function Invoke-SharedFile([scriptblock]$Use) {
+    for ($attempt=1; ; $attempt++) {
+        try { return (& $Use) }
+        catch [IO.IOException] { if ($attempt -ge 40) { throw }; [Threading.Thread]::Sleep(50) }
+    }
 }
+
+function Read-SharedText([string]$File) {
+    if (-not (Test-Path -LiteralPath $File)) { return '' }
+    return (Invoke-SharedFile { if (Test-Path -LiteralPath $File) { "$([IO.File]::ReadAllText($File))".Trim() } else { '' } })
+}
+
+function Get-ArmedToken([string]$Root) { return (Read-SharedText (Join-Path $Root 'crash-restart.armed')) }
 
 function Enable-CrashWatch([string]$Root) {
     $history = Join-Path $Root 'crash-restart.history'
     if (Test-Path -LiteralPath $history) { Remove-Item -LiteralPath $history -Force }
-    Set-Content -LiteralPath (Join-Path $Root 'crash-restart.armed') -Value ([guid]::NewGuid().ToString()) -Encoding ASCII
+    $file = Join-Path $Root 'crash-restart.armed'
+    $token = [guid]::NewGuid().ToString()
+    Invoke-SharedFile { [IO.File]::WriteAllText($file,$token) }
 }
 
-function Disable-CrashWatch([string]$Root) {
+# A manager action disarms whatever is armed. A watch passes its own token and can cancel only that,
+# so an old watch never cancels one armed after it.
+function Disable-CrashWatch([string]$Root,[string]$Token) {
     $file = Join-Path $Root 'crash-restart.armed'
-    if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
+    if (-not (Test-Path -LiteralPath $file)) { return }
+    if (-not $Token) { Invoke-SharedFile { [IO.File]::Delete($file) }; return }
+    Invoke-SharedFile {
+        # Compared and emptied while no one else can write it.
+        if (-not (Test-Path -LiteralPath $file)) { return }
+        $stream = [IO.File]::Open($file,'Open','ReadWrite','None')
+        try {
+            $reader = [IO.StreamReader]::new($stream)
+            if ($reader.ReadToEnd().Trim() -ceq $Token) { $stream.SetLength(0) }
+        } finally { $stream.Dispose() }
+    }
+}
+
+function Test-WatchProcess([string]$Root) {
+    $path = Join-Path $Root 'watch.lock'
+    if (-not (Test-Path -LiteralPath $path)) { return $false }
+    try { [IO.File]::Open($path,'Open','ReadWrite','None').Dispose(); return $false }
+    catch [IO.IOException] { return $true }
+}
+
+# True only when a running watch has taken up what is armed now.
+function Test-CrashWatching([string]$Root) {
+    $token = Get-ArmedToken $Root
+    if (-not $token) { return $false }
+    if ((Read-SharedText (Join-Path $Root 'crash-restart.watching')) -cne $token) { return $false }
+    return (Test-WatchProcess $Root)
 }
 
 # Cancels any pending restart and waits for the watch to leave, so its folder can be changed.
 function Stop-CrashWatch([string]$Root) {
     Disable-CrashWatch $Root
-    $path = Join-Path $Root 'watch.lock'
-    if (-not (Test-Path -LiteralPath $path)) { return }
     for ($attempt=0; $attempt -lt 30; $attempt++) {
-        try { [IO.File]::Open($path,'Open','ReadWrite','None').Dispose(); return }
-        catch [IO.IOException] { Start-Sleep -Milliseconds 500 }
+        if (-not (Test-WatchProcess $Root)) { return }
+        Start-Sleep -Milliseconds 500
     }
     throw 'The crash restart watch is still running. Close its window, then try again.'
+}
+
+# Arms, starts the watch and waits until it holds the running server. Otherwise nothing stays armed.
+function Start-ConfirmedWatch([string]$Root) {
+    Stop-CrashWatch $Root
+    try {
+        Enable-CrashWatch $Root
+        Start-CrashWatch $Root
+        for ($attempt=0; $attempt -lt 60; $attempt++) {
+            if (Test-CrashWatching $Root) { return }
+            Require ([bool](Get-ArmedToken $Root)) 'The server ended before the watch could take it up.'
+            Start-Sleep -Milliseconds 500
+        }
+        throw 'The watch did not start within 30 seconds.'
+    } catch { Disable-CrashWatch $Root; throw }
+}
+
+function Get-CrashRestartState($Config,[string]$Root,[bool]$Running) {
+    if (-not (Test-CrashRestart $Config)) { return 'off' }
+    if (Test-CrashWatching $Root) { return 'on, watching' }
+    if ($Running) { return 'on, but NOT watching this run' }
+    return 'on, from the next start'
 }
 
 function Write-CrashLog([string]$Root,[string]$Text) {
@@ -238,27 +293,48 @@ function Start-CrashWatch([string]$Root) {
     Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $arguments -WindowStyle Minimized -WorkingDirectory (Split-Path $Root)
 }
 
+function Get-FreeBytes([string]$Path) { return [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Path)).AvailableFreeSpace }
+
+# Restarts must not fill the disk with copies: one for a run of restarts, and none when space is short.
+function Test-RestartBackupSkipped([string]$Root,[string]$Live) {
+    if (@(Get-RecentRestarts $Root).Count -gt 1) {
+        Write-CrashLog $Root 'No new backup: an earlier restart in these ten minutes has one.'
+        return $true
+    }
+    $size = [long]0
+    foreach ($file in Get-ChildItem -LiteralPath $Live -Recurse -File -Force) { $size += $file.Length }
+    if ((Get-FreeBytes $Root) -ge (20GB + $size)) { return $false }
+    Write-CrashLog $Root 'No backup before this restart: less than 20 GiB would stay free.'
+    return $true
+}
+
 # One restart attempt under the manager lock. Returns the new process, or nothing.
 function Invoke-CrashRestart([string]$Root,[string]$Token) {
     $held = $null
     for ($attempt=0; $attempt -lt 30 -and -not $held; $attempt++) {
+        if ((Get-ArmedToken $Root) -cne $Token) { return }
         try { $held = [IO.File]::Open((Join-Path $Root 'manager.lock'),'OpenOrCreate','ReadWrite','None') }
         catch [IO.IOException] { Start-Sleep -Seconds 2 }
     }
     if (-not $held) {
         Write-CrashLog $Root 'Not restarted: another management operation is running.'
-        Disable-CrashWatch $Root
+        Disable-CrashWatch $Root $Token
         return
     }
     try {
         if ((Get-ArmedToken $Root) -cne $Token) { return }
         $running = Get-ServerProcess
         if ($running) { return $running }
-        # Read again, because settings may have changed since the watch started.
+        # Read and checked again, because files may have changed since the watch started.
         $c = Read-ServerConfig (Join-Path $Root 'server-config.json')
-        if (-not (Test-CrashRestart $c) -or $c.InstallRoot -ne $Root) { Disable-CrashWatch $Root; return }
+        if (-not (Test-CrashRestart $c) -or $c.InstallRoot -ne $Root) { Disable-CrashWatch $Root $Token; return }
+        $game = Join-Path $Root 'game'
+        $live = Join-Path $game "server/$($c.Identity)"
+        $secret = Join-Path $live 'cfg/server.cfg'
+        foreach ($path in @($Root,$game,(Join-Path $game 'RustDedicated.exe'),$live,(Join-Path $live 'cfg'),$secret)) { Assert-Private $path }
+        Assert-ServerCredential $secret
         Assert-StartIsolated $c @(Get-Installations (Split-Path $Root))
-        $process = Start-Launch $true
+        $process = Start-Launch $true (Test-RestartBackupSkipped $Root $live)
         Write-CrashLog $Root 'Server started again. The last save stays unconfirmed until a confirmed stop.'
         return $process
     } catch {
@@ -282,26 +358,28 @@ function Invoke-CrashWatch([string]$Root) {
             if ($process) {
                 # Opened now, so the exit code can still be read after the process ends.
                 $null = $process.Handle
+                # Tells whoever started this watch that the server is now in hand.
+                Invoke-SharedFile { [IO.File]::WriteAllText((Join-Path $Root 'crash-restart.watching'),$token) }
                 while (-not $process.WaitForExit(2000)) { if ((Get-ArmedToken $Root) -cne $token) { break } }
                 if ((Get-ArmedToken $Root) -cne $token) { $process = Get-ServerProcess; continue }
                 $code = $process.ExitCode
                 if ($code -in $DeliberateExitCodes) {
                     Write-CrashLog $Root "The server was closed on purpose or ended normally (code $code). Not restarted."
-                    Disable-CrashWatch $Root
+                    Disable-CrashWatch $Root $token
                     return
                 }
                 Write-CrashLog $Root "The server ended unexpectedly (code $code)."
             } elseif ($first) {
                 # Without having seen it run there is no telling why it ended.
                 Write-CrashLog $Root 'The server was not running when the watch began. Not restarted.'
-                Disable-CrashWatch $Root
+                Disable-CrashWatch $Root $token
                 return
             }
             $first = $false
             $recent = @(Get-RecentRestarts $Root)
             if ($recent.Count -ge $CrashLimit) {
                 Write-CrashLog $Root "Gave up after $CrashLimit restarts in $CrashWindowMinutes minutes. Check server.log, then start by hand."
-                Disable-CrashWatch $Root
+                Disable-CrashWatch $Root $token
                 return
             }
             $delay = $CrashDelays[$recent.Count]
@@ -330,9 +408,10 @@ function Set-CrashRestart($Current,[string]$File,[string]$Root) {
     $Current.CrashRestart = -not $on
     Write-JsonFile $File $Current
     Disable-CrashWatch $Root
-    if (-not $on -and (Get-ServerProcess)) {
-        Enable-CrashWatch $Root
-        Start-CrashWatch $Root
-    }
-    Write-Host "Crash restart is now $(if ($on) { 'off' } else { 'on' })."
+    if ($on) { Write-Host 'Crash restart is now off.'; return }
+    if (-not (Get-ServerProcess)) { Write-Host 'Crash restart is now on. The watch starts with the next start.'; return }
+    try {
+        Start-ConfirmedWatch $Root
+        Write-Host 'Crash restart is now on and watching the running server.'
+    } catch { Write-Warning "Crash restart is on in the settings, but nothing is watching the running server: $($_.Exception.Message) Restart the server." }
 }
