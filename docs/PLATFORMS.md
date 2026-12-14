@@ -18,8 +18,8 @@ Version 2.0.0-rc.1. "Tested" means it was run with a real Rust server in a test 
 | Feature | Windows | Ubuntu |
 |---|---|---|
 | Guided install, Quick Start and Advanced | Tested | Tested |
-| Finishing an interrupted installation | Tested | Automated tests only |
-| Upgrading the management scripts in place | Tested | Automated tests only |
+| Finishing an interrupted installation | Tested | Tested |
+| Upgrading the management scripts in place | Tested | Tested |
 | Dashboard, grouped menu, display modes, help and search | Tested | Tested |
 | Start, stop with a confirmed save, restart | Tested | Tested |
 | Start at sign-in (Windows) or boot (Ubuntu) | Tested | Tested |
@@ -28,10 +28,10 @@ Version 2.0.0-rc.1. "Tested" means it was run with a real Rust server in a test 
 | Backup, verify, restore, export, import, retention | Tested | Tested |
 | Scheduled daily backup | Tested by starting the task by hand | Tested by starting the service by hand |
 | Update and rollback of the game | Tested with an unchanged game build | Tested with an unchanged game build |
-| Cleanup of old version copies | Tested | Automated tests only |
+| Cleanup of old version copies | Tested | Tested |
 | Map and blueprint wipes | Tested | Map wipe tested, blueprint wipe automated tests only |
 | Scheduled wipes | Tested (blueprint) | Tested (map) |
-| Several servers on one computer | Set up side by side, not run together | Two run together |
+| Several servers on one computer | Two run together | Two run together |
 | Oxide/uMod and Carbon | Tested with a small test plugin | Not available |
 | Custom maps | Tested with a direct link to a copy of a procedural map | Not available |
 | Read-only network report | Tested | Not available |

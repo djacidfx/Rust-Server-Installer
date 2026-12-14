@@ -113,7 +113,7 @@ if ($resume) {
     Require (-not $owner -or (Test-Steam64 $owner)) 'Invalid Steam64 ID.'
     if ($owner) { Write-Host "Owner ID $owner. An owner has full control of the server." }
     else { Write-Host 'No owner added. You can add one later with admin in server management.' }
-    Write-Host 'Remote console access (RCON) is not available in this preview.'
+    Write-Host 'Remote console access (RCON) is not offered by this installer.'
     Write-Host "Description $description. Game address $bind. Query may listen on all interfaces."
     Write-Host "Backup before launch $($config.BackupBeforeStart). Microsoft runtime present $(Test-Runtime)."
     Write-Host 'SteamCMD is installed in this folder only. Firewall settings stay unchanged.'
