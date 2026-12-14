@@ -55,6 +55,10 @@ install_documents() {
   for file in Rust_Server_Administrator_Handbook.html LICENSE THIRD_PARTY.md; do
     if [[ -f $file && ! -L $file ]]; then install -m 644 "$file" /etc/rust-dedicated/; fi
   done
+  # rustctl clone adds a server without the package, so it needs these.
+  install -d -m 755 /etc/rust-dedicated/templates
+  install -m 644 ubuntu/rust-{dedicated@.service,wipe@.service,wipe@.timer,offline-backup@.service,offline-backup@.timer} \
+    /etc/rust-dedicated/templates/
 }
 
 # Replaces the shared manager, keeping the copy that was there.
