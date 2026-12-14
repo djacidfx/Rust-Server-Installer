@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . "$PSScriptRoot/../windows/Common.ps1"
 . "$PSScriptRoot/../windows/Frameworks.ps1"
+. "$PSScriptRoot/../windows/Plugins.ps1"
 foreach ($name in @('Install-RustServer.ps1','Manage-RustServer.ps1')) {
     $null = [scriptblock]::Create((Get-Content -LiteralPath "$PSScriptRoot/../$name" -Raw))
 }
@@ -230,7 +231,7 @@ Write-Host 'Local snapshot recovery tests passed with mocked Windows ACL and pro
         Set-Content -LiteralPath (Get-SessionMarker $root) -Value 'crash'
         Reject { Switch-Game $root $c UPDATE }
         Require ((Get-Content "$live/RustDedicated.exe") -eq 'old') 'Updated after an unverified stop.'
-        Remove-Item -LiteralPath (Get-SessionMarker $root) -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Get-SessionMarker $root)
         $offline = $true
         Reject { Switch-Game $root $c UPDATE }
         Require ((Get-Content "$live/RustDedicated.exe") -eq 'old') 'Failed download changed live version.'
@@ -381,7 +382,7 @@ Write-Host 'Simulated SteamCMD stable, staging, failure and executable checks pa
         Set-Content -LiteralPath (Get-SessionMarker $root) -Value 'crash'
         Reject { Reset-World $c $live $root 'map' }
         Require (Test-Path -LiteralPath $map) 'Wiped after an unverified stop.'
-        Remove-Item -LiteralPath (Get-SessionMarker $root) -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Get-SessionMarker $root)
         $answer = 'WIPE map rustserver'
         Reset-World $c $live $root 'map'
         Require (-not (Test-Path -LiteralPath $map)) 'Map remained.'
@@ -413,7 +414,7 @@ Write-Host 'Support, menu and targeted wipe tests passed.'
         $text = & { Show-Banner; Show-Screen 'WORLD WIPE' -Danger; Show-Quip; Write-Danger 'careful'; Write-Good 'done' } 6>&1 | Out-String
     } finally { $env:WILDCAT_PLAIN = '' }
     Require (($text -replace "`r",'').Trim() -ceq "== WORLD WIPE ==`n[DANGER] careful`n[ OK ] done") 'Unexpected plain output.'
-    foreach ($file in @('windows/Theme.ps1','windows/Interface.ps1','windows/Instances.ps1','windows/Doctor.ps1','windows/Lifecycle.ps1','Install-RustServer.ps1','Manage-RustServer.ps1')) {
+    foreach ($file in @('windows/Theme.ps1','windows/Interface.ps1','windows/Instances.ps1','windows/Plugins.ps1','windows/Doctor.ps1','windows/Lifecycle.ps1','Install-RustServer.ps1','Manage-RustServer.ps1')) {
         Require (-not ([IO.File]::ReadAllText("$PSScriptRoot/../$file") -cmatch '[^\x00-\x7F]')) "$file must stay ASCII for Windows PowerShell 5.1."
     }
 
@@ -814,6 +815,182 @@ foreach ($url in @('http://a.test/x.map','https://a.test/x.zip','https://a.test/
 }
 Write-Host 'Framework integrity, extraction, update and map checks passed.'
 
+# Plugin files in backups, restore, export and import; disabling; and moving between frameworks.
+& {
+    . "$PSScriptRoot/../windows/Lifecycle.ps1"
+    . "$PSScriptRoot/../windows/Update.ps1"
+    function Get-ServerProcess { if ($script:running) { [pscustomobject]@{Id=1} } }
+    function Assert-Private { param($Path) Require (Test-Path -LiteralPath $Path) 'Missing private file.' }
+    function Read-Host { param($Prompt) return $script:answers.Dequeue() }
+    function Say([string[]]$Lines) { $script:answers = [Collections.Generic.Queue[string]]::new(); foreach ($line in $Lines) { $script:answers.Enqueue($line) } }
+    function Install-Game($Root,$Stage,$Config) { Set-Content -LiteralPath "$Stage/RustDedicated.exe" -Value 'new' }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    function New-Zip([string]$Path,[string[]]$Names) {
+        $zip = [IO.Compression.ZipFile]::Open($Path,'Create')
+        try { foreach ($name in $Names) { $writer = [IO.StreamWriter]::new($zip.CreateEntry($name).Open()); $writer.Write('program'); $writer.Dispose() } }
+        finally { $zip.Dispose() }
+    }
+    function Get-FrameworkRelease([string]$Name) {
+        return [pscustomobject]@{Name=$Name; Version='1'; Url="https://example.test/$Name"; Hash=(Get-FileHash -LiteralPath "$base/$Name.zip").Hash; Published=''}
+    }
+    function Save-Download([string]$Url,[string]$Path) { Copy-Item -LiteralPath "$base/$($Url.Split('/')[-1]).zip" -Destination $Path }
+    function Put([string]$File,[string]$Text) { $null = New-Item -ItemType Directory -Force -Path (Split-Path $File); Set-Content -LiteralPath $File -Value $Text }
+    function Text([string]$File) { if (Test-Path -LiteralPath $File) { "$(Get-Content -Raw -LiteralPath $File)".Trim() } else { '(absent)' } }
+    $base = Join-Path ([IO.Path]::GetTempPath()) ('Plugins ' + [guid]::NewGuid())
+    $root = Join-Path $base 'Server'
+    $linkType = if ([Environment]::OSVersion.Platform -eq 'Win32NT') { 'Junction' } else { 'SymbolicLink' }
+    $script:running = $false
+    try {
+        $live = "$root/game"
+        $identity = "$live/server/rustserver"
+        $backups = "$root/backups"
+        Put "$identity/cfg/server.cfg" ('rcon.password "' + ('b2' * 32) + '"')
+        Put "$identity/world.sav" 'world one'
+        Put "$live/RustDedicated.exe" 'old'
+        New-Zip "$base/oxide.zip" @('RustDedicated_Data/Managed/Oxide.Rust.dll')
+        New-Zip "$base/carbon.zip" @('carbon/managed/Carbon.dll','carbon/tools/tool.exe','winhttp.dll')
+        Say @('UPDATE rustserver'); Switch-Game $root $c UPDATE oxide 3>$null 6>$null
+        Put "$live/oxide/plugins/Kit.cs" 'kit plugin'
+        Put "$live/oxide/plugins/Old.cs" 'old plugin'
+        Put "$live/oxide/config/Kit.json" 'kit settings'
+        Put "$live/oxide/data/Kit.json" 'kit data one'
+        Put "$live/oxide/data/Kit/players.json" 'players'
+        Put "$live/oxide/lang/en/Kit.json" 'words'
+        Put "$live/HarmonyMods/mod.dll" 'harmony'
+        Put "$live/RustDedicated_Data/Managed/Oxide.Ext.Mine.dll" 'extension'
+
+        # Disable and enable move the one file; nothing else changes.
+        $plugins = @(Get-Plugins $live)
+        Require ($plugins.Count -eq 2 -and $plugins[0].Name -ceq 'Kit' -and $plugins[0].Settings -and $plugins[0].Data -and -not $plugins[1].Data) 'Wrong inventory.'
+        $script:running = $true
+        Say @('DISABLE Kit'); Reject { Set-Plugin $root 'Kit' $false }
+        $script:running = $false
+        Say @('yes'); Reject { Set-Plugin $root 'Kit' $false 6>$null }
+        foreach ($bad in 'Nope','../plugins/Kit','*','Kit.cs') { Say @("DISABLE $bad"); Reject { Set-Plugin $root $bad $false } }
+        Reject { Invoke-PluginCommand $root 'Kit' 'Kit' }
+        Say @('remove Kit'); Reject { Invoke-PluginCommand $root '' '' 6>$null }
+        Require (Test-Path -LiteralPath "$live/oxide/plugins/Kit.cs") 'A refused change moved the plugin.'
+        Say @('DISABLE Kit'); Set-Plugin $root 'kit' $false 6>$null
+        Require ((Text "$live/oxide/disabled-plugins/Kit.cs") -ceq 'kit plugin' -and -not (Test-Path -LiteralPath "$live/oxide/plugins/Kit.cs") -and
+            (Text "$live/oxide/data/Kit.json") -ceq 'kit data one') 'Disable lost something.'
+        Put "$live/oxide/plugins/Kit.cs" 'second copy'
+        Say @('ENABLE Kit'); Reject { Set-Plugin $root 'Kit' $true 6>$null }
+        Remove-Item -LiteralPath "$live/oxide/plugins/Kit.cs"
+        Say @('ENABLE Kit'); Set-Plugin $root 'Kit' $true 6>$null
+        Require ((Text "$live/oxide/plugins/Kit.cs") -ceq 'kit plugin') 'Enable lost the plugin.'
+        Say @('DISABLE Old'); Set-Plugin $root 'Old' $false 6>$null
+
+        # A backup holds the plugin files and says so; a changed one does not verify.
+        $said = New-IdentityBackup $root $identity '20300101-000000-000' 6>&1 | Out-String -Width 4096
+        Require ($said.Contains('includes plugin files') -and $said.Contains('oxide')) "Backup does not say what it holds: $said"
+        $kept = "$backups/20300101-000000-000"
+        foreach ($file in 'oxide/plugins/Kit.cs','oxide/disabled-plugins/Old.cs','oxide/data/Kit/players.json','oxide/config/Kit.json','HarmonyMods/mod.dll','extensions/Oxide.Ext.Mine.dll') {
+            Require (Test-Path -LiteralPath "$kept/mods/$file") "Backup lacks $file"
+        }
+        $null = Test-Snapshot $backups '20300101-000000-000'
+        Put "$kept/mods/oxide/plugins/Extra.cs" 'planted'
+        Reject { Test-Snapshot $backups '20300101-000000-000' }
+        Remove-Item -LiteralPath "$kept/mods/oxide/plugins/Extra.cs"
+        Rename-Item -LiteralPath "$kept/mods-manifest.json" -NewName 'aside.json'
+        Reject { Test-Snapshot $backups '20300101-000000-000' }
+        Rename-Item -LiteralPath "$kept/aside.json" -NewName 'mods-manifest.json'
+
+        # Export and import carry them.
+        New-Item -ItemType Directory -Path "$base/away" | Out-Null
+        Say @('EXPORT 20300101-000000-000'); Export-Snapshot $root 'rustserver' '20300101-000000-000' "$base/away" 3>$null 6>$null
+        $exported = "$base/away/rustserver-20300101-000000-000"
+        Require ((Text "$exported/mods/oxide/data/Kit.json") -ceq 'kit data one') 'Export lacks plugin data.'
+        Start-Sleep -Milliseconds 5
+        Put "$exported/mods/oxide/data/Kit.json" 'tampered'
+        Reject { Import-Snapshot $root 'rustserver' $exported 6>$null }
+        Put "$exported/mods/oxide/data/Kit.json" 'kit data one'
+        Import-Snapshot $root 'rustserver' $exported 6>$null
+        $imported = @(Get-ChildItem -LiteralPath $backups -Directory | Where-Object Name -NotLike '2030*' | Sort-Object Name)[-1].Name
+        Require (Test-Path -LiteralPath "$backups/$imported/mods/oxide/plugins/Kit.cs") 'Import dropped plugin files.'
+
+        # Restore: the world alone, or the plugin files with it. What is replaced is kept.
+        Put "$identity/world.sav" 'world two'
+        Put "$live/oxide/data/Kit.json" 'kit data two'
+        Put "$live/oxide/plugins/Later.cs" 'later'
+        Say @('yes'); Reject { Restore-Snapshot $identity $backups '20300101-000000-000' 'rustserver' $root 6>$null }
+        Start-Sleep -Milliseconds 5
+        Say @('RESTORE WORLD rustserver'); Restore-Snapshot $identity $backups '20300101-000000-000' 'rustserver' $root 6>$null
+        Require ((Text "$identity/world.sav") -ceq 'world one' -and (Text "$live/oxide/data/Kit.json") -ceq 'kit data two') 'World-only restore touched plugins.'
+        Put "$identity/world.sav" 'world two'
+        # A file that cannot move undoes the whole restore.
+        & {
+            $script:move = ${function:Move-Path}
+            function Move-Path($From,$To) { if ($To -like '*previous-mods*HarmonyMods') { throw 'in use' }; & $script:move $From $To }
+            Start-Sleep -Milliseconds 5
+            Say @('RESTORE rustserver')
+            Reject { Restore-Snapshot $identity $backups '20300101-000000-000' 'rustserver' $root 6>$null }
+        }
+        Require ((Text "$identity/world.sav") -ceq 'world two' -and (Text "$live/oxide/data/Kit.json") -ceq 'kit data two' -and
+            (Test-Path -LiteralPath "$live/oxide/plugins/Later.cs")) 'A failed restore left things half changed.'
+        Start-Sleep -Milliseconds 5
+        Say @('RESTORE rustserver'); Restore-Snapshot $identity $backups '20300101-000000-000' 'rustserver' $root 6>$null
+        Require ((Text "$identity/world.sav") -ceq 'world one' -and (Text "$live/oxide/data/Kit.json") -ceq 'kit data one' -and
+            -not (Test-Path -LiteralPath "$live/oxide/plugins/Later.cs") -and (Text "$live/HarmonyMods/mod.dll") -ceq 'harmony' -and
+            (Text "$live/RustDedicated_Data/Managed/Oxide.Rust.dll") -ceq 'program') 'Restore did not return the plugin files.'
+        Require (@(Get-ChildItem -LiteralPath $backups -Recurse -Filter 'Later.cs').Count -ge 1) 'The replaced plugin was thrown away.'
+
+        # A link inside a plugin folder is refused, not followed.
+        Put "$base/outside/precious.txt" 'keep'
+        New-Item -ItemType $linkType -Path "$live/oxide/data/elsewhere" -Target "$base/outside" | Out-Null
+        Reject { New-IdentityBackup $root $identity '20300101-000000-001' 6>$null }
+        Say @('UPDATE rustserver'); Reject { Switch-Game $root $c UPDATE none 6>$null }
+        if ($linkType -eq 'Junction') { [IO.Directory]::Delete("$live/oxide/data/elsewhere") } else { Remove-Item -LiteralPath "$live/oxide/data/elsewhere" }
+        Require ((Text "$base/outside/precious.txt") -ceq 'keep' -and -not (Test-Path -LiteralPath "$backups/20300101-000000-001")) 'Followed a link.'
+
+        # Oxide to vanilla: the files stay, nothing is called hand-added, and the list says they are not loaded.
+        Start-Sleep -Milliseconds 5
+        Say @('UPDATE rustserver'); Switch-Game $root $c UPDATE none 3>$null 6>$null
+        Require ((Get-InstalledFramework $live) -ceq 'none' -and (Get-PluginFramework $live) -ceq 'oxide') 'Vanilla forgot the plugin files.'
+        Require ((Text "$live/oxide/data/Kit.json") -ceq 'kit data one' -and (Text "$live/HarmonyMods/mod.dll") -ceq 'harmony' -and
+            (Text "$root/kept-extensions/Oxide.Ext.Mine.dll") -ceq 'extension' -and
+            -not (Test-Path -LiteralPath "$live/RustDedicated_Data/Managed/Oxide.Ext.Mine.dll")) 'Moving to vanilla lost files.'
+        Require ((Show-Plugins $live 6>&1 | Out-String -Width 4096).Contains('nothing is loaded')) 'Vanilla list does not say so.'
+        Start-Sleep -Milliseconds 5
+        Say @('UPDATE rustserver'); Switch-Game $root $c UPDATE 3>$null 6>$null
+        Require ((Get-PluginFramework $live) -ceq 'oxide') 'A vanilla update forgot the framework.'
+
+        # Vanilla to Carbon: copied into Carbon's folders, originals kept, disabled stays disabled.
+        Start-Sleep -Milliseconds 5
+        Say @('UPDATE rustserver'); Switch-Game $root $c UPDATE carbon 3>$null 6>$null
+        foreach ($pair in @(@('plugins/Kit.cs','kit plugin'),@('disabled-plugins/Old.cs','old plugin'),@('configs/Kit.json','kit settings'),
+            @('data/Kit.json','kit data one'),@('data/Kit/players.json','players'),@('lang/en/Kit.json','words'))) {
+            Require ((Text "$live/carbon/$($pair[0])") -ceq $pair[1]) "Carbon lacks $($pair[0])"
+        }
+        Require ((Text "$live/oxide/data/Kit.json") -ceq 'kit data one' -and (Text "$live/carbon/managed/Carbon.dll") -ceq 'program') 'Originals or program lost.'
+        Require (@(Get-Plugins $live | Where-Object Enabled).Count -eq 1) 'A disabled plugin came back.'
+
+        # Back to Oxide: the newer Carbon state wins, what it replaces is kept, program files stay behind.
+        Put "$live/carbon/data/Kit.json" 'kit data from carbon'
+        Say @('DISABLE Kit'); Set-Plugin $root 'Kit' $false 6>$null
+        Put "$live/carbon/modules/module.json" 'module'
+        $null = New-IdentityBackup $root $identity '20300101-000000-002' 6>$null
+        Require ((Test-Path -LiteralPath "$backups/20300101-000000-002/mods/carbon/modules/module.json") -and
+            -not (Test-Path -LiteralPath "$backups/20300101-000000-002/mods/carbon/managed") -and
+            -not (Test-Path -LiteralPath "$backups/20300101-000000-002/mods/carbon/tools")) 'Wrong Carbon backup content.'
+        Start-Sleep -Milliseconds 5
+        Say @('UPDATE rustserver'); Switch-Game $root $c UPDATE oxide 3>$null 6>$null
+        Require ((Text "$live/oxide/data/Kit.json") -ceq 'kit data from carbon' -and (Text "$live/oxide/disabled-plugins/Kit.cs") -ceq 'kit plugin' -and
+            -not (Test-Path -LiteralPath "$live/oxide/plugins/Kit.cs")) 'Carbon state not carried back.'
+        $aside = @(Get-ChildItem -LiteralPath "$live/oxide" -Directory -Filter 'replaced-*')
+        Require ($aside.Count -eq 1 -and (Text "$($aside[0].FullName)/data/Kit.json") -ceq 'kit data one' -and
+            (Text "$($aside[0].FullName)/plugins/Kit.cs") -ceq 'kit plugin') 'Replaced files were not kept.'
+        Require ((Text "$live/carbon/modules/module.json") -ceq 'module' -and -not (Test-Path -LiteralPath "$live/carbon/managed") -and
+            (Text "$live/RustDedicated_Data/Managed/Oxide.Ext.Mine.dll") -ceq 'extension') 'Carbon files lost, or its program kept, or the extension not returned.'
+
+        # A backup restored onto a server that never had a framework is not called hand-added.
+        Remove-Item -LiteralPath "$live/oxide","$live/carbon","$live/installer-framework.json" -Recurse -Force
+        Start-Sleep -Milliseconds 5
+        Say @('RESTORE rustserver'); Restore-Snapshot $identity $backups '20300101-000000-000' 'rustserver' $root 6>$null
+        Require ((Get-InstalledFramework $live) -ceq 'none' -and (Get-PluginFramework $live) -ceq 'oxide') 'Restored plugins look hand-added.'
+    } finally { Remove-Item -LiteralPath $base -Recurse -Force }
+}
+Write-Host 'Plugin list, backup, restore and framework move checks passed.'
+
 & {
     . "$PSScriptRoot/../windows/Diagnostics.ps1"
     foreach ($case in @(@('127.0.0.1','this computer'),@('172.31.0.1','private LAN'),@('172.32.0.1','public'),
@@ -1182,15 +1359,20 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     }
     function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing file.' }
     function Get-FreeBytes($Path) { $script:free }
+    function New-IdentityBackup($Root,$Source,$Name) {
+        if ($script:backupFails) { throw 'Storage full' }
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $Root "backups/$Name")
+        $script:made++
+    }
     function Start-Launch([bool]$Unverified,[bool]$SkipBackup) {
-        Require $Unverified 'A crash restart must not prompt or prune.'
-        $script:skipped += [int]$SkipBackup
+        Require ($Unverified -and $SkipBackup) 'A crash restart must not prompt, prune or back up by itself.'
         $script:launches++
         $script:current = New-Fake $script:next
         return $script:current
     }
     function Run-Watch([int]$First,[int]$Then=1) {
-        $script:next = $Then; $script:launches = 0; $script:waited = 0; $script:skipped = 0; $script:current = New-Fake $First
+        $script:next = $Then; $script:launches = 0; $script:waited = 0; $script:made = 0; $script:current = New-Fake $First
+        Remove-Item -Path "$root/crash-restart.log" -Force -ErrorAction Ignore
         Enable-CrashWatch $root
         Invoke-CrashWatch $root 6>$null
     }
@@ -1205,6 +1387,7 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
         New-Item -ItemType Directory -Path $root | Out-Null
         $script:during = $null
         $script:free = 100GB
+        $script:backupFails = $false
         $settings = $c.Clone(); $settings.InstallRoot = $root; $settings.CrashRestart = $true; $settings.BackupBeforeStart = $true
         New-Item -ItemType Directory -Path "$root/game/server/rustserver/cfg" | Out-Null
         Set-Content -LiteralPath "$root/game/RustDedicated.exe" -Value 'program'
@@ -1219,7 +1402,8 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
         Run-Watch -1073741819
         Require ($script:launches -eq 3 -and $script:waited -eq 130) "Wrong limit or backoff: $($script:launches) after $($script:waited) s."
         Require (-not (Get-ArmedToken $root)) 'Still armed after giving up.'
-        Require ($script:skipped -eq 2) "Repeated restarts must back up once: $($script:skipped) skipped."
+        $log = Get-Content -Raw -LiteralPath "$root/crash-restart.log"
+        Require ($script:made -eq 1 -and $log.Contains('Backed up as ') -and $log.Contains('was made earlier in this run')) "Repeated restarts must back up once: $($script:made)."
         Require ((Get-Content -Raw -LiteralPath "$root/crash-restart.log").Contains('Gave up after 3')) 'Giving up was not recorded.'
         $script:seen = $false; $script:current = New-Seen
         Enable-CrashWatch $root
@@ -1227,11 +1411,23 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
         Require ($script:seen -and -not (Test-CrashWatching $root)) 'A running watch was not recognised, or a finished one still was.'
         Run-Watch 3 -1
         Require ($script:launches -eq 1 -and $script:waited -eq 10) 'Restarted after the administrator quit the restarted server.'
-        Require ($script:skipped -eq 0) 'The first restart did not back up.'
+        Require ($script:made -eq 1) 'The first restart did not back up.'
         $script:free = 1GB
-        Run-Watch 3 -1
-        Require ($script:launches -eq 1 -and $script:skipped -eq 1) 'Backed up although the disk is nearly full.'
+        Run-Watch 3
+        $log = Get-Content -Raw -LiteralPath "$root/crash-restart.log"
+        Require ($script:launches -eq 3 -and $script:made -eq 0 -and $log.Contains('less than 20 GiB') -and
+            -not $log.Contains('Backed up') -and -not $log.Contains('made earlier')) "Claimed a backup on a full disk: $log"
         $script:free = 100GB
+        $script:backupFails = $true
+        Run-Watch 3
+        $log = Get-Content -Raw -LiteralPath "$root/crash-restart.log"
+        Require ($script:launches -eq 0 -and -not $log.Contains('Backed up') -and -not $log.Contains('made earlier')) "Claimed a failed backup: $log"
+        $script:backupFails = $false
+        $settings.BackupBeforeStart = $false; Write-JsonFile (Join-Path $root 'server-config.json') $settings
+        Run-Watch 3
+        $log = Get-Content -Raw -LiteralPath "$root/crash-restart.log"
+        Require ($script:launches -eq 3 -and $script:made -eq 0 -and $log -notmatch '(?i)backup|backed up') "Spoke of backups that are off: $log"
+        $settings.BackupBeforeStart = $true; Write-JsonFile (Join-Path $root 'server-config.json') $settings
         Add-Content -LiteralPath $secret -Value 'server.hostname "changed"'
         Run-Watch 1
         Require ($script:launches -eq 0 -and (Get-Content -Raw -LiteralPath "$root/crash-restart.log").Contains('Check private server.cfg.')) 'Restarted with a changed server.cfg.'
@@ -1323,7 +1519,7 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
 Write-Host 'Crash restart limit, backoff and cancellation checks passed.'
 
 & {
-    foreach ($name in 'Common','Interface','Frameworks','Diagnostics','Lifecycle','Instances','Doctor') { . "$PSScriptRoot/../windows/$name.ps1" }
+    foreach ($name in 'Common','Interface','Frameworks','Plugins','Diagnostics','Lifecycle','Instances','Doctor') { . "$PSScriptRoot/../windows/$name.ps1" }
     function Assert-Private($Path) {}
     function Get-ServerProcess { [pscustomobject]@{Id=1} }
     function Test-Listening($Process) { $true }
@@ -1530,7 +1726,7 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Require ((Get-Tree $alpha) -ceq $before) 'Doctor changed something.'
         $null = Run support-report $alpha @{Destination=$away}
         $report = Get-Content -Raw -LiteralPath (Get-ChildItem -LiteralPath $away -Filter 'support-report-*.txt').FullName
-        Require ($report.Contains('oxide 2.0.1') -and $report.Contains('Plugin files: 1') -and $report.Contains('Server Doctor')) "Report incomplete: $report"
+        Require ($report.Contains('oxide 2.0.1') -and $report.Contains('Plugin files: 1, disabled: 0') -and $report.Contains('Server Doctor')) "Report incomplete: $report"
         foreach ($secret in ('a1' * 16),'76561198000000001','Secretname','203.0.113',$base,'alpha','rcon.password','ownerid') {
             Require (-not $report.Contains($secret)) "Report leaks $secret : $report"
         }
@@ -1645,8 +1841,9 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         $null = Run archive $alpha @{Destination=$away}
         $export = @(Get-ChildItem -LiteralPath $away -Directory)[0].FullName
         Require ((Test-Path -LiteralPath "$export/data/proceduralmap.3500.1337.291.sav") -and
-            (Test-Path -LiteralPath "$export/framework-files/oxide/plugins/Mine.cs") -and
-            (Test-Path -LiteralPath "$export/framework-files/Oxide.Ext.Mine.dll")) 'Archive incomplete.'
+            (Test-Path -LiteralPath "$export/mods/oxide/plugins/Mine.cs") -and
+            (Test-Path -LiteralPath "$export/mods/oxide/data/bank.json") -and
+            (Test-Path -LiteralPath "$export/mods/extensions/Oxide.Ext.Mine.dll")) 'Archive incomplete.'
         Require (Test-Path -LiteralPath "$alpha/game/RustDedicated.exe") 'Archive removed the server.'
 
         # Uninstall keeps the world, backups and plugins, removes its own task and frees the ports.
@@ -1668,7 +1865,7 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         }
         Require ($said.Contains('were kept') -and @(Get-Content -LiteralPath "$work/tasks.json.removed") -ccontains 'WildCat Rust S-1-5-21-1 Alpha backup') "Task or summary wrong: $said"
         $env:CARE_TASKS = ''
-        foreach ($text in 'world seed 1337 and world size 3500','plugin folders','save folder name alpha','uninstall -InstallRoot','choose 2') {
+        foreach ($text in 'world seed 1337 and world size 3500','installed with framework','save folder name alpha','uninstall -InstallRoot','choose 2') {
             Require ($said.Contains($text)) "Uninstall summary lacks $text : $said"
         }
         & { . "$repo/windows/Common.ps1"; Require (@(Get-Installations $base | Where-Object Root -EQ $alpha).Count -eq 0) 'Uninstalled server still holds ports.' }
@@ -1682,6 +1879,27 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Start-Sleep -Milliseconds 5
         $null = Run import $fresh @{Destination=$stamp}
         Require (@(Get-ChildItem -LiteralPath "$fresh/backups" -Directory).Count -eq 1) 'Kept backup not imported.'
+
+        # Restoring that archive on the new server brings the plugins and their data back.
+        Remove-Item -LiteralPath "$fresh/game/oxide/data/bank.json"
+        Set-Content -LiteralPath "$fresh/game/oxide/plugins/Newer.cs" -Value 'added later'
+        Set-Content -LiteralPath "$fresh/game/RustDedicated_Data/Managed/Oxide.Rust.dll" -Value 'oxide'
+        Start-Sleep -Milliseconds 5
+        $null = Run import $fresh @{Destination=$export}
+        $name = @(Get-ChildItem -LiteralPath "$fresh/backups" -Directory | Sort-Object Name)[-1].Name
+        Say @('RESTORE alpha')
+        $null = Run restore $fresh @{Snapshot=$name}
+        Require ((Get-Content -LiteralPath "$fresh/game/oxide/data/bank.json") -ceq 'data' -and
+            (Test-Path -LiteralPath "$fresh/game/oxide/plugins/Mine.cs") -and -not (Test-Path -LiteralPath "$fresh/game/oxide/plugins/Newer.cs") -and
+            (Test-Path -LiteralPath "$fresh/game/RustDedicated_Data/Managed/Oxide.Ext.Mine.dll")) 'Plugins not restored.'
+        Require (@(Get-ChildItem -LiteralPath "$fresh/backups" -Recurse -Filter 'Newer.cs').Count -ge 1) 'The replaced plugin was not kept.'
+        # The plugin command through the manager: listed, disabled with its phrase, then enabled.
+        Say @(''); $said = Run plugins $fresh
+        Require ($said.Contains('enabled') -and $said.Contains('Mine') -and $said.Contains('Framework: oxide')) "Plugin list: $said"
+        Say @('DISABLE Mine'); $null = Run plugins $fresh @{Disable='mine'}
+        Require ((Test-Path -LiteralPath "$fresh/game/oxide/disabled-plugins/Mine.cs") -and -not (Test-Path -LiteralPath "$fresh/game/oxide/plugins/Mine.cs")) 'Not disabled.'
+        Say @('enable Mine','ENABLE Mine'); $null = Run plugins $fresh
+        Require (Test-Path -LiteralPath "$fresh/game/oxide/plugins/Mine.cs") 'Not enabled again.'
 
         # Data removal is a separate step: a copy elsewhere first, then its own phrase.
         Say @(''); $said = Run uninstall $alpha
@@ -1703,7 +1921,7 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Require (-not (Test-Path -LiteralPath $alpha)) 'Data not deleted.'
         Require (@(Get-ChildItem -LiteralPath $away -Directory).Count -eq 3) 'No copy before deleting.'
         $last = @(Get-ChildItem -LiteralPath $away -Directory | Sort-Object Name)[-1].FullName
-        foreach ($name in 'data/proceduralmap.3500.1337.291.sav','framework-files/kept-extensions/Oxide.Ext.Mine.dll','framework-files/oxide/plugins/Mine.cs') {
+        foreach ($name in 'data/proceduralmap.3500.1337.291.sav','mods/kept-extensions/Oxide.Ext.Mine.dll','mods/oxide/plugins/Mine.cs') {
             Require (Test-Path -LiteralPath "$last/$name") "The last copy before deleting lacks $name"
         }
         Require ((Get-Tree $other) -ceq $untouched) 'Another server changed.'

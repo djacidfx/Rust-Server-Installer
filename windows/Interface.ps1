@@ -46,6 +46,7 @@ function Get-MenuItems {
         'ADMIN|startup|0|Start the server when you sign in',
         'ADMIN|schedule|0|Back up daily while the server is stopped',
         'ADMIN|framework|0|Switch between vanilla, Oxide/uMod and Carbon',
+        'ADMIN|plugins|0|List plugins, or disable and enable one without deleting anything',
         'ADMIN|map|0|Use a custom map link or return to a procedural map',
         'ADMIN|launchers|0|Create the double-click launchers again',
         'ADMIN|list|0|Show every server installed for this account',
@@ -421,7 +422,7 @@ function Open-Handbook {
 function Get-ManagementFiles([string]$Source) {
     $files = @('Manage-RustServer.ps1','windows/Common.ps1','windows/Interface.ps1',
         'windows/Maintenance.ps1','windows/Lifecycle.ps1','windows/Update.ps1',
-        'windows/ConsoleCommand.ps1','windows/ServerLaunch.ps1','windows/Theme.ps1','windows/Frameworks.ps1','windows/Diagnostics.ps1',
+        'windows/ConsoleCommand.ps1','windows/ServerLaunch.ps1','windows/Theme.ps1','windows/Frameworks.ps1','windows/Plugins.ps1','windows/Diagnostics.ps1',
         'windows/Instances.ps1','windows/Doctor.ps1')
     foreach ($extra in @('Rust_Server_Administrator_Handbook.html','LICENSE','THIRD_PARTY.md')) {
         if (Test-Path -LiteralPath (Join-Path $Source $extra)) { $files += $extra }

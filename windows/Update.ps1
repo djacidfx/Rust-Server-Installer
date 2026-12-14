@@ -67,7 +67,7 @@ function Remove-OldVersionCopies([string]$Root,[string]$Identity) {
         Write-Host ('{0,6:0.0} GiB  {1}{2}' -f ($size/1GB),$copy.FullName,$note)
     }
     Write-Danger 'These older copies of the game, their saves, plugins, plugin data and added files are removed for good.'
-    Write-Danger 'previous (rollback) and backups stay. Backups do not contain plugins, so copy any you still need first.'
+    Write-Danger 'previous (rollback) and backups stay. Backups made by older manager versions hold no plugins.'
     Require ((Read-Host "Type DELETE COPIES $Identity") -ceq "DELETE COPIES $Identity") 'Cancelled.'
     foreach ($copy in $copies) { Remove-Item -LiteralPath $copy.FullName -Recurse -Force }
     Write-Good "Deleted $($copies.Count) old version copies."
@@ -89,6 +89,7 @@ function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][st
     if ($Mode -eq 'UPDATE') {
         $current = Get-InstalledFramework $live
         if (-not $Framework) { $Framework = $current }
+        $source = Get-PluginFramework $live
         Require ($Framework -cin @('none','oxide','carbon')) 'Choose none, oxide or carbon.'
         if ($Framework -ne 'none') {
             Require ($Config.Branch -eq 'stable') 'Frameworks are supported on the stable build only.'
@@ -106,12 +107,20 @@ function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][st
         Require (Test-ManifestMatch $expected (Get-SnapshotManifest $prior)) 'Damaged previous installation.'
     }
     Write-Host "$Mode replaces the entire $live directory. Rollback also returns saves to their earlier state."
+    if ($Mode -eq 'UPDATE' -and ($source -ne 'none' -or $Framework -ne 'none')) {
+        Write-Host 'Plugin files, their settings and data are carried into the new installation.'
+        if ($Framework -eq 'none') { Write-Host 'A vanilla server does not load them; they stay for a later framework.' }
+        elseif ($source -ne 'none' -and $source -ne $Framework) {
+            Write-Host "They are also copied into the $Framework folders. Not every plugin works on both frameworks; check each one."
+            if ($source -eq 'oxide') { Write-Host 'Oxide extensions are set aside in kept-extensions until Oxide returns.' }
+        }
+    }
     Require ((Read-Host "Type $Mode $identity") -ceq "$Mode $identity") 'Cancelled.'
     $folder = Join-Path $Root 'backups'
     if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
     Assert-Private $folder
     $backup = Join-Path $folder (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
-    Save-Snapshot $target $backup
+    Save-Snapshot $target $backup $Root
     Write-Host "Verified safety snapshot $backup"
     $before = Get-SnapshotManifest $live | ConvertTo-Json -Depth 100 -Compress
     $work = Join-Path $Root ([guid]::NewGuid().ToString())
@@ -128,23 +137,25 @@ function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][st
         Copy-Item -LiteralPath $data -Destination $copy -Force -Recurse
         Require ((Get-SnapshotManifest $copy | ConvertTo-Json -Depth 100 -Compress) -ceq
             (Get-SnapshotManifest $data | ConvertTo-Json -Depth 100 -Compress)) 'Save verification failed.'
-        if ($release) {
-            # Carry plugins and their data only when the framework stays the same.
-            $plugins = Join-Path $live $FrameworkSources[$Framework].Data
-            if ($Framework -eq $current -and (Test-Path -LiteralPath $plugins)) {
-                Copy-Item -LiteralPath $plugins -Destination (Join-Path $stage $FrameworkSources[$Framework].Data) -Force -Recurse
-            }
-            Install-Framework $stage $work $release
-            # Extensions the administrator added sit beside the framework's own files.
-            $managed = 'RustDedicated_Data/Managed'
-            $current_dir = Join-Path $live $managed
-            if ($Framework -eq 'oxide' -and $current -eq 'oxide' -and (Test-Path -LiteralPath $current_dir)) {
-                foreach ($extension in Get-ChildItem -LiteralPath $current_dir -Filter 'Oxide.Ext.*.dll' -File) {
-                    $target_file = Join-Path (Join-Path $stage $managed) $extension.Name
-                    if (Test-Path -LiteralPath $target_file) { continue }
-                    Copy-Item -LiteralPath $extension.FullName -Destination $target_file
-                    Write-Warning "Carried your extension $($extension.Name). Check that it supports the new build."
-                }
+        Copy-ModFolders $live $stage $current $Framework
+        if ($release -and $source -ne 'none' -and $source -ne $Framework) { Copy-PluginFiles $stage $source $Framework }
+        if ($release) { Install-Framework $stage $work $release }
+        elseif ($source -ne 'none') { Write-JsonFile (Join-Path $stage $FrameworkState) ([ordered]@{Name='none'; Last=$source}) }
+        # Extensions the administrator added sit beside the framework's own files.
+        $managed = 'RustDedicated_Data/Managed'
+        $kept = Join-Path $Root 'kept-extensions'
+        $extensions = @(if ($current -eq 'oxide') { Get-AddedExtensions $Root }
+            elseif (Test-Path -LiteralPath $kept) { Get-ChildItem -LiteralPath $kept -Filter 'Oxide.Ext.*.dll' -File })
+        foreach ($extension in $extensions) {
+            if ($Framework -eq 'oxide') {
+                $target_file = Join-Path (Join-Path $stage $managed) $extension.Name
+                if (Test-Path -LiteralPath $target_file) { continue }
+                Copy-Verified $extension.FullName $target_file
+                Write-Warning "Carried your extension $($extension.Name). Check that it supports the new build."
+            } elseif ($current -eq 'oxide') {
+                $null = [IO.Directory]::CreateDirectory($kept)
+                Copy-Verified $extension.FullName (Join-Path $kept $extension.Name)
+                Write-Host "Kept your extension $($extension.Name) in $kept"
             }
         }
     }

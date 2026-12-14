@@ -4,7 +4,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup','crash-restart','watch','uninstall','rename','clone','archive','doctor','support-report','network')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup','crash-restart','watch','uninstall','rename','clone','archive','doctor','support-report','network','plugins')]
     [string]$Action = 'menu',
     [string]$Scope,
     [string]$Role,
@@ -15,6 +15,8 @@ param(
     [string]$Framework,
     [string]$NewName,
     [switch]$WithWorld,
+    [string]$Enable,
+    [string]$Disable,
     [string]$InstallRoot = "$env:LOCALAPPDATA\WildCatRustServer"
 )
 $ErrorActionPreference='Stop'
@@ -23,6 +25,7 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Interface.ps1"
 . "$PSScriptRoot/windows/Maintenance.ps1"
 . "$PSScriptRoot/windows/Frameworks.ps1"
+. "$PSScriptRoot/windows/Plugins.ps1"
 . "$PSScriptRoot/windows/Diagnostics.ps1"
 . "$PSScriptRoot/windows/Lifecycle.ps1"
 . "$PSScriptRoot/windows/Update.ps1"
@@ -213,7 +216,7 @@ try {
                 Get-SnapshotNames $InstallRoot
                 $Snapshot = Read-Host 'Backup timestamp'
             }
-            Restore-Snapshot $identityDir (Join-Path $InstallRoot 'backups') $Snapshot $c.Identity
+            Restore-Snapshot $identityDir (Join-Path $InstallRoot 'backups') $Snapshot $c.Identity $InstallRoot
         }
         'update' { Show-Screen 'UPDATE' -Art 'bench'; Switch-Game $InstallRoot $c 'UPDATE' }
         'cleanup' { Show-Screen 'OLD VERSION COPIES' -Danger -Art 'bench'; Remove-OldVersionCopies $InstallRoot $c.Identity }
@@ -221,6 +224,7 @@ try {
             if (-not $Framework) { $Framework = Read-Host "Installed: $(Get-InstalledFramework $gameDir). Choose none, oxide or carbon" }
             Switch-Game $InstallRoot $c 'UPDATE' $Framework
         }
+        'plugins' { Invoke-PluginCommand $InstallRoot $Enable $Disable }
         'map' { Set-CustomMap $c $cfgPath $InstallRoot }
         { $_ -in @('network','diagnose') } { Show-Screen 'NETWORK REPORT' -Art 'tower'; Show-Diagnostics $c (Get-ServerProcess) $exe }
         'rollback' {

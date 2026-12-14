@@ -199,6 +199,8 @@ function Get-ArmedToken([string]$Root) { return (Read-SharedText (Join-Path $Roo
 function Enable-CrashWatch([string]$Root) {
     $history = Join-Path $Root 'crash-restart.history'
     if (Test-Path -LiteralPath $history) { Remove-Item -LiteralPath $history -Force }
+    $backup = Join-Path $Root 'crash-restart.backup'
+    if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }
     $file = Join-Path $Root 'crash-restart.armed'
     $token = [guid]::NewGuid().ToString()
     Invoke-SharedFile { [IO.File]::WriteAllText($file,$token) }
@@ -296,16 +298,26 @@ function Start-CrashWatch([string]$Root) {
 function Get-FreeBytes([string]$Path) { return [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Path)).AvailableFreeSpace }
 
 # Restarts must not fill the disk with copies: one for a run of restarts, and none when space is short.
-function Test-RestartBackupSkipped([string]$Root,[string]$Live) {
-    if (@(Get-RecentRestarts $Root).Count -gt 1) {
-        Write-CrashLog $Root 'No new backup: an earlier restart in these ten minutes has one.'
-        return $true
+# Nothing is said to be backed up unless a backup was really made.
+function Save-RestartBackup([string]$Root,[string]$Live) {
+    $record = Join-Path $Root 'crash-restart.backup'
+    if (@(Get-RecentRestarts $Root).Count -gt 1 -and (Test-Path -LiteralPath $record)) {
+        $earlier = "$(Get-Content -LiteralPath $record)".Trim()
+        if ($earlier -and (Test-Path -LiteralPath (Join-Path $Root "backups/$earlier"))) {
+            Write-CrashLog $Root "No new backup: $earlier was made earlier in this run of restarts."
+            return
+        }
     }
-    $size = [long]0
-    foreach ($file in Get-ChildItem -LiteralPath $Live -Recurse -File -Force) { $size += $file.Length }
-    if ((Get-FreeBytes $Root) -ge (20GB + $size)) { return $false }
-    Write-CrashLog $Root 'No backup before this restart: less than 20 GiB would stay free.'
-    return $true
+    $size = Get-ItemSize $Live
+    foreach ($part in @(Get-ModParts $Root)) { $size += Get-ItemSize $part.Path }
+    if ((Get-FreeBytes $Root) -lt (20GB + $size)) {
+        Write-CrashLog $Root 'No backup before this restart: less than 20 GiB would stay free.'
+        return
+    }
+    $name = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+    New-IdentityBackup $Root $Live $name
+    Set-Content -LiteralPath $record -Value $name -Encoding ASCII
+    Write-CrashLog $Root "Backed up as $name before this restart."
 }
 
 # One restart attempt under the manager lock. Returns the new process, or nothing.
@@ -334,7 +346,8 @@ function Invoke-CrashRestart([string]$Root,[string]$Token) {
         foreach ($path in @($Root,$game,(Join-Path $game 'RustDedicated.exe'),$live,(Join-Path $live 'cfg'),$secret)) { Assert-Private $path }
         Assert-ServerCredential $secret
         Assert-StartIsolated $c @(Get-Installations (Split-Path $Root))
-        $process = Start-Launch $true (Test-RestartBackupSkipped $Root $live)
+        if ($c.BackupBeforeStart -eq $true) { Save-RestartBackup $Root $live }
+        $process = Start-Launch $true $true
         Write-CrashLog $Root 'Server started again. The last save stays unconfirmed until a confirmed stop.'
         return $process
     } catch {

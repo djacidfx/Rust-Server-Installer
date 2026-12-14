@@ -66,7 +66,8 @@ function Get-InstalledFramework([string]$Game) {
     $file = Join-Path $Game $FrameworkState
     if (Test-Path -LiteralPath $file) {
         $name = [string](Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).Name
-        Require ($FrameworkSources.ContainsKey($name)) 'Unknown framework record.'
+        # A vanilla server that keeps plugin files records that too.
+        Require ($name -ceq 'none' -or $FrameworkSources.ContainsKey($name)) 'Unknown framework record.'
         return $name
     }
     foreach ($mod in @('carbon','oxide')) {

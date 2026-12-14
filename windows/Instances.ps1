@@ -25,16 +25,6 @@ function Assert-FreeSpace([string]$Path,[long]$Needed) {
     Require ($drive.AvailableFreeSpace -gt $Needed) "Not enough free space. About $([Math]::Ceiling($Needed/1GB)) GiB is needed."
 }
 
-# Copies a file or folder that holds no links, then compares every hash.
-function Copy-Verified([string]$Source,[string]$Target) {
-    Copy-Item -LiteralPath $Source -Destination $Target -Recurse -Force
-    if (Test-Path -LiteralPath $Source -PathType Container) {
-        $same = (Get-SnapshotManifest $Source | ConvertTo-Json -Depth 100 -Compress) -ceq
-            (Get-SnapshotManifest $Target | ConvertTo-Json -Depth 100 -Compress)
-    } else { $same = (Get-FileHash -LiteralPath $Source).Hash -eq (Get-FileHash -LiteralPath $Target).Hash }
-    Require $same "The copy of $Source could not be verified."
-}
-
 function Assert-ServerIdle([string]$Root) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     $inside = $Root + [IO.Path]::DirectorySeparatorChar
@@ -100,14 +90,6 @@ function Resolve-OutsideFolder([string]$Destination,[string]$Root) {
     return $full
 }
 
-# Plugins and hand-added extensions, also those an uninstall set aside. Identity backups do not hold them.
-function Get-ModFolders([string]$Root) {
-    foreach ($relative in @('game/oxide','game/carbon','game/HarmonyMods','game/HarmonyConfig','kept-extensions')) {
-        $path = Join-Path $Root $relative
-        if (Test-Path -LiteralPath $path) { [pscustomobject]@{Name=($relative -split '/')[-1]; Path=$path} }
-    }
-}
-
 # The command that runs this same package again for a folder, ready to paste into PowerShell.
 function Get-UninstallCommand([string]$Root) {
     $script = Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1'
@@ -115,27 +97,22 @@ function Get-UninstallCommand([string]$Root) {
     return "& $($quoted[0]) -NoProfile $(Get-PolicyArgument)-File $($quoted[1]) uninstall -InstallRoot $($quoted[2])"
 }
 
-# A world only loads on a server with the same save folder, seed and size; plugins are not in backups.
-function Write-RecoveryNote($Config,[string]$Plugins) {
+# A world only loads on a server with the same save folder, seed and size.
+function Write-RecoveryNote($Config) {
     $map = if (Get-MapUrl $Config) { "the custom map link $(Get-MapUrl $Config)" } else { "world seed $($Config.Seed) and world size $($Config.WorldSize)" }
     Write-Host "To bring this world back you need a server with save folder name $($Config.Identity), $map,"
-    Write-Host "the same framework and your plugin folders from $Plugins. Then import a backup and restore it."
+    Write-Host 'and the same framework, installed with framework. Then import a backup and restore it.'
+    Write-Host 'The restore brings back the plugin files, settings and data the backup holds.'
 }
 
-function Get-AddedExtensions([string]$Root) {
-    $managed = Join-Path $Root 'game/RustDedicated_Data/Managed'
-    if (Test-Path -LiteralPath $managed) { Get-ChildItem -LiteralPath $managed -Filter 'Oxide.Ext.*.dll' -File }
-}
-
-# A new verified backup, copied outside together with plugin folders. Returns the new folder.
+# A new verified backup, with plugin files, copied outside. Returns the new folder.
 function Export-Server([string]$Root,$Config,[string]$Destination) {
     $live = Join-Path $Root "game/server/$($Config.Identity)"
     Require (Test-Path -LiteralPath $live -PathType Container) 'There is no world folder to copy.'
     $to = Resolve-OutsideFolder $Destination $Root
     Assert-NoLinks $live
-    $mods = @(Get-ModFolders $Root)
     $size = Get-FolderSize $live
-    foreach ($mod in $mods) { Assert-NoLinks $mod.Path; $size += Get-FolderSize $mod.Path }
+    foreach ($part in @(Get-ModParts $Root)) { Assert-NoLinks $part.Path; $size += Get-ItemSize $part.Path }
     Assert-FreeSpace $to ($size + 1GB)
     $name = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
     New-IdentityBackup $Root $live $name
@@ -143,14 +120,6 @@ function Export-Server([string]$Root,$Config,[string]$Destination) {
     $expected = Test-Snapshot $folder $name
     $target = Join-Path $to "$($Config.Identity)-$name"
     Copy-Snapshot (Join-Path $folder $name) $target $expected
-    $extensions = @(Get-AddedExtensions $Root)
-    if ($mods.Count -or $extensions.Count) {
-        $extra = Join-Path $target 'framework-files'
-        New-Item -ItemType Directory -Path $extra | Out-Null
-        foreach ($mod in $mods) { Copy-Verified $mod.Path (Join-Path $extra $mod.Name) }
-        foreach ($file in $extensions) { Copy-Verified $file.FullName (Join-Path $extra $file.Name) }
-        Write-Host "Plugin and framework folders copied to $extra"
-    }
     Write-Good "Verified copy in $target"
     Write-Caution 'The copy contains private credentials and player data. Keep it somewhere only you can read.'
     return $target
@@ -230,7 +199,7 @@ function Uninstall-Server($Config,[string]$Source,[string]$Destination,[scriptbl
     Write-Good 'Uninstalled. The world and backups were kept.'
     Write-Host "Still in $root`:"
     foreach ($item in Get-ChildItem -LiteralPath $root -Force | Sort-Object Name) { Write-Host "  $($item.Name)" }
-    Write-RecoveryNote $Config "$(Join-Path $root 'game') and $(Join-Path $root 'kept-extensions')"
+    Write-RecoveryNote $Config
     Write-Host "Backups to import are in $(Join-Path $root 'backups')."
     Remove-UninstalledData $root $Destination $Release
 }
@@ -257,7 +226,7 @@ function Remove-UninstalledData([string]$Root,[string]$Destination,[scriptblock]
     $copy = Export-Server $Root $config $Destination
     $backups = @(Get-ChildItem -LiteralPath (Join-Path $Root 'backups') -Directory | Where-Object Name -CMatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z')
     Write-Danger "Deletes the whole folder $Root, including all $($backups.Count) backups in it and any files you added there."
-    Write-Danger 'Older copies of the game kept by updates, and the worlds inside them, are deleted and are not in that copy.'
+    Write-Danger 'Older copies of the game kept by updates, with their worlds and plugin data, are deleted and are not in that copy.'
     Write-Danger "Only the copy in $copy remains. This cannot be undone."
     $phrase = "DELETE DATA $($config.Identity)"
     Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled. Everything is kept.'
@@ -278,7 +247,7 @@ function Export-Archive($Config,[string]$Source,[string]$Destination,[scriptbloc
     $phrase = "ARCHIVE $($Config.Identity)"
     Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled.'
     $copy = Export-Server $root $Config $Destination
-    Write-RecoveryNote $Config (Join-Path $copy 'framework-files')
+    Write-RecoveryNote $Config
     if ("$(Read-Host 'Uninstall this server now? The world and backups are kept unless you choose otherwise [y/N]')" -match '^(y|yes)$') {
         Uninstall-Server $Config $Source '' $Release
     }
@@ -417,13 +386,15 @@ function Copy-Server($Config,[string]$Manager,[string]$NewName,[bool]$WithWorld)
     } finally { $gate.Dispose() }
     try {
         Copy-Verified $steam (Join-Path $target 'steamcmd')
+        $kept = Join-Path $root 'kept-extensions'
+        if (Test-Path -LiteralPath $kept) { Assert-NoLinks $kept; Copy-Verified $kept (Join-Path $target 'kept-extensions') }
         $newGame = Join-Path $target 'game'
         New-Item -ItemType Directory -Path $newGame | Out-Null
         foreach ($item in Get-ChildItem -LiteralPath $game -Force | Where-Object Name -NE 'server') {
             $to = Join-Path $newGame $item.Name
             if (-not $WithWorld -and $item.Name -in @('oxide','carbon')) {
                 New-Item -ItemType Directory -Path $to | Out-Null
-                foreach ($child in Get-ChildItem -LiteralPath $item.FullName -Force | Where-Object Name -NotIn @('data','logs')) {
+                foreach ($child in Get-ChildItem -LiteralPath $item.FullName -Force | Where-Object { $_.Name -notin @('data','logs') -and $_.Name -notlike 'replaced-*' }) {
                     Copy-Verified $child.FullName (Join-Path $to $child.Name)
                 }
             } else { Copy-Verified $item.FullName $to }

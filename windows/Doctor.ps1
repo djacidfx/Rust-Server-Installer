@@ -228,8 +228,7 @@ function Get-SupportReport([string]$Root,[string]$Manager) {
                 Where-Object Name -CMatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z' | Sort-Object Name | ForEach-Object Name)
             if ($names.Count) { "$($names.Count), newest $($names[-1].Substring(0,8))" } else { 'none' }
         }
-        & $add 'Plugin files' { @(foreach ($name in 'oxide','carbon') {
-            Get-ChildItem -LiteralPath (Join-Path $game "$name/plugins") -Filter '*.cs' -File -ErrorAction SilentlyContinue }).Count }
+        & $add 'Plugin files' { $found = @(Get-Plugins $game); "$(@($found | Where-Object Enabled).Count), disabled: $(@($found | Where-Object { -not $_.Enabled }).Count)" }
     }
     $lines.Add('')
     $lines.Add('Server Doctor')

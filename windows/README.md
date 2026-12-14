@@ -42,15 +42,40 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 | admins, admin, remove | Review roles. While stopped, add a limited moderator with `./Manage-RustServer.ps1 admin -Role moderatorid -SteamId YOUR_STEAM64_ID`. Use ownerid only for trusted operators. Removing a role requires confirmation and backup. |
 | backup, snapshots, verify | A stopped server can create a SHA-256 verified identity snapshot. Copy the timestamp from snapshots. Check with `./Manage-RustServer.ps1 verify -Snapshot TIMESTAMP`. Backups include private files. |
 | restore | While stopped, select a timestamp. This verifies the snapshot, makes a safety copy, asks for confirmation, then replaces the whole identity including permissions in users.cfg. Global setup settings are separate. |
-| check, update, rollback | Compare Steam build IDs. Stop first for changes. Update also repairs by staging a new validated vanilla server. Update needs 20 GiB free and keeps older copies of the game; `cleanup` lists them with their size and deletes them after a typed confirmation, keeping the rollback copy and your backups. Those copies can hold the only copy of plugins and plugin data after a framework change, so save what you need first. Rollback restores the previous version **and its saves**. Start manually and confirm the world before inviting players. |
+| plugins | Lists the `.cs` files of Oxide or Carbon, whether settings and data with the same name exist, and disables or enables one. See Plugins below. |
+| check, update, rollback | Compare Steam build IDs. Stop first for changes. Update also repairs by staging a new validated vanilla server. Update needs 20 GiB free and keeps older copies of the game; `cleanup` lists them with their size and deletes them after a typed confirmation, keeping the rollback copy and your backups. Backups made before this version do not hold plugins, so those copies may be the only copy of some plugin data. Save what you need first. Rollback restores the previous version **and its saves**. Start manually and confirm the world before inviting players. |
 | wipe | Choose map, blueprints or both. Review every file. Map resets the world save, retaining terrain and other player databases. Learned items are separate. The tool requires the exact phrase and a verified safety backup. |
 | schedule, startup | Optional per-user Task Scheduler tasks run a daily offline backup at 04:00 or start the server on sign-in. They run only while signed in. A running server blocks offline backup. Choose the option again to remove the matching task. Review Last Run Result in Task Scheduler. Keep the trusted script folder at the same path. |
 
 ## Oxide/uMod, Carbon and custom maps
 
-Stop the server and choose `framework`, then `oxide`, `carbon` or `none`. The download comes from the project's official GitHub release and must match the SHA-256 that GitHub records for it. That detects a damaged or swapped file but is not a publisher signature. The switch builds a fresh server, keeps the world, and retains the previous installation for `rollback`. `update` reinstalls the current framework and carries its plugin folder. Stable build only. Plugins are not part of identity backups, so copy the `oxide` or `carbon` folder separately. Plugins run with your account's access.
+Stop the server and choose `framework`, then `oxide`, `carbon` or `none`. The download comes from the project's official GitHub release and must match the SHA-256 that GitHub records for it. That detects a damaged or swapped file but is not a publisher signature. The switch builds a fresh server, keeps the world, and retains the previous installation for `rollback`. `update` reinstalls the current framework and carries its plugin folder. Stable build only. Plugins run with your account's access.
+
+## Plugins, their data and moving between frameworks
+
+These features are new and have not yet been qualified on a real system. Try them on a copy first.
+
+`plugins` lists the plugins. It can disable one (`-Disable Name`) or enable it again (`-Enable Name`) while the server is stopped, after a typed confirmation. Disabling moves the one `.cs` file into `disabled-plugins` beside the plugin folder. Nothing is deleted, and settings and data stay where they are.
+
+Changing `framework` carries plugins, settings, data, language files, `HarmonyMods` and `HarmonyConfig` into the new installation. Between Oxide and Carbon they are also copied into the other framework's folders, and the originals are kept. Files already there that differ, and plugins you have since removed or disabled, are moved into a `replaced-DATE-TIME` folder. Not every plugin works on both frameworks. Oxide extensions are set aside in `kept-extensions` and return with Oxide. After `framework none` the files stay but a vanilla server does not load them.
+
+Backups, `export`, `archive` and `clone` include these files, and each backup says what it holds. Carbon's own program folders are left out. `restore` offers everything or, with `RESTORE WORLD`, the world and settings only. Folders the backup does not hold are left as they are, and replaced files are kept beside the safety backup. A link inside a plugin folder makes a backup stop with an error, so remove links before relying on backups or backup before each start.
 
 Choose `map` for a direct https link to a `.map` file, or `procedural` to return. The link is downloaded once to check it, optionally against the author's SHA-256. The game and players download it again, so keep it online and unchanged. The RustEdit extension is not provided.
+
+## Other management commands
+
+These commands are new and have not yet been qualified on a real system.
+
+| Command | What to expect |
+|---|---|
+| crash-restart | Off until you turn it on. If the server ends unexpectedly it starts again, at most three times in ten minutes, after 10, 30 and 90 seconds. Not after a manager stop, maintenance, a quit typed in the server window or closing that window. It works only while you stay signed in, and cannot see a server that freezes. `status` says whether it is watching. |
+| rename -NewName FOLDER | Renames the installation folder and keeps the world and backups. The server must be stopped and have no scheduled tasks. |
+| clone -NewName FOLDER [-WithWorld] | A separate server with its own ports, save folder name and password. If it is interrupted, run `uninstall` on the new folder. |
+| archive -Destination FOLDER | A verified copy of the world, settings and plugin files outside the installation, then offers to uninstall. |
+| doctor | Changes nothing. PASS, WARN or FAIL checks, each with what to do next. |
+| support-report | A short file of selected facts to show when asking for help: no passwords, Steam IDs, public IP addresses, user names or raw logs. Nothing is sent anywhere. |
+| network | Ports, listening state and firewall rules. `diagnose` still works. |
 
 ## Connection problems
 
@@ -84,7 +109,7 @@ For a download that fails during first setup, check internet and free space, the
 
 ## Uninstall
 
-There is no uninstall command. To remove one server: stop it; turn off its scheduled tasks with `startup`, `schedule` and `wipes`; copy the backups you want to keep elsewhere (`export`); then delete that server's folder under LocalAppData. Deleting the folder removes its world, roles, settings and backups. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
+`uninstall` is new and has not yet been qualified on a real system. Stop the server first. It makes a verified backup, asks for a typed phrase, then removes this server's own scheduled tasks and program files. The world, backups, logs and plugin files stay, and the folder is shown. Deleting them is a separate step that asks for a folder outside LocalAppData for a last verified copy and then a second phrase. To bring a world back you need the same save folder name, the same seed and size (or custom map link) and the same framework; then `import` a backup and `restore` it. No other server is touched. Firewall rules added by an administrator stay. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
 
 [WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)
 
