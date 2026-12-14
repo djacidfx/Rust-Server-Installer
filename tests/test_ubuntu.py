@@ -4356,12 +4356,110 @@ class Care(ServerTree):
         self.assertEqual(did, ['start'])
         self.assertEqual(os.lstat(r.GAME).st_ino, live)
 
-    def test_turning_updates_off_first_finishes_an_interrupted_one(self):
+    # The administrator takes over.
+    def left_interrupted(self):
+        """A switched but unchecked build from an interrupted update, with the server stopped."""
+        old, _ = self.switched()
         self.schedule()
-        r.write_record_file('auto-update-state.json', dict(running=True))
-        with patch.object(r, 'recover_update') as recover:
+        self.active.discard(r.UNIT)
+        r.write_record_file('auto-update-state.json', dict(running=True, key='2', game=old, stages=[]))
+        return os.lstat(r.GAME).st_ino
+
+    def left_alone(self, live):
+        """The timer's next check must neither start nor revert anything."""
+        self.assertFalse(r.read_record('auto-update-state.json').get('running'))
+        with patch.object(r, 'try_start', side_effect=AssertionError('started')), \
+                patch.object(r, 'child_status', side_effect=AssertionError('reverted')), \
+                patch.object(r, 'recover_update', side_effect=AssertionError('recovered')):
+            r.auto_update_run()
+        self.assertEqual(os.lstat(r.GAME).st_ino, live)
+
+    def test_turning_updates_off_or_on_never_starts_the_server(self):
+        live = self.left_interrupted()
+        self.enabled.add(r.UPDATE_UNIT + '.timer')
+        with patch.object(r, 'try_start', side_effect=AssertionError('started')), \
+                patch.object(r, 'start_server', side_effect=AssertionError('started')):
             self.root('auto-update', 'off')
-        recover.assert_called_once()
+            self.assertNotIn(r.UPDATE_UNIT + '.timer', self.enabled)
+            self.assertIn('rollback', self.text())
+            r.write_record_file('auto-update-state.json', dict(running=True))
+            with self.answer('', '', '', '', 'AUTOMATIC UPDATES rustserver'):
+                self.root('auto-update', 'on')
+        self.assertNotIn(('systemctl', 'start', r.UNIT), self.calls)
+        self.left_alone(live)
+
+    def test_the_timer_is_off_even_when_settling_fails(self):
+        self.left_interrupted()
+        self.enabled.add(r.UPDATE_UNIT + '.timer')
+        with patch.object(r, 'settle_update', side_effect=OSError('disk')), self.assertRaises(OSError):
+            self.root('auto-update', 'off')
+        self.assertNotIn(r.UPDATE_UNIT + '.timer', self.enabled)
+
+    def test_a_manual_command_settles_an_interrupted_update(self):
+        live = self.left_interrupted()
+        for action, args in (('start', ()), ('stop', ()), ('restart', ()), ('update', ()), ('rollback', ()),
+                             ('framework', ('oxide',)), ('restore', ('x',)), ('wipe', ('map',)), ('backup', ()),
+                             ('config', ('set', 'maxplayers', '5')), ('plugins', ('disable', 'A')),
+                             ('uninstall', ())):
+            with self.subTest(action=action):
+                r.write_record_file('auto-update-state.json', dict(running=True, game=1))
+                for name in ('control', 'offline', 'config_command', 'plugins_command', 'manage', 'rotation_step'):
+                    patcher = patch.object(r, name, return_value=None)
+                    patcher.start()
+                    self.addCleanup(patcher.stop)
+                with contextlib.suppress(ValueError):  # Some are then refused while the fake runs.
+                    self.root(action, *args)
+                self.left_alone(live)
+
+    def test_looking_does_not_settle_an_interrupted_update(self):
+        for action, args in (('status', ()), ('config', ('show',)), ('plugins', ()), ('map', ('list',)),
+                             ('check', ()), ('snapshots', ()), ('scheduled', ()), ('due', ())):
+            self.assertFalse(r.changes_server(action, args), action)
+
+    def test_a_running_update_is_not_settled_by_another_command(self):
+        r.write_record_file('auto-update-state.json', dict(running=True))
+        with open(r.LOCK, 'a') as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self.assertFalse(r.take_over())
+        self.assertTrue(r.read_record('auto-update-state.json')['running'])
+
+    def test_a_scheduled_wipe_settles_an_interrupted_update(self):
+        live = self.left_interrupted()
+        now = datetime.datetime.now(datetime.timezone.utc)
+        c = self.configs['default']
+        r.save_plan(dict(days=1, first=now.date().isoformat(), time=f'{now:%H:%M}', zone='UTC', scope='blueprints',
+                         restart=False, enabled=True, last='', server=r.plan_world(c)))
+        with patch.object(r, 'clock', return_value=now), patch.object(r, 'child_status', return_value=0), \
+                patch.object(r, 'run', return_value=SimpleNamespace(stdout='inactive')):
+            r.run_due(c)
+        self.left_alone(live)
+
+    def test_nothing_is_recovered_over_a_half_restore(self):
+        live = self.left_interrupted()
+        (r.HOME / r.RESTORE_JOURNAL).write_text('{}')
+        with patch.object(r, 'recover_update', side_effect=AssertionError('recovered')):
+            r.auto_update_run()
+        self.assertEqual(os.lstat(r.GAME).st_ino, live)
+        self.assertTrue(r.read_record('auto-update-state.json')['running'])
+
+    def test_stop_cancels_the_countdown(self):
+        self.schedule('warn')
+        self.game['Players'] = 2
+        stopped = []
+
+        def wait(seconds):
+            if seconds == 5 and not stopped:
+                stopped.append(True)
+                r.cancel_countdown()  # Sees the real lock the countdown holds.
+
+        with patch.object(r.time, 'sleep', wait):
+            self.assertEqual(self.updater(), [])
+        self.assertIn('during the countdown', self.result())
+        self.assertFalse(r.read_record('auto-update-state.json')['counting'])
+        self.assertFalse((r.SETTINGS.parent / r.COUNTDOWN_CANCEL).exists())
+        with patch.object(r, 'cancel_countdown') as cancel, patch.object(r, 'control'):
+            self.root('stop')
+        cancel.assert_called_once_with()
 
     # The countdown.
     def test_no_one_is_warned_while_another_operation_runs(self):
@@ -4390,7 +4488,7 @@ class Care(ServerTree):
 
         with patch.object(r.time, 'sleep', minute):
             self.assertEqual(self.updater(), [])
-        self.assertEqual(held, [True, True, True])
+        self.assertEqual(held, [True] * 12)  # Noticed at the end of the first minute.
         self.assertIn('during the countdown', self.result())
 
     # A half restore after a start was refused.

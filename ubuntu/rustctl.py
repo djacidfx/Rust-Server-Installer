@@ -3586,6 +3586,7 @@ def run_due(c):
     plan['last'] = now.date().isoformat()
     save_plan(plan)
     print('Scheduled wipe attempt', plan, flush=True)
+    settle_update()  # Undoing an update after this would undo the wipe too.
     state = run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT, capture_output=True, text=True).stdout.strip()
     require(state in ('active', 'inactive'), 'Inspect the service before retrying manually.')
     # The wipe would be refused, so say so while the server is still running.
@@ -6136,10 +6137,8 @@ def go_back(c, key, description):
 def recover_update(c, reason):
     """Finish or undo an update that stopped part way. Call with the locks held."""
     state = read_record('auto-update-state.json')
-    key, old, stages = state.get('key'), state.get('game'), state.get('stages')
-    if isinstance(stages, list):
-        for name in stage_folders() - set(stages):
-            as_account(lambda: shutil.rmtree(HOME / name))
+    key, old = state.get('key'), state.get('game')
+    remove_stages(state)
     now = known(lambda: os.lstat(GAME).st_ino)
     before = known(lambda: os.lstat(HOME / 'previous' / 'game').st_ino)
     if type(old) is int and now == old:
@@ -6158,6 +6157,50 @@ def recover_update(c, reason):
     else:
         finish_update(f'{reason} The installation was changed since, so it was left as it is. {recover_server(c)}',
                       'update-failed')
+
+
+def changes_server(action, args):
+    """Whether an administrator asking for this has taken the server in hand."""
+    read_only = {'plugins': ((),), 'config': (('show',), ('history',), ('saved',)), 'map': (('list',), ('rotation',))}
+    return action in ('start', 'stop', 'restart', 'update', 'rollback', 'framework', 'restore', 'wipe', 'backup',
+                      'admin', 'remove', 'edit', 'cleanup', 'import', 'plugins', 'map', 'config', 'presets',
+                      *MANAGE) and args not in read_only.get(action, ())
+
+
+def remove_stages(state):
+    """Delete the staging folders an interrupted update left behind."""
+    stages = state.get('stages')
+    if isinstance(stages, list):
+        for name in stage_folders() - set(stages):
+            as_account(lambda: shutil.rmtree(HOME / name))
+
+
+def settle_update():
+    """Leave an interrupted update to the administrator: no timer may start the server or undo anything later.
+
+    Call with the locks held, so that an update that is still running is never touched.
+    """
+    state = read_record('auto-update-state.json')
+    if not state.get('running'):
+        return
+    old = state.get('game')
+    unchecked = type(old) is int and known(lambda: os.lstat(HOME / 'previous' / 'game').st_ino) == old
+    record_update('An interrupted automatic update is now left to you.' + (
+        f' Its new version was installed but not checked. {command()} rollback returns to the previous one.'
+        if unchecked else ''), running=False)
+    remove_stages(state)
+
+
+def take_over():
+    """Settle an interrupted update. False while an update is really running."""
+    if not read_record('auto-update-state.json').get('running'):
+        return True
+    try:
+        with exclusive(NAME):
+            settle_update()
+    except BlockingIOError:
+        return False
+    return True
 
 
 def apply_update(c, window, key, description):
@@ -6195,6 +6238,9 @@ def apply_update(c, window, key, description):
 def auto_update_run():
     """One check by the timer. Does nothing unless everything about this moment allows it."""
     if read_record('auto-update-state.json').get('running'):
+        if os.path.lexists(HOME / RESTORE_JOURNAL):
+            print(f'A restore did not finish. Run {command()} restore undo. Nothing is done until then.')
+            return
         try:
             with exclusive(NAME):
                 recover_update(read_settings(SETTINGS), 'An automatic update was interrupted.')
@@ -6270,15 +6316,40 @@ def auto_update_run():
         record_update('Postponed: another management operation is running.')
 
 
+COUNTDOWN_CANCEL = 'countdown-cancel'
+
+
 def count_down(plan):
-    """Warn the players minute by minute. False when the schedule is switched off or the server stops meanwhile."""
-    for left in range(plan['warn'], 0, -1):
-        if left in (plan['warn'], 5, 1):
-            announce(f'The server restarts for an update in {left} minute{"" if left == 1 else "s"}.')
-        time.sleep(60)
-        if update_settings() != plan or unit_state(UNIT) != 'active':
-            return False
-    return True
+    """Warn the players. False when updates are switched off or the server is stopped meanwhile."""
+    cancel = SETTINGS.parent / COUNTDOWN_CANCEL
+    cancel.unlink(missing_ok=True)
+    record_update('Warning the players of an update.', counting=True)
+    try:
+        for left in range(plan['warn'], 0, -1):
+            if left in (plan['warn'], 5, 1):
+                announce(f'The server restarts for an update in {left} minute{"" if left == 1 else "s"}.')
+            for _ in range(12):
+                time.sleep(5)
+                if os.path.lexists(cancel):
+                    return False
+            if update_settings() != plan or unit_state(UNIT) != 'active':
+                return False
+        return True
+    finally:
+        write_record_file('auto-update-state.json', dict(read_record('auto-update-state.json'), counting=False))
+        cancel.unlink(missing_ok=True)
+
+
+def cancel_countdown():
+    """Ask a countdown to end, and wait for it to let go of the server."""
+    if not (read_record('auto-update-state.json').get('counting') and lock_held(LOCK)):
+        return
+    print('Cancelling the update countdown.', flush=True)
+    write_file(SETTINGS.parent / COUNTDOWN_CANCEL, b'', 0o600)
+    for _ in range(30):
+        if not lock_held(LOCK):
+            return
+        time.sleep(1)
 
 
 def show_update_settings():
@@ -6321,8 +6392,7 @@ def enable_updates():
     warn = number_answer('Minutes of warning', old['warn'], 1, 30) if players == 'warn' else old['warn']
     with exclusive(NAME):
         confirm(f'AUTOMATIC UPDATES {c["identity"]}')
-        if read_record('auto-update-state.json').get('running'):
-            recover_update(c, 'An automatic update was interrupted.')
+        settle_update()
         run('systemctl', 'enable', '--now', UPDATE_UNIT + '.timer')
         write_record_file('auto-update.json', dict(enabled=True, time=start, hours=hours, zone=zone,
                                                    players=players, warn=warn))
@@ -6331,13 +6401,9 @@ def enable_updates():
 
 
 def disable_updates():
-    if read_record('auto-update-state.json').get('running'):
-        try:
-            with exclusive(NAME):
-                recover_update(read_settings(SETTINGS), 'An automatic update was interrupted.')
-        except BlockingIOError:
-            print('An update is running now. It finishes; no further ones start.')
     run('systemctl', 'disable', '--now', UPDATE_UNIT + '.timer')
+    if not take_over():
+        print('An update is running now. It finishes; no further ones start.')
     plan = update_settings()
     if plan:
         write_record_file('auto-update.json', dict(plan, enabled=False))
@@ -6473,6 +6539,10 @@ def main(*argv):
     action, args = (argv[0], tuple(argv[1:])) if argv else ('', ())
     if os.getuid() == 0:
         refuse_unfinished(action)
+        if changes_server(action, args):
+            take_over()
+        if action == 'stop':
+            cancel_countdown()
     if action == 'wizard' and len(args) == 1:
         return wizard(Path(args[0]))
     os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL='C')
