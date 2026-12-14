@@ -2743,7 +2743,7 @@ Write-Host 'Frozen server and monitor checks passed.'
         # What the task read when it began, before a wipe or an edit changed it.
         $c = [pscustomobject]$now.Clone(); $c.Seed = 1; $c.GamePort = 28015; $c.QueryPort = 28017; $c.RconPort = 28016
         $save = Join-Path $identityDir "proceduralmap.$($now.WorldSize).4242.250.sav"
-        $world = @{Process=$null; Line=''}
+        $world = @{Process=$null; Line=''; CloseCode=0; Undone=$false}
         function New-Running {
             $fake = [pscustomobject]@{Id=5; Handle=1; HasExited=$false; ExitCode=0; ExitTime=[datetime]::Now}
             $fake | Add-Member ScriptMethod WaitForExit { param($timeout) return $this.HasExited }
@@ -2751,11 +2751,14 @@ Write-Host 'Frozen server and monitor checks passed.'
         }
         $world.Process = New-Running
         function Get-Date { param($Format) $at = [datetime]::new(2026,1,1,4,0,0); if ($Format) { $at.ToString($Format) } else { $at } }
-        function Start-Sleep { param($Seconds,$Milliseconds) }
+        function Start-Sleep { param($Seconds,$Milliseconds)
+            if ($world.CloseCode -and $Seconds -eq 5) { $world.Process.ExitCode = $world.CloseCode; $world.Process.HasExited = $true }
+        }
         function Assert-TaskPolicy {}
         function Assert-ServerCredential($File) {}
         function Test-ManagementCurrent($Root,$Manager) { $true }
         function Assert-UpdateSpace($Root) {}
+        function Restore-PreviousGame($Root) { $world.Undone = $true }
         function Assert-StartIsolated($Config,$Installations) {}
         function Get-Installations($Parent) {}
         function Get-UpdateNeed($Config,$Root) { [pscustomobject]@{What='game build 2'; Key='2'; Waiting=$false; Framework='none'} }
@@ -2772,6 +2775,12 @@ Write-Host 'Frozen server and monitor checks passed.'
         Invoke-AutoUpdate $root 'manager' 6>$null 3>$null
         $log = Get-Content -Raw -LiteralPath (Join-Path $root 'auto-update.log')
         Require ($log.Contains('game ports are open') -and $world.Line.Contains('4242') -and $world.Line.Contains('29015') -and -not $world.Line.Contains('28015')) "Stale settings: $log $($world.Line)"
+        # The real start hands over the exit code, so a window closed during startup is told apart.
+        $world.Process = New-Running; $world.CloseCode = -1073741510
+        Invoke-AutoUpdate $root 'manager' 6>$null 3>$null
+        $log = Get-Content -Raw -LiteralPath (Join-Path $root 'auto-update.log')
+        Require ($log.Contains('closed while it was starting') -and -not $world.Undone -and -not (Read-AutoUpdate $root).PSObject.Properties['Failed']) "Closed during a real start: $log"
+        $world.CloseCode = 0
         # The same when a later run finishes the job.
         $world.Process = $null; $world.Line = ''
         Remove-Item -LiteralPath (Get-SessionMarker $root)
@@ -2805,7 +2814,7 @@ Write-Host 'Fresh settings checks passed.'
             $world.Running = $true; $world.Count = '0/50'; $world.Need = [pscustomobject]@{What='game build 2'; Key='2'; Waiting=$false; Framework='none'}
             $world.Interrupted = $false; $world.Installed = 'old'; $world.StopExits = $false; $world.QuitTyped = $false
             $world.ExitCode = 0; $world.Boot = [datetime]::UtcNow.AddDays(-1); $world.LateEnds = $false; $world.TakeOver = $false
-            $world.Vanishes = ''; $world.Unlocked = $null
+            $world.Vanishes = ''; $world.Unlocked = $null; $world.StartExit = 3; $world.LateCode = -1
             Remove-Item -LiteralPath (Get-SessionMarker $root) -ErrorAction SilentlyContinue
             Clear-UpdatePending $root
             $world.StopFails = $false; $world.SwitchFails = $false; $world.StartFails = 0; $world.Steps = @(); $world.Hours = 0
@@ -2829,6 +2838,7 @@ Write-Host 'Fresh settings checks passed.'
                 if ($world.LateEnds -and $timeout -gt 300000) {
                     if ($world.TakeOver) { Resolve-UpdatePending $root }
                     $world.Running = $false
+                    $world.ExitCode = $world.LateCode
                 }
                 return -not $world.Running
             }
@@ -2867,7 +2877,7 @@ Write-Host 'Fresh settings checks passed.'
         }
         function Start-Game([switch]$SkipBackup,[switch]$Unattended) {
             Require $Unattended 'An unattended start cannot prompt.'
-            if ($world.StartFails) { $world.StartFails--; throw 'Exited during startup.' }
+            if ($world.StartFails) { $world.StartFails--; $script:StartExitCode = $world.StartExit; throw 'Exited during startup.' }
             $world.Running = $true; $world.Steps += 'start'
         }
         function Restore-PreviousGame($Root) { $world.Steps += 'ROLLBACK' }
@@ -2923,6 +2933,20 @@ Write-Host 'Fresh settings checks passed.'
         Require (-not (Test-Path -LiteralPath $pending)) 'Journal left after a late quit.'
         Reset-Case; $world.StopFails = $true; $world.QuitTyped = $true; $world.LateEnds = $true; $world.TakeOver = $true
         Require ((Run-Auto) -ceq 'notice:update-failed' -and -not $world.Running) "Took back control: $($world.Steps)"
+        # A closed window or a sign-out is never the typed quit, whether it lands early or late.
+        foreach ($code in -1073741510,1073807364) {
+            Reset-Case; $world.StopFails = $true; $world.QuitTyped = $true; $world.LateEnds = $true; $world.LateCode = $code
+            Require ((Run-Auto) -ceq 'notice:update-failed' -and -not $world.Running -and -not (Test-Path -LiteralPath $pending)) "Late close $code`: $($world.Steps)"
+            Reset-Case; $world.StopFails = $true; $world.StopExits = $true; $world.QuitTyped = $true; $world.ExitCode = $code
+            Require ((Run-Auto) -ceq 'notice:update-failed' -and -not $world.Running -and -not (Test-Path -LiteralPath $pending)) "Close after the quit $code`: $($world.Steps)"
+        }
+        # The new version closed by hand while starting: not rolled back, not marked failed.
+        Reset-Case; $world.StartFails = 1; $world.StartExit = -1073741510
+        Require ((Run-Auto) -ceq 'stop,UPDATE,notice:update-failed' -and -not (Test-Path -LiteralPath $pending)) "Closed while starting: $($world.Steps)"
+        Require (-not (Read-AutoUpdate $root).PSObject.Properties['Failed'] -and (Get-Log).Contains('unchecked')) 'A closed version counted as broken.'
+        Reset-Case; $world.Running = $false; $world.Installed = 'new'; $world.StartFails = 1; $world.StartExit = 1073807364
+        Write-UpdatePending $root 'old' '2' 'stop' 0 ([datetime]::UtcNow.Ticks)
+        Require ((Run-Auto) -ceq 'notice:update-failed' -and -not (Test-Path -LiteralPath $pending)) "Closed during recovery: $($world.Steps)"
         # The check for something newer does not hold the server.
         Reset-Case; $null = Run-Auto; Require ($world.Unlocked -eq $true) 'The lock was held during the update check.'
         # A rollback that also fails to start is reported and left, not retried for ever.
