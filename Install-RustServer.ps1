@@ -45,6 +45,13 @@ Assert-Root $InstallRoot
 $resume = $null
 $setupLock = $null
 if ($choice -eq '2' -or (Test-Path -LiteralPath $InstallRoot)) {
+    # An uninstalled server or an unfinished clone can only be removed.
+    foreach ($left in @('uninstalled-server.json','clone-unfinished.json')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $InstallRoot $left))) { continue }
+        Require ($choice -eq '2') 'That folder holds an uninstalled server or an unfinished clone. Choose 2 to remove it, or a new folder name.'
+        & $manager uninstall -InstallRoot $InstallRoot
+        return
+    }
     if (Test-Path -LiteralPath (Join-Path $InstallRoot 'server-config.json')) {
         Write-Host 'Opening your existing installation. No files will be replaced.'
         & $manager -InstallRoot $InstallRoot

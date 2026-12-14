@@ -230,7 +230,7 @@ Write-Host 'Local snapshot recovery tests passed with mocked Windows ACL and pro
         Set-Content -LiteralPath (Get-SessionMarker $root) -Value 'crash'
         Reject { Switch-Game $root $c UPDATE }
         Require ((Get-Content "$live/RustDedicated.exe") -eq 'old') 'Updated after an unverified stop.'
-        Remove-Item -LiteralPath (Get-SessionMarker $root)
+        Remove-Item -LiteralPath (Get-SessionMarker $root) -ErrorAction SilentlyContinue
         $offline = $true
         Reject { Switch-Game $root $c UPDATE }
         Require ((Get-Content "$live/RustDedicated.exe") -eq 'old') 'Failed download changed live version.'
@@ -381,7 +381,7 @@ Write-Host 'Simulated SteamCMD stable, staging, failure and executable checks pa
         Set-Content -LiteralPath (Get-SessionMarker $root) -Value 'crash'
         Reject { Reset-World $c $live $root 'map' }
         Require (Test-Path -LiteralPath $map) 'Wiped after an unverified stop.'
-        Remove-Item -LiteralPath (Get-SessionMarker $root)
+        Remove-Item -LiteralPath (Get-SessionMarker $root) -ErrorAction SilentlyContinue
         $answer = 'WIPE map rustserver'
         Reset-World $c $live $root 'map'
         Require (-not (Test-Path -LiteralPath $map)) 'Map remained.'
@@ -405,7 +405,7 @@ Write-Host 'Support, menu and targeted wipe tests passed.'
         if ($name -notin @('Help','Open Administrator Handbook','Support WildCat Studio')) { Require ($name -cin $actions) "Menu entry without an action: $name" }
     }
     # Every manager action is reachable except the ones the scheduler and the menu itself use.
-    foreach ($action in $actions) { if ($action -notin @('menu','due','dashboard')) { Require ($action -cin $names) "Action missing from menu: $action" } }
+    foreach ($action in $actions) { if ($action -notin @('menu','due','dashboard','watch','diagnose')) { Require ($action -cin $names) "Action missing from menu: $action" } }
 
     # Plain mode has no art, rules, colour codes or flavour text, and keeps the text tags.
     $env:WILDCAT_PLAIN = '1'
@@ -413,7 +413,7 @@ Write-Host 'Support, menu and targeted wipe tests passed.'
         $text = & { Show-Banner; Show-Screen 'WORLD WIPE' -Danger; Show-Quip; Write-Danger 'careful'; Write-Good 'done' } 6>&1 | Out-String
     } finally { $env:WILDCAT_PLAIN = '' }
     Require (($text -replace "`r",'').Trim() -ceq "== WORLD WIPE ==`n[DANGER] careful`n[ OK ] done") 'Unexpected plain output.'
-    foreach ($file in @('windows/Theme.ps1','windows/Interface.ps1','Install-RustServer.ps1','Manage-RustServer.ps1')) {
+    foreach ($file in @('windows/Theme.ps1','windows/Interface.ps1','windows/Instances.ps1','windows/Doctor.ps1','windows/Lifecycle.ps1','Install-RustServer.ps1','Manage-RustServer.ps1')) {
         Require (-not ([IO.File]::ReadAllText("$PSScriptRoot/../$file") -cmatch '[^\x00-\x7F]')) "$file must stay ASCII for Windows PowerShell 5.1."
     }
 
@@ -829,6 +829,12 @@ Write-Host 'Framework integrity, extraction, update and map checks passed.'
     $owner = 7; $rcon = '0.0.0.0'
     $report = @(Get-PortReport $c $null) -join '|'
     Require ($report -match 'used by process 7' -and $report -match 'Query UDP 28017: free' -and $report -match 'Block it') 'Stopped report'
+    # No rule for the program is an answer; being refused is not.
+    function Get-NetFirewallApplicationFilter { param($Program,$ErrorAction) Write-Error -Message 'none' -Category $category -ErrorAction Stop }
+    $category = 'ObjectNotFound'
+    Require (@(Get-InboundRules 'x').Count -eq 0) 'No rule was not an empty answer.'
+    $category = 'PermissionDenied'
+    Reject { Get-InboundRules 'x' }
 }
 Write-Host 'Network report checks passed.'
 
@@ -1159,3 +1165,552 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     } finally { Remove-Item -LiteralPath $root -Recurse -Force }
     Write-Host 'Manifest and revision tests passed.'
 }
+
+# Crash restart: simulated server processes, real state files and the real manager lock.
+& {
+    . "$PSScriptRoot/../windows/Common.ps1"
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    . "$PSScriptRoot/../windows/Lifecycle.ps1"
+    function Get-ServerProcess { $script:current }
+    function Get-CimInstance { param($Filter) }
+    function Start-Sleep { param($Seconds,$Milliseconds)
+        if ($Seconds) { $script:waited += $Seconds; if ($script:during) { & $script:during } } }
+    function New-Fake([int]$Code) {
+        $fake = [pscustomobject]@{Handle=1; ExitCode=$Code}
+        $fake | Add-Member ScriptMethod WaitForExit { param($timeout) $script:current = $null; return $true }
+        return $fake
+    }
+    function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing file.' }
+    function Get-FreeBytes($Path) { $script:free }
+    function Start-Launch([bool]$Unverified,[bool]$SkipBackup) {
+        Require $Unverified 'A crash restart must not prompt or prune.'
+        $script:skipped += [int]$SkipBackup
+        $script:launches++
+        $script:current = New-Fake $script:next
+        return $script:current
+    }
+    function Run-Watch([int]$First,[int]$Then=1) {
+        $script:next = $Then; $script:launches = 0; $script:waited = 0; $script:skipped = 0; $script:current = New-Fake $First
+        Enable-CrashWatch $root
+        Invoke-CrashWatch $root 6>$null
+    }
+    $base = Join-Path ([IO.Path]::GetTempPath()) ('Crash ' + [guid]::NewGuid())
+    $root = Join-Path $base 'Server'
+    function New-Seen {
+        $fake = [pscustomobject]@{Handle=1; ExitCode=0}
+        $fake | Add-Member ScriptMethod WaitForExit { param($timeout) $script:seen = Test-CrashWatching $root; $script:current = $null; return $true }
+        return $fake
+    }
+    try {
+        New-Item -ItemType Directory -Path $root | Out-Null
+        $script:during = $null
+        $script:free = 100GB
+        $settings = $c.Clone(); $settings.InstallRoot = $root; $settings.CrashRestart = $true; $settings.BackupBeforeStart = $true
+        New-Item -ItemType Directory -Path "$root/game/server/rustserver/cfg" | Out-Null
+        Set-Content -LiteralPath "$root/game/RustDedicated.exe" -Value 'program'
+        $secret = "$root/game/server/rustserver/cfg/server.cfg"
+        New-LocalConfig $secret
+        $sound = [IO.File]::ReadAllText($secret)
+        Write-JsonFile (Join-Path $root 'server-config.json') $settings
+        foreach ($code in 0,-1,-1073741510,1073807364) {
+            Run-Watch $code
+            Require ($script:launches -eq 0 -and -not (Get-ArmedToken $root)) "Restarted after a deliberate end $code."
+        }
+        Run-Watch -1073741819
+        Require ($script:launches -eq 3 -and $script:waited -eq 130) "Wrong limit or backoff: $($script:launches) after $($script:waited) s."
+        Require (-not (Get-ArmedToken $root)) 'Still armed after giving up.'
+        Require ($script:skipped -eq 2) "Repeated restarts must back up once: $($script:skipped) skipped."
+        Require ((Get-Content -Raw -LiteralPath "$root/crash-restart.log").Contains('Gave up after 3')) 'Giving up was not recorded.'
+        $script:seen = $false; $script:current = New-Seen
+        Enable-CrashWatch $root
+        Invoke-CrashWatch $root 6>$null
+        Require ($script:seen -and -not (Test-CrashWatching $root)) 'A running watch was not recognised, or a finished one still was.'
+        Run-Watch 3 -1
+        Require ($script:launches -eq 1 -and $script:waited -eq 10) 'Restarted after the administrator quit the restarted server.'
+        Require ($script:skipped -eq 0) 'The first restart did not back up.'
+        $script:free = 1GB
+        Run-Watch 3 -1
+        Require ($script:launches -eq 1 -and $script:skipped -eq 1) 'Backed up although the disk is nearly full.'
+        $script:free = 100GB
+        Add-Content -LiteralPath $secret -Value 'server.hostname "changed"'
+        Run-Watch 1
+        Require ($script:launches -eq 0 -and (Get-Content -Raw -LiteralPath "$root/crash-restart.log").Contains('Check private server.cfg.')) 'Restarted with a changed server.cfg.'
+        [IO.File]::WriteAllText($secret,$sound)
+
+        # An old watch that was waiting cannot cancel what a later start armed.
+        Enable-CrashWatch $root
+        $old = Get-ArmedToken $root
+        $held = [IO.File]::Open("$root/manager.lock",'OpenOrCreate','ReadWrite','None')
+        try {
+            $script:during = { Enable-CrashWatch $root; $script:newer = Get-ArmedToken $root }
+            $null = Invoke-CrashRestart $root $old 6>$null
+        } finally { $held.Dispose(); $script:during = $null }
+        Require ($script:newer -cne $old -and (Get-ArmedToken $root) -ceq $script:newer) 'An old watch disarmed the new one.'
+        Disable-CrashWatch $root $old
+        Require ((Get-ArmedToken $root) -ceq $script:newer) 'A stale token disarmed.'
+        Disable-CrashWatch $root $script:newer
+        Require (-not (Get-ArmedToken $root)) 'The own token did not disarm.'
+
+        # A stop or maintenance during the wait cancels it.
+        $script:during = { Disable-CrashWatch $root }
+        Run-Watch 1
+        Require ($script:launches -eq 0 -and $script:waited -eq 1) 'A cancelled restart ran.'
+        $script:during = $null
+        $held = [IO.File]::Open("$root/manager.lock",'OpenOrCreate','ReadWrite','None')
+        try { Run-Watch 1 } finally { $held.Dispose() }
+        Require ($script:launches -eq 0 -and -not (Get-ArmedToken $root)) 'Restarted during maintenance.'
+        $settings.CrashRestart = $false; Write-JsonFile (Join-Path $root 'server-config.json') $settings
+        Run-Watch 1
+        Require ($script:launches -eq 0) 'Restarted although switched off.'
+        $settings.CrashRestart = $true; Write-JsonFile (Join-Path $root 'server-config.json') $settings
+
+        # A second watch leaves the first one in charge; a server already gone is not restarted.
+        $held = [IO.File]::Open("$root/watch.lock",'OpenOrCreate','ReadWrite','None')
+        try {
+            Run-Watch 1
+            Require ($script:launches -eq 0 -and (Get-ArmedToken $root)) 'Two watches ran.'
+            # A watch that does not leave stops the next start, instead of a promise nothing keeps.
+            & { function Get-ServerProcess {}; $InstallRoot = $root; $c = $settings
+                function Start-Launch { throw 'Launched past a running watch.' }
+                Remove-Item -LiteralPath (Get-SessionMarker $root) -ErrorAction SilentlyContinue
+                $message = ''
+                try { Start-Game 6>$null } catch { $message = $_.Exception.Message }
+                Require ($message -like '*watch is still running*') "Started beside a stuck watch: $message" }
+            Reject { Stop-CrashWatch $root }
+        } finally { $held.Dispose() }
+        Enable-CrashWatch $root
+        $script:current = $null; $script:launches = 0
+        Invoke-CrashWatch $root 6>$null
+        Require ($script:launches -eq 0 -and -not (Get-ArmedToken $root)) 'Restarted a server it never saw.'
+
+        # Start arms only when opted in; stop disarms even when there is nothing to stop.
+        function Get-ServerProcess {}
+        function Start-Launch([bool]$Unverified,[bool]$SkipBackup) { return [pscustomobject]@{Id=1; HasExited=$false} }
+        function Test-CrashWatching($Root) { $script:watching }
+        $script:watching = $true
+        function Test-Listening($Process) { $true }
+        function Start-CrashWatch($Root) { $script:watches++ }
+        $InstallRoot = $root
+        Remove-Item -LiteralPath (Get-SessionMarker $root) -ErrorAction SilentlyContinue
+        $script:watches = 0
+        $off = $settings.Clone(); $off.CrashRestart = $false
+        & { $c = $off; Start-Game 6>$null }
+        Require ($script:watches -eq 0 -and -not (Get-ArmedToken $root)) 'Watched without opting in.'
+        $said = & { $c = $settings; Start-Game 6>&1 3>&1 } | Out-String
+        Require ($script:watches -eq 1 -and (Get-ArmedToken $root) -and $said.Contains('Crash restart is on')) 'Opted in but not watched.'
+        Remove-Item -LiteralPath (Get-SessionMarker $root) -ErrorAction SilentlyContinue
+        $script:watching = $false
+        $said = & { $c = $settings; Start-Game 6>&1 3>&1 } | Out-String
+        Require (-not $said.Contains('Crash restart is on') -and $said.Contains('not watching it') -and -not (Get-ArmedToken $root)) "Claimed to watch: $said"
+        Require ((Get-CrashRestartState $settings $root $true) -ceq 'on, but NOT watching this run') 'Missing watch not reported.'
+        Require ((Get-CrashRestartState $settings $root $false) -ceq 'on, from the next start') 'Stopped state wrong.'
+        $script:watching = $true
+        Require ((Get-CrashRestartState $settings $root $true) -ceq 'on, watching') 'Watching state wrong.'
+        Stop-Game 3>$null 6>$null
+        Require (-not (Get-ArmedToken $root)) 'A manager stop left crash restart armed.'
+
+        # Changing the setting needs the phrase, and an older settings file gains the property.
+        Remove-Item -LiteralPath (Get-SessionMarker $root) -ErrorAction SilentlyContinue
+        $plain = Read-ServerConfig (Join-Path $root 'server-config.json')
+        $plain.PSObject.Properties.Remove('CrashRestart')
+        function Read-Host { param($Prompt) 'yes' }
+        Reject { Set-CrashRestart $plain (Join-Path $root 'server-config.json') $root 6>$null }
+        function Read-Host { param($Prompt) 'ENABLE rustserver' }
+        Set-CrashRestart $plain (Join-Path $root 'server-config.json') $root 6>$null
+        Require ((Read-ServerConfig (Join-Path $root 'server-config.json')).CrashRestart -eq $true) 'Not switched on.'
+    } finally { Remove-Item -LiteralPath $base -Recurse -Force }
+}
+Write-Host 'Crash restart limit, backoff and cancellation checks passed.'
+
+& {
+    foreach ($name in 'Common','Interface','Frameworks','Diagnostics','Lifecycle','Instances','Doctor') { . "$PSScriptRoot/../windows/$name.ps1" }
+    function Assert-Private($Path) {}
+    function Get-ServerProcess { [pscustomobject]@{Id=1} }
+    function Test-Listening($Process) { $true }
+    function Test-CrashWatching($Root) { $script:watching }
+    $base = Join-Path ([IO.Path]::GetTempPath()) ('Care ' + [guid]::NewGuid())
+    $root = Join-Path $base 'Server'
+    try {
+        New-Item -ItemType Directory -Path $root | Out-Null
+        $settings = $c.Clone(); $settings.InstallRoot = $root; $settings.CrashRestart = $true
+        Write-JsonFile (Join-Path $root 'server-config.json') $settings
+        foreach ($case in @(@($false,'WARN'),@($true,'PASS'))) {
+            $script:watching = $case[0]
+            $check = @(Get-DoctorChecks $root 'unused' | Where-Object Name -EQ 'Crash restart')
+            Require ($check.Count -eq 1 -and $check[0].Status -ceq $case[1]) "Doctor says $($check[0].Status) when watching is $($case[0])."
+        }
+        $script:watching = $false
+        $shown = Show-Dashboard (Read-ServerConfig (Join-Path $root 'server-config.json')) $root 6>&1 | Out-String
+        Require ($shown.Contains('NOT watching')) "Dashboard hides the missing watch: $shown"
+    } finally { Remove-Item -LiteralPath $base -Recurse -Force }
+}
+Write-Host 'Crash restart status reporting checks passed.'
+
+if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+    # Real processes: a copy of cmd.exe named like the server, so the process search and exit codes are native.
+    & {
+        . "$PSScriptRoot/../windows/Common.ps1"
+        . "$PSScriptRoot/../windows/Interface.ps1"
+        . "$PSScriptRoot/../windows/Lifecycle.ps1"
+        $root = Join-Path $PSScriptRoot ('Native crash ' + [guid]::NewGuid())
+        $InstallRoot = $root
+        $exe = Join-Path $root 'game\RustDedicated.exe'
+        $gameDir = Split-Path $exe
+        $logFile = Join-Path $root 'server.log'
+        $identityDir = Join-Path $root 'identity'
+        function Assert-Private($Path) {}
+        function Start-ServerWindow($Line) {
+            $arguments = '/d /c "ping -n 4 127.0.0.1 >nul & exit ' + $script:code + '"'
+            $null = Start-Process -FilePath $exe -ArgumentList $arguments -WindowStyle Hidden
+        }
+        $CrashDelays = @(1,1,1)
+        try {
+            New-Item -ItemType Directory -Path $gameDir | Out-Null
+            Copy-Item -LiteralPath $env:ComSpec -Destination $exe
+            $settings = $c.Clone(); $settings.InstallRoot = $root; $settings.CrashRestart = $true
+            Write-JsonFile (Join-Path $root 'server-config.json') $settings
+            New-Item -ItemType Directory -Path "$gameDir\server\$($settings.Identity)\cfg" | Out-Null
+            New-LocalConfig "$gameDir\server\$($settings.Identity)\cfg\server.cfg"
+            foreach ($case in @(@(7,3,'Gave up'),@(0,0,'ended normally (code 0)'))) {
+                $script:code = $case[0]
+                Remove-Item -LiteralPath "$root/crash-restart.log" -ErrorAction SilentlyContinue
+                Enable-CrashWatch $root
+                Start-ServerWindow ''
+                Start-Sleep -Milliseconds 500
+                Invoke-CrashWatch $root 6>$null
+                $log = Get-Content -Raw -LiteralPath "$root/crash-restart.log"
+                Require ($log.Contains($case[2])) "Native watch for exit $($case[0]): $log"
+                Require ([regex]::Matches($log,'Server started again').Count -eq $case[1]) "Wrong native restart count: $log"
+            }
+            # The command line that start uses runs the installed copy.
+            New-Item -ItemType Directory -Path "$root/management" | Out-Null
+            Set-Content -LiteralPath "$root/management/Manage-RustServer.ps1" -Encoding ASCII -Value 'param($Action,$InstallRoot) Set-Content -LiteralPath (Join-Path $InstallRoot "watch-proof.txt") -Value $Action'
+            Start-CrashWatch $root
+            for ($i=0; $i -lt 100 -and -not (Test-Path -LiteralPath "$root/watch-proof.txt"); $i++) { Start-Sleep -Milliseconds 200 }
+            Start-Sleep -Seconds 1
+            Require ((Get-Content -LiteralPath "$root/watch-proof.txt") -ceq 'watch') 'The watch did not start.'
+            # Real watch processes: one takes up the server, and a second start replaces it.
+            $windows = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../windows')).Path
+            $lines = @('param($Action,$InstallRoot)') + @(foreach ($name in 'Common','Interface','Lifecycle') { ". '$windows\$name.ps1'" }) +
+                @('$exe = Join-Path $InstallRoot ''game\RustDedicated.exe''','Invoke-CrashWatch $InstallRoot')
+            Set-Content -LiteralPath "$root/management/Manage-RustServer.ps1" -Encoding ASCII -Value $lines
+            $server = Start-Process -FilePath $exe -ArgumentList '/d /c "ping -n 90 127.0.0.1 >nul"' -WindowStyle Hidden -PassThru
+            try {
+                Start-ConfirmedWatch $root
+                $first = Get-ArmedToken $root
+                Require (Test-CrashWatching $root) 'No real watch.'
+                Start-ConfirmedWatch $root
+                Require ((Get-ArmedToken $root) -cne $first -and (Test-CrashWatching $root)) 'The second watch did not take over.'
+                Start-Sleep -Seconds 4
+                Require (Test-CrashWatching $root) 'The earlier watch cancelled the later one.'
+                Stop-CrashWatch $root
+                Require (-not (Test-WatchProcess $root)) 'The watch did not leave.'
+            } finally {
+                Disable-CrashWatch $root
+                & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $server.Id | Out-Null
+                $global:LASTEXITCODE = 0
+            }
+        } finally { Start-Sleep -Seconds 1; Remove-Item -LiteralPath $root -Recurse -Force }
+    }
+    Write-Host 'Native crash restart checks passed with a stand-in program.'
+    # Doctor against the real Windows queries: every check must be able to read what it needs.
+    & {
+        . "$PSScriptRoot/../windows/Common.ps1"
+        . "$PSScriptRoot/../windows/Interface.ps1"
+        . "$PSScriptRoot/../windows/Frameworks.ps1"
+        . "$PSScriptRoot/../windows/Diagnostics.ps1"
+        . "$PSScriptRoot/../windows/Lifecycle.ps1"
+        . "$PSScriptRoot/../windows/Instances.ps1"
+        . "$PSScriptRoot/../windows/Doctor.ps1"
+        function Assert-Private($Path) { $null = Get-Item -LiteralPath $Path -Force -ErrorAction Stop }
+        $base = Join-Path $PSScriptRoot ('Doctor ' + [guid]::NewGuid())
+        $root = Join-Path $base 'Server'
+        try {
+            New-Item -ItemType Directory -Path "$root/game/server/rustserver/cfg","$root/game/steamapps" | Out-Null
+            New-LocalConfig "$root/game/server/rustserver/cfg/server.cfg"
+            Set-Content -LiteralPath "$root/game/steamapps/appmanifest_258550.acf" -Value '"buildid" "123"'
+            $settings = $c.Clone(); $settings.InstallRoot = $root; $settings.Bind = '0.0.0.0'
+            Write-JsonFile (Join-Path $root 'server-config.json') $settings
+            $checks = @(Get-DoctorChecks $root (Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1'))
+            $blind = @($checks | Where-Object Detail -Like 'This could not be checked*' | ForEach-Object Name)
+            Require (-not $blind.Count) "Doctor could not read: $($blind -join ', ')"
+            Require ($checks.Count -ge 15) "Only $($checks.Count) checks ran."
+            $report = @(Get-SupportReport $root (Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1')) -join "`n"
+            Require ($report.Contains('Server Doctor') -and -not $report.Contains($root)) "Native report failed: $report"
+        } finally { Remove-Item -LiteralPath $base -Recurse -Force }
+    }
+    Write-Host 'Native doctor and support report checks passed.'
+}
+
+# Uninstall, rename, clone, archive, doctor and support report through the real manager script.
+# A copy of the package gets stand-ins for the Windows account, process, task and network queries.
+& {
+    $isWindowsHost = [Environment]::OSVersion.Platform -eq 'Win32NT'
+    $work = Join-Path $(if ($isWindowsHost) { $PSScriptRoot } else { [IO.Path]::GetTempPath() }) ('Care ' + [guid]::NewGuid())
+    $package = Join-Path $work 'package'
+    $base = Join-Path $work 'base'
+    $away = Join-Path $work 'away'
+    New-Item -ItemType Directory -Path "$package/windows",$base,$away | Out-Null
+    $repo = Split-Path $PSScriptRoot
+    Copy-Item -LiteralPath "$repo/Manage-RustServer.ps1" -Destination $package
+    Copy-Item -Path "$repo/windows/*.ps1" -Destination "$package/windows"
+    $stubs = @'
+
+function Assert-Root([string]$Path) { Require ([IO.Path]::GetFileName($Path) -cmatch '\A[\w][\w -]{0,49}\z') 'Bad folder.' }
+function Assert-Private([string]$Path) { $null = Get-Item -LiteralPath $Path -Force -ErrorAction Stop }
+function Get-CimInstance { param($ClassName,$Filter)
+    if ($ClassName -eq 'Win32_ComputerSystem') { return [pscustomobject]@{TotalPhysicalMemory=32GB} }
+    # Another server is always running elsewhere, so the process filters are really evaluated.
+    [pscustomobject]@{ExecutablePath='C:\elsewhere\game\RustDedicated.exe'; ProcessId=1}
+    if ($env:CARE_RUNNING) { [pscustomobject]@{ExecutablePath=$env:CARE_RUNNING; ProcessId=$PID} } }
+function Get-ScheduledTask { if ($env:CARE_TASKS) { Get-Content -Raw -LiteralPath $env:CARE_TASKS | ConvertFrom-Json | ForEach-Object { $_ } } }
+function Get-ScheduledTaskInfo { [pscustomobject]@{LastTaskResult=0} }
+function Unregister-ScheduledTask { param($InputObject,[switch]$Confirm) Add-Content -LiteralPath "$env:CARE_TASKS.removed" -Value $InputObject.TaskName }
+function Get-NetUDPEndpoint {}
+function Get-NetTCPConnection { param($State) }
+function Get-ExecutionPolicy { param([switch]$List) [pscustomobject]@{Scope='LocalMachine'; ExecutionPolicy='RemoteSigned'} }
+function Get-OpenLaunchers { if ($env:CARE_WINDOW) { 'window' } }
+function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]::GetFileName($Root) + ' ' }
+'@
+    if (-not $isWindowsHost) { $stubs += "`nfunction New-PrivateRoot([string]`$Path) { `$null = New-Item -ItemType Directory -Path `$Path -ErrorAction Stop }" }
+    # The last file the manager loads, so these replace the real queries in the copy only.
+    Add-Content -LiteralPath "$package/windows/Doctor.ps1" -Value $stubs
+    # The wizard stops loading here, so it gets its own folder stand-in.
+    Add-Content -LiteralPath "$package/windows/Update.ps1" -Value "`nfunction Assert-Root([string]`$Path) {}"
+    Copy-Item -LiteralPath "$repo/Install-RustServer.ps1" -Destination $package
+    $manager = Join-Path $package 'Manage-RustServer.ps1'
+    $answers = [Collections.Generic.Queue[string]]::new()
+    function Read-Host { param($Prompt) if ($answers.Count) { $answers.Dequeue() } }
+    function Say([string[]]$Values) { $answers.Clear(); foreach ($value in $Values) { $answers.Enqueue($value) } }
+    function Run([string]$Action,[string]$Root,[hashtable]$More=@{}) { & $manager $Action -InstallRoot $Root @More 6>&1 3>&1 | Out-String -Width 4096 }
+    function Get-Tree([string]$Path) { . "$repo/windows/Common.ps1"; Get-SnapshotManifest $Path | ConvertTo-Json -Depth 100 -Compress }
+    function New-Server([string]$Name,[string]$Identity,[int]$Port) {
+        $root = Join-Path $base $Name
+        $live = "$root/game/server/$Identity"
+        New-Item -ItemType Directory -Path "$live/cfg","$root/game/RustDedicated_Data/Managed","$root/game/steamapps","$root/steamcmd","$root/game/oxide/plugins","$root/game/oxide/data" | Out-Null
+        Set-Content -LiteralPath "$live/cfg/server.cfg" -Value ('rcon.password "' + ('a1' * 32) + '"') -Encoding ASCII
+        Set-Content -LiteralPath "$live/cfg/users.cfg" -Value 'ownerid 76561198000000001 "" ""'
+        Set-Content -LiteralPath "$live/proceduralmap.3500.1337.291.sav" -Value "world of $Name"
+        Set-Content -LiteralPath "$root/game/RustDedicated.exe" -Value 'program'
+        Set-Content -LiteralPath "$root/game/RustDedicated_Data/Managed/Oxide.Ext.Mine.dll" -Value 'extension'
+        Set-Content -LiteralPath "$root/game/oxide/plugins/Mine.cs" -Value 'plugin'
+        Set-Content -LiteralPath "$root/game/oxide/data/bank.json" -Value 'data'
+        Set-Content -LiteralPath "$root/game/installer-framework.json" -Value '{"Name":"oxide","Version":"2.0.1"}'
+        Set-Content -LiteralPath "$root/game/steamapps/appmanifest_258550.acf" -Value '"buildid" "123"'
+        Set-Content -LiteralPath "$root/steamcmd/steamcmd.exe" -Value 'steam'
+        Set-Content -LiteralPath "$root/server.log" -Value 'log line with 203.0.113.9'
+        [ordered]@{Bind='127.0.0.1'; Description='Welcome'; InstallRoot=$root; Identity=$Identity; Hostname="Secretname $Name"; Seed=1337
+            WorldSize=3500; MaxPlayers=50; GamePort=$Port; QueryPort=($Port+2); RconPort=($Port+1); Branch='stable'; BackupBeforeStart=$false} |
+            ConvertTo-Json | Set-Content -LiteralPath "$root/server-config.json"
+        [ordered]@{InstallRoot=$root; Identity=$Identity; GamePort=$Port; RconPort=($Port+1); QueryPort=($Port+2)} |
+            ConvertTo-Json | Set-Content -LiteralPath "$root/reservation.json"
+        $null = Run launchers $root
+        return $root
+    }
+    function New-TaskFile([string]$Root,[string]$Arguments) {
+        $script = Join-Path $Root 'management/Manage-RustServer.ps1'
+        if (-not $Arguments) { $Arguments = '-NoProfile -NonInteractive -File "' + $script + '" backup -InstallRoot "' + $Root + '"' }
+        $file = Join-Path $work 'tasks.json'
+        ConvertTo-Json -Depth 5 -InputObject @(@{TaskName=('WildCat Rust S-1-5-21-1 ' + (Split-Path $Root -Leaf) + ' backup'); State='Ready'
+            Actions=@(@{Execute=(Get-Process -Id $PID).Path; Arguments=$Arguments})}) | Set-Content -LiteralPath $file
+        $env:CARE_TASKS = $file
+    }
+    $previousPlain = $env:WILDCAT_PLAIN
+    $env:WILDCAT_PLAIN = '1'
+    $linkType = if ($isWindowsHost) { 'Junction' } else { 'SymbolicLink' }
+    try {
+        $alpha = New-Server 'Alpha' 'alpha' 28015
+        $other = New-Server 'Other' 'other' 28025
+        $untouched = Get-Tree $other
+
+        # Doctor and support report: read only, and nothing private in the report.
+        $before = Get-Tree $alpha
+        $said = Run doctor $alpha
+        foreach ($text in '[PASS] Settings','[PASS] Files','[WARN] Backup','Next:','checks:') { Require ($said.Contains($text)) "Doctor lacks $text : $said" }
+        Require ((Get-Tree $alpha) -ceq $before) 'Doctor changed something.'
+        $null = Run support-report $alpha @{Destination=$away}
+        $report = Get-Content -Raw -LiteralPath (Get-ChildItem -LiteralPath $away -Filter 'support-report-*.txt').FullName
+        Require ($report.Contains('oxide 2.0.1') -and $report.Contains('Plugin files: 1') -and $report.Contains('Server Doctor')) "Report incomplete: $report"
+        foreach ($secret in ('a1' * 16),'76561198000000001','Secretname','203.0.113',$base,'alpha','rcon.password','ownerid') {
+            Require (-not $report.Contains($secret)) "Report leaks $secret : $report"
+        }
+        & {
+            . "$repo/windows/Doctor.ps1"
+            $line = Protect-ReportLine 'id 76561198000000001 at 203.0.113.9 and 192.168.1.4 local 127.0.0.1 version 5.1.26100.9818' '/nowhere'
+            Require ($line -ceq 'id (id) at (address) and (address) local 127.0.0.1 version 5.1.26100.9818') "Scrubber: $line"
+        }
+        Remove-Item -Path "$away/support-report-*.txt"
+        Require ((Run network $alpha).Contains('Network report')) 'network is not the network report.'
+
+        # A damaged server is reported, not thrown.
+        $good = Get-Content -Raw -LiteralPath "$other/server-config.json"
+        Set-Content -LiteralPath "$other/server-config.json" -Value '{'
+        Require ((Run doctor $other).Contains('[FAIL] Settings')) 'Damaged settings not reported.'
+        [IO.File]::WriteAllText("$other/server-config.json",$good)
+        $untouched = Get-Tree $other
+
+        # Clone: refused without the phrase and while running; then separate ports, folder and credential.
+        Say @('','','','no')
+        Reject { Run clone $alpha @{NewName='Beta'} }
+        Require (-not (Test-Path -LiteralPath "$base/Beta")) 'Cancelled clone left files.'
+        $env:CARE_RUNNING = Join-Path $alpha 'game\RustDedicated.exe'
+        Say @('','','','CLONE alpha'); Reject { Run clone $alpha @{NewName='Beta'} }
+        $env:CARE_RUNNING = ''
+        foreach ($bad in 'Alpha','Other','../escape','con/x') { Say @('','','','CLONE alpha'); Reject { Run clone $alpha @{NewName=$bad} } }
+        Say @('other','','','CLONE alpha'); Reject { Run clone $alpha @{NewName='Beta'} }
+        Say @('','','','CLONE alpha')
+        $null = Run clone $alpha @{NewName='Beta'}
+        $beta = Join-Path $base 'Beta'
+        $copy = Get-Content -Raw -LiteralPath "$beta/server-config.json" | ConvertFrom-Json
+        Require ($copy.Identity -ceq 'rustserver' -and $copy.GamePort -eq 28035 -and $copy.InstallRoot -eq $beta -and $copy.CrashRestart -eq $false) 'Wrong clone settings.'
+        Require ((Test-Path -LiteralPath "$beta/game/oxide/plugins/Mine.cs") -and -not (Test-Path -LiteralPath "$beta/game/oxide/data") -and
+            (Test-Path -LiteralPath "$beta/game/server/rustserver/cfg/users.cfg") -and
+            -not (Test-Path -LiteralPath "$beta/game/server/rustserver/proceduralmap.3500.1337.291.sav") -and
+            (Test-Path -LiteralPath "$beta/StartServer.bat")) 'Wrong clone content.'
+        Require ((Get-Content -Raw -LiteralPath "$beta/game/server/rustserver/cfg/server.cfg") -cne (Get-Content -Raw -LiteralPath "$alpha/game/server/alpha/cfg/server.cfg")) 'Credential shared.'
+        Say @('third','Third','y','CLONE alpha')
+        $null = Run clone $alpha @{NewName='Gamma'}
+        Require (Test-Path -LiteralPath "$base/Gamma/game/server/third/proceduralmap.3500.1337.291.sav") 'World not copied.'
+        Require (Test-Path -LiteralPath "$base/Gamma/game/oxide/data/bank.json") 'Plugin data not copied with the world.'
+        Set-Content -LiteralPath "$alpha/unverified-session.txt" -Value 'x'
+        Say @('fourth','Fourth','y','CLONE alpha'); Reject { Run clone $alpha @{NewName='Delta'} }
+        Remove-Item -LiteralPath "$alpha/unverified-session.txt"
+
+        Require (-not (Test-Path -LiteralPath "$base/Gamma/clone-unfinished.json") -and -not (Test-Path -LiteralPath "$base/Gamma/clone.lock")) 'A finished clone looks unfinished.'
+
+        # A clone whose window was closed: listed, unusable, and removable once nothing is making it.
+        $half = Join-Path $base 'Half'
+        New-Item -ItemType Directory -Path "$half/game","$half/management" | Out-Null
+        Set-Content -LiteralPath "$half/game/RustDedicated.exe" -Value 'part'
+        @{Source=$alpha} | ConvertTo-Json | Set-Content -LiteralPath "$half/clone-unfinished.json"
+        @{InstallRoot=$half; Identity='half'; GamePort=28095; RconPort=28096; QueryPort=28097} | ConvertTo-Json | Set-Content -LiteralPath "$half/reservation.json"
+        Require ((Run list $alpha).Contains('unfinished clone')) 'Unfinished clone not listed.'
+        Require ((Run doctor $alpha).Contains('clone did not finish')) 'Doctor misses the unfinished clone.'
+        Require ((Run doctor $half).Contains('A clone into this folder did not finish')) 'Doctor misreads the unfinished clone.'
+        Reject { Run start $half }
+        Say @('','','','CLONE alpha')
+        $message = ''
+        try { $null = Run clone $alpha @{NewName='Half'} } catch { $message = $_.Exception.Message }
+        Require ($message.Contains('uninstall -InstallRoot') -and $message.Contains($half)) "No way out offered: $message"
+        $making = [IO.File]::Open("$half/clone.lock",'OpenOrCreate','ReadWrite','None')
+        try { Say @('DELETE UNFINISHED Half'); Reject { Run uninstall $half } } finally { $making.Dispose() }
+        Say @('yes'); Reject { Run uninstall $half }
+        Require (Test-Path -LiteralPath "$half/game") 'Removed without the phrase.'
+        Say @('DELETE UNFINISHED Half'); $null = Run uninstall $half
+        Require (-not (Test-Path -LiteralPath $half) -and (Test-Path -LiteralPath "$alpha/game/RustDedicated.exe")) 'Unfinished clone not removed cleanly.'
+
+        # Rename: tasks, windows, the phrase and the installed copy block it.
+        New-TaskFile $beta ''
+        Say @('RENAME rustserver TO Moved'); Reject { Run rename $beta @{NewName='Moved'} }
+        $env:CARE_TASKS = ''
+        Say @('yes'); Reject { Run rename $beta @{NewName='Moved'} }
+        $env:CARE_WINDOW = '1'; Say @('RENAME rustserver TO Moved'); Reject { Run rename $beta @{NewName='Moved'} }; $env:CARE_WINDOW = ''
+        Say @('RENAME rustserver TO Moved'); Reject { & "$beta/management/Manage-RustServer.ps1" rename -InstallRoot $beta -NewName Moved 6>$null }
+        Say @('RENAME rustserver TO Moved')
+        $null = Run rename $beta @{NewName='Moved'}
+        $moved = Join-Path $base 'Moved'
+        Require (-not (Test-Path -LiteralPath $beta) -and -not (Test-Path -LiteralPath "$moved/rename-pending.json")) 'Rename incomplete.'
+        Require ((Get-Content -Raw -LiteralPath "$moved/server-config.json" | ConvertFrom-Json).InstallRoot -eq $moved) 'Settings keep the old folder.'
+        Require ((Run status $moved).Contains('Stopped')) 'Renamed server is not manageable.'
+        # Interrupted between moving the folder and rewriting the settings: the next command finishes it.
+        $again = Join-Path $base 'Again'
+        @{From=$moved; To=$again} | ConvertTo-Json | Set-Content -LiteralPath "$moved/rename-pending.json"
+        Move-Item -LiteralPath $moved -Destination $again
+        $null = Run status $again
+        Require ((Get-Content -Raw -LiteralPath "$again/server-config.json" | ConvertFrom-Json).InstallRoot -eq $again) 'Interrupted rename not finished.'
+
+        # Uninstall refuses links, foreign tasks, a program still running and a wrong phrase.
+        $outside = Join-Path $work 'outside'
+        New-Item -ItemType Directory -Path $outside | Out-Null
+        Set-Content -LiteralPath "$outside/precious.txt" -Value 'keep'
+        New-Item -ItemType $linkType -Path "$alpha/game/Bundles" -Target $outside | Out-Null
+        Say @('UNINSTALL alpha',''); Reject { Run uninstall $alpha }
+        Require (Test-Path -LiteralPath "$outside/precious.txt") 'Deleted through a link.'
+        if ($isWindowsHost) { [IO.Directory]::Delete("$alpha/game/Bundles") } else { Remove-Item -LiteralPath "$alpha/game/Bundles" }
+        New-TaskFile $alpha '-File something-else.ps1'
+        Say @('UNINSTALL alpha',''); Reject { Run uninstall $alpha }
+        $env:CARE_TASKS = ''
+        $env:CARE_RUNNING = Join-Path $alpha 'steamcmd/steamcmd.exe'
+        Say @('UNINSTALL alpha',''); Reject { Run uninstall $alpha }
+        $env:CARE_RUNNING = ''
+        Say @('UNINSTALL other',''); Reject { Run uninstall $alpha }
+        Require ((Test-Path -LiteralPath "$alpha/server-config.json") -and (Test-Path -LiteralPath "$alpha/game/RustDedicated.exe")) 'A refused uninstall removed files.'
+
+        # Archive: verified copy outside, never inside an installation or through a link.
+        Say @('ARCHIVE alpha','n'); Reject { Run archive $alpha @{Destination=$other} }
+        New-Item -ItemType $linkType -Path "$work/shortcut" -Target $alpha | Out-Null
+        Say @('ARCHIVE alpha','n'); Reject { Run archive $alpha @{Destination="$work/shortcut"} }
+        if ($isWindowsHost) { [IO.Directory]::Delete("$work/shortcut") } else { Remove-Item -LiteralPath "$work/shortcut" }
+        Say @('ARCHIVE alpha','n')
+        $null = Run archive $alpha @{Destination=$away}
+        $export = @(Get-ChildItem -LiteralPath $away -Directory)[0].FullName
+        Require ((Test-Path -LiteralPath "$export/data/proceduralmap.3500.1337.291.sav") -and
+            (Test-Path -LiteralPath "$export/framework-files/oxide/plugins/Mine.cs") -and
+            (Test-Path -LiteralPath "$export/framework-files/Oxide.Ext.Mine.dll")) 'Archive incomplete.'
+        Require (Test-Path -LiteralPath "$alpha/game/RustDedicated.exe") 'Archive removed the server.'
+
+        # Uninstall keeps the world, backups and plugins, removes its own task and frees the ports.
+        # It can be run again after stopping part way, here with the program already gone.
+        New-TaskFile $alpha ''
+        Remove-Item -LiteralPath "$alpha/game/RustDedicated.exe"
+        # The menu still opens, so the uninstall can be finished from there.
+        Say @(''); $null = Run menu $alpha
+        New-Item -ItemType Directory -Path "$alpha/previous/game/server/alpha" | Out-Null
+        Set-Content -LiteralPath "$alpha/previous/game/server/alpha/old.sav" -Value 'older world'
+        Set-Content -LiteralPath "$alpha/previous/game/RustDedicated.exe" -Value 'older program'
+        Say @('UNINSTALL alpha','')
+        $said = Run uninstall $alpha
+        foreach ($gone in 'game/RustDedicated_Data','steamcmd','management','StartServer.bat','previous/game/RustDedicated.exe','server-config.json','reservation.json') {
+            Require (-not (Test-Path -LiteralPath "$alpha/$gone")) "Left behind: $gone"
+        }
+        foreach ($kept in 'game/server/alpha/proceduralmap.3500.1337.291.sav','game/server/alpha/cfg/users.cfg','game/oxide/plugins/Mine.cs','kept-extensions/Oxide.Ext.Mine.dll','previous/game/server/alpha/old.sav','server.log','uninstalled-server.json','backups') {
+            Require (Test-Path -LiteralPath "$alpha/$kept") "Removed: $kept"
+        }
+        Require ($said.Contains('were kept') -and @(Get-Content -LiteralPath "$work/tasks.json.removed") -ccontains 'WildCat Rust S-1-5-21-1 Alpha backup') "Task or summary wrong: $said"
+        $env:CARE_TASKS = ''
+        foreach ($text in 'world seed 1337 and world size 3500','plugin folders','save folder name alpha','uninstall -InstallRoot','choose 2') {
+            Require ($said.Contains($text)) "Uninstall summary lacks $text : $said"
+        }
+        & { . "$repo/windows/Common.ps1"; Require (@(Get-Installations $base | Where-Object Root -EQ $alpha).Count -eq 0) 'Uninstalled server still holds ports.' }
+        Require ((Run doctor $alpha).Contains('was uninstalled')) 'Doctor misses the uninstall.'
+        Reject { Run start $alpha }
+
+        # Another identity refuses the export; a new server with the same save folder takes a kept backup.
+        Reject { Run import "$base/Gamma" @{Destination=$export} }
+        $stamp = @(Get-ChildItem -LiteralPath "$alpha/backups" -Directory | Sort-Object Name)[-1].FullName
+        $fresh = New-Server 'Fresh' 'alpha' 28055
+        Start-Sleep -Milliseconds 5
+        $null = Run import $fresh @{Destination=$stamp}
+        Require (@(Get-ChildItem -LiteralPath "$fresh/backups" -Directory).Count -eq 1) 'Kept backup not imported.'
+
+        # Data removal is a separate step: a copy elsewhere first, then its own phrase.
+        Say @(''); $said = Run uninstall $alpha
+        Require ($said.Contains('uninstall -InstallRoot') -and $said.Contains($alpha)) "No way back offered: $said"
+        # The printed command is the one that works: paste it, and it reaches the same question.
+        $command = @($said -split "`r?`n" | Where-Object { $_.StartsWith('& ') })[0]
+        Require ($command.Contains($manager.Replace("'","''"))) "Wrong command: $command"
+        if ($isWindowsHost) {
+            # The wizard reaches the same step.
+            Say @('2',''); $said = & "$package/Install-RustServer.ps1" -InstallRoot $alpha 6>&1 | Out-String -Width 4096
+            Require ($said.Contains('Everything is kept')) "The wizard does not reach data removal: $said"
+            Say @('1'); Reject { & "$package/Install-RustServer.ps1" -InstallRoot $alpha 6>$null }
+        }
+        Say @('no'); Reject { Run uninstall $alpha @{Destination=$away} }
+        Require (Test-Path -LiteralPath "$alpha/game/server/alpha") 'Deleted without the phrase.'
+        Start-Sleep -Milliseconds 5
+        Say @('DELETE DATA alpha')
+        $null = Run uninstall $alpha @{Destination=$away}
+        Require (-not (Test-Path -LiteralPath $alpha)) 'Data not deleted.'
+        Require (@(Get-ChildItem -LiteralPath $away -Directory).Count -eq 3) 'No copy before deleting.'
+        $last = @(Get-ChildItem -LiteralPath $away -Directory | Sort-Object Name)[-1].FullName
+        foreach ($name in 'data/proceduralmap.3500.1337.291.sav','framework-files/kept-extensions/Oxide.Ext.Mine.dll','framework-files/oxide/plugins/Mine.cs') {
+            Require (Test-Path -LiteralPath "$last/$name") "The last copy before deleting lacks $name"
+        }
+        Require ((Get-Tree $other) -ceq $untouched) 'Another server changed.'
+    } finally {
+        $env:CARE_RUNNING = ''; $env:CARE_TASKS = ''; $env:CARE_WINDOW = ''
+        $env:WILDCAT_PLAIN = $previousPlain
+        Remove-Item -LiteralPath $work -Recurse -Force
+    }
+}
+Write-Host 'Uninstall, rename, clone, archive, doctor and support report checks passed with stand-in Windows queries.'

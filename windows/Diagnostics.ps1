@@ -26,6 +26,13 @@ function Get-PortReport($Config,$Process) {
     "Administration TCP $($Config.RconPort): $admin"
 }
 
+# Windows reports "no rule names this program" as an error, which is not the same as being refused.
+function Get-InboundRules([string]$Program) {
+    try { $filters = @(Get-NetFirewallApplicationFilter -Program $Program -ErrorAction Stop) }
+    catch { if ($_.CategoryInfo.Category -eq 'ObjectNotFound') { return }; throw }
+    $filters | Get-NetFirewallRule -ErrorAction Stop | Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' }
+}
+
 function Show-Diagnostics($Config,$Process,[string]$Program) {
     Write-Host 'Network report. Nothing is changed.'
     Get-PortReport $Config $Process | ForEach-Object { Write-Host $_ }
@@ -36,8 +43,7 @@ function Show-Diagnostics($Config,$Process,[string]$Program) {
     $addresses = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike '127.*' })
     foreach ($entry in $addresses) { Write-Host "Local address $($entry.IPAddress): $(Get-AddressKind $entry.IPAddress)" }
     try {
-        $rules = @(Get-NetFirewallApplicationFilter -Program $Program -ErrorAction Stop | Get-NetFirewallRule -ErrorAction Stop |
-            Where-Object { $_.Enabled -eq 'True' -and $_.Direction -eq 'Inbound' })
+        $rules = @(Get-InboundRules $Program)
         if (-not $rules.Count) { Write-Host 'No inbound firewall rule names this server.' }
         foreach ($rule in $rules) { Write-Host "Firewall rule '$($rule.DisplayName)': $($rule.Action), profile $($rule.Profile)" }
     } catch { Write-Host 'Firewall rules could not be read from this account.' }

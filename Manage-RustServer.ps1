@@ -4,7 +4,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup','crash-restart','watch','uninstall','rename','clone','archive','doctor','support-report','network')]
     [string]$Action = 'menu',
     [string]$Scope,
     [string]$Role,
@@ -13,6 +13,8 @@ param(
     [switch]$UseConsole,
     [string]$Destination,
     [string]$Framework,
+    [string]$NewName,
+    [switch]$WithWorld,
     [string]$InstallRoot = "$env:LOCALAPPDATA\WildCatRustServer"
 )
 $ErrorActionPreference='Stop'
@@ -22,29 +24,43 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Maintenance.ps1"
 . "$PSScriptRoot/windows/Frameworks.ps1"
 . "$PSScriptRoot/windows/Diagnostics.ps1"
+. "$PSScriptRoot/windows/Lifecycle.ps1"
+. "$PSScriptRoot/windows/Update.ps1"
+. "$PSScriptRoot/windows/Instances.ps1"
+. "$PSScriptRoot/windows/Doctor.ps1"
 if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
 Assert-Root $InstallRoot
 Assert-Private $InstallRoot
+# Both work on a damaged or half-removed server, so they come before the checks below.
+if ($Action -eq 'doctor') { Show-Screen 'SERVER DOCTOR' -Art 'tower'; Show-Doctor $InstallRoot $PSCommandPath; return }
+if ($Action -eq 'support-report') { Save-SupportReport $InstallRoot $PSCommandPath $Destination; return }
 $cfgPath = Join-Path $InstallRoot 'server-config.json'
+Complete-PendingRename $InstallRoot
+# Get-ServerProcess compares against this, also where no settings are left to read.
+$exe = Join-Path (Join-Path $InstallRoot 'game') 'RustDedicated.exe'
+if (Test-Path -LiteralPath (Join-Path $InstallRoot 'clone-unfinished.json')) {
+    Require ($Action -eq 'uninstall') 'This clone did not finish, or is still being made. Run uninstall for this folder to remove the unfinished copy.'
+    Remove-UnfinishedClone $InstallRoot $PSScriptRoot
+    return
+}
+if (-not (Test-Path -LiteralPath $cfgPath) -and (Test-Path -LiteralPath (Join-Path $InstallRoot 'uninstalled-server.json'))) {
+    Require ($Action -eq 'uninstall') 'This server was uninstalled. Its world and backups are still in this folder. Run uninstall again to remove them.'
+    Remove-UninstalledData $InstallRoot $Destination
+    return
+}
 Assert-Private $cfgPath
-$c = Get-Content -LiteralPath $cfgPath -Raw | ConvertFrom-Json
-if (-not $c.PSObject.Properties['Bind']) { $c | Add-Member NoteProperty Bind '127.0.0.1' }
-if (-not $c.PSObject.Properties['MapUrl']) { $c | Add-Member NoteProperty MapUrl '' }
-if (-not $c.PSObject.Properties['BackupKeep']) { $c | Add-Member NoteProperty BackupKeep 0 }
-if (-not $c.PSObject.Properties['Description']) { $c | Add-Member NoteProperty Description 'Welcome' }
-Assert-Settings $c
+$c = Read-ServerConfig $cfgPath
 Require ($c.InstallRoot -eq $InstallRoot) 'Configuration belongs to another folder.'
 $gameDir = Join-Path $InstallRoot 'game'
-$exe = Join-Path $gameDir 'RustDedicated.exe'
 $server = Join-Path $gameDir 'server'
 $identityDir = Join-Path $server $c.Identity
 $cfg = Join-Path $identityDir 'cfg'
 $secret = Join-Path $cfg 'server.cfg'
 $logFile = Join-Path $InstallRoot 'server.log'
-foreach ($path in @($gameDir,$exe,$server,$identityDir,$cfg,$secret)) { Assert-Private $path }
-
-. "$PSScriptRoot/windows/Lifecycle.ps1"
-. "$PSScriptRoot/windows/Update.ps1"
+# An interrupted uninstall has already removed some of these. It must be able to finish, also from the menu.
+foreach ($path in @($gameDir,$exe,$server,$identityDir,$cfg,$secret)) {
+    if ($Action -notin @('uninstall','menu') -or (Test-Path -LiteralPath $path)) { Assert-Private $path }
+}
 
 function Get-SnapshotNames([string]$Root) {
     $folder = Join-Path $Root 'backups'
@@ -61,6 +77,13 @@ if ($Action -eq 'dashboard') {
 }
 if ($Action -eq 'menu') {
     Show-Management $InstallRoot $PSCommandPath
+    return
+}
+# The watch takes the manager lock only while it restarts the server.
+if ($Action -eq 'watch') {
+    $Host.UI.RawUI.WindowTitle = "Crash restart watch - $($c.Identity)"
+    Write-Host 'Watching the server. Closing this window turns crash restart off for this run.'
+    Invoke-CrashWatch $InstallRoot
     return
 }
 if ($Action -eq 'about') { Show-About $PSScriptRoot; return }
@@ -87,15 +110,30 @@ for ($attempt = 1; ; $attempt++) {
     catch [IO.IOException] { if ($attempt -ge 5) { throw 'Another management operation is running for this server.' }; Start-Sleep -Milliseconds 200 }
 }
 try {
-    Require ((Get-Content -Raw -LiteralPath $secret) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Check private server.cfg.'
-    if ($Action -notin @('upgrade','status','snapshots','verify','admins','check','list','diagnose')) {
+    if ($Action -ne 'uninstall') {
+        Assert-ServerCredential $secret
+    }
+    # Uninstall compares script revisions instead, so that it can finish after being interrupted.
+    if ($Action -notin @('upgrade','status','snapshots','verify','admins','check','list','diagnose','network','uninstall')) {
         Require (Test-ManagementCurrent $InstallRoot $PSCommandPath) 'The installed management scripts differ from this package. Run upgrade first.'
     }
     if ($Action -in @('start','backup','due')) { Assert-TaskPolicy }
     if ($Action -in @('start','restart')) {
         Assert-StartIsolated $c @(Get-Installations (Split-Path $InstallRoot))
     }
+    # Maintenance on a stopped server cancels a pending crash restart.
+    if ($Action -in @('backup','restore','confirm','wipe','edit','admin','remove','update','rollback','framework','map',
+            'upgrade','cleanup','import','uninstall','rename','clone','archive') -and $null -eq (Get-ServerProcess)) {
+        Disable-CrashWatch $InstallRoot
+    }
+    # Uninstall and rename must let go of the lock file before the folder itself changes.
+    $release = { $lock.Dispose() }
     switch ($Action) {
+        'crash-restart' { Set-CrashRestart $c $cfgPath $InstallRoot }
+        'uninstall' { Uninstall-Server $c $PSScriptRoot $Destination $release }
+        'rename' { Rename-Server $c $PSScriptRoot $NewName $release }
+        'clone' { Copy-Server $c $PSCommandPath $NewName $WithWorld.IsPresent }
+        'archive' { Export-Archive $c $PSScriptRoot $Destination $release }
         'upgrade' { Update-Management $InstallRoot $PSCommandPath $c.Identity }
         'list' { Show-Installations @(Get-Installations (Split-Path $InstallRoot)) }
         'export' {
@@ -141,6 +179,7 @@ try {
             Show-TaskStatus $InstallRoot
             Write-Host "$($c.Hostname) | $($c.Identity) | $gameDir | UDP $($c.GamePort), $($c.QueryPort)"
             Write-Host "Free disk $([math]::Floor([IO.DriveInfo]::new([IO.Path]::GetPathRoot($InstallRoot)).AvailableFreeSpace/1GB)) GiB"
+            Write-Host "Crash restart $(Get-CrashRestartState $c $InstallRoot ([bool](Get-ServerProcess)))"
 
             $p = Get-ServerProcess
             if ($p) { Write-Host "Started $($p.StartTime) | RAM $([math]::Floor($p.WorkingSet64/1MB)) MiB | CPU seconds $($p.CPU) | Running PID $($p.Id), ports ready = $(Test-Listening $p)" }
@@ -183,7 +222,7 @@ try {
             Switch-Game $InstallRoot $c 'UPDATE' $Framework
         }
         'map' { Set-CustomMap $c $cfgPath $InstallRoot }
-        'diagnose' { Show-Screen 'NETWORK REPORT' -Art 'tower'; Show-Diagnostics $c (Get-ServerProcess) $exe }
+        { $_ -in @('network','diagnose') } { Show-Screen 'NETWORK REPORT' -Art 'tower'; Show-Diagnostics $c (Get-ServerProcess) $exe }
         'rollback' {
             Show-Screen 'ROLLBACK' -Danger -Art 'bench'
             Write-Danger 'Saves return to their state at the previous installation.'

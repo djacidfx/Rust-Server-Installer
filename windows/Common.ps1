@@ -64,6 +64,28 @@ function Assert-Settings($Config) {
     }
 }
 
+# Older installations lack the settings added later.
+function Read-ServerConfig([string]$File) {
+    $data = Get-Content -LiteralPath $File -Raw | ConvertFrom-Json
+    foreach ($entry in @(@('Bind','127.0.0.1'),@('MapUrl',''),@('BackupKeep',0),@('Description','Welcome'),@('CrashRestart',$false))) {
+        if (-not $data.PSObject.Properties[$entry[0]]) { $data | Add-Member NoteProperty $entry[0] $entry[1] }
+    }
+    Assert-Settings $data
+    return $data
+}
+
+# Written beside the file and swapped in, so an interruption leaves the old or the new one.
+function Write-JsonFile([string]$File,$Value) {
+    $temp = $File + '.' + [guid]::NewGuid().ToString()
+    $Value | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $temp -Encoding UTF8
+    if (Test-Path -LiteralPath $File) { [IO.File]::Replace($temp,$File,"$temp.old") }
+    else { [IO.File]::Move($temp,$File) }
+}
+
+function Assert-ServerCredential([string]$File) {
+    Require ((Get-Content -Raw -LiteralPath $File) -cmatch '\Arcon\.password "[a-f0-9]{64}"\r?\n\z') 'Check private server.cfg.'
+}
+
 function Assert-Root([string]$Path) {
     Require ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) 'Requires Windows.'
     $user = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
@@ -232,13 +254,14 @@ function Add-ServerAdmin([string]$Directory,[string]$Role,[string]$SteamId) {
     else { [IO.File]::Move($temp,$users) }
 }
 
-function New-IdentityBackup([string]$Root,[string]$Source) {
+function New-IdentityBackup([string]$Root,[string]$Source,[string]$Name = (Get-Date -Format 'yyyyMMdd-HHmmss-fff')) {
     $folder = Join-Path $Root 'backups'
     if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
     Assert-Private $folder
-    $dest = Join-Path $folder (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
+    $dest = Join-Path $folder $Name
     Save-Snapshot $Source $dest
     $settings = Join-Path $Root 'server-config.json'
+    if (-not (Test-Path -LiteralPath $settings)) { $settings = Join-Path $Root 'uninstalled-server.json' }
     if (Test-Path -LiteralPath $settings) { Copy-Item -LiteralPath $settings -Destination (Join-Path $dest 'settings.json') }
     Write-Host "Verified private identity backup in $dest"
 }
@@ -297,7 +320,14 @@ function Import-Snapshot([string]$Root,[string]$Identity,[string]$Source) {
         (Test-Path -LiteralPath $Source -PathType Container)) 'Choose an exported backup folder.'
     $item = Get-Item -LiteralPath $Source -Force
     Require (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) 'The source cannot be a link.'
-    Require ($item.Name -cmatch ('\A' + [regex]::Escape($Identity) + '-[0-9]{8}-[0-9]{6}-[0-9]{3}\z')) 'That export belongs to another server or was renamed.'
+    $named = $item.Name -cmatch ('\A' + [regex]::Escape($Identity) + '-[0-9]{8}-[0-9]{6}-[0-9]{3}\z')
+    # A backup folder, for example from an uninstalled server, records its identity in its settings.
+    $saved = Join-Path $item.FullName 'settings.json'
+    if (-not $named -and $item.Name -cmatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\z' -and (Test-Path -LiteralPath $saved)) {
+        $data = Get-Content -Raw -LiteralPath $saved | ConvertFrom-Json
+        $named = [bool]($data.PSObject.Properties['Identity'] -and [string]$data.Identity -ceq $Identity)
+    }
+    Require $named 'That export belongs to another server or was renamed.'
     # Named by import time so retention does not treat a recovered copy as the oldest.
     $name = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
     $data = Join-Path $item.FullName 'data'
@@ -401,7 +431,8 @@ function Get-FreeDefaults([object[]]$Installations) {
 function Show-Installations([object[]]$Installations) {
     $running = @(Get-CimInstance Win32_Process -Filter "Name='RustDedicated.exe'" | ForEach-Object ExecutablePath)
     foreach ($item in @($Installations | Where-Object { $_ })) {
-        $state = if (-not $item.Complete) { 'setup unfinished' }
+        $state = if (Test-Path -LiteralPath (Join-Path $item.Root 'clone-unfinished.json')) { 'unfinished clone (uninstall removes it)' }
+            elseif (-not $item.Complete) { 'setup unfinished' }
             elseif ((Join-Path $item.Root 'game\RustDedicated.exe') -in $running) { 'running' }
             elseif (Test-Path -LiteralPath (Get-SessionMarker $item.Root)) { 'stopped, save unverified' }
             else { 'stopped' }
@@ -468,7 +499,7 @@ function Show-TaskPolicyNotice {
 }
 
 # Raise this whenever the management scripts change, so an older package cannot replace a newer copy.
-$ManagementRevision = 6
+$ManagementRevision = 7
 
 function Get-ManifestEntries($Node,[string]$Prefix) {
     # get_Keys, because a file named Keys would otherwise answer for the property.
