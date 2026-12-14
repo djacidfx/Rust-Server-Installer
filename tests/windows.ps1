@@ -1975,6 +1975,11 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
             Publish-Settings $gamma $file (Now) $changed 'test' 6>$null
             Assert-WipePlan (Get-Content -Raw -LiteralPath "$gamma/wipe.json" | ConvertFrom-Json) (Now)
 
+            # Returning to a procedural map through map uses its own phrase.
+            function Read-Host { 'MAP gamma' }
+            Invoke-MapCommand $gamma $file @('procedural') 6>$null
+            Require (-not (Get-MapUrl (Now))) 'map procedural not applied.'
+
             # Running server: nothing is saved.
             function Get-ServerProcess { 'running' }
             function Read-Host { throw 'Unexpected prompt' }

@@ -207,7 +207,7 @@ function Update-WipePlan([string]$Root,$Old,$New) {
 }
 
 # The one way settings are changed: stopped server, preview, typed phrase, history, then an atomic swap.
-function Publish-Settings([string]$Root,[string]$File,$Old,$New,[string]$Reason) {
+function Publish-Settings([string]$Root,[string]$File,$Old,$New,[string]$Reason,[string]$Phrase) {
     $changes = @(Get-SettingChanges $Old $New)
     if (-not $changes.Count) { Write-Host 'Nothing to change.'; return }
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
@@ -233,12 +233,13 @@ function Publish-Settings([string]$Root,[string]$File,$Old,$New,[string]$Reason)
     if (@($changes | Where-Object Key -EQ 'BackupKeep').Count -and "$($New.BackupKeep)" -ne '0') {
         Write-Warning "After the next backup, only the newest $($New.BackupKeep) are kept."
     }
-    $phrase = "APPLY $($Old.Identity)"
+    $word = 'APPLY'
     if ($world) {
         Write-Host 'A different map or size starts a new world. The current saves are kept and a checked backup is made first.'
-        $phrase = "NEW WORLD $($Old.Identity)"
+        $word = 'NEW WORLD'
     }
-    Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled. Nothing was changed.'
+    if ($Phrase) { $word = $Phrase }
+    Require ("$(Read-Host "Type $word $($Old.Identity)")" -ceq "$word $($Old.Identity)") 'Cancelled. Nothing was changed.'
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     if ($world) { New-IdentityBackup $Root (Join-Path $Root "game/server/$($Old.Identity)") }
     Add-ConfigHistory $Root $Old $New $Reason

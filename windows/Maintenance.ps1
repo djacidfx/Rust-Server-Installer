@@ -117,7 +117,7 @@ function Set-CustomMap($Current,[string]$File,[string]$WorkFolder,[string]$Url) 
         Write-Warning 'Players download this link too, so keep it online and unchanged. Maps built for the RustEdit extension need it, and this installer does not provide it.'
         $new.MapUrl = $url
     }
-    Publish-Settings $WorkFolder $File $Current $new $(if ($new.MapUrl) { 'custom map' } else { 'procedural map' })
+    Publish-Settings $WorkFolder $File $Current $new $(if ($new.MapUrl) { 'custom map' } else { 'procedural map' }) 'MAP'
 }
 
 function Set-Maintenance([string]$Root,[string]$Script,[string]$Operation) {
