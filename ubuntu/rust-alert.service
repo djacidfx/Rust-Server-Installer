@@ -1,0 +1,9 @@
+[Unit]
+Description=Report that the Rust server is no longer restarted
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rustctl alert
+UMask=0077
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true

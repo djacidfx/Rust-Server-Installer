@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo, available_timezones
 import contextlib
 import errno
 import fcntl
+from getpass import getpass
 import grp
 import hashlib
 import http.client
@@ -48,12 +49,14 @@ STATE = Path('/var/lib/rust-dedicated')
 # A copy saved here would not survive a restart.
 TEMPORARY = ('/tmp', '/var/tmp', '/dev/shm')
 TEMPLATES = ('rust-dedicated@.service', 'rust-offline-backup@.service', 'rust-offline-backup@.timer',
-             'rust-wipe@.service', 'rust-wipe@.timer')
+             'rust-wipe@.service', 'rust-wipe@.timer', 'rust-history@.service', 'rust-history@.timer',
+             'rust-auto-update@.service', 'rust-auto-update@.timer', 'rust-alert@.service')
 FIRST_UNITS = ('rust-dedicated.service', 'rust-offline-backup.service', 'rust-offline-backup.timer',
-               'rust-wipe.service', 'rust-wipe.timer')
+               'rust-wipe.service', 'rust-wipe.timer', 'rust-history.service', 'rust-history.timer',
+               'rust-auto-update.service', 'rust-auto-update.timer', 'rust-alert.service')
 # Everything else found directly in a server folder is kept by uninstall, not deleted.
 PROGRAM_ENTRIES = {'game', 'previous', 'configured', 'install.log', 'unclean-run', 'update-check.json', '.lock',
-                   '.steam', '.local', '.cache', '.config', 'Steam', '.bashrc', '.profile', '.bash_logout'}
+                   '.steam', '.local', '.cache', '.config', 'Steam', '.bashrc', '.profile', '.bash_logout', 'backup-failed'}
 ADDONS = ('oxide', 'carbon', 'HarmonyMods', 'HarmonyConfig', 'kept-extensions')
 # These change which servers exist, so they name their target and may remove it.
 MANAGE = ('uninstall', 'rename', 'clone', 'archive')
@@ -66,6 +69,9 @@ BACKUPS = HOME / 'backups'
 UNIT = 'rust-dedicated.service'
 BACKUP_UNIT = 'rust-offline-backup'
 WIPE_UNIT = 'rust-wipe'
+HISTORY_UNIT = 'rust-history'
+UPDATE_UNIT = 'rust-auto-update'
+ALERT_UNIT = 'rust-alert'
 LOCK = RUN / 'rust-dedicated-control.lock'
 SOCKET = RUN / 'rust-dedicated' / 'console.sock'
 # Who may use the console socket, and how long a stop waits for the save.
@@ -200,10 +206,13 @@ MENU = (
     ('ADMIN', 'map', 'Maps and rotation', 'Saved maps, a new or custom map, and rotation at wipes'),
     ('ADMIN', 'config', 'Settings editor', 'Change settings with a preview, history and undo'),
     ('ADMIN', 'presets', 'Presets', 'Ready-made settings for group size and rules'),
+    ('SERVER', 'history', 'Player and FPS history', 'Players and server speed over time, and hang checks'),
+    ('MAINTENANCE', 'auto-update', 'Automatic updates', 'Update by itself inside a time window you choose'),
+    ('ADMIN', 'notify', 'Notifications', 'Send a message to a webhook when something happens'),
 )
 COMMON = ('start', 'stop', 'restart', 'status', 'logs', 'backup', 'restore', 'update', 'admin', 'edit', 'wipe',
           'wipes', 'appearance', 'about', 'help', 'handbook', 'support', 'doctor', 'network', 'support-report',
-          'players', 'say', 'config', 'presets', 'map')
+          'players', 'say', 'config', 'presets', 'map', 'history', 'auto-update', 'notify')
 
 
 def small_text(path, parent=None):
@@ -443,6 +452,9 @@ def next_work(c):
                 work.append(f'{plan["scope"]} wipe {next_wipe(plan, c)}')
             else:
                 work.append('no wipe: a plan is saved but its timer is not enabled')
+    plan = update_settings()
+    if plan and plan['enabled']:
+        work.append(f'automatic updates from {plan["time"]} {plan["zone"]}')
     return '; '.join(work) or 'none'
 
 
@@ -575,7 +587,12 @@ def dashboard(c):
             if names:
                 found.append(f'{len(names)} old version copies kept from earlier updates (see cleanup)')
 
-        for label, check in (('disk space', low_disk), ('last run', unsaved), ('old version copies', copies)):
+        def half_restored():
+            if os.path.lexists(HOME / RESTORE_JOURNAL):
+                found.append(f'a restore did not finish. Run {command()} restore undo')
+
+        for label, check in (('disk space', low_disk), ('last run', unsaved), ('old version copies', copies),
+                             ('restore', half_restored)):
             try:
                 check()
             except UNREADABLE:
@@ -730,7 +747,8 @@ def layout(name):
     return dict(NAME=name, ACCOUNT='rustserver' if default else 'rust-' + name, HOME=home,
                 GAME=home / 'game', BACKUPS=home / 'backups', SETTINGS=config / 'settings.json',
                 UNIT=f'rust-dedicated{suffix}.service', BACKUP_UNIT='rust-offline-backup' + suffix,
-                WIPE_UNIT='rust-wipe' + suffix,
+                WIPE_UNIT='rust-wipe' + suffix, HISTORY_UNIT='rust-history' + suffix,
+                UPDATE_UNIT='rust-auto-update' + suffix, ALERT_UNIT='rust-alert' + suffix,
                 LOCK=RUN / ('rust-dedicated-control' + ('' if default else '-' + name) + '.lock'),
                 SOCKET=RUN / ('rust-dedicated' + ('' if default else '-' + name)) / 'console.sock')
 
@@ -864,7 +882,8 @@ def help_text():
     print('Commands: sudo rustctl [--instance NAME] doctor | network | support-report [FOLDER] |')
     print('          rename NEWNAME | clone NEWNAME | archive FOLDER | uninstall |')
     print('          players | say MESSAGE | kick ID [REASON] | ban ID [REASON] | unban ID | console COMMAND |')
-    print('          framework [oxide|carbon|vanilla] | plugins | config | presets | map')
+    print('          framework [oxide|carbon|vanilla] | plugins | config | presets | map |')
+    print('          history | auto-update | notify | restore undo')
     print('Guide: ubuntu/README.md in the installer folder, or', SITE)
 
 
@@ -1059,7 +1078,9 @@ def menu(c):
                 show_log(input('Show only lines containing (Enter for all): ').strip())
                 input('Press Enter to return to the menu. ')
                 continue
-            if action in ('restore', 'verify', 'export'):
+            if action == 'restore' and os.path.lexists(HOME / RESTORE_JOURNAL):
+                args = ['undo']
+            elif action in ('restore', 'verify', 'export'):
                 run('/usr/local/bin/rustctl', *prefix(), 'snapshots')
                 args = [input('Snapshot ID: ').strip()]
                 if action == 'export':
@@ -1168,7 +1189,7 @@ def wipe(c, scope, approved=False, incoming=None):
         print('Map rotation: after this wipe the server uses', describe_world(incoming))
     phrase = f'WIPE {scope} {identity}'
     require(approved or input(f'Type {phrase}: ') == phrase, 'Cancelled.')
-    backup(identity)
+    safety_backup(identity)
     stage = Path(tempfile.mkdtemp(dir=GAME, prefix='.wipe-')) / 'identity'
     checked_copy(live, stage, before)
     for name in targets:
@@ -1336,7 +1357,16 @@ def serve(c, lock):
     require(binary.is_file() and not binary.is_symlink() and os.access(binary, os.X_OK),
             'Missing executable RustDedicated.')
     clean = ended_cleanly()
-    newest = backup(c['identity']) if SETTINGS.with_name('backup-before-start').exists() else None
+    if os.path.lexists(HOME / RESTORE_JOURNAL):
+        print(f'A restore did not finish, so the server is not started. Run {command()} restore undo.')
+        sys.exit(75)
+    try:
+        newest = backup(c['identity']) if SETTINGS.with_name('backup-before-start').exists() else None
+    except Exception:
+        # Only root may send messages. The service's stop step reads this and does.
+        with contextlib.suppress(OSError):
+            (HOME / 'backup-failed').touch()
+        raise
     extra = framework_environment()
     args = ['./RustDedicated', '-batchmode', '-nographics', '-logfile', '-',
             '+server.ip', c['ip'], '+app.port', '1-', '+server.saveinterval', '60',
@@ -1419,6 +1449,18 @@ def backup(identity, prune=False):
     if prune:
         apply_retention(identity, name)
     return name
+
+
+class BackupFailed(ValueError):
+    pass
+
+
+def safety_backup(identity):
+    """The backup maintenance makes first, telling its failure apart from other failures."""
+    try:
+        return backup(identity)
+    except (OSError, ValueError, KeyError) as error:
+        raise BackupFailed(f'The backup failed, so nothing was changed. {error}') from None
 
 
 def verify(identity, name):
@@ -1778,7 +1820,7 @@ def exchange(a, b):
         raise OSError(code, os.strerror(code))
 
 
-def update(c, rollback=False, switch=None):
+def update(c, rollback=False, switch=None, approved=False):
     identity = c['identity']
     require(GAME.is_dir() and not GAME.is_symlink(), 'Unexpected game path.')
     # Also allowed after a framework installation that stopped part way: this replaces it.
@@ -1812,8 +1854,8 @@ def update(c, rollback=False, switch=None):
               else 'This downloads the current Rust server again.')
     print(f'{action} will replace {GAME} including all files for {identity}.')
     print('Rollback restores the earlier save state, plugins and plugin data. A verified snapshot will be made first.')
-    require(input(f'Type {action} {identity}: ') == f'{action} {identity}', 'Cancelled.')
-    backup(identity)
+    require(approved or input(f'Type {action} {identity}: ') == f'{action} {identity}', 'Cancelled.')
+    safety_backup(identity)
     before = manifest(GAME)
     stage = Path(tempfile.mkdtemp(dir=HOME, prefix='.version-'))
     candidate = stage / 'game'
@@ -1843,7 +1885,36 @@ def update(c, rollback=False, switch=None):
     print(f'Switched versions. Run {command()} start and verify your world before inviting players.')
 
 
+# Written before a restore changes anything and removed when it is complete or fully undone.
+RESTORE_JOURNAL = 'restore-pending.json'
+
+
+def undo_restore():
+    """Put back whatever an unfinished restore moved. Safe to run again after any interruption."""
+    journal = HOME / RESTORE_JOURNAL
+    entry = json.loads(journal.read_text())
+    identity, work, moves = entry['identity'], entry['work'], entry['moves']
+    paths = [path for move in moves for path in move]
+    require(valid('identity', identity) and re.fullmatch(r'\.restore-[a-z0-9_]{8}', work)
+            and all(isinstance(path, str) and not os.path.isabs(path) and '..' not in Path(path).parts
+                    for path in paths), 'The note about the unfinished restore cannot be read.')
+    for source, destination in reversed(moves):
+        source, destination = GAME / source, GAME / destination
+        if not os.path.lexists(source) and os.path.lexists(destination):
+            source.parent.mkdir(parents=True, exist_ok=True)
+            destination.rename(source)
+    live = GAME / 'server' / identity
+    # The restored folder is in place only if the live one is the folder that was staged.
+    if os.lstat(live).st_ino == entry['staged']:
+        other = GAME / work / 'new'
+        exchange(live, other if os.path.lexists(other) else GAME / work / 'previous')
+    os.sync()
+    journal.unlink()
+
+
 def restore(identity, name):
+    require(not os.path.lexists(HOME / RESTORE_JOURNAL),
+            f'An earlier restore did not finish. Run {command()} restore undo first.')
     src, expected = verify(identity, name)
     live = GAME / 'server' / identity
     check_credentials(src / 'cfg' / 'server.cfg')
@@ -1875,14 +1946,19 @@ def restore(identity, name):
     checked_copy(src, work / 'new', expected)
     # Copied and checked before anything live changes.
     moves = plugin_moves(BACKUPS / name, saved['files'], work, current, keep) if with_plugins else []
-    exchange(live, work / 'new')
+    write_file(HOME / RESTORE_JOURNAL, json.dumps(dict(
+        snapshot=name, identity=identity, work=work.name, staged=os.lstat(work / 'new').st_ino,
+        moves=[[str(path.relative_to(GAME)) for path in move] for move in moves])).encode(), 0o600)
     try:
+        exchange(live, work / 'new')
         require(manifest(live) == expected, 'Verification failed. Original retained.')
         move_all(moves)
     except BaseException:
-        exchange(live, work / 'new')
+        undo_restore()
         raise
     (work / 'new').rename(work / 'previous')
+    os.sync()
+    (HOME / RESTORE_JOURNAL).unlink()
     if with_plugins:
         print('Plugins restored. The ones replaced are in', work / 'plugins-previous')
         made = saved['framework']
@@ -2950,7 +3026,7 @@ def presets_command(args):
 # A map is {"seed": .., "worldsize": ..} or {"mapurl": ..}.
 def with_map(c, saved):
     updated = {key: value for key, value in c.items() if key != 'mapurl'}
-    updated.update(saved)
+    updated.update({key: value for key, value in saved.items() if key != 'sha256'})
     return updated
 
 
@@ -2965,7 +3041,8 @@ def read_maps():
                 and all(name in book['maps'] for name in book['rotation']), damaged)
         for name, saved in book['maps'].items():
             require(instance_name(name) and (
-                set(saved) == {'mapurl'} and isinstance(saved['mapurl'], str) and valid_map(saved)
+                set(saved) - {'sha256'} == {'mapurl'} and isinstance(saved['mapurl'], str) and valid_map(saved)
+                and re.fullmatch('[a-f0-9]{64}', str(saved.get('sha256', '0' * 64)))
                 or set(saved) == {'seed', 'worldsize'} and all(valid(k, saved[k]) for k in saved)), damaged)
     except (KeyError, TypeError, AttributeError):
         raise ValueError(damaged) from None
@@ -2991,6 +3068,23 @@ def rotation_step(c, scope):
     return name, updated
 
 
+def check_next_map(c, step):
+    """A dead or changed link would leave a wiped server that cannot start."""
+    name, updated = step
+    url = updated.get('mapurl')
+    if not url or world_of(updated) == world_of(c):
+        return
+    expected = read_maps()['maps'][name].get('sha256')
+    print(f'Checking the next map in the rotation, {name}.', flush=True)
+    try:
+        digest = as_account(lambda: map_digest(url))
+    except ValueError:
+        raise ValueError(f'The next map in the rotation, {name}, could not be downloaded. Nothing was wiped. '
+                         f'Review {command()} map.') from None
+    require(not expected or expected == digest, f'The next map in the rotation, {name}, changed since it was saved. '
+            f'Nothing was wiped. Review {command()} map.')
+
+
 def follow_schedule(before, after):
     """Keep a wipe plan that was valid before this change valid after it."""
     path = SETTINGS.parent / 'wipe.json'
@@ -3014,6 +3108,7 @@ def commit_rotation(c, step):
 
 
 def wipe_and_rotate(c, scope, step):
+    check_next_map(c, step)
     # The wipe runs as the server account. Only root can then change the settings, and only if it succeeded.
     as_account(lambda: offline(c, 'wipe', (scope,), incoming=step[1]))
     commit_rotation(c, step)
@@ -3084,8 +3179,9 @@ def save_map(name, source=()):
                 'Give SEED SIZE, or a direct https link to a .map file.')
         require_own_save_name(url)
         print('Downloading the map once to check it.', flush=True)
-        print('Map downloaded. SHA-256', as_account(lambda: map_digest(url)))
-        saved = dict(mapurl=url)
+        digest = as_account(lambda: map_digest(url))
+        print('Map downloaded. SHA-256', digest)
+        saved = dict(mapurl=url, sha256=digest)
     require_own_save_name(saved.get('mapurl'))
     with exclusive(NAME):
         book = read_maps()
@@ -3300,8 +3396,8 @@ def wait_for_save():
     raise ValueError('No new save confirmed. Server left running. Check ' + command() + ' logs.')
 
 
-def ready(c):
-    for _ in range(180):
+def ready(c, tries=180):
+    for _ in range(tries):
         run('systemctl', 'is-active', '--quiet', UNIT)
         pid = run('systemctl', 'show', '-p', 'MainPID', '--value', UNIT,
                   capture_output=True, text=True).stdout.strip()
@@ -3322,10 +3418,23 @@ def opt_in(prompt):
 
 
 def check_build(c):
+    installed = local_build()
+    latest, _ = published_build(c)
+    print('Installed', installed, 'Steam branch', latest)
+    print('Build IDs match.' if installed == latest else 'Different builds. Review before updating.')
+
+
+def local_build():
     acf = GAME / 'steamapps/appmanifest_258550.acf'
     require(acf.is_file() and not acf.is_symlink(), 'Installed manifest unavailable.')
     installed = re.search(r'"buildid"\s+"([0-9]+)"', acf.read_text())
     require(installed, 'Missing installed build number.')
+    return installed[1]
+
+
+def published_build(c):
+    """(build number, time it was published or 0) of the server's branch on Steam. Run as the server account."""
+    installed = local_build()
     data = run(STEAM, '+login', 'anonymous', '+app_info_update', '1', '+app_info_print', '258550',
                '+quit', capture_output=True, timeout=180).stdout.decode(errors='replace')
     key = 'public' if c['branch'] == 'stable' else 'staging'
@@ -3333,10 +3442,10 @@ def check_build(c):
     require(latest, 'Published build unavailable. Retry later.')
     # Kept for the dashboard. This runs as the game account, so it lives in that account's folder.
     with tempfile.NamedTemporaryFile(dir=HOME, delete=False) as out:
-        out.write(json.dumps(dict(installed=installed[1], latest=latest[1], time=int(time.time()))).encode())
+        out.write(json.dumps(dict(installed=installed, latest=latest[1], time=int(time.time()))).encode())
     os.replace(out.name, HOME / 'update-check.json')
-    print('Installed', installed[1], 'Steam branch', latest[1])
-    print('Build IDs match.' if installed[1] == latest[1] else 'Different builds. Review before updating.')
+    updated = re.search('"' + key + r'"\s*\{[^{}]*?"timeupdated"\s*"([0-9]+)"', data)
+    return latest[1], int(updated[1]) if updated else 0
 
 
 def edit_settings(c):
@@ -3484,28 +3593,59 @@ def run_due(c):
     step = rotation_step(c, plan['scope'])
     if plan['scope'] != 'blueprints':
         save_pattern(c)  # Refused now, while the server is still running.
+    if step:
+        check_next_map(c, step)
     if state == 'active':
         control('stop', c)
     run('systemctl', 'is-enabled', '--quiet', WIPE_UNIT + '.timer')
     require(run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT,
                 capture_output=True, text=True).stdout.strip() == 'inactive', 'Server still running.')
-    sys.stdout.flush()
-    pid = os.fork()
-    if pid == 0:
-        try:
-            offline(c, 'wipe', (plan['scope'],), approved=True, incoming=step and step[1])
-            sys.stdout.flush()
-        except BaseException as exc:
-            print('Maintenance stopped:', exc, file=sys.stderr, flush=True)
-            os._exit(1)
-        os._exit(0)
-    require(os.waitpid(pid, 0)[1] == 0, 'Check snapshots and logs before restarting.')
+    status = child_status(lambda: offline(c, 'wipe', (plan['scope'],), approved=True, incoming=step and step[1]))
+    if status == BACKUP_STATUS:
+        notify('backup-failed')
+    require(status == 0, 'Check snapshots and logs before restarting.')
     if step:
         commit_rotation(c, step)
         c = read_settings(SETTINGS)
     if state == 'active' and plan['restart']:
         control('start', c)
     print('Scheduled maintenance finished.')
+    notify('wipe-done')
+
+
+BACKUP_STATUS = 3
+
+
+def child_status(work):
+    """Run work that drops privileges in a child process, so that root can report and carry on afterwards."""
+    sys.stdout.flush()
+    pid = os.fork()
+    if pid == 0:
+        status = 1
+        try:
+            work()
+            status = 0
+        except BaseException as error:
+            if isinstance(error, BackupFailed):
+                status = BACKUP_STATUS
+            elif isinstance(error, SystemExit) and isinstance(error.code, int):
+                status = error.code
+            print('Maintenance stopped:', error, file=sys.stderr)
+        finally:
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os._exit(status)
+    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+
+
+def scheduled_backup(c):
+    """The daily backup, watched by root so that a failure can be reported."""
+    status = child_status(lambda: offline(c, 'scheduled', ()))
+    if status == 75:
+        sys.exit(75)
+    if status:
+        notify('backup-failed')
+        sys.exit('Stopped: the daily backup failed. See the messages above.')
 
 
 def invocation():
@@ -3644,7 +3784,12 @@ def unfinished(entry):
 def refuse_unfinished(action):
     # Looking and stopping are always allowed. Changing a half-moved server is not.
     if action in ('', 'menu', 'instances', 'status', 'logs', 'stop', 'doctor', 'network', 'support-report', 'about',
-                  'help', 'handbook', 'appearance', 'support', 'clone', 'rename'):
+                  'help', 'handbook', 'appearance', 'support', 'history', 'notify', 'stopped', 'alert'):
+        return
+    if (action not in ('restore', 'uninstall', 'verify', 'snapshots', 'export', 'auto-update')
+            and os.path.lexists(HOME / RESTORE_JOURNAL)):
+        raise ValueError(f'A restore of this server did not finish. Run {command()} restore undo first.')
+    if action in ('clone', 'rename'):
         return
     entry = pending(NAME)
     if entry and not (action == 'uninstall' and entry['op'] in ('uninstall', 'clone')):
@@ -3930,7 +4075,16 @@ def give_to_root(root):
 
 
 def server_units():
-    return (WIPE_UNIT + '.timer', BACKUP_UNIT + '.timer', UNIT)
+    return (WIPE_UNIT + '.timer', BACKUP_UNIT + '.timer', UNIT, HISTORY_UNIT + '.timer', UPDATE_UNIT + '.timer')
+
+
+UNIT_KINDS = ('wipe', 'backup', 'boot', 'history', 'update')
+
+
+def unit_names(item):
+    """Every unit a server can have, in the same order for every server."""
+    return (item['UNIT'], *(item[key] + tail for key in ('BACKUP_UNIT', 'WIPE_UNIT', 'HISTORY_UNIT', 'UPDATE_UNIT')
+                            for tail in ('.service', '.timer')), item['ALERT_UNIT'] + '.service')
 
 
 def disable_units():
@@ -4081,12 +4235,14 @@ def uninstall():
 def remove_server(kept, identity):
     public_directory(kept, 0o700)
     disable_units()
+    # A webhook address is a credential, so it is deleted and not kept with the data.
+    (SETTINGS.parent / 'notify.json').unlink(missing_ok=True)
     if os.path.isdir(HOME):
         require_plain_server_folder()
         for parts, name, place in data_to_keep():
             set_aside(parts, name, kept / place)
     give_to_root(kept)
-    for unit in (UNIT, BACKUP_UNIT + '.service', BACKUP_UNIT + '.timer', WIPE_UNIT + '.service', WIPE_UNIT + '.timer'):
+    for unit in unit_names(layout(NAME)):
         move_aside(SYSTEMD / (unit + '.d'), kept / 'config/units' / (unit + '.d'))
     if NAME == 'default':
         for unit in FIRST_UNITS + TEMPLATES:
@@ -4181,8 +4337,7 @@ def require_new_name(new):
             'Names such as default or con are reserved.')
     item = layout(new)
     require(new not in registered() and not pending(new), f'A server named {new} already exists.')
-    units = (item['UNIT'], item['BACKUP_UNIT'] + '.service', item['BACKUP_UNIT'] + '.timer',
-             item['WIPE_UNIT'] + '.service', item['WIPE_UNIT'] + '.timer')
+    units = unit_names(item)
     for path in (item['HOME'], item['SETTINGS'].parent,
                  *(SYSTEMD / (unit + tail) for unit in units for tail in ('', '.d'))):
         require(not os.path.lexists(path), f'{path} already exists. Choose another name. Nothing was changed.')
@@ -4241,7 +4396,7 @@ def rename(new):
         with game_lock():
             select(old)
             if not entry:
-                enabled = [kind for kind, unit in zip(('wipe', 'backup', 'boot'), server_units())
+                enabled = [kind for kind, unit in zip(UNIT_KINDS, server_units())
                            if properties(unit, 'UnitFileState').get('UnitFileState') == 'enabled']
                 final_backup(c['identity'])
                 entry = dict(op='rename', name=old, new=new, enabled=enabled)
@@ -4261,12 +4416,8 @@ def move_server(source, target, enabled):
     if account_entry():
         run('usermod', '-l', after, '-d', str(target['HOME']), before)
     for first, second in ((source['HOME'], target['HOME']), (source['SETTINGS'].parent, target['SETTINGS'].parent),
-                          *((SYSTEMD / (a + '.d'), SYSTEMD / (b + '.d')) for a, b in (
-                              (source['UNIT'], target['UNIT']),
-                              (source['BACKUP_UNIT'] + '.timer', target['BACKUP_UNIT'] + '.timer'),
-                              (source['BACKUP_UNIT'] + '.service', target['BACKUP_UNIT'] + '.service'),
-                              (source['WIPE_UNIT'] + '.timer', target['WIPE_UNIT'] + '.timer'),
-                              (source['WIPE_UNIT'] + '.service', target['WIPE_UNIT'] + '.service')))):
+                          *((SYSTEMD / (a + '.d'), SYSTEMD / (b + '.d'))
+                            for a, b in zip(unit_names(source), unit_names(target)))):
         if os.path.lexists(first):
             require(not os.path.lexists(second), f'Both {first} and {second} exist. Nothing further was changed.')
             os.rename(first, second)
@@ -4279,7 +4430,7 @@ def move_server(source, target, enabled):
         commands.rename(SETTINGS.parent / f'commands-before-rename-{secrets.token_hex(4)}')
     launchers()
     run('systemctl', 'daemon-reload')
-    timers = dict(zip(('wipe', 'backup', 'boot'), server_units()))
+    timers = dict(zip(UNIT_KINDS, server_units()))
     for kind in enabled:
         run('systemctl', 'enable', *([] if kind == 'boot' else ['--now']), timers[kind])
 
@@ -4850,6 +5001,16 @@ def checks():
         return 'PASS', 'The plugin framework files are present. Plugins are not checked.', ''
 
     add('Framework', framework)
+    if os.path.lexists(HOME / RESTORE_JOURNAL):
+        add('Restore', lambda: ('FAIL', 'A restore did not finish.', f'Run {command()} restore undo.'))
+
+    def updates_timer():
+        if not timer_on(UPDATE_UNIT + '.timer')[0]:
+            return 'WARN', 'Automatic updates are set up but their timer is off.', f'Run {command()} auto-update on.'
+        return 'PASS', 'Automatic updates are scheduled.', ''
+
+    if (update_settings() or {}).get('enabled'):
+        add('Automatic updates', updates_timer)
     return found
 
 
@@ -4905,7 +5066,9 @@ def report_lines():
     fact('Daily backup timer', lambda: 'on' if timer_on(BACKUP_UNIT + '.timer')[0] else 'off')
     fact('Wipe timer', lambda: 'on' if timer_on(WIPE_UNIT + '.timer')[0] else 'off')
     fact('Installed build', installed_build)
-
+    fact('History recording', lambda: 'on' if timer_on(HISTORY_UNIT + '.timer')[0] else 'off')
+    fact('Automatic updates', lambda: 'on' if (update_settings() or {}).get('enabled') else 'off')
+    fact('Notifications', lambda: 'on' if webhook() else 'off')
     fact('Framework', lambda: framework_record()['name'])
     if c:
         lines.append(f'Custom map: {"yes" if c.get("mapurl") else "no"}')
@@ -5481,6 +5644,617 @@ def wait_until_ended():
     print('The world is saved, but the game has not closed yet. Asking the service to stop it.', flush=True)
 
 
+# Care while nobody is watching: notifications, player history, health checks and automatic updates.
+#
+# All four are off until the administrator turns them on. Their settings sit beside the server's settings,
+# owned by root, so they move with a rename and leave with an uninstall.
+
+EVENTS = {
+    'crash': 'the server stopped unexpectedly.',
+    'restart-limit': 'the server kept failing and is no longer restarted. Someone needs to look.',
+    'hung': 'the server is running but has stopped answering.',
+    'update-done': 'an automatic update finished and the server is running.',
+    'update-failed': 'an automatic update did not succeed. Run auto-update on the server to see why.',
+    'backup-failed': 'a backup could not be made.',
+    'wipe-done': 'the scheduled wipe finished.',
+    'test': 'this is a test message.',
+}
+SAMPLE_KEEP = 30 * 86400
+SAMPLE_LIMIT = 9000  # 30 days at one sample every 5 minutes, with some room.
+HUNG_AFTER = 3  # Missed samples in a row, 5 minutes apart.
+UPDATE_WAIT = 360  # Startup checks of 5 seconds each: the first start of a new build can make a new world.
+
+
+def read_record(name):
+    """One of the small files above, or an empty record when missing or damaged."""
+    value = known(lambda: json.loads(small_text(SETTINGS.parent / name)))
+    return value if isinstance(value, dict) else {}
+
+
+def write_record_file(name, value):
+    write_file(SETTINGS.parent / name, json.dumps(value).encode(), 0o600)
+
+
+# Notifications. The webhook address is a secret: it is typed at a hidden prompt, never taken from the
+# command line, never printed, and kept in a file only root can read.
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, newurl):
+        return None
+
+
+def valid_webhook(url):
+    if not (isinstance(url, str) and re.fullmatch(r'https://[!-~]{1,490}', url)):
+        return False
+    host = known(lambda: urllib.parse.urlsplit(url).netloc)
+    return bool(host) and '@' not in host
+
+
+def webhook():
+    url = read_record('notify.json').get('url')
+    return url if valid_webhook(url) else None
+
+
+def notify(event):
+    """Send one fixed message. Never raises: a failed message must not affect the server."""
+    try:
+        url = webhook()
+        if not url:
+            return False
+        c = known(lambda: read_settings(SETTINGS))
+        label = f'{NAME} ({c["hostname"]})' if c else NAME
+        body = json.dumps(dict(content=f'Rust server {label}: {EVENTS[event]}', allowed_mentions=dict(parse=[])))
+        request = urllib.request.Request(url, data=body.encode(), method='POST', headers={
+            'Content-Type': 'application/json', 'User-Agent': 'rust-server-installer'})
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=10):
+            pass
+    except Exception as error:
+        # The text of an error can hold the address, so only the number is shown.
+        code = getattr(error, 'code', None)
+        print('The notification could not be sent' + (f' (the service answered {code}).' if isinstance(code, int)
+              else '. Check the internet connection and the webhook address.'), flush=True)
+        return False
+    return True
+
+
+def notify_command(args):
+    if args[:1] == ('send',):
+        require(len(args) == 2 and args[1] in EVENTS, 'Unknown notification.')
+        notify(args[1])
+        return
+    require(len(args) <= 1 and (not args or args[0] in ('set', 'test', 'off')), 'Usage: notify [set|test|off]')
+    action = args[0] if args else ''
+    if not action:
+        screen('NOTIFICATIONS')
+        print('A webhook is set.' if webhook() else 'Notifications are off.')
+        print('A message is sent for: a crash, the restart limit, a server that stops answering (with history on), '
+              'an automatic update done or failed, a failed daily, before-start or maintenance backup, and a '
+              'finished scheduled wipe.')
+        action = ask('set, test, off or Enter to leave: ')
+        if not action:
+            return
+    if action == 'set':
+        print('Paste an https webhook address, for example from Discord: channel settings, Integrations, Webhooks.')
+        print('It is a password for posting there. Nothing shows while you type or paste it.')
+        try:
+            url = getpass('Webhook address (Enter to cancel): ').strip()
+        except EOFError:
+            url = ''
+        if not url:
+            return
+        require(valid_webhook(url), 'That is not a usable https address. Nothing was changed.')
+        write_record_file('notify.json', dict(url=url))
+        print(f'Saved. Try it with: {command()} notify test')
+    elif action == 'test':
+        require(webhook(), f'No webhook is set. Use {command()} notify set.')
+        require(notify('test'), 'The test message was not delivered.')
+        print('The test message was accepted.')
+    elif action == 'off':
+        (SETTINGS.parent / 'notify.json').unlink(missing_ok=True)
+        print('Notifications are off. The webhook address was deleted.')
+    else:
+        raise ValueError('Usage: notify [set|test|off]')
+
+
+def stopped_hook():
+    """Run by the service each time the game ends. Never delays or fails the service."""
+    backup_failed = False
+    with contextlib.suppress(OSError):
+        with folder() as home:
+            os.unlink('backup-failed', dir_fd=home)
+        backup_failed = True
+    if not webhook():
+        return
+    crashed = os.environ.get('SERVICE_RESULT', 'success') != 'success' and os.environ.get('EXIT_STATUS') != '75'
+    event = 'backup-failed' if backup_failed else 'crash' if crashed else None
+    if event:
+        # A unit of its own, so a slow web service never holds up a restart.
+        run('systemd-run', '--no-block', '--collect', '--quiet', str(TOOL), *prefix(), 'notify', 'send', event,
+            timeout=10)
+
+
+def failure_alert():
+    if properties(UNIT, 'Result')['Result'] == 'start-limit-hit':
+        notify('restart-limit')
+
+
+# Player and server speed history. Only counts are stored: no names, no Steam IDs.
+
+
+def server_numbers():
+    """(players, server FPS) as the running game reports them."""
+    info = console_json('serverinfo', 5)
+    players, rate = info.get('Players'), info.get('Framerate')
+    require(all(type(v) in (int, float) and 0 <= v < 100000 for v in (players, rate)), 'Not reported.')
+    return int(players), int(rate)
+
+
+def samples():
+    text = known(lambda: (SETTINGS.parent / 'activity.csv').read_text())
+    found = []
+    for line in (text or '').splitlines():
+        match = re.fullmatch(r'([0-9]{1,12}),([0-9]{1,5}),([0-9]{1,5})', line)
+        if match:
+            found.append(tuple(map(int, match.groups())))
+    return found
+
+
+def add_sample(players, rate, now):
+    kept = [row for row in samples() if now - SAMPLE_KEEP < row[0] <= now]
+    kept = (kept + [(now, players, rate)])[-SAMPLE_LIMIT:]
+    write_file(SETTINGS.parent / 'activity.csv', ''.join('%d,%d,%d\n' % row for row in kept).encode(), 0o600)
+
+
+def health_restart_on():
+    return os.path.isfile(SETTINGS.parent / 'health-restart')
+
+
+def restart_hung(seen):
+    try:
+        with exclusive(NAME):
+            if unit_state(UNIT) != 'active' or invocation() != seen or known(server_numbers):
+                return
+            print('The server has not answered for several checks. Ending it, so that the service starts it again.')
+            # Treated as a crash: systemd restarts it, within its limit of three starts in ten minutes.
+            run('systemctl', 'kill', '--signal=SIGKILL', UNIT)
+    except BlockingIOError:
+        pass  # Maintenance is running. The next check decides.
+
+
+def sample():
+    """Record what the running game says, and notice one that has stopped saying anything."""
+    if unit_state(UNIT) != 'active':
+        return
+    current = invocation()
+    try:
+        numbers = server_numbers()
+    except NoConsole:
+        return
+    except (ValueError, OSError, KeyError):
+        numbers = None
+    health = read_record('health.json')
+    if health.get('invocation') != current:
+        health = dict(invocation=current, answered=False, misses=0, reported=False)
+    if numbers:
+        add_sample(*numbers, int(time.time()))
+        health.update(answered=True, misses=0, reported=False)
+    elif health.get('answered') and not lock_held(LOCK):
+        # Only a server that answered before can have stopped: one still loading is left alone.
+        health['misses'] = int(health.get('misses', 0)) + 1
+    hung = health.get('misses', 0) >= HUNG_AFTER
+    tell = hung and not health.get('reported')
+    health['reported'] = bool(health.get('reported')) or hung
+    write_record_file('health.json', health)
+    if tell:
+        print('The server is running but has stopped answering.')
+        notify('hung')
+    if hung and health_restart_on():
+        restart_hung(current)
+
+
+def day_rows(rows):
+    days = {}
+    for when, players, rate in rows:
+        days.setdefault(datetime.fromtimestamp(when).date(), []).append((players, rate))
+    return days
+
+
+def show_history_report(rows, now):
+    if not rows:
+        print('No history yet. Nothing is recorded while the server is stopped or not answering.')
+        return
+    print('\nDay         Samples  Peak players  Average players  Average FPS  Lowest FPS')
+    for day, values in sorted(day_rows(rows).items())[-7:]:
+        players, rates = [v[0] for v in values], [v[1] for v in values]
+        print(f'{day}  {len(values):>7}  {max(players):>12}  {sum(players) / len(players):>15.1f}'
+              f'  {sum(rates) / len(rates):>11.0f}  {min(rates):>10}')
+    hours = {}
+    for when, players, _ in rows:
+        if now - 86400 < when <= now:
+            hours.setdefault(int(when // 3600), []).append(players)
+    scale = max([1, *(sum(v) / len(v) for v in hours.values())])
+    print('\nAverage players in each of the last 24 hours:')
+    for hour in range(int(now // 3600) - 23, int(now // 3600) + 1):
+        label = f'{datetime.fromtimestamp(hour * 3600):%H:%M}'
+        if hour not in hours:
+            print(f'  {label} | no data')
+            continue
+        average = sum(hours[hour]) / len(hours[hour])
+        print(f'  {label} |{"#" * round(average / scale * 40):<40} {average:.1f}')
+
+
+def set_recording(on):
+    timer = HISTORY_UNIT + '.timer'
+    if not on:
+        (SETTINGS.parent / 'health-restart').unlink(missing_ok=True)
+    run('systemctl', 'enable' if on else 'disable', '--now', timer)
+    print('Recording every 5 minutes. Only player counts and server speed are kept, for 30 days.' if on
+          else 'Recording is off. What was recorded is kept.')
+
+
+def set_health_restart(on):
+    path = SETTINGS.parent / 'health-restart'
+    if not on:
+        path.unlink(missing_ok=True)
+        print('A server that stops answering is no longer restarted.')
+        return
+    print('A server that answered before and then misses three checks in a row (about 15 minutes) is ended and '
+          'started again, under the same limit of three starts in ten minutes. Progress since its last automatic '
+          'save is lost.')
+    require(ask('Turn this on? [y/N] ').lower() == 'y', 'Cancelled. Nothing was changed.')
+    set_recording(True)
+    write_file(path, b'', 0o600)
+
+
+def history_command(args):
+    if args == ('sample',):
+        return sample()
+    if args in (('on',), ('off',)):
+        return set_recording(args == ('on',))
+    if args in (('health', 'on'), ('health', 'off')):
+        return set_health_restart(args[1] == 'on')
+    require(not args, 'Usage: history [on|off|health on|health off]')
+    screen('PLAYER AND FPS HISTORY')
+    recording = bool(known(lambda: timer_on(HISTORY_UNIT + '.timer')[0]))
+    print('Recording: ' + ('on, every 5 minutes, kept 30 days.' if recording else 'off.'))
+    print('Restart when it stops answering: ' + ('on.' if recording and health_restart_on() else 'off.'))
+    if unit_state(UNIT) != 'active':
+        print('Now: the server is not running.')
+    else:
+        numbers = known(server_numbers)
+        print(f'Now: {numbers[0]} players, {numbers[1]} server FPS.' if numbers
+              else 'Now: the server did not answer.')
+    show_history_report(samples(), time.time())
+    action = ask('\non, off, health on, health off, or Enter to leave: ')
+    if action:
+        history_command(tuple(action.split()))
+
+
+# Automatic updates.
+
+
+def update_settings():
+    """The saved schedule, or None when automatic updates were never set up."""
+    saved = read_record('auto-update.json')
+    try:
+        require(re.fullmatch(r'([01][0-9]|2[0-3]):[0-5][0-9]', saved['time']) and type(saved['hours']) is int
+                and 1 <= saved['hours'] <= 23 and saved['zone'] in available_timezones()
+                and saved['players'] in ('wait', 'warn') and type(saved['warn']) is int and 1 <= saved['warn'] <= 30
+                and type(saved['enabled']) is bool, 'Invalid schedule.')
+    except (ValueError, KeyError, TypeError):
+        return None
+    return saved
+
+
+def update_window(plan, now):
+    """The date on which the window that holds `now` opened, or None outside it."""
+    for day in (now.date(), now.date() - timedelta(days=1)):
+        start = datetime.fromisoformat(f'{day}T{plan["time"]}').replace(tzinfo=now.tzinfo)
+        if start <= now < start + timedelta(hours=plan['hours']):
+            return day.isoformat()
+    return None
+
+
+def record_update(text, **changes):
+    state = read_record('auto-update-state.json')
+    state.update(changes, result=text, when=f'{datetime.now():%Y-%m-%d %H:%M}')
+    write_record_file('auto-update-state.json', state)
+    print(text, flush=True)
+
+
+def finish_update(text, event, **changes):
+    record_update(text, running=False, **changes)
+    if event:
+        notify(event)
+
+
+def player_count():
+    """Connected and joining players, or None when the game does not say."""
+    try:
+        info = console_json('serverinfo', 5)
+        counts = [info['Players'], info.get('Queued', 0), info.get('Joining', 0)]
+        require(all(type(v) is int and 0 <= v < 100000 for v in counts), 'Not reported.')
+        return sum(counts)
+    except (ValueError, OSError, KeyError):
+        return None
+
+
+def announce(message):
+    try:
+        console_send('say ' + quoted_text(message, 'Message'))
+    except (ValueError, OSError, KeyError) as error:
+        print('The announcement could not be sent:', error)
+
+
+def newer_version(c):
+    """(key, description) of what an update would install, (None, why) when it should not yet."""
+    installed = installed_build()
+    latest, published = as_account(lambda: published_build(c))
+    if int(latest) <= int(installed):
+        return None, 'No newer server build.'
+    record = framework_record()
+    name = record['name']
+    if name == 'none':
+        return latest, f'build {latest}'
+    release = as_account(lambda: framework_release(name))
+    title = FRAMEWORKS[name]['title']
+    made = known(lambda: datetime.fromisoformat(release['published'].replace('Z', '+00:00')).timestamp())
+    if release['sha256'] == record.get('sha256') or (made and made < published):
+        return None, f'Waiting for a {title} release that follows server build {latest}.'
+    return f'{latest}:{release["sha256"]}', f'build {latest} with {title} {release["version"]}'
+
+
+def update_preflight(c):
+    """Everything that would stop an update, checked while the server is still running."""
+    require(pending(NAME) is None, 'An earlier management operation did not finish.')
+    require(not os.path.lexists(HOME / RESTORE_JOURNAL), 'A restore did not finish.')
+    require(shutil.disk_usage(HOME).free >= 20 * 1024**3,
+            f'Less than 20 GiB is free. {command()} cleanup removes old version copies.')
+    data = GAME / 'server'
+    require(not data.is_symlink() and list(data.iterdir()) == [data / c['identity']], 'Expected one managed identity.')
+    check_credentials(data / c['identity'] / 'cfg' / 'server.cfg')
+    installed_framework()
+
+
+def wipe_is_close(c, hours=3):
+    """A wipe due soon, or just now: an update holding the server then would make it miss its only minute."""
+    path = SETTINGS.parent / 'wipe.json'
+    if not os.path.lexists(path):
+        return False
+    plan = json.loads(small_text(path))
+    if not plan['enabled']:
+        return False
+    now = clock(plan, c)
+    for day in (now.date(), now.date() + timedelta(days=1)):
+        at = datetime.fromisoformat(f'{day}T{plan["time"]}').replace(tzinfo=now.tzinfo)
+        if occurrence(plan, day) and timedelta(minutes=-5) <= at - now < timedelta(hours=hours):
+            return True
+    return False
+
+
+def stage_folders():
+    with folder() as home:
+        return {name for name in os.listdir(home) if re.fullmatch(r'\.version-[a-z0-9_]{8}', name)}
+
+
+def try_start(c):
+    try:
+        start_server(c, UPDATE_WAIT)
+    except Exception as error:
+        print('The server did not start:', error, flush=True)
+        return False
+    return True
+
+
+def stop_unconfirmed_start():
+    """End a start that could not be verified, so that the earlier version can be put back."""
+    run('systemctl', 'stop', UNIT)
+    if unit_state(UNIT) == 'failed':
+        run('systemctl', 'reset-failed', UNIT)
+    require(unit_state(UNIT) == 'inactive', 'The server did not stop.')
+
+
+def apply_update(c, window, key, description):
+    """With the locks held: save and stop, back up, update, start, verify, and go back if that fails."""
+    record_update(f'Updating to {description}.', running=True, window=window)
+    before = stage_folders()
+    try:
+        stop_server()
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        finish_update(f'Not updated: {error}', 'update-failed')
+        return
+    if unit_state(UNIT) != 'inactive':
+        finish_update('Not updated: the server did not close normally. Check status and logs.', 'update-failed')
+        return
+    # The update takes its own verified backup before it changes anything.
+    status = child_status(lambda: offline(c, 'update', (), approved=True))
+    if status:
+        for name in stage_folders() - before:
+            as_account(lambda: shutil.rmtree(HOME / name))
+        if status == BACKUP_STATUS:
+            notify('backup-failed')
+        again = 'The previous version is running again.' if try_start(c) else \
+            'The server did not start again. Run status.'
+        finish_update(f'The update to {description} failed. {again}', 'update-failed')
+        return
+    if try_start(c):
+        finish_update(f'Updated to {description}.', 'update-done', failed=None)
+        return
+    if player_count():
+        finish_update('Updated, but startup could not be verified. Players are connected, so it was left running.',
+                      'update-failed', failed=key)
+        return
+    try:
+        stop_unconfirmed_start()
+        require(child_status(lambda: offline(c, 'rollback', (), approved=True)) == 0, 'Rollback was refused.')
+        require(try_start(c), 'The earlier version did not start either.')
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        finish_update(f'The update to {description} failed and could not be undone: {error} Run status and logs.',
+                      'update-failed', failed=key)
+        return
+    finish_update(f'The new version did not start, so the previous one was put back and is running. '
+                  f'({description})', 'update-failed', failed=key)
+
+
+def auto_update_run():
+    """One check by the timer. Does nothing unless everything about this moment allows it."""
+    plan = update_settings()
+    if not plan or not plan['enabled']:
+        print('Automatic updates are off.')
+        return
+    state = read_record('auto-update-state.json')
+    if state.get('running'):
+        try:
+            with exclusive(NAME):
+                finish_update('An automatic update was interrupted. Run status before anything else.',
+                              'update-failed')
+        except BlockingIOError:
+            print('Another operation is running.')
+        return
+    window = update_window(plan, datetime.now(ZoneInfo(plan['zone'])))
+    if not window or state.get('window') == window:
+        return
+    if unit_state(UNIT) != 'active':
+        record_update('Skipped: the server was not running.')
+        return
+    c = read_settings(SETTINGS)
+    if known(lambda: wipe_is_close(c)):
+        record_update('Postponed: a scheduled wipe is less than three hours away.')
+        return
+    try:
+        key, description = newer_version(c)
+    except (ValueError, OSError, KeyError, subprocess.SubprocessError) as error:
+        record_update(f'The check for updates failed: {error}')
+        return
+    if not key:
+        record_update(description)
+        return
+    if state.get('failed') == key:
+        record_update(f'Not retried: the update to {description} failed before.', window=window)
+        return
+    try:
+        update_preflight(c)
+    except (ValueError, OSError) as error:
+        finish_update(f'Not updated: {error}', 'update-failed', window=window)
+        return
+    players = player_count()
+    if players is None:
+        record_update('Waiting: the server did not say whether anyone is connected.')
+        return
+    if players and plan['players'] == 'wait':
+        if state.get('announced') != window:
+            announce('A server update is ready. It is installed when everyone has left.')
+        record_update(f'Waiting for {players} connected players to leave.', announced=window)
+        return
+    if players:
+        left = plan['warn']
+        for mark in sorted({left, 5, 1}, reverse=True):
+            if mark > left:
+                continue
+            time.sleep((left - mark) * 60)
+            announce(f'The server restarts for an update in {mark} minute{"" if mark == 1 else "s"}.')
+            left = mark
+        time.sleep(left * 60)
+    try:
+        # Held from here on, so no wipe, backup or manual maintenance runs at the same time.
+        with exclusive(NAME):
+            if not SETTINGS.is_file():
+                return  # Renamed or uninstalled while waiting.
+            if update_settings() != plan or unit_state(UNIT) != 'active':
+                record_update('Not updated: the server or the schedule changed while waiting.')
+                return
+            if plan['players'] == 'wait' and player_count() != 0:
+                record_update('Waiting: someone connected.')
+                return
+            c = read_settings(SETTINGS)
+            try:
+                apply_update(c, window, key, description)
+            except Exception as error:
+                # Whatever went wrong, do not leave a stopped server without trying and saying so.
+                running = unit_state(UNIT) == 'active' or try_start(c)
+                again = 'The server is running.' if running else 'The server is stopped. Run status.'
+                finish_update(f'The automatic update stopped with an error: {error} {again}', 'update-failed',
+                              window=window)
+    except BlockingIOError:
+        record_update('Postponed: another management operation is running.')
+
+
+def show_update_settings():
+    plan = update_settings()
+    if plan and plan['enabled']:
+        print(f'Automatic updates: on, from {plan["time"]} for {plan["hours"]} hours ({plan["zone"]}). '
+              + ('With players connected, it waits.' if plan['players'] == 'wait'
+                 else f'With players connected, they are warned {plan["warn"]} minutes ahead.'))
+    else:
+        print('Automatic updates: off.')
+    state = read_record('auto-update-state.json')
+    if state.get('result'):
+        print(f'Last: {printable(state.get("when", ""))} {printable(state["result"])}')
+
+
+def number_answer(prompt, default, low, high):
+    value = ask(f'{prompt} [{default}] ') or str(default)
+    require(re.fullmatch('[0-9]{1,2}', value) and low <= int(value) <= high,
+            f'Type a number from {low} to {high}. Nothing was changed.')
+    return int(value)
+
+
+def enable_updates():
+    c = read_settings(SETTINGS)
+    old = update_settings() or dict(time='05:00', hours=2, zone='UTC', warn=10, players='wait')
+    print('Inside the time window the server is checked every 10 minutes. It is updated only while running, when a '
+          'newer build (and a newer framework release, if a framework is installed) exists.')
+    print('It saves and quits, makes a checked backup, updates, starts and verifies. A failed start goes back to '
+          'the earlier version. A monthly Rust update can start a new world.')
+    print(f'Each update keeps the earlier installation. Remove old ones with {command()} cleanup when disk runs low.')
+    start = ask(f'Start of the window, HH:MM in 24 hour time [{old["time"]}] ') or old['time']
+    require(re.fullmatch(r'([01][0-9]|2[0-3]):[0-5][0-9]', start), 'Type a time such as 05:00. Nothing was changed.')
+    hours = number_answer('Length of the window in hours', old['hours'], 1, 23)
+    zone = ask(f'Time zone, such as Europe/London [{old["zone"]}] ') or old['zone']
+    require(zone in available_timezones(), 'Unknown time zone. Nothing was changed.')
+    print('With players connected: wait (announce, and update only once they have left) or warn (announce a '
+          'countdown, then update anyway).')
+    players = ask(f'wait or warn [{old["players"]}] ') or old['players']
+    require(players in ('wait', 'warn'), 'Type wait or warn. Nothing was changed.')
+    warn = number_answer('Minutes of warning', old['warn'], 1, 30) if players == 'warn' else old['warn']
+    with exclusive(NAME):
+        confirm(f'AUTOMATIC UPDATES {c["identity"]}')
+        run('systemctl', 'enable', '--now', UPDATE_UNIT + '.timer')
+        write_record_file('auto-update.json', dict(enabled=True, time=start, hours=hours, zone=zone,
+                                                   players=players, warn=warn))
+        write_record_file('auto-update-state.json', {})
+    show_update_settings()
+
+
+def disable_updates():
+    run('systemctl', 'disable', '--now', UPDATE_UNIT + '.timer')
+    plan = update_settings()
+    if plan:
+        write_record_file('auto-update.json', dict(plan, enabled=False))
+    print('Automatic updates are off.')
+
+
+def auto_update_command(args):
+    require(len(args) <= 1 and (not args or args[0] in ('on', 'off', 'status', 'run')),
+            'Usage: auto-update [on|off|status]')
+    action = args[0] if args else ''
+    if not action:
+        screen('AUTOMATIC UPDATES')
+        show_update_settings()
+        action = ask('on (set up or change), off, or Enter to leave: ')
+        if not action:
+            return
+    if action == 'on':
+        enable_updates()
+    elif action == 'off':
+        disable_updates()
+    elif action == 'status':
+        show_update_settings()
+    elif action == 'run':
+        auto_update_run()
+
+
 def process_ids(main):
     """The service's main process and its children: the game runs under the supervisor."""
     ids = [main]
@@ -5557,17 +6331,24 @@ def control(action, c):
         if action in ('stop', 'restart'):
             stop_server()
         if action in ('start', 'restart'):
-            require(unit_state(UNIT) != 'active', 'The server is already running. Use status, stop or restart.')
-            conflicts(c)
-            available(c)
-            screen('SERVER START')
-            quip()
-            run('systemctl', 'start', UNIT)
-            try:
-                ready(c)
-            except (Exception, KeyboardInterrupt):
-                print('Startup unconfirmed. Inspect status before retrying. No forced shutdown.')
-                raise
+            start_server(c)
+
+
+def start_server(c, tries=180):
+    require(unit_state(UNIT) != 'active', 'The server is already running. Use status, stop or restart.')
+    conflicts(c)
+    available(c)
+    screen('SERVER START')
+    quip()
+    # The limit of three starts in ten minutes is for crashes. A start asked for through the manager begins it
+    # afresh, so that a few quick stops and starts do not leave the service failed.
+    subprocess.run(['systemctl', 'reset-failed', UNIT], capture_output=True, timeout=30)
+    run('systemctl', 'start', UNIT)
+    try:
+        ready(c, tries)
+    except (Exception, KeyboardInterrupt):
+        print('Startup unconfirmed. Inspect status before retrying. No forced shutdown.')
+        raise
 
 
 def main(*argv):
@@ -5586,6 +6367,9 @@ def main(*argv):
     if action == 'wizard' and len(args) == 1:
         return wizard(Path(args[0]))
     os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL='C')
+    if action in ('stopped', 'alert') and not args:
+        require(os.getuid() == 0, 'This is run by the service.')
+        return stopped_hook() if action == 'stopped' else failure_alert()
     if action == 'instances' and not args:
         return show_instances()
     if action in ('about', 'help', 'handbook') and not args:
@@ -5618,6 +6402,11 @@ def main(*argv):
         require(NAME == 'default' or SETTINGS.parent.is_dir() or HOME.is_dir(),
                 f'No instance named {NAME}. Run sudo rustctl instances.')
         return repair_settings()
+    if action == 'notify':
+        # Before the settings are read: a crash must be reported even when they are damaged.
+        require(os.getuid() == 0, 'Run sudo rustctl notify')
+        require(NAME == 'default' or SETTINGS.parent.is_dir(), f'No instance named {NAME}. Run sudo rustctl instances.')
+        return notify_command(args)
     require(NAME == 'default' or SETTINGS.is_file(), f'No instance named {NAME}. Run sudo rustctl instances.'
             + (f' If its settings file is lost, run {command()} config repair.' if SETTINGS.parent.is_dir() else ''))
     c = load_settings()
@@ -5626,6 +6415,9 @@ def main(*argv):
     if action in MODERATION:
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         return moderate(action, args)
+    if action in ('history', 'auto-update'):
+        require(os.getuid() == 0, 'Run sudo rustctl ' + action)
+        return (history_command if action == 'history' else auto_update_command)(args)
     if action in ('plugins', 'map', 'config', 'presets'):
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         handlers = dict(plugins=plugins_command, map=map_command, config=config_command, presets=presets_command)
@@ -5651,7 +6443,9 @@ def main(*argv):
     if not args and action in ('wipe', 'restore'):
         require(os.getuid() == 0, 'Run with sudo.')
         print('Instance', NAME, '|', c['hostname'], c['identity'], HOME, '|', unit_state(UNIT))
-        if action == 'restore':
+        if action == 'restore' and os.path.lexists(HOME / RESTORE_JOURNAL):
+            args = ('undo',)
+        elif action == 'restore':
             run('/usr/local/bin/rustctl', *prefix(), 'snapshots')
             args = (input('Snapshot ID: ').strip(),)
         else:
@@ -5672,6 +6466,8 @@ def main(*argv):
                 f'Make sure nothing is left running (pgrep -u {ACCOUNT} RustDedicated shows nothing), '
                 f'then run: sudo systemctl reset-failed {UNIT}')
         require(state == 'inactive', 'Stop the service cleanly first.')
+        if action == 'scheduled' and not args and webhook():
+            return scheduled_backup(c)
     if exporting or importing:
         return transfer_action(c, action, args)
     if action == 'wipe' and len(args) == 1 and os.getuid() == 0:
@@ -5705,7 +6501,7 @@ def offline(c, action, args, approved=False, incoming=None):
             download(c)
         elif action in ('update', 'rollback') and not args:
             screen(action.upper(), danger=action == 'rollback', art=WORKBENCH)
-            update(c, rollback=action == 'rollback')
+            update(c, rollback=action == 'rollback', approved=approved)
         elif action == 'framework' and len(args) <= 1:
             screen('PLUGIN FRAMEWORK', art=WORKBENCH)
             choice = args[0].lower() if args else choose_framework()
@@ -5719,6 +6515,13 @@ def offline(c, action, args, approved=False, incoming=None):
         elif action == 'verify' and len(args) == 1:
             verify(identity, args[0])
             print('Snapshot verified.')
+        elif action == 'restore' and args == ('undo',):
+            require(os.path.lexists(HOME / RESTORE_JOURNAL), 'There is no unfinished restore.')
+            print('A restore was cut off, so this server may be half restored. This puts back the files from '
+                  'before it. Afterwards you can restore the backup again.')
+            confirm(f'UNDO RESTORE {identity}')
+            undo_restore()
+            print('The files from before the restore are back.')
         elif action == 'restore' and len(args) == 1:
             screen('RESTORE A BACKUP', danger=True, art=SUPPLY_CACHE)
             say('DANGER', 'The world, player data, admin list and server.cfg in this save folder are replaced '
@@ -5747,7 +6550,9 @@ def offline(c, action, args, approved=False, incoming=None):
                      'framework [oxide|carbon|vanilla]|plugins [disable NAME|enable NAME|migrate]|'
                      'config [show|set|reset|history|restore|repair|save|load|saved|delete]|presets [NAME]|'
                      'map [LINK|procedural|list|save|use|random|rotation|forget]|'
-                     'uninstall|players|say TEXT|kick ID|ban ID|unban ID|console COMMAND|appearance|about|help|handbook')
+                     'uninstall|players|say TEXT|kick ID|ban ID|unban ID|console COMMAND|appearance|about|help|handbook|'
+                     'history [on|off|health on|health off]|auto-update [on|off|status]|notify [set|test|off]|'
+                     'restore undo')
 
 
 if __name__ == '__main__':

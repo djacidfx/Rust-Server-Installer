@@ -4,6 +4,7 @@ import contextlib
 import datetime
 import fcntl
 import hashlib
+import http.client
 import io
 import itertools
 import json
@@ -18,6 +19,7 @@ import tempfile
 import threading
 from types import SimpleNamespace
 import unittest
+import urllib.error
 import zipfile
 from unittest.mock import patch
 
@@ -3629,6 +3631,23 @@ flock() { :; }
         self.assertFalse((unit.parent / 'rust-dedicated@.service').exists())
         self.assertEqual((kept / 'settings.json').read_text(), '{"saved": true}')
 
+    def test_upgrade_adds_the_new_service_files_without_turning_anything_on(self):
+        (self.base / 'opt/rustserver/configured').touch()
+        (self.base / 'package/ubuntu/rustctl.py').write_text('pass\n')
+        units = self.base / 'etc/systemd/system'
+        code, out, calls = self.upgrade('UPGRADE\n')
+        self.assertEqual(code, 0, out)
+        for name in r.FIRST_UNITS[1:]:
+            self.assertEqual((units / name).read_text(), (ROOT / 'ubuntu' / name).read_text(), name)
+        self.assertFalse((units / 'rust-history@.service').exists())
+        self.assertNotIn('enable', calls)
+        # With a second server, the templates it needs are added too.
+        shutil.copy(ROOT / 'ubuntu/rust-dedicated@.service', units)
+        code, out, _ = self.upgrade('UPGRADE\n')
+        self.assertEqual(code, 0, out)
+        for name in r.TEMPLATES:
+            self.assertTrue((units / name).is_file(), name)
+
     def test_upgrade_refuses_while_a_server_runs(self):
         (self.base / 'opt/rustserver/configured').touch()
         script = self.base / 'package/ubuntu-install.sh'
@@ -3703,3 +3722,501 @@ flock() { :; }
         code, out, calls = self.install('FINISH\n')
         self.assertEqual((code, calls), (1, ''), out)
         self.assertIn('Preserving changed', out)
+
+
+class Care(ServerTree):
+    """History, health, notifications and automatic updates against faked services and a faked game."""
+
+    URL = 'https://hooks.example.test/api/webhooks/1/SECRET-TOKEN'
+
+    def setUp(self):
+        super().setUp()
+        self.game = {'Players': 0, 'Queued': 0, 'Joining': 0, 'Framerate': 60}
+        self.said, self.sent = [], []
+        self.run_id = 'a' * 32
+        for patcher in (patch.object(r, 'console_json', self.fake_console_json),
+                        patch.object(r, 'console_send', lambda line, timeout=10: self.said.append(line) or ''),
+                        patch.object(r, 'invocation', lambda: self.run_id),
+                        patch.object(r.time, 'sleep')):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def root(self, *args):
+        with patch.object(os, 'getuid', return_value=0):
+            r.main(*args)
+
+    def fake_console_json(self, wanted, timeout=8):
+        if self.game is None:
+            raise ValueError('The game did not answer.')
+        return dict(self.game)
+
+    def listen(self):
+        r.write_record_file('notify.json', dict(url=self.URL))
+        patcher = patch.object(r, 'notify', lambda event: self.sent.append(event) or True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def text(self):
+        return self.output.getvalue()
+
+    # History and health.
+    def test_history_stores_only_counts_and_never_invents_them(self):
+        r.sample()  # Stopped.
+        self.assertEqual(r.samples(), [])
+        self.active.add(r.UNIT)
+        self.game = {'Players': 4, 'Framerate': 55, 'DisplayName': 'Private Person', 'SteamID': '76561198000000009'}
+        r.sample()
+        self.assertEqual([row[1:] for row in r.samples()], [(4, 55)])
+        stored = (r.SETTINGS.parent / 'activity.csv').read_text()
+        self.assertNotIn('Private', stored)
+        self.assertNotIn('76561198', stored)
+        for bad in (None, {'Players': '4', 'Framerate': 55}, {'Players': -1, 'Framerate': 55}, {}):
+            self.game = bad
+            r.sample()
+        self.assertEqual(len(r.samples()), 1)
+
+    def test_history_is_bounded_and_old_samples_leave(self):
+        now = 10_000_000
+        r.write_file(r.SETTINGS.parent / 'activity.csv',
+                     f'{now - r.SAMPLE_KEEP - 1},1,1\n{now - 60},2,2\nnot a sample\n'.encode(), 0o600)
+        r.add_sample(3, 3, now)
+        self.assertEqual(r.samples(), [(now - 60, 2, 2), (now, 3, 3)])
+        with patch.object(r, 'SAMPLE_LIMIT', 2):
+            r.add_sample(4, 4, now + 1)
+        self.assertEqual([row[1] for row in r.samples()], [3, 4])
+
+    def test_history_view_shows_daily_figures_a_chart_and_the_stopped_server(self):
+        now = r.time.time()
+        r.add_sample(2, 40, int(now) - 3600)
+        r.add_sample(6, 60, int(now))
+        with self.answer(''):
+            r.history_command(())
+        self.assertIn('Now: the server is not running.', self.text())
+        self.assertIn('Peak players', self.text())
+        self.assertIn('no data', self.text())
+        self.assertIn('#', self.text())
+
+    def test_history_is_switched_from_the_command_and_health_is_opt_in(self):
+        self.root('history', 'on')
+        self.assertIn(r.HISTORY_UNIT + '.timer', self.enabled)
+        self.assertFalse(r.health_restart_on())
+        with self.answer('y'):
+            self.root('history', 'health', 'on')
+        self.assertTrue(r.health_restart_on())
+        self.root('history', 'off')
+        self.assertNotIn(r.HISTORY_UNIT + '.timer', self.enabled)
+        self.assertFalse(r.health_restart_on())
+
+    def misses(self, count):
+        self.game = None
+        for _ in range(count):
+            r.sample()
+
+    def killed(self):
+        return [call for call in self.calls if call[:2] == ('systemctl', 'kill')]
+
+    def test_a_server_that_stops_answering_is_reported_once_and_restarted_only_if_chosen(self):
+        self.listen()
+        self.active.add(r.UNIT)
+        r.sample()
+        self.misses(r.HUNG_AFTER - 1)
+        self.assertEqual(self.sent, [])
+        self.misses(3)
+        self.assertEqual((self.sent, self.killed()), (['hung'], []))
+        r.write_file(r.SETTINGS.parent / 'health-restart', b'', 0o600)
+        self.misses(1)
+        self.assertEqual(self.killed(), [('systemctl', 'kill', '--signal=SIGKILL', r.UNIT)])
+        # The crash limit still applies: nothing clears the count of starts.
+        self.assertFalse([call for call in self.calls if 'reset-failed' in call])
+
+    def test_a_server_still_loading_or_under_maintenance_is_not_called_hung(self):
+        self.listen()
+        self.active.add(r.UNIT)
+        r.write_file(r.SETTINGS.parent / 'health-restart', b'', 0o600)
+        self.misses(10)
+        self.game = {'Players': 0, 'Framerate': 60}
+        r.sample()
+        self.run_id = 'b' * 32  # Restarted: it has to answer again first.
+        self.misses(10)
+        self.run_id = 'a' * 32
+        self.game = {'Players': 0, 'Framerate': 60}
+        r.sample()
+        with patch.object(r, 'lock_held', return_value=True):
+            self.misses(10)
+        self.assertEqual((self.sent, self.killed()), ([], []))
+
+    # Notifications.
+    def test_the_webhook_is_typed_hidden_kept_private_and_never_shown(self):
+        with patch.object(r, 'getpass', return_value=self.URL):
+            self.root('notify', 'set')
+        path = r.SETTINGS.parent / 'notify.json'
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(r.webhook(), self.URL)
+        with self.answer(''):
+            self.root('notify')
+        r.support_report(str(self.usb))
+        shown = self.text() + self.only(self.usb, '*.txt').read_text()
+        self.assertNotIn('SECRET-TOKEN', shown)
+        self.assertNotIn('hooks.example', shown)
+        self.assertIn('Notifications: on', shown)
+        self.assertNotIn('SECRET-TOKEN', str(self.calls))
+        self.root('notify', 'off')
+        self.assertFalse(path.exists())
+
+    def test_only_https_addresses_are_accepted(self):
+        for url in ('http://example.test/x', 'https://user:pw@example.test/x', 'https://', 'https://a b', 'file:///etc'):
+            with patch.object(r, 'getpass', return_value=url), self.assertRaises(ValueError):
+                self.root('notify', 'set')
+        self.assertIsNone(r.webhook())
+
+    def test_a_message_is_discord_json_and_a_failure_never_raises_or_leaks(self):
+        r.write_record_file('notify.json', dict(url=self.URL))
+        requests = []
+
+        def opened(request, timeout):
+            requests.append(request)
+            return contextlib.nullcontext()
+
+        with patch.object(r.urllib.request.OpenerDirector, 'open', side_effect=opened):
+            self.assertTrue(r.notify('crash'))
+        body = json.loads(requests[0].data)
+        self.assertIn('stopped unexpectedly', body['content'])
+        self.assertEqual(body['allowed_mentions'], {'parse': []})
+        self.assertIsNone(r.NoRedirect().redirect_request(None, None, 302, '', {}, 'http://elsewhere.test/'))
+        for error in (OSError(f'cannot reach {self.URL}'), ValueError(self.URL), http.client.InvalidURL(self.URL),
+                      urllib.error.HTTPError(self.URL, 404, self.URL, {}, None)):
+            with patch.object(r.urllib.request.OpenerDirector, 'open', side_effect=error):
+                self.assertFalse(r.notify('crash'))
+        self.assertNotIn('SECRET-TOKEN', self.text())
+        self.assertIn('answered 404', self.text())
+
+    def test_the_stop_hook_reports_only_crashes_and_failed_backups_and_never_waits(self):
+        self.listen()
+
+        def stopped(result, status=''):
+            self.calls.clear()
+            with patch.dict(os.environ, SERVICE_RESULT=result, EXIT_STATUS=status):
+                self.root('stopped')
+            return [call for call in self.calls if call[0] == 'systemd-run']
+
+        self.assertEqual(stopped('success', '0'), [])
+        self.assertEqual(stopped('exit-code', '75'), [])
+        sent = stopped('exit-code', '134')
+        self.assertEqual(sent[0][1:4], ('--no-block', '--collect', '--quiet'))
+        self.assertEqual(sent[0][-3:], ('notify', 'send', 'crash'))
+        self.assertNotIn('SECRET', str(sent))
+        (r.HOME / 'backup-failed').touch()
+        self.assertEqual(stopped('exit-code', '1')[0][-1], 'backup-failed')
+        self.assertFalse((r.HOME / 'backup-failed').exists())
+
+    def test_a_failed_backup_before_start_leaves_the_mark(self):
+        (r.SETTINGS.parent / 'backup-before-start').touch()
+        with patch.object(r, 'backup', side_effect=OSError('disk full')), patch.object(r, 'conflicts'), \
+                self.assertRaises(OSError):
+            r.serve(self.configs['default'], None)
+        self.assertTrue((r.HOME / 'backup-failed').exists())
+
+    def test_the_restart_limit_is_reported_only_when_reached(self):
+        self.listen()
+        for result, expected in (('exit-code', []), ('start-limit-hit', ['restart-limit'])):
+            with patch.object(r, 'properties', return_value={'Result': result}):
+                self.root('alert')
+            self.assertEqual(self.sent, expected)
+
+    def test_a_failed_daily_backup_is_reported_and_stays_a_failure(self):
+        self.listen()
+        for status, expected in ((0, []), (1, ['backup-failed'])):
+            with patch.object(r, 'child_status', return_value=status):
+                if status:
+                    with self.assertRaises(SystemExit):
+                        r.scheduled_backup(self.configs['default'])
+                else:
+                    r.scheduled_backup(self.configs['default'])
+            self.assertEqual(self.sent, expected)
+
+    # Starting and whole-server management.
+    def test_an_administrators_start_does_not_count_against_the_crash_limit(self):
+        order = []
+        with patch.object(r.subprocess, 'run', side_effect=lambda args, **kw: order.append(tuple(args))), \
+                patch.object(r, 'run', side_effect=lambda *args, **kw: order.append(args)), patch.object(r, 'ready'):
+            r.control('start', self.configs['default'])
+        self.assertEqual(order, [('systemctl', 'reset-failed', r.UNIT), ('systemctl', 'start', r.UNIT)])
+
+    def test_rename_moves_timers_and_settings_and_uninstall_removes_them_and_the_secret(self):
+        r.select('second')
+        r.write_record_file('notify.json', dict(url=self.URL))
+        r.write_record_file('auto-update.json', dict(enabled=True))
+        for unit in (r.HISTORY_UNIT + '.timer', r.UPDATE_UNIT + '.timer'):
+            self.enabled.add(unit)
+        with self.answer('RENAME second TO pvp'):
+            r.rename('pvp')
+        self.assertEqual({u for u in self.enabled if 'second' in u}, set())
+        self.assertLessEqual({'rust-history@pvp.timer', 'rust-auto-update@pvp.timer'}, self.enabled)
+        r.select('pvp')
+        self.assertEqual(r.webhook(), self.URL)
+        with self.answer('UNINSTALL pvp', ''):
+            r.uninstall()
+        self.assertEqual({u for u in self.enabled if 'pvp' in u}, set())
+        self.assertEqual([p for p in r.KEPT.rglob('notify.json')], [])
+
+    # Automatic updates.
+    def schedule(self, players='wait', **changes):
+        self.active.add(r.UNIT)
+        r.write_record_file('auto-update.json', dict(dict(enabled=True, time='00:00', hours=23, zone='UTC',
+                                                          players=players, warn=10), **changes))
+
+    def updater(self, newer=('2', 'build 2'), starts=(True,), status=0):
+        """Run one check with the Steam query, stop, update and start faked. Returns what happened."""
+        did, starts = [], list(starts)
+
+        def stop():
+            did.append('stop')
+            self.active.discard(r.UNIT)
+
+        def offline(work):
+            did.append(('child', len([x for x in did if isinstance(x, tuple)])))
+            return status
+
+        def start(c):
+            good = starts.pop(0)
+            did.append('start' if good else 'start failed')
+            if good:
+                self.active.add(r.UNIT)
+            return good
+
+        inside = datetime.datetime(2030, 1, 1, 12, tzinfo=datetime.timezone.utc)
+        with patch.object(r, 'update_window', return_value=r.update_window(r.update_settings(), inside)), \
+                patch.object(r, 'newer_version', return_value=newer), patch.object(r, 'update_preflight'), \
+                patch.object(r, 'stop_server', stop), patch.object(r, 'child_status', offline), \
+                patch.object(r, 'try_start', start), \
+                patch.object(r, 'stop_unconfirmed_start', lambda: did.append('unconfirmed stopped')):
+            r.auto_update_run()
+        return did
+
+    def result(self):
+        return r.read_record('auto-update-state.json').get('result', '')
+
+    def test_the_window_opens_on_its_day_and_runs_over_midnight(self):
+        plan = dict(time='23:00', hours=2)
+        at = lambda day, hour: datetime.datetime(2030, 1, day, hour, 30, tzinfo=datetime.timezone.utc)
+        self.assertEqual(r.update_window(plan, at(2, 23)), '2030-01-02')
+        self.assertEqual(r.update_window(plan, at(3, 0)), '2030-01-02')
+        self.assertIsNone(r.update_window(plan, at(3, 1)))
+        self.assertIsNone(r.update_window(plan, at(3, 22)))
+
+    def test_nothing_happens_when_off_stopped_or_already_current(self):
+        with patch.object(r, 'newer_version', side_effect=AssertionError):
+            r.auto_update_run()
+            self.schedule()
+            self.active.clear()
+            r.auto_update_run()
+        self.assertIn('not running', self.result())
+        self.active.add(r.UNIT)
+        self.assertEqual(self.updater(newer=(None, 'No newer server build.')), [])
+
+    def test_an_update_saves_updates_starts_and_reports_once_per_window(self):
+        self.listen()
+        self.schedule()
+        self.assertEqual(self.updater(), ['stop', ('child', 0), 'start'])
+        self.assertEqual(self.sent, ['update-done'])
+        self.assertEqual(self.updater(), [])
+
+    def test_by_default_players_are_told_once_and_waited_for(self):
+        self.schedule()
+        self.game['Players'] = 2
+        self.assertEqual(self.updater(), [])
+        self.assertEqual(self.updater(), [])
+        self.assertEqual(len(self.said), 1)
+        self.game['Players'] = 0
+        self.assertEqual(self.updater()[0], 'stop')
+
+    def test_an_unknown_player_count_is_never_treated_as_empty(self):
+        self.schedule('warn')
+        self.game = None
+        self.assertEqual(self.updater(), [])
+
+    def test_warn_counts_down_and_then_updates(self):
+        self.schedule('warn')
+        self.game['Players'] = 2
+        self.assertEqual(self.updater()[0], 'stop')
+        self.assertEqual([line.split(' in ')[1] for line in self.said],
+                         ['10 minutes."', '5 minutes."', '1 minute."'])
+        self.assertEqual(sum(call.args[0] for call in r.time.sleep.call_args_list), 600)
+
+    def test_it_never_runs_beside_other_maintenance(self):
+        self.schedule()
+        with open(r.LOCK, 'a') as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self.assertEqual(self.updater(), [])
+        self.assertIn('another management operation', self.result())
+        self.assertEqual(self.updater()[0], 'stop')
+
+    def test_a_wipe_due_soon_or_right_now_comes_first(self):
+        now = datetime.datetime.now(datetime.timezone.utc)
+        for delta, close in ((datetime.timedelta(minutes=30), True), (datetime.timedelta(0), True),
+                             (datetime.timedelta(hours=6), False)):
+            at = now + delta
+            r.save_plan(dict(days=1, first=at.date().isoformat(), time=f'{at:%H:%M}', zone='UTC', scope='map',
+                             restart=True, enabled=True, last='', server=r.plan_world(self.configs['default'])))
+            self.assertEqual(r.wipe_is_close(self.configs['default']), close, delta)
+
+    def test_a_failed_download_restarts_the_old_version_and_is_tried_again_later(self):
+        self.listen()
+        self.schedule()
+        self.assertEqual(self.updater(status=1), ['stop', ('child', 0), 'start'])
+        self.assertEqual(self.sent, ['update-failed'])
+        self.assertIsNone(r.read_record('auto-update-state.json').get('failed'))
+        self.assertIn(r.UNIT, self.active)
+
+    def test_a_new_version_that_does_not_start_is_rolled_back_and_not_retried(self):
+        self.listen()
+        self.schedule()
+        self.game['Players'] = 0
+        did = self.updater(starts=(False, True))
+        self.assertEqual(did, ['stop', ('child', 0), 'start failed', 'unconfirmed stopped', ('child', 1), 'start'])
+        self.assertEqual(self.sent, ['update-failed'])
+        state = r.read_record('auto-update-state.json')
+        self.assertEqual(state['failed'], '2')
+        r.write_record_file('auto-update-state.json', dict(state, window=None))
+        self.assertEqual(self.updater(), [])
+        self.assertIn('Not retried', self.result())
+
+    def test_an_interrupted_update_is_reported(self):
+        self.listen()
+        self.schedule()
+        r.write_record_file('auto-update-state.json', dict(running=True))
+        r.auto_update_run()
+        self.assertEqual(self.sent, ['update-failed'])
+        self.assertFalse(r.read_record('auto-update-state.json')['running'])
+
+    def test_a_framework_waits_for_a_release_newer_than_the_build(self):
+        r.write_record(r.GAME, dict(name='oxide', sha256='a' * 64))
+        release = dict(sha256='b' * 64, version='2.0', published='2030-01-02T00:00:00Z')
+        published = datetime.datetime(2030, 1, 3, tzinfo=datetime.timezone.utc).timestamp()
+
+        def newer(built, **changes):
+            answers = iter([['2', built], dict(release, **changes)])
+            with patch.object(r, 'installed_build', return_value='1'), \
+                    patch.object(r, 'as_account', lambda work: next(answers)):
+                return r.newer_version(self.configs['default'])[0]
+
+        self.assertIsNone(newer(published))
+        self.assertIsNone(newer(0, sha256='a' * 64))
+        self.assertEqual(newer(published - 3 * 86400), '2:' + 'b' * 64)
+
+    def test_setting_up_updates_asks_and_enables_only_after_the_phrase(self):
+        with self.answer('05:00', '2', 'UTC', 'wait', 'no'), self.assertRaises(ValueError):
+            self.root('auto-update', 'on')
+        self.assertNotIn(r.UPDATE_UNIT + '.timer', self.enabled)
+        with self.answer('', '', '', '', 'AUTOMATIC UPDATES rustserver'):
+            self.root('auto-update', 'on')
+        self.assertIn(r.UPDATE_UNIT + '.timer', self.enabled)
+        self.assertEqual(r.update_settings()['players'], 'wait')
+        self.root('auto-update', 'off')
+        self.assertFalse(r.update_settings()['enabled'])
+
+    # Rotation checks the next link before anything is removed.
+    def test_a_dead_or_changed_next_map_is_refused_before_the_wipe(self):
+        url = 'https://maps.example.test/next.map'
+        with patch.object(r, 'as_account', return_value='c' * 64):
+            r.save_map('next', (url,))
+        self.assertEqual(r.read_maps()['maps']['next'], dict(mapurl=url, sha256='c' * 64))
+        c = self.configs['default']
+        updated = r.with_map(c, r.read_maps()['maps']['next'])
+        self.assertNotIn('sha256', updated)
+        for found in (dict(side_effect=ValueError('dead')), dict(return_value='d' * 64)):
+            with patch.object(r, 'as_account', **found) as account, self.assertRaisesRegex(ValueError, 'Nothing was wiped'):
+                r.wipe_and_rotate(c, 'map', ('next', updated))
+            self.assertEqual(account.call_count, 1)  # The wipe itself never ran.
+        with patch.object(r, 'as_account', return_value='c' * 64):
+            r.check_next_map(c, ('next', updated))
+
+    def test_a_scheduled_wipe_checks_the_next_map_before_stopping_the_server(self):
+        self.active.add(r.UNIT)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        c = self.configs['default']
+        r.save_plan(dict(days=1, first=now.date().isoformat(), time=f'{now:%H:%M}', zone='UTC', scope='map',
+                         restart=True, enabled=True, last='', server=r.plan_world(c)))
+        step = ('next', dict(c, mapurl='https://maps.example.test/next.map'))
+        with patch.object(r, 'clock', return_value=now), patch.object(r, 'rotation_step', return_value=step), \
+                patch.object(r, 'check_next_map', side_effect=ValueError('Nothing was wiped')), \
+                patch.object(r, 'control') as control, patch.object(r, 'child_status') as child, \
+                self.assertRaisesRegex(ValueError, 'Nothing was wiped'):
+            r.run_due(c)
+        control.assert_not_called()
+        child.assert_not_called()
+
+    def test_root_learns_how_the_child_ended(self):
+        def fail(error):
+            raise error
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            for work, status in ((lambda: None, 0), (lambda: fail(r.BackupFailed('full')), r.BACKUP_STATUS),
+                                 (lambda: fail(SystemExit(75)), 75), (lambda: fail(OSError('no')), 1)):
+                self.assertEqual(r.child_status(work), status)
+
+    def test_an_unexpected_error_during_an_update_does_not_leave_the_server_stopped(self):
+        self.listen()
+        self.schedule()
+        inside = datetime.datetime(2030, 1, 1, 12, tzinfo=datetime.timezone.utc)
+
+        def broken(c, window, key, description):
+            self.active.discard(r.UNIT)
+            raise KeyError('surprise')
+
+        def start(c):
+            self.active.add(r.UNIT)
+            return True
+
+        with patch.object(r, 'update_window', return_value=r.update_window(r.update_settings(), inside)), \
+                patch.object(r, 'newer_version', return_value=('2', 'build 2')), \
+                patch.object(r, 'update_preflight'), patch.object(r, 'apply_update', broken), \
+                patch.object(r, 'try_start', start):
+            r.auto_update_run()
+        self.assertIn(r.UNIT, self.active)
+        self.assertEqual(self.sent, ['update-failed'])
+
+    # A restore cut off part way.
+    def half_restore(self, moves_done):
+        """Start a restore that dies after `moves_done` plugin moves, as a power cut would."""
+        plugins = r.GAME / 'oxide/plugins'
+        plugins.mkdir(parents=True)
+        (plugins / 'Old.cs').write_text('old')
+        r.write_record(r.GAME, dict(name='oxide'))
+        identity = 'rustserver'
+        name = r.backup(identity)
+        (plugins / 'Old.cs').write_text('newer')
+        (r.GAME / 'server' / identity / 'world.sav').write_text('newer world')
+
+        class PowerCut(BaseException):
+            pass
+
+        def die(moves):
+            for source, destination in moves[:moves_done]:
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                source.rename(destination)
+            raise PowerCut
+
+        with patch.object(r, 'move_all', die), patch.object(r, 'undo_restore', side_effect=PowerCut), \
+                self.answer('y', 'RESTORE ' + identity), self.assertRaises(PowerCut):
+            r.restore(identity, name)
+        return plugins
+
+    def test_an_interrupted_restore_is_noticed_blocks_changes_and_is_undone(self):
+        for moves_done in (0, 1, 2):
+            with self.subTest(moves_done=moves_done):
+                plugins = self.half_restore(moves_done)
+                self.assertTrue((r.HOME / r.RESTORE_JOURNAL).is_file())
+                for action in ('start', 'backup', 'update', 'wipe', 'rename'):
+                    with self.assertRaisesRegex(ValueError, 'restore undo'):
+                        r.refuse_unfinished(action)
+                r.refuse_unfinished('status')
+                r.refuse_unfinished('restore')
+                with self.assertRaisesRegex(ValueError, 'restore undo'):
+                    r.restore('rustserver', 'x')
+                self.assertIn(('FAIL', 'Restore'), [row[:2] for row in r.checks()])
+                r.undo_restore()
+                self.assertEqual((plugins / 'Old.cs').read_text(), 'newer')
+                self.assertEqual((r.GAME / 'server/rustserver/world.sav').read_text(), 'newer world')
+                self.assertFalse((r.HOME / r.RESTORE_JOURNAL).exists())
+                r.shutil.rmtree(r.GAME / 'oxide')

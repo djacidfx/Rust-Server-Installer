@@ -29,7 +29,10 @@ PLATFORMS = {
                *(f'ubuntu/{unit}' for unit in (
                    'rust-dedicated.service', 'rust-dedicated@.service', 'rust-offline-backup.service',
                    'rust-offline-backup.timer', 'rust-offline-backup@.service', 'rust-offline-backup@.timer',
-                   'rust-wipe.service', 'rust-wipe.timer', 'rust-wipe@.service', 'rust-wipe@.timer'))],
+                   'rust-wipe.service', 'rust-wipe.timer', 'rust-wipe@.service', 'rust-wipe@.timer',
+                   'rust-history.service', 'rust-history.timer', 'rust-history@.service', 'rust-history@.timer',
+                   'rust-auto-update.service', 'rust-auto-update.timer', 'rust-auto-update@.service',
+                   'rust-auto-update@.timer', 'rust-alert.service', 'rust-alert@.service'))],
 }
 
 
