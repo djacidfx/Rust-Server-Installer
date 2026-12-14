@@ -1,11 +1,11 @@
 # Rust Server Installer
 
-**[Open the offline Administrator Handbook](Rust_Server_Administrator_Handbook.html)** · [Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki) · Save the HTML file and open it in a browser.
+**[Product page](https://wildcatstudio.us/rust-server-installer/)** · **[Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/)** · **[Download 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1)** · **[Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki)**
 
-**[WildCat Studio](https://wildcatstudio.us/)** · [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [Support WildCat Studio](https://wildcatstudio.us/support/)
+[Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
 > [!IMPORTANT]
-> **Version 2.0.0-rc.1 is a release candidate.** It has been tested with real servers on one Windows 11 and one Ubuntu 24.04 virtual machine, but no player has joined yet. Read [platforms and known limitations](docs/PLATFORMS.md) and keep verified backups.
+> **Version 2.0.0-rc.1 is a release candidate.** It has been tested with real servers on one Windows 11 and one Ubuntu 24.04 virtual machine, but no player has joined yet. Read the [known issues](#known-issues-in-200-rc1) and [platforms and limitations](docs/PLATFORMS.md), and keep verified backups.
 
 [![License GPL v3](https://img.shields.io/badge/license-GPL_v3-blue)](LICENSE)
 [![Release candidate](https://img.shields.io/badge/status-release_candidate-orange)](RELEASE_NOTES.md)
@@ -13,18 +13,22 @@
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04_LTS-E95420)](ubuntu/README.md)
 [![Issues](https://img.shields.io/github/issues/djacidfx/Rust-Server-Installer)](https://github.com/djacidfx/Rust-Server-Installer/issues)
 
-## 📚 Administrator Wiki
-
-**New to hosting a Rust server?** Start with the [complete Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki) for guided Windows and Ubuntu documentation, server configuration, networking, administrator permissions, backups, wipes, maintenance, and troubleshooting. The Wiki includes a navigation sidebar and footer, with clear labels for functionality that is still under active development.
-
-> **A quick warning from your future self:** Read the [backup and recovery guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Backups-and-Recovery) before touching the [wipe guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Wipes-and-Scheduling). Your players will appreciate not losing three weeks of progress because someone clicked the exciting button.
-
-
 **A guided dedicated-server setup utility for Rust, maintained by WildCat Studio.**
 
 Set up a dedicated server for the multiplayer survival game Rust. The guided installer downloads the server through SteamCMD, helps you choose a world and gives you a menu for day-to-day administration.
 
 **Free to use.** Download the Windows or Ubuntu archive from the [2.0.0-rc.1 pre-release](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1). GitHub still labels the older 2023 batch installer "Latest"; it is a different program. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
+
+## Screenshots
+
+Real screens from version 2.0.0-rc.1 running real Rust servers in test virtual machines. The online handbook shows [the whole walkthrough](https://wildcatstudio.us/rust-server-installer/handbook/).
+
+| Windows 11 | Ubuntu 24.04 LTS |
+|---|---|
+| ![Windows server manager with a dashboard reading Ready and a numbered menu](img/windows-dashboard-menu.webp) | ![Ubuntu server manager with a dashboard reading Ready and a numbered menu](img/ubuntu-dashboard-menu.webp) |
+| Manager dashboard and menu | Manager dashboard and menu |
+| ![Windows review screen listing the server settings before anything is downloaded](img/windows-install-review.webp) | ![Ubuntu review screen for adding a second server, asking to type INSTALL](img/ubuntu-install-review.webp) |
+| Review before anything is installed | Review before adding a second server |
 
 ## At a glance
 
@@ -32,7 +36,7 @@ Set up a dedicated server for the multiplayer survival game Rust. The guided ins
 |---|---|
 | Product | Setup and management for **Rust Dedicated Server**, Steam app **258550** |
 | Platforms | Windows 11 x64 and Ubuntu 24.04 LTS x86-64. See [what is tested](docs/PLATFORMS.md) |
-| Server types | Vanilla on both. Oxide/uMod, Carbon and custom maps on Windows only |
+| Server types | Vanilla on both. 2.0.0-rc.1 automates Oxide/uMod, Carbon and custom maps on Windows only ([about Linux](#modding-on-ubuntu-and-linux)) |
 | Audience | First-time administrators, hobby communities and experienced self-hosters |
 | Cost | Free software under GPLv3. No paid feature unlocks |
 | Risk | Updates, restores and wipes change world data. **Verify a backup first** |
@@ -46,13 +50,39 @@ Download the archive for your platform, check it against `SHA256SUMS`, and extra
 | [Ubuntu](ubuntu/README.md) | 24.04 LTS x86-64, Python 3, sudo, systemd | Open Terminal here and run `sudo bash ubuntu-install.sh` | `sudo rustctl` |
 | [Windows](windows/README.md) | Windows 11 x64, local NTFS, ordinary account, 64-bit PowerShell | Double-click the included Setup.bat | OpenServerManager.bat in the server folder |
 
-The manager shows a dashboard and a grouped menu. `appearance` chooses enhanced, classic or plain screens. Exactly what has and has not been tested is listed in [platforms and known limitations](docs/PLATFORMS.md).
+The manager shows a dashboard and a grouped menu. `appearance` chooses enhanced, classic or plain screens. Exactly what has and has not been tested is listed in [platforms and known limitations](docs/PLATFORMS.md). The platform guides linked above follow the development version; the guides for the download you are using are [Windows 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md) and [Ubuntu 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md).
 
 Allow at least 20 GiB free before installing and additional space for each retained backup, update and rollback. Start with a small world and light player load. A 14 GiB VM was used for Ubuntu testing. Actual memory needs vary. Both platforms require internet access, Steam terms review and a substantial download. The setup uses anonymous Steam access. Do not enter personal Steam passwords.
+
+> **A quick warning from your future self:** Read the [backup and recovery guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Backups-and-Recovery) before touching the [wipe guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Wipes-and-Scheduling). Your players will appreciate not losing three weeks of progress because someone clicked the exciting button.
 
 New to hosting? Work through the [first-server walkthrough](https://github.com/djacidfx/Rust-Server-Installer/wiki/First-Server-Walkthrough) and the [preparation checklist](https://github.com/djacidfx/Rust-Server-Installer/wiki/Requirements-and-Preparation).
 
 Facepunch [currently lists](https://wiki.facepunch.com/rust/Creating-a-server) 12 GB of free RAM and 15 GB of free disk for a dedicated server, with an SSD strongly preferred. Larger maps, more players and plugins need more.
+
+## Known issues in 2.0.0-rc.1
+
+- **Ubuntu: a reboot, shutdown or `systemctl stop` does not save the world.** You can lose the play since the last automatic save, up to about a minute. Run `sudo rustctl stop` first.
+- **Windows: switching or removing a framework leaves plugins behind.** `framework` does not carry plugins, settings or data to the new installation, and its confirmation does not say so. The old copy stays in `previous` only until a later update or switch sets it aside, and `cleanup` then deletes it. Copy `game\oxide` or `game\carbon` (and `game\HarmonyMods`, if you use it) somewhere safe first. `HarmonyMods` is not carried by `update` either.
+- **Windows: Carbon updates itself.** Carbon's own updater is left switched on, so a server start can replace Carbon's files with downloads that no checksum has checked.
+
+All three are changed in the development version, which is not released.
+
+## Modding on Ubuntu and Linux
+
+Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. What differs is the automation: **2.0.0-rc.1 does not install or manage them on Ubuntu.** That automation exists in the development version and has not been released or qualified. If you add a framework by hand to a server that rc.1 manages, the manager then refuses to update or roll back that server. On a server you manage yourself, follow the framework publisher's Linux instructions.
+
+## Released now, and coming next
+
+**Released in 2.0.0-rc.1:** everything described on this page and in the handbook: guided install, the manager, verified backups and restore, updates and rollback, wipes and schedules, several servers, and on Windows Oxide/uMod, Carbon, custom map links and a network report.
+
+**Built on `main`, not in any download yet, and mostly untested on real servers:**
+
+- Both platforms: uninstall, rename, clone, archive, Server Doctor and a support report.
+- Windows: crash restart with limits, and plugin management with plugin files in backups.
+- Ubuntu: Oxide/uMod, Carbon, custom maps and plugin management; a local server console with player moderation; saving on shutdown; a settings editor with presets and map rotation; a network report.
+
+**Planned, not available:** the Windows settings editor and map rotation (in review), player and performance history, notifications and automatic updates. Progress is tracked in [issue #50](https://github.com/djacidfx/Rust-Server-Installer/issues/50). No dates are promised.
 
 ## Connect to your server
 
@@ -85,19 +115,21 @@ Use `ownerid` instead of `moderatorid` only for people you fully trust.
 
 - Run several separate servers on one computer, keep a chosen number of backups, and export copies to another disk.
 
-Keep copies on a separate private disk. A local snapshot shares the server's permissions and storage. Read [operations and recovery](docs/OPERATIONS.md) before altering an existing world and [security guidance](SECURITY.md) before sharing access. Ubuntu installs vanilla procedural maps only. Windows mod framework and custom map support has had only limited testing on a real server: Oxide/uMod and Carbon with a small test plugin, and a direct link to a copy of a procedural map.
+Keep copies on a separate private disk. A local snapshot shares the server's permissions and storage. Read [operations and recovery](docs/OPERATIONS.md) before altering an existing world and [security guidance](SECURITY.md) before sharing access. In 2.0.0-rc.1 the Ubuntu setup installs vanilla servers with procedural maps. Windows mod framework and custom map support has had only limited testing on a real server: Oxide/uMod and Carbon with a small test plugin, and a direct link to a copy of a procedural map.
 
 ## Documentation
 
 | Guide | What you will learn |
 |---|---|
+| [Product page](https://wildcatstudio.us/rust-server-installer/) | Downloads, screenshots and what is tested |
+| [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/) | The whole journey with pictures, searchable |
 | [Windows](windows/README.md) / [Ubuntu](ubuntu/README.md) | Installing and managing on each platform |
 | [Quick start](docs/QUICK_START.md) | A first private server |
 | [Operations](docs/OPERATIONS.md) | Backups, updates, restores and networking |
 | [Platforms and limitations](docs/PLATFORMS.md) | What is tested, what is not |
 | [Frameworks and custom maps](docs/EXTENSIONS.md) | Oxide/uMod, Carbon and `.map` files |
-| [Administrator Handbook](Rust_Server_Administrator_Handbook.html) | Offline reference |
-| [Wiki home](https://github.com/djacidfx/Rust-Server-Installer/wiki) | All Wiki chapters |
+| [Offline handbook](Rust_Server_Administrator_Handbook.html) | The copy in each download; also as [one file](https://wildcatstudio.us/rust-server-installer/handbook/Rust_Server_Administrator_Handbook_2.0.0-rc.1.htm) |
+| [Wiki home](https://github.com/djacidfx/Rust-Server-Installer/wiki) | All Wiki chapters, with [release status and known issues](https://github.com/djacidfx/Rust-Server-Installer/wiki/Release-Status) |
 | [Configuration](https://github.com/djacidfx/Rust-Server-Installer/wiki/Server-Configuration) | Identity, world, ports and player limits |
 | [Administrators and security](https://github.com/djacidfx/Rust-Server-Installer/wiki/Security-and-Administrators) | SteamID64, permissions and credentials |
 | [Backups](https://github.com/djacidfx/Rust-Server-Installer/wiki/Backups-and-Recovery) / [Wipes](https://github.com/djacidfx/Rust-Server-Installer/wiki/Wipes-and-Scheduling) / [Updates](https://github.com/djacidfx/Rust-Server-Installer/wiki/Updates-and-Maintenance) | Safe maintenance |

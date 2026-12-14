@@ -1,5 +1,7 @@
 # WildCat Studio · Windows setup
 
+> This guide follows the development version. Sections marked "new" are not in the published 2.0.0-rc.1 download: use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+
 Free software, release candidate. Start on a test PC. Windows 11 Pro x64 has been tested with a real Rust server using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
 
 ## Menu and screens
