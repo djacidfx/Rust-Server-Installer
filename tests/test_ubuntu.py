@@ -4139,6 +4139,7 @@ class Care(ServerTree):
                          restart=True, enabled=True, last='', server=r.plan_world(c)))
         step = ('next', dict(c, mapurl='https://maps.example.test/next.map'))
         with patch.object(r, 'clock', return_value=now), patch.object(r, 'rotation_step', return_value=step), \
+                patch.object(r, 'run', return_value=SimpleNamespace(stdout='active')), \
                 patch.object(r, 'check_next_map', side_effect=ValueError('Nothing was wiped')), \
                 patch.object(r, 'control') as control, patch.object(r, 'child_status') as child, \
                 self.assertRaisesRegex(ValueError, 'Nothing was wiped'):
@@ -4201,6 +4202,20 @@ class Care(ServerTree):
                 self.answer('y', 'RESTORE ' + identity), self.assertRaises(PowerCut):
             r.restore(identity, name)
         return plugins
+
+    def test_restore_undo_is_confirmed_and_a_half_restored_server_is_not_started(self):
+        plugins = self.half_restore(1)
+        c = self.configs['default']
+        with patch.object(r, 'conflicts'), self.assertRaises(SystemExit) as stopped:
+            r.serve(c, None)
+        self.assertEqual(stopped.exception.code, 75)
+        with patch.object(r, 'drop_privileges'):
+            with self.answer('no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
+                r.offline(c, 'restore', ('undo',))
+            self.assertTrue((r.HOME / r.RESTORE_JOURNAL).is_file())
+            with self.answer('UNDO RESTORE rustserver'):
+                r.offline(c, 'restore', ('undo',))
+        self.assertEqual((plugins / 'Old.cs').read_text(), 'newer')
 
     def test_an_interrupted_restore_is_noticed_blocks_changes_and_is_undone(self):
         for moves_done in (0, 1, 2):
