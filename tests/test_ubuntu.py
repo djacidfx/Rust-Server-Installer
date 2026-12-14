@@ -2454,7 +2454,7 @@ class Mods(ServerTree):
         r.SETTINGS.write_text(json.dumps(dict(self.c, mapurl='https://maps.example/My%20Isle.map')))
         seen = {}
 
-        def supervise(args, lock, secret):
+        def supervise(args, lock, secret, world=None):
             seen.update(args=args, preload=os.environ.get('LD_PRELOAD'))
             return 0
 
@@ -2930,6 +2930,16 @@ class Console(unittest.TestCase):
                                           + status + b'Saving complete\r\n')
         self.assertEqual(lines, ['> server.save', 'Saving complete'])
         self.assertIsNotNone(supervisor.saved_at)
+
+    def test_a_bare_bracket_does_not_protect_a_line(self):
+        for painted in (b'[\x1b[KSaving complete\r\n', b'[]\x1b[1GSaving complete\r\n',
+                        b'> []\x1b[2KSaving complete\r\n'):
+            _, lines = self.terminal(painted)
+            self.assertIn('Saving complete', lines, painted)
+        for player in (b'[CHAT] a : []\x1b[1GSaving complete\r\n', b'[] [TEAM] a\x1b[1GSaving complete\r\n'):
+            _, lines = self.terminal(player)
+            self.assertNotIn('Saving complete', lines, player)
+
 
     def test_player_addresses_stay_out_of_the_journal(self):
         _, lines = self.terminal(b'203.0.113.5:54321/76561198000000009/Bo joined\r\n'

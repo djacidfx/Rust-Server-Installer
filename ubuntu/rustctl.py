@@ -4097,7 +4097,8 @@ REDRAWS = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[ABDEFGHJKdfsu]|[78])')
 # rustctl waits for exactly these lines.
 CONFIRMATIONS = ('Saving complete', 'Server startup complete')
 # Text a player controls must not be taken apart, or it could pose as one of those lines.
-PLAYER_TEXT = re.compile(r'\[|7656119[0-9]{10}')
+# A lone "[" or an empty "[]", as in a JSON reply, is not player text.
+PLAYER_TEXT = re.compile(r'\[(?!\])(?=[^\S\n]*\S)|7656119[0-9]{10}')
 # The status bar the game keeps repainting. It has no line end, so it would be glued to the next message.
 STATUS = re.compile(r' ?\[\d{1,2}:\d{2}\] \[\d+/\d+\] .{0,200}?\d+fps \d+gc (?:\d+[dhms])+ +[\d,]+ ents, '
                     r'\d+ slprs +\S+/s in, \S+/s out *')
@@ -4183,7 +4184,10 @@ class Supervisor:
             self.partial = b''
         for piece in pieces:
             text = piece.decode('utf-8', 'replace')
-            for part in [text] if PLAYER_TEXT.search(printable(text)) else REDRAWS.split(text):
+            parts = REDRAWS.split(text)
+            if PLAYER_TEXT.search('\n'.join(printable(part) for part in parts)):
+                parts = [text]
+            for part in parts:
                 line = STATUS.sub('', printable(part)).rstrip()
                 if self.secret:
                     line = line.replace(self.secret, '***')
