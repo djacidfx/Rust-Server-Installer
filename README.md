@@ -17,7 +17,7 @@
 
 Set up a dedicated server for the multiplayer survival game Rust. The guided installer downloads the server through SteamCMD, helps you choose a world and gives you a menu for day-to-day administration.
 
-**Free to use.** Download the Windows or Ubuntu archive from the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases) and read the guide inside it. GitHub may label the older 2023 batch installer "Latest"; it is a different program. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
+**Free to use.** Download the Windows or Ubuntu archive from the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases) and read the guide inside it. The original 2023 batch installer is retired: legacy and unsupported, kept only for its history. GitHub may still label it "Latest"; it is a different program and I do not recommend it. `Setup.bat` in the Windows package only checks the folder and starts the PowerShell installer. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
 
 ## Screenshots
 
