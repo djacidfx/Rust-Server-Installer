@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Maintain Rust servers that live somewhere else: SSH hosts and Pterodactyl panels. The same profiles,
 # checks and limits as remote/rustremote.py. See docs/REMOTE.md. Nothing here installs software on the
 # server, uses RCON, or relaxes the host key or TLS checks.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 """Maintain Rust servers that live somewhere else, from this computer.
 
 Profiles name a place and what it allows. Nothing here installs software on the remote side, opens RCON, or

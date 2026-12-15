@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Maintain Rust servers on other computers or game hosts. See docs/REMOTE.md.
 #   .\Remote-RustServer.ps1 add NAME ssh-linux host=H user=U [port=22] [instance=default]
 #   .\Remote-RustServer.ps1 add NAME ssh-windows host=H user=U [port=22] root=C:\Users\U\AppData\Local\RustServer
