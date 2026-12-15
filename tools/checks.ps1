@@ -93,6 +93,7 @@ exit $status
         Invoke-Step ubuntu 'bash -n, unit tests, systemd-analyze' 'wsl.exe' @('-d', $Distribution, '--', 'bash', "$source/.checks.sh", $source, $sha) 30
     } finally { Pop-Location }
 } finally {
+    Disable-KeepAwake
     if (Test-Path -LiteralPath $work) {
         try { Remove-Item -LiteralPath $work -Recurse -Force } catch { Write-Warning "Could not remove $work" }
     }

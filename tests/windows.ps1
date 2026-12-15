@@ -1283,6 +1283,11 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
         Require ($stuck.TimedOut -and $stuck.ExitCode -eq -1 -and $stuck.Seconds -lt 30) 'A step that never ends was not stopped.'
         Start-Sleep -Seconds 1
         Require (@(Get-Process ping -ErrorAction SilentlyContinue).Count -le $before) 'A child of the stopped step is still running.'
+        # A child that keeps the output pipe open after its parent ended still counts against the limit.
+        $held = Invoke-Limited 'cmd.exe' @('/c','start /b ping -n 9 127.0.0.1 >nul & exit') 2 6>$null
+        Require ($held.TimedOut -and $held.Seconds -lt 8) "The limit did not bound an open pipe: $($held.Seconds) s"
+        $missing = Invoke-Limited 'no-such-program-here' @() 5 6>$null
+        Require ($missing.ExitCode -eq -1 -and -not $missing.TimedOut -and $missing.Lines[0] -like 'The program could not be started*') 'A program that cannot start was not a failure.'
         Enable-KeepAwake; Disable-KeepAwake
     }
     Write-Host 'Check runner limits passed.'
