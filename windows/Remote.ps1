@@ -5,7 +5,7 @@
 # server, uses RCON, or relaxes the host key or TLS checks.
 
 $RemoteTypes = @('ssh-linux','ssh-windows','pterodactyl','sftp','amp')
-$RemoteReserved = @('list','add','remove','key','setup')
+$RemoteReserved = @('list','add','remove','key','setup','menu')
 $SshActions = @('status','start','stop','restart','logs','backup','snapshots','verify','check','update','doctor','network',
     'players','cleanup','wipe','restore','config','map','plugins','framework')
 $RemoteCapabilities = @{
@@ -563,6 +563,54 @@ function Start-RemoteSetup {
     }
     if ("$(Read-Host "Look at $(if ($kind -ceq 'sftp') { 'its files' } else { 'its status' }) now? [Y/n]")".Trim() -match '\A(|y|yes)\z') { return (Invoke-RemoteAction $name $(if ($kind -ceq 'sftp') { 'files' } else { 'status' }) @()) }
     return 0
+}
+
+# What the menu shows for each action: a plain description and, when the action needs more, what to type.
+$RemoteActionText = @{
+    'status'=@('Show whether the server is running',''); 'logs'=@('Show recent log lines',''); 'start'=@('Start the server',''); 'stop'=@('Stop the server',''); 'restart'=@('Restart the server','')
+    'backup'=@('Make a backup now',''); 'backups'=@('List the backups',''); 'snapshots'=@('List the saved snapshots',''); 'verify'=@('Verify the server files',''); 'check'=@("Run the manager's checks",'')
+    'doctor'=@('Look for problems',''); 'network'=@('Check ports and the firewall',''); 'players'=@('Show who is playing',''); 'update'=@('Update the server',''); 'cleanup'=@('Remove leftovers of failed changes','')
+    'wipe'=@('Wipe the map',''); 'restore'=@('Restore a snapshot',''); 'config'=@('Show or change settings','Words after config, for example: show'); 'map'=@('Show or change the map','Words after map, or leave empty')
+    'plugins'=@('List plugin files',''); 'framework'=@('Show or change the plugin framework','Words after framework, or leave empty'); 'console'=@('Send one console line','The line to send')
+    'files'=@('List a folder','Folder such as /server, or leave empty'); 'download'=@('Download one file','File such as /server/cfg/users.cfg'); 'plugin-put'=@('Send a plugin file','Path of the .cs file here')
+    'plugin-delete'=@('Delete a plugin file','Plugin file name such as MyPlugin.cs'); 'backup-download'=@('Download a backup','Backup id (shown by: list the backups)'); 'backup-restore'=@('Restore a backup','Backup id (shown by: list the backups)')
+}
+
+# Pick a server, then something to do with it. Every choice goes through Invoke-RemoteAction, with all its checks and phrases.
+function Show-RemoteMenu {
+    while ($true) {
+        $profiles = Read-RemoteProfiles
+        $names = @($profiles.Keys | Sort-Object)
+        Write-Host ''; Write-Host 'Remote servers'
+        for ($i = 0; $i -lt $names.Count; $i++) { Write-Host ("  {0}  {1} ({2})" -f ($i + 1),$names[$i],$profiles[$names[$i]].type) }
+        Write-Host '  S  Set up a new server'; Write-Host '  Q  Quit'
+        $choice = "$(Read-Host 'Choose')".Trim().ToLowerInvariant()
+        if ($choice -in @('','q','quit')) { return 0 }
+        if ($choice -ceq 's') { $null = Start-RemoteSetup; continue }
+        if ($choice -cnotmatch '\A[0-9]{1,3}\z' -or [int]$choice -lt 1 -or [int]$choice -gt $names.Count) { Write-Host 'Choose one of the numbers, S or Q.'; continue }
+        $name = $names[[int]$choice - 1]
+        $kind = $profiles[$name].type
+        $changes = if ($kind -cin @('pterodactyl','sftp','amp')) { @($RemoteChanges | Where-Object { $_ -cne 'plugins' }) } else { $RemoteChanges }
+        $actions = @($RemoteCapabilities[$kind] | Sort-Object @{Expression={ $_ -cin $changes }}, @{Expression={ $_ }})
+        while ($true) {
+            Write-Host ''; Write-Host $name
+            for ($i = 0; $i -lt $actions.Count; $i++) {
+                $text = if ($RemoteActionText.ContainsKey($actions[$i])) { $RemoteActionText[$actions[$i]][0] } else { $actions[$i] }
+                Write-Host ("  {0,2}  {1}{2}" -f ($i + 1),$text,$(if ($actions[$i] -cin $changes) { '  (asks you to confirm)' } else { '' }))
+            }
+            Write-Host '   B  Back'
+            $pick = "$(Read-Host 'Choose')".Trim().ToLowerInvariant()
+            if ($pick -in @('','b','back')) { break }
+            if ($pick -cnotmatch '\A[0-9]{1,3}\z' -or [int]$pick -lt 1 -or [int]$pick -gt $actions.Count) { Write-Host 'Choose one of the numbers or B.'; continue }
+            $action = $actions[[int]$pick - 1]
+            $prompt = if ($RemoteActionText.ContainsKey($action)) { $RemoteActionText[$action][1] } else { '' }
+            try {
+                $words = if ($prompt) { @("$(Read-Host $prompt)".Split(' ',[StringSplitOptions]::RemoveEmptyEntries)) } else { @() }
+                $null = Invoke-RemoteAction $name $action $words
+            } catch { Write-Host "Stopped: $($_.Exception.Message)" }
+            $null = Read-Host 'Press Enter to go on'
+        }
+    }
 }
 
 function Invoke-RemoteAction([string]$Name,[string]$Action,[string[]]$Words) {

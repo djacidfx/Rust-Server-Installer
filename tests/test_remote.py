@@ -2,6 +2,7 @@
 # Copyright (C) 2023-2026 WildCat Studio
 """Tests with stand-in transports. They are not a qualification of any real host or panel."""
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -430,6 +431,27 @@ class Remote(unittest.TestCase):
             self.assertEqual(seen['method'], 'POST')
             m.amp_call(profile, 'Core/Login', {})
             self.assertEqual(seen['url'], 'https://amp.example.com:8080/API/Core/Login')
+
+    def test_the_menu_only_offers_what_a_profile_can_do_and_goes_through_run(self):
+        m.add('files', 'sftp', dict(host='files.example.com', user='rust'))
+        m.add('vps', 'ssh-linux', dict(host='h.example.com', user='u'))
+        with self.assertRaises(ValueError):
+            m.add('menu', 'sftp', dict(host='files.example.com', user='rust'))
+        seen = []
+        script = iter(['9', '1', 'x', '2', '/server', '', 'b', '1', '1', '', '', 'b', '2', 'b', 'q'])
+        text = io.StringIO()
+        with patch('sys.stdout', text):
+            self.assertEqual(m.menu(lambda prompt: next(script), lambda name, action, words, asker: seen.append((name, action, words))), 0)
+        out = text.getvalue()
+        self.assertEqual(seen, [('files', 'files', ['/server']), ('files', 'download', [])])
+        self.assertIn('Choose one of the numbers, S or Q.', out)
+        self.assertIn('Choose one of the numbers or B.', out)
+        sftp_part = out.split('Remote servers')[2]
+        self.assertIn('List a folder', sftp_part)
+        self.assertNotIn('Start the server', sftp_part)
+        self.assertIn('Send a plugin file  (asks you to confirm)', sftp_part)
+        self.assertNotIn('List plugin files  (asks', sftp_part)
+        self.assertIn('Start the server  (asks you to confirm)', out)
 
     def test_guided_setup_asks_in_plain_words_and_stores_the_same_checked_profile(self):
         calls = []
