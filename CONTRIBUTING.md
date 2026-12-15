@@ -14,7 +14,7 @@ pwsh -NoProfile -File tests/legacy.ps1
 
 ### Local checks are the standing method
 
-Hosted Actions jobs do not currently start for this repository, so by the owner's standing decision of 2026-12-14 the checks run locally, without paid usage. The workflows in `.github/workflows` are kept and run only when started by hand. Do not register a self-hosted runner: it would let a public pull request run code on a maintainer's computer.
+Hosted Actions jobs do not currently start for this repository, so by my standing decision of 2026-12-14 the checks run locally, without paid usage. The workflows in `.github/workflows` are kept and run only when started by hand. Do not register a self-hosted runner: it would let a public pull request run code on a maintainer's computer.
 
 `tools/checks.ps1` runs both workflows' steps on one commit. It needs Windows with WSL Ubuntu 24.04, PowerShell 7, Python 3 and ShellCheck. A missing tool stops the run instead of skipping a step.
 

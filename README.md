@@ -172,7 +172,7 @@ When you [report a problem](https://github.com/djacidfx/Rust-Server-Installer/is
 
 ## Community
 
-Read the [contribution guide](CONTRIBUTING.md), [license](LICENSE) and [third-party notices](THIRD_PARTY.md). No Steam, Rust or mod binaries are included.
+Read the [contribution guide](CONTRIBUTING.md), [license](LICENSE), [attribution](ATTRIBUTION.md) and [third-party notices](THIRD_PARTY.md). No Steam, Rust or mod binaries are included.
 
 This is an independent community utility and is not affiliated with or endorsed by Facepunch Studios or Valve.
 

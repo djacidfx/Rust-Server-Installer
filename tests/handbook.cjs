@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 WildCat Studio
 // Run with Node and locally installed Playwright browsers. No network needed.
 const assert = require('node:assert/strict');
 const {pathToFileURL} = require('node:url');
