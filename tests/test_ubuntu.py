@@ -1952,6 +1952,28 @@ class Servers(ServerTree):
             r.uninstall()
         self.assertEqual(self.snapshot_of('default'), before)
 
+    def test_uninstall_all_goes_through_every_server_and_the_first_one_last(self):
+        calls = []
+
+        def ran(*words, **options):
+            calls.append(words[1:])
+            if words[2] == 'second':
+                raise subprocess.CalledProcessError(1, words)
+
+        with patch.object(r, 'others', lambda: ['second', 'third']), patch.object(r, 'journals', lambda: []), \
+                patch.object(r, 'registered', lambda: ['second']), patch.object(r, 'run', ran):
+            with self.answer('no'), self.assertRaises(ValueError):
+                r.uninstall_all()
+            self.assertEqual(calls, [])
+            with self.answer('UNINSTALL ALL'), self.assertRaisesRegex(ValueError, 'Still installed: second'):
+                r.uninstall_all()
+            self.assertEqual(calls, [('--instance', 'second', 'uninstall')])
+        calls.clear()
+        with patch.object(r, 'others', lambda: ['third']), patch.object(r, 'journals', lambda: []), \
+                patch.object(r, 'run', ran), self.answer('UNINSTALL ALL'):
+            r.uninstall_all()
+        self.assertEqual([call[1] for call in calls], ['third', 'default'])
+
     def test_uninstalling_the_only_server_removes_the_manager_and_keeps_the_data(self):
         r.select('second')
         with self.answer('UNINSTALL second', ''):

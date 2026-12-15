@@ -4520,6 +4520,33 @@ def uninstall():
     offer_to_delete(kept, identity, entry['snapshot'])
 
 
+def uninstall_all():
+    """Uninstall every server, one at a time and each with its own questions. The first server goes last."""
+    clones = {entry['name'] for entry in journals() if entry['op'] == 'clone'}
+    # others() is everything that is not the selected server, here the first one.
+    names = sorted(others(), key=lambda name: (name not in clones, name))
+    if os.path.lexists(SETTINGS) or os.path.isdir(HOME) or pending(NAME):
+        names.append(NAME)
+    require(names, 'No server is installed.')
+    screen('UNINSTALL EVERY SERVER', danger=True, art=WARNING_BOARD)
+    print('Servers, in this order:', ', '.join(names))
+    print('Each one asks for its own typed phrase and keeps its world and backups unless you choose to delete them.')
+    print('Removing the last one also removes the rustctl command. SteamCMD and system packages stay.')
+    confirm('UNINSTALL ALL')
+    for done, name in enumerate(names):
+        try:
+            run(str(TOOL), '--instance', name, 'uninstall')
+        except subprocess.CalledProcessError:
+            # The uninstall can succeed and the optional deletion of its data fail afterwards.
+            if name not in registered() and not pending(name) and not os.path.lexists(layout(name)['HOME']):
+                print(f'{name} is uninstalled, but its data was not deleted. See the message above.')
+                continue
+            left = ', '.join(names[done:])
+            raise ValueError(f'The server {name} was not uninstalled, so this stopped. Still installed: {left}. '
+                             'Deal with the message above, then run sudo rustctl uninstall all again.') from None
+    print('Every server is uninstalled.')
+
+
 def remove_server(kept, identity):
     public_directory(kept, 0o700)
     disable_units()
@@ -6872,6 +6899,11 @@ def main(*argv):
         select('default')
     action, args = (argv[0], tuple(argv[1:])) if argv else ('', ())
     action = 'map' if action in ('maps', 'seeds') else action
+    if action == 'uninstall' and args == ('all',):
+        require(os.getuid() == 0, 'Run with sudo.')
+        require(not explicit, 'uninstall all removes every server, so leave out --instance.')
+        os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin', LC_ALL='C')
+        return uninstall_all()
     if os.getuid() == 0:
         refuse_unfinished(action)
         if changes_server(action, args):

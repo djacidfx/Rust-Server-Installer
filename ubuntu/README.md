@@ -224,6 +224,8 @@ Install the first server, then either copy it with `clone` (see **Manage whole s
 
 Stop the server, then run `sudo rustctl uninstall`, adding `--instance NAME` for an added server. Remove added servers before the first one, because they use its manager.
 
+To remove everything at once, run `sudo rustctl uninstall all`. It goes through every server, the first one last. Each still asks for its own phrase and keeps its world and backups unless you choose to delete them.
+
 - After you type `UNINSTALL NAME`, a checked backup is made. The services, timers, server account and game program are removed. Removing the first server also removes the rustctl command and /etc/rust-dedicated.
 - The world, player data, admin list, backups, settings and anything else you added are moved to a folder under /opt/rustserver-kept. The screen names it, and its READ-ME.txt explains how to get the world back. The other servers are not touched.
 - Deleting that data is a separate, optional step. Press Enter to keep it. To delete it, first give a folder, such as a USB disk, for one last checked copy of the latest world, then type `DELETE DATA NAME`. Older backups and earlier worlds are not in that copy.
