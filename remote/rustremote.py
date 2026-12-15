@@ -210,7 +210,8 @@ def panel_request(profile, name, method, path, body=None):
             data = response.read(4 << 20)
     except urllib.error.HTTPError as error:
         raise ValueError(f'The panel answered {error.code}. ' + ('Check the key and its rights.' if error.code in (401, 403) else
-                                                               'Nothing was changed.' if error.code == 404 else '')) from None
+                                                               'Nothing was changed.' if error.code == 404 else
+                                                               'The change may still have happened. Check status.' if error.code >= 500 and method != 'GET' else '')) from None
     except (urllib.error.URLError, OSError) as error:
         raise ConnectionError(f'The panel could not be reached: {printable(getattr(error, "reason", error))}'
                               + ('' if method == 'GET' else ' The change may still have happened. Check status.')) from None

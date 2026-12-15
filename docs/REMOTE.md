@@ -19,7 +19,7 @@ A profile can only do what its type allows. Anything else is refused, with the r
 | `status`, `logs`, `snapshots`, `verify`, `check`, `doctor`, `network`, `players` | the manager's own command | `status` only |
 | `start`, `stop`, `restart` | the manager's own command, with its verified save | a power signal; the panel does the rest and does not report whether the game saved |
 | `backup`, `update`, `wipe`, `restore`, `cleanup`, `config`, `map`, `plugins`, `framework` | the manager's own command | `backup` (requests one) and `backups` (lists them) only |
-| `console LINE` | no; use the manager's own console command | yes, plain characters up to 200; the server does not say whether it understood |
+| `console LINE` | no; sign in with `ssh` yourself for the manager's console | yes, plain characters up to 200; the server does not say whether it understood |
 
 ## Using it
 
@@ -37,7 +37,7 @@ Examples: `NAME status`, `NAME backup`, `NAME restart`, `NAME verify -Snapshot I
 
 Accept an SSH host's key once by hand first (`ssh user@host`). The client runs `ssh -t`, so the manager on the other side asks its own questions and typed phrases, exactly as it does locally, and shows its own results. If the connection fails or breaks, the client says what happened on the server is not known and tells you to look at its status.
 
-For a panel, create a client API key in the panel's account settings, then run `key NAME` and paste it at the hidden prompt. Every change through a panel asks you to type `CHANGE NAME` first. If a change request cannot be completed, the message says it may still have happened.
+For a panel, create a client API key in the panel's account settings, then run `key NAME` and paste it at the hidden prompt. Every change through a panel asks you to type `CHANGE NAME` first. If a change request cannot be completed, or the panel answers with a server error, the message says it may still have happened.
 
 ## Safety rules the code keeps
 
