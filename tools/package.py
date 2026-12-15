@@ -18,7 +18,8 @@ VERSION = '2.0.0-rc.2'
 REPOSITORY = 'https://github.com/djacidfx/Rust-Server-Installer/blob/main/'
 COMMON = ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'THIRD_PARTY.md', 'SECURITY.md',
           'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/PLATFORMS.md', 'docs/MIGRATION.md',
-          'docs/OPERATIONS.md', 'docs/EXTENSIONS.md', 'docs/REMOTE.md', 'remote/rustremote.py']
+          'docs/OPERATIONS.md', 'docs/EXTENSIONS.md', 'docs/REMOTE.md', 'docs/CONFIGURATION.md', 'docs/BACKUP_RECOVERY.md',
+          'docs/TROUBLESHOOTING.md', 'remote/rustremote.py']
 PLATFORMS = {
     'windows': ['Setup.bat', 'Install-RustServer.ps1', 'Manage-RustServer.ps1', 'windows/README.md',
                 'windows/Common.ps1', 'windows/Prerequisites.ps1', 'windows/Update.ps1', 'windows/Lifecycle.ps1',

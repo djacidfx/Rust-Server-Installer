@@ -135,6 +135,10 @@ Keep copies on a separate private disk. A local snapshot shares the server's per
 | [Windows](windows/README.md) / [Ubuntu](ubuntu/README.md) | Installing and managing on each platform |
 | [Quick start](docs/QUICK_START.md) | A first private server |
 | [Operations](docs/OPERATIONS.md) | Backups, updates, restores and networking |
+| [Configuration reference](docs/CONFIGURATION.md) | Every setting, its allowed values and the commands that change them |
+| [Backups and disaster recovery](docs/BACKUP_RECOVERY.md) | What a backup holds, how to move and restore one, and what to do after a crash |
+| [Troubleshooting guide](docs/TROUBLESHOOTING.md) | Start, connection, download and remote problems |
+| [Remote maintenance](docs/REMOTE.md) | Rented servers over SSH and Pterodactyl panels (2.1.0 development) |
 | [Platforms and limitations](docs/PLATFORMS.md) | What is tested, what is not |
 | [Frameworks and custom maps](docs/EXTENSIONS.md) | Oxide/uMod, Carbon and `.map` files |
 | [Offline handbook](Rust_Server_Administrator_Handbook.html) | The copy in each download; also as [one file](https://wildcatstudio.us/rust-server-installer/handbook/Rust_Server_Administrator_Handbook_2.0.0-rc.1.htm) (2.0.0-rc.1) |
