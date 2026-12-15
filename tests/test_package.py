@@ -65,7 +65,7 @@ class ReleaseArchives(unittest.TestCase):
                         if not target.startswith(('https://', '#')):
                             local = posixpath.normpath(posixpath.join(posixpath.dirname(name), target.split('#')[0]))
                             self.assertIn(local, files, f'{platform}: {name}')
-        self.assertIn(b'\r\n', self.files('windows')['Setup.bat'])
+        self.assertIn(b'\r\n', self.files('windows')['Start-Installer.bat'])
         self.assertNotIn(b'\r\n', self.files('ubuntu')['ubuntu-install.sh'])
 
     def test_both_archives_carry_every_handbook_screenshot(self):
