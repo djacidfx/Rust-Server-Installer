@@ -111,7 +111,7 @@ foreach ($platform in @('windows', 'ubuntu')) {
 }
 if ($PullRequest) {
     # Versions only: no paths, account or computer name, because the comment is public.
-    $inside = (& wsl.exe -d $Distribution -- bash -c '. /etc/os-release; echo "$PRETTY_NAME, $(python3 --version)"')
+    $inside = (& wsl.exe -d $Distribution -e bash -c '. /etc/os-release; echo "$PRETTY_NAME, $(python3 --version)"')
     $comment = @("Local checks of $sha with ``tools/checks.ps1``. They stand in for the hosted workflows and are not release qualification.", '',
         "Environment: Windows $([Environment]::OSVersion.Version), Windows PowerShell $(& powershell -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'), PowerShell $(& $Pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'), $(& $Python --version), ShellCheck $(@(& $ShellCheck --version) -match '^version:' -replace '^version: '); WSL: $inside.", '',
         '| Platform | Step | Result |', '|---|---|---|') + $results
