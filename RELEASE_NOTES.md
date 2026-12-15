@@ -50,7 +50,7 @@ Based on 2.0.0-rc.2, with the changes below. Everything listed for 2.0.0-rc.2, i
 ### New since 2.0.0-rc.2
 
 - More settings in the editor (radiation, building stability, decay speed) and a search with `/word`.
-- Switching to a custom map checks its fingerprint against the one last accepted, and keeps a copy of the three most recently checked maps.
+- Switching to a custom map checks its fingerprint against the one last accepted, and keeps a copy of the three most recently checked maps when at least 5 GiB of disk space is free.
 - A change history that stays in order across clock changes.
 - `uninstall all` on both platforms, one server at a time, each with its own typed phrase.
 - `restore undo` on Windows, as on Ubuntu.
