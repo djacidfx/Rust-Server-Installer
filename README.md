@@ -17,7 +17,7 @@
 
 Set up a dedicated server for the multiplayer survival game Rust. The guided installer downloads the server through SteamCMD, helps you choose a world and gives you a menu for day-to-day administration.
 
-**Free to use.** Download the Windows or Ubuntu archive from the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases) and read the guide inside it. GitHub may label the older 2023 batch installer "Latest"; it is a different program. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
+**Free to use.** Download the Windows or Ubuntu archive from the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases) and read the guide inside it. PowerShell is the supported installer on Windows and Bash on Ubuntu. `Start-Installer.bat` in the Windows package only checks the folder and starts the PowerShell installer. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
 
 ## Screenshots
 
@@ -48,7 +48,7 @@ Download the archive for your platform, check it against `SHA256SUMS`, and extra
 | Platform | Requirements | Install | Manage |
 |---|---|---|---|
 | [Ubuntu](ubuntu/README.md) | 24.04 LTS x86-64, Python 3, sudo, systemd | Open Terminal here and run `sudo bash ubuntu-install.sh` | `sudo rustctl` |
-| [Windows](windows/README.md) | Windows 11 x64, local NTFS, ordinary account, 64-bit PowerShell | Double-click the included Setup.bat | OpenServerManager.bat in the server folder |
+| [Windows](windows/README.md) | Windows 11 x64, local NTFS, ordinary account, 64-bit PowerShell | Double-click the included Start-Installer.bat | OpenServerManager.bat in the server folder |
 
 The manager shows a dashboard and a grouped menu. `appearance` chooses enhanced, classic or plain screens. What has and has not been tested is listed in [platforms and known limitations](docs/PLATFORMS.md). The platform guides linked above describe 2.0.0-rc.2; for the earlier candidate use the [Windows 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md) or [Ubuntu 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md) guide.
 

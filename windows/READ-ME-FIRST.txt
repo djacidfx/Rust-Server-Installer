@@ -2,7 +2,7 @@ WildCat Studio Rust Server Installer - Windows
 
 1. Before extracting: right-click the ZIP, choose Properties, tick Unblock if it is shown, then OK.
 2. Extract everything into a new folder of your own. Do not run files from inside the ZIP.
-3. Double-click Setup.bat. Use your normal account, not "Run as administrator".
+3. Double-click Start-Installer.bat. Use your normal account, not "Run as administrator".
 4. Choose Install, then press Enter for Quick Start.
 
 Help:       Rust_Server_Administrator_Handbook.html (open it in a browser; works offline)

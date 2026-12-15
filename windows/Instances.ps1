@@ -36,7 +36,7 @@ function Assert-ServerIdle([string]$Root) {
 # Removing or moving the folder the scripts run from, or one an open launcher reads, would break midway.
 function Assert-FolderChangeAllowed([string]$Root,[string]$Source) {
     $inside = [IO.Path]::GetFullPath($Root) + [IO.Path]::DirectorySeparatorChar
-    Require (-not ([IO.Path]::GetFullPath($Source) + [IO.Path]::DirectorySeparatorChar).StartsWith($inside,[StringComparison]::OrdinalIgnoreCase)) 'Run this from the installer folder, not from the server folder. Open Setup.bat there, choose Manage and enter the folder name.'
+    Require (-not ([IO.Path]::GetFullPath($Source) + [IO.Path]::DirectorySeparatorChar).StartsWith($inside,[StringComparison]::OrdinalIgnoreCase)) 'Run this from the installer folder, not from the server folder. Open Start-Installer.bat there, choose Manage and enter the folder name.'
     $installed = Join-Path $Root 'management/windows/Common.ps1'
     if ((Test-Path -LiteralPath $installed) -and
         [IO.File]::ReadAllText($installed) -match '(?m)^\$ManagementRevision = (\d+)') {
@@ -221,7 +221,7 @@ function Remove-UninstalledData([string]$Root,[string]$Destination,[scriptblock]
         $Destination = "$(Read-Host 'To delete them, enter a folder for one last verified copy, or press Enter to keep everything')".Trim()
     }
     if (-not $Destination) {
-        Write-Host "Everything is kept. To delete it later, open Setup.bat, choose 2 and enter $([IO.Path]::GetFileName($Root)),"
+        Write-Host "Everything is kept. To delete it later, open Start-Installer.bat, choose 2 and enter $([IO.Path]::GetFileName($Root)),"
         Write-Host 'or paste this into PowerShell:'
         Write-Host (Get-UninstallCommand $Root)
         return

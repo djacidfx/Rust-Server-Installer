@@ -1515,12 +1515,12 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
                 Require (@(Get-OpenLaunchers).Count -ge 1) 'Open launcher window not found.'
             } finally { & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $window.Id | Out-Null }
         } finally { Remove-Item -LiteralPath $root -Recurse -Force }
-        # The real Setup.bat beside a stand-in installer: announce, pause, then pass the setting on.
+        # The real Start-Installer.bat beside a stand-in installer: announce, pause, then pass the setting on.
         $root = Join-Path $PSScriptRoot ('Setup ' + [guid]::NewGuid())
         New-Item -ItemType Directory -Path "$root/windows" | Out-Null
         try {
-            $setup = Join-Path $root 'Setup.bat'
-            $text = [IO.File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot) 'Setup.bat'))
+            $setup = Join-Path $root 'Start-Installer.bat'
+            $text = [IO.File]::ReadAllText((Join-Path (Split-Path $PSScriptRoot) 'Start-Installer.bat'))
             foreach ($name in 'windows/Common.ps1','Manage-RustServer.ps1') { Set-Content -LiteralPath "$root/$name" -Value '' }
             Set-Content -LiteralPath "$root/Install-RustServer.ps1" -Encoding ASCII -Value '"policy=$env:PSExecutionPolicyPreference"'
             foreach ($case in @(@(0,'allowed for this window only'),@(3,'blocks the installer'))) {
@@ -1545,7 +1545,7 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
         Require (-not (Test-ManifestMatch $bad $manifest)) "Difference missed: $bad"
     }
     Require (Test-ManifestMatch '{"Keys":"1"}' ([ordered]@{Keys='1'})) 'A single entry or a file named Keys broke the comparison.'
-    $setup = Join-Path (Split-Path $PSScriptRoot) 'Setup.bat'
+    $setup = Join-Path (Split-Path $PSScriptRoot) 'Start-Installer.bat'
     Require ([IO.File]::ReadAllText($setup).Contains((Get-PolicyProbe))) 'Setup and launchers check the policy differently.'
     $root = Join-Path $PSScriptRoot ('Revision ' + [guid]::NewGuid())
     New-Item -ItemType Directory -Path "$root/management/windows" -Force | Out-Null

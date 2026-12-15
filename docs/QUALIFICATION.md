@@ -25,7 +25,7 @@ Commands below are written as on Ubuntu: `sudo rustctl COMMAND`. On Windows use 
 
 | # | Do | Expect |
 |---|---|---|
-| 1.1 | Windows: extract the ZIP and double-click `Setup.bat`. Ubuntu: `sudo bash ubuntu-install.sh`. Accept Quick Start. | Every stage completes; the server starts; `status` shows it running. Paths are fixed on Ubuntu (`/opt/rustserver`); on Windows the folder sits under LocalAppData. |
+| 1.1 | Windows: extract the ZIP and double-click `Start-Installer.bat`. Ubuntu: `sudo bash ubuntu-install.sh`. Accept Quick Start. | Every stage completes; the server starts; `status` shows it running. Paths are fixed on Ubuntu (`/opt/rustserver`); on Windows the folder sits under LocalAppData. |
 | 1.2 | Repeat with advanced settings, including a mistyped port and seed. | The wrong answer is asked again; the other answers are kept. |
 | 1.3 | Install again on the same computer. | The existing server is detected and nothing is overwritten. |
 | 1.4 | Disconnect the network during the game download, then run setup again. | A plain failure; the second run resumes and finishes. |
