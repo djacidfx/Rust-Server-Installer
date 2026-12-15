@@ -1,0 +1,8 @@
+{
+  "Request timeout (seconds)": 30,
+  "Teleport warmup (seconds)": 5,
+  "Cooldown after teleport (seconds)": 300,
+  "Minimum seconds between requests": 10,
+  "Maximum distance in meters (0 = unlimited)": 0,
+  "Arrival height offset (meters)": 0.5
+}

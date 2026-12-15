@@ -1,0 +1,7 @@
+{
+  "Default placement limit": 200,
+  "Limit for buildinglimits.tier1": 400,
+  "Limit for buildinglimits.tier2": 800,
+  "Seconds between limit messages": 5,
+  "Reset counts on wipe": true
+}

@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P17 Crafting speed control · WildCat Studio Plugin Academy</title><meta name="description" content="Controls crafting with a blocked-item list and per-tier order limits; it cannot change craft time, which the sources used for this project do not confirm.">
+<link rel="stylesheet" href="../../assets/academy.css">
+<link rel="stylesheet" href="../../assets/theme-offline.css">
+<script>try{if(localStorage.getItem('ac-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>
+</head><body class="ac-page ac-offline"><a class="ac-skip" href="#main">Skip to content</a>
+<header class="ac-topbar"><a class="ac-brand" href="../../index.html">WildCat Studio <span>Plugin Development Academy</span></a><nav aria-label="Handbook"><a href="../../../Rust_Server_Administrator_Handbook.html">Back to the handbook</a> <button type="button" id="ac-theme" class="ac-btn" hidden>Dark mode</button></nav></header>
+<main id="main"><div class="ac-layout"><div class="ac-side"><button type="button" class="ac-btn ac-toggle" aria-controls="ac-nav" aria-expanded="false" hidden>Course menu</button><nav id="ac-nav" class="ac-navbox" aria-label="Course navigation"><div class="ac-nav-tools"><label for="ac-search">Search the course</label><input type="search" id="ac-search" placeholder="Try hook, permission or JSON" autocomplete="off" hidden><div class="ac-filters" hidden><label>Level <select id="ac-f-diff"><option value="">All</option><option value="b">Beginner</option><option value="i">Intermediate</option><option value="a">Advanced</option></select></label><label>Framework <select id="ac-f-fw"><option value="">All</option><option value="o">Oxide</option><option value="c">Carbon</option><option value="b">Both</option><option value="g">General</option></select></label></div><p class="ac-progress-line" role="status" hidden></p><div id="ac-results" class="ac-results" hidden></div></div><ul class="ac-nav-top"><li><a href="../../index.html">Academy home</a></li><li><a href="../../learning-paths/index.html">Learning paths</a></li><li><a href="../../projects/index.html">Projects</a></li><li><a href="../../templates/index.html">Templates</a></li><li><a href="../../generator/index.html">Template generator</a></li><li><a href="../../reference/index.html">Reference library</a></li></ul><details class="ac-mod"><summary>Module 1 · Introduction to Rust modding</summary><ul><li data-id="L001" data-d="b" data-f="g"><a href="../../lessons/l001-what-is-a-rust-server-plugin/index.html">L001 What is a Rust server plugin?</a></li><li data-id="L002" data-d="b" data-f="g"><a href="../../lessons/l002-vanilla-versus-modded-servers/index.html">L002 Vanilla versus modded servers</a></li><li data-id="L003" data-d="b" data-f="o"><a href="../../lessons/l003-understanding-oxide-and-umod-terminology/index.html">L003 Understanding Oxide and uMod terminology</a></li><li data-id="L004" data-d="b" data-f="c"><a href="../../lessons/l004-understanding-carbon/index.html">L004 Understanding Carbon</a></li><li data-id="L005" data-d="b" data-f="g"><a href="../../lessons/l005-plugins-versus-extensions-versus-client-modifications/index.html">L005 Plugins versus extensions versus client modifications</a></li><li data-id="L006" data-d="b" data-f="g"><a href="../../lessons/l006-planning-your-first-plugin/index.html">L006 Planning your first plugin</a></li></ul></details><details class="ac-mod"><summary>Module 2 · C# fundamentals</summary><ul><li data-id="L007" data-d="b" data-f="g"><a href="../../lessons/l007-c-syntax/index.html">L007 C# syntax</a></li><li data-id="L008" data-d="b" data-f="g"><a href="../../lessons/l008-variables-and-data-types/index.html">L008 Variables and data types</a></li><li data-id="L009" data-d="b" data-f="g"><a href="../../lessons/l009-strings-and-interpolation/index.html">L009 Strings and interpolation</a></li><li data-id="L010" data-d="b" data-f="g"><a href="../../lessons/l010-mathematical-and-comparison-operators/index.html">L010 Mathematical and comparison operators</a></li><li data-id="L011" data-d="b" data-f="g"><a href="../../lessons/l011-boolean-logic-and-conditionals/index.html">L011 Boolean logic and conditionals</a></li><li data-id="L012" data-d="b" data-f="g"><a href="../../lessons/l012-loops/index.html">L012 Loops</a></li><li data-id="L013" data-d="b" data-f="g"><a href="../../lessons/l013-arrays-lists-and-collections/index.html">L013 Arrays, lists and collections</a></li><li data-id="L014" data-d="b" data-f="g"><a href="../../lessons/l014-dictionaries/index.html">L014 Dictionaries</a></li><li data-id="L015" data-d="b" data-f="g"><a href="../../lessons/l015-methods-parameters-and-return-values/index.html">L015 Methods, parameters and return values</a></li><li data-id="L016" data-d="b" data-f="g"><a href="../../lessons/l016-classes-objects-and-inheritance/index.html">L016 Classes, objects and inheritance</a></li><li data-id="L017" data-d="b" data-f="g"><a href="../../lessons/l017-null-values-and-exception-handling/index.html">L017 Null values and exception handling</a></li><li data-id="L018" data-d="b" data-f="g"><a href="../../lessons/l018-attributes-namespaces-and-access-modifiers/index.html">L018 Attributes, namespaces and access modifiers</a></li><li data-id="L101" data-d="b" data-f="g"><a href="../../lessons/l101-enums-constants-and-static-members/index.html">L101 Enums, constants and static members</a></li><li data-id="L102" data-d="i" data-f="g"><a href="../../lessons/l102-lambdas-delegates-and-linq-basics/index.html">L102 Lambdas, delegates and LINQ basics</a></li><li data-id="L108" data-d="b" data-f="g"><a href="../../lessons/l108-writing-readable-code-naming-comments-and-structure/index.html">L108 Writing readable code: naming, comments and structure</a></li></ul></details><details class="ac-mod"><summary>Module 3 · Development environment</summary><ul><li data-id="L019" data-d="b" data-f="g"><a href="../../lessons/l019-creating-a-development-server-using-rust-server-installer/index.html">L019 Creating a development server using Rust Server Installer</a></li><li data-id="L020" data-d="b" data-f="g"><a href="../../lessons/l020-windows-development-setup/index.html">L020 Windows development setup</a></li><li data-id="L021" data-d="b" data-f="g"><a href="../../lessons/l021-ubuntu-development-setup/index.html">L021 Ubuntu development setup</a></li><li data-id="L022" data-d="b" data-f="g"><a href="../../lessons/l022-code-editor-configuration/index.html">L022 Code editor configuration</a></li><li data-id="L023" data-d="i" data-f="b"><a href="../../lessons/l023-assemblies-and-project-references/index.html">L023 Assemblies and project references</a></li><li data-id="L024" data-d="b" data-f="g"><a href="../../lessons/l024-git-and-version-control/index.html">L024 Git and version control</a></li><li data-id="L025" data-d="b" data-f="b"><a href="../../lessons/l025-plugin-directories-and-deployment/index.html">L025 Plugin directories and deployment</a></li><li data-id="L103" data-d="b" data-f="b"><a href="../../lessons/l103-reading-logs-and-the-console-while-developing/index.html">L103 Reading logs and the console while developing</a></li></ul></details><details class="ac-mod"><summary>Module 4 · Your first plugins</summary><ul><li data-id="L026" data-d="b" data-f="o"><a href="../../lessons/l026-creating-an-empty-plugin/index.html">L026 Creating an empty plugin</a></li><li data-id="L027" data-d="b" data-f="o"><a href="../../lessons/l027-metadata-and-naming-conventions/index.html">L027 Metadata and naming conventions</a></li><li data-id="L028" data-d="b" data-f="o"><a href="../../lessons/l028-first-chat-command/index.html">L028 First chat command</a></li><li data-id="L029" data-d="b" data-f="o"><a href="../../lessons/l029-console-logging/index.html">L029 Console logging</a></li><li data-id="L030" data-d="b" data-f="o"><a href="../../lessons/l030-individual-player-messages/index.html">L030 Individual player messages</a></li><li data-id="L031" data-d="b" data-f="o"><a href="../../lessons/l031-server-broadcasts/index.html">L031 Server broadcasts</a></li><li data-id="L032" data-d="b" data-f="o"><a href="../../lessons/l032-configurable-welcome-messages/index.html">L032 Configurable welcome messages</a></li><li data-id="L033" data-d="b" data-f="o"><a href="../../lessons/l033-timed-announcements/index.html">L033 Timed announcements</a></li><li data-id="L034" data-d="b" data-f="o"><a href="../../lessons/l034-complete-beginner-utility-plugin/index.html">L034 Complete beginner utility plugin</a></li></ul></details><details class="ac-mod"><summary>Module 5 · Hooks and game events</summary><ul><li data-id="L035" data-d="b" data-f="g"><a href="../../lessons/l035-event-driven-programming/index.html">L035 Event-driven programming</a></li><li data-id="L036" data-d="i" data-f="o"><a href="../../lessons/l036-finding-and-interpreting-hook-documentation/index.html">L036 Finding and interpreting hook documentation</a></li><li data-id="L037" data-d="i" data-f="o"><a href="../../lessons/l037-plugin-and-server-lifecycle/index.html">L037 Plugin and server lifecycle</a></li><li data-id="L038" data-d="i" data-f="o"><a href="../../lessons/l038-player-connections-and-disconnections/index.html">L038 Player connections and disconnections</a></li><li data-id="L039" data-d="i" data-f="o"><a href="../../lessons/l039-death-and-respawning/index.html">L039 Death and respawning</a></li><li data-id="L040" data-d="i" data-f="o"><a href="../../lessons/l040-damage-and-combat-events/index.html">L040 Damage and combat events</a></li><li data-id="L041" data-d="i" data-f="o"><a href="../../lessons/l041-items-and-inventory-events/index.html">L041 Items and inventory events</a></li><li data-id="L042" data-d="i" data-f="o"><a href="../../lessons/l042-building-and-entity-events/index.html">L042 Building and entity events</a></li><li data-id="L043" data-d="i" data-f="o"><a href="../../lessons/l043-gathering-and-crafting-events/index.html">L043 Gathering and crafting events</a></li><li data-id="L044" data-d="i" data-f="o"><a href="../../lessons/l044-hook-return-values-and-plugin-conflicts/index.html">L044 Hook return values and plugin conflicts</a></li></ul></details><details class="ac-mod"><summary>Module 6 · Permissions and commands</summary><ul><li data-id="L045" data-d="i" data-f="o"><a href="../../lessons/l045-permission-registration/index.html">L045 Permission registration</a></li><li data-id="L046" data-d="i" data-f="o"><a href="../../lessons/l046-granting-and-revoking-permissions/index.html">L046 Granting and revoking permissions</a></li><li data-id="L047" data-d="i" data-f="o"><a href="../../lessons/l047-permission-groups-and-roles/index.html">L047 Permission groups and roles</a></li><li data-id="L048" data-d="i" data-f="o"><a href="../../lessons/l048-administrative-commands/index.html">L048 Administrative commands</a></li><li data-id="L049" data-d="i" data-f="o"><a href="../../lessons/l049-console-commands-and-command-contexts/index.html">L049 Console commands and command contexts</a></li><li data-id="L050" data-d="i" data-f="o"><a href="../../lessons/l050-arguments-and-input-validation/index.html">L050 Arguments and input validation</a></li><li data-id="L105" data-d="i" data-f="o"><a href="../../lessons/l105-designing-commands-names-help-text-and-conflicts/index.html">L105 Designing commands: names, help text and conflicts</a></li><li data-id="L051" data-d="i" data-f="o"><a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">L051 Cooldowns and rate limiting</a></li><li data-id="L052" data-d="i" data-f="o"><a href="../../lessons/l052-complete-permission-controlled-administration-plugin/index.html">L052 Complete permission-controlled administration plugin</a></li></ul></details><details class="ac-mod"><summary>Module 7 · Configuration and data storage</summary><ul><li data-id="L053" data-d="b" data-f="g"><a href="../../lessons/l053-json-fundamentals/index.html">L053 JSON fundamentals</a></li><li data-id="L054" data-d="i" data-f="o"><a href="../../lessons/l054-configuration-classes/index.html">L054 Configuration classes</a></li><li data-id="L055" data-d="i" data-f="o"><a href="../../lessons/l055-default-configuration-generation/index.html">L055 Default configuration generation</a></li><li data-id="L056" data-d="i" data-f="o"><a href="../../lessons/l056-reading-and-saving-settings/index.html">L056 Reading and saving settings</a></li><li data-id="L057" data-d="i" data-f="o"><a href="../../lessons/l057-configuration-validation/index.html">L057 Configuration validation</a></li><li data-id="L058" data-d="i" data-f="o"><a href="../../lessons/l058-malformed-configuration-recovery/index.html">L058 Malformed configuration recovery</a></li><li data-id="L059" data-d="i" data-f="o"><a href="../../lessons/l059-persistent-player-data/index.html">L059 Persistent player data</a></li><li data-id="L060" data-d="i" data-f="o"><a href="../../lessons/l060-data-across-server-restarts/index.html">L060 Data across server restarts</a></li><li data-id="L104" data-d="i" data-f="o"><a href="../../lessons/l104-wipes-and-data-lifetime/index.html">L104 Wipes and data lifetime</a></li><li data-id="L061" data-d="a" data-f="o"><a href="../../lessons/l061-configuration-and-data-migrations/index.html">L061 Configuration and data migrations</a></li><li data-id="L062" data-d="i" data-f="o"><a href="../../lessons/l062-localization/index.html">L062 Localization</a></li></ul></details><details class="ac-mod"><summary>Module 8 · Gameplay modifications</summary><ul><li data-id="L063" data-d="i" data-f="o"><a href="../../lessons/l063-player-objects/index.html">L063 Player objects</a></li><li data-id="L064" data-d="i" data-f="o"><a href="../../lessons/l064-health-hunger-and-hydration/index.html">L064 Health, hunger and hydration</a></li><li data-id="L065" data-d="i" data-f="o"><a href="../../lessons/l065-item-creation-and-distribution/index.html">L065 Item creation and distribution</a></li><li data-id="L066" data-d="i" data-f="o"><a href="../../lessons/l066-inventory-management/index.html">L066 Inventory management</a></li><li data-id="L067" data-d="i" data-f="o"><a href="../../lessons/l067-resource-multipliers/index.html">L067 Resource multipliers</a></li><li data-id="L068" data-d="i" data-f="o"><a href="../../lessons/l068-crafting-adjustments/index.html">L068 Crafting adjustments</a></li><li data-id="L069" data-d="i" data-f="o"><a href="../../lessons/l069-spawn-and-respawn-behavior/index.html">L069 Spawn and respawn behavior</a></li><li data-id="L070" data-d="i" data-f="o"><a href="../../lessons/l070-entity-ownership-and-building-restrictions/index.html">L070 Entity ownership and building restrictions</a></li><li data-id="L071" data-d="a" data-f="o"><a href="../../lessons/l071-pve-protection/index.html">L071 PvE protection</a></li><li data-id="L072" data-d="a" data-f="o"><a href="../../lessons/l072-configurable-reward-systems/index.html">L072 Configurable reward systems</a></li></ul></details><details class="ac-mod"><summary>Module 9 · Custom user interfaces</summary><ul><li data-id="L073" data-d="i" data-f="o"><a href="../../lessons/l073-rust-cui-fundamentals/index.html">L073 Rust CUI fundamentals</a></li><li data-id="L074" data-d="i" data-f="o"><a href="../../lessons/l074-first-interface-panel/index.html">L074 First interface panel</a></li><li data-id="L075" data-d="i" data-f="o"><a href="../../lessons/l075-labels-colors-and-typography/index.html">L075 Labels, colors and typography</a></li><li data-id="L076" data-d="i" data-f="o"><a href="../../lessons/l076-buttons-and-callbacks/index.html">L076 Buttons and callbacks</a></li><li data-id="L077" data-d="i" data-f="o"><a href="../../lessons/l077-anchors-offsets-and-screen-scaling/index.html">L077 Anchors, offsets and screen scaling</a></li><li data-id="L078" data-d="a" data-f="o"><a href="../../lessons/l078-interface-updates-and-cleanup/index.html">L078 Interface updates and cleanup</a></li><li data-id="L079" data-d="a" data-f="o"><a href="../../lessons/l079-complete-interactive-player-menu/index.html">L079 Complete interactive player menu</a></li></ul></details><details class="ac-mod"><summary>Module 10 · Advanced development</summary><ul><li data-id="L080" data-d="a" data-f="o"><a href="../../lessons/l080-plugin-dependencies/index.html">L080 Plugin dependencies</a></li><li data-id="L081" data-d="a" data-f="o"><a href="../../lessons/l081-inter-plugin-communication/index.html">L081 Inter-plugin communication</a></li><li data-id="L082" data-d="a" data-f="o"><a href="../../lessons/l082-reusable-plugin-apis/index.html">L082 Reusable plugin APIs</a></li><li data-id="L083" data-d="i" data-f="o"><a href="../../lessons/l083-timers-and-scheduled-tasks/index.html">L083 Timers and scheduled tasks</a></li><li data-id="L084" data-d="a" data-f="o"><a href="../../lessons/l084-coroutines-and-asynchronous-operations/index.html">L084 Coroutines and asynchronous operations</a></li><li data-id="L085" data-d="a" data-f="o"><a href="../../lessons/l085-http-requests-and-external-apis/index.html">L085 HTTP requests and external APIs</a></li><li data-id="L086" data-d="a" data-f="o"><a href="../../lessons/l086-discord-webhook-integrations/index.html">L086 Discord webhook integrations</a></li><li data-id="L087" data-d="a" data-f="o"><a href="../../lessons/l087-database-integration/index.html">L087 Database integration</a></li><li data-id="L088" data-d="a" data-f="c"><a href="../../lessons/l088-carbon-specific-features-and-compatibility/index.html">L088 Carbon-specific features and compatibility</a></li></ul></details><details class="ac-mod"><summary>Module 11 · Security and troubleshooting</summary><ul><li data-id="L089" data-d="b" data-f="b"><a href="../../lessons/l089-compiler-errors/index.html">L089 Compiler errors</a></li><li data-id="L090" data-d="i" data-f="b"><a href="../../lessons/l090-runtime-exceptions/index.html">L090 Runtime exceptions</a></li><li data-id="L106" data-d="i" data-f="g"><a href="../../lessons/l106-manual-test-plans-and-bug-reports/index.html">L106 Manual test plans and bug reports</a></li><li data-id="L091" data-d="a" data-f="o"><a href="../../lessons/l091-hook-debugging-and-plugin-conflicts/index.html">L091 Hook debugging and plugin conflicts</a></li><li data-id="L092" data-d="a" data-f="o"><a href="../../lessons/l092-secure-commands-and-permissions/index.html">L092 Secure commands and permissions</a></li><li data-id="L093" data-d="a" data-f="g"><a href="../../lessons/l093-credentials-and-player-privacy/index.html">L093 Credentials and player privacy</a></li><li data-id="L094" data-d="a" data-f="o"><a href="../../lessons/l094-performance-and-memory-management/index.html">L094 Performance and memory management</a></li><li data-id="L095" data-d="i" data-f="g"><a href="../../lessons/l095-backups-rollback-and-safe-updates/index.html">L095 Backups, rollback and safe updates</a></li></ul></details><details class="ac-mod"><summary>Module 12 · Publishing and maintenance</summary><ul><li data-id="L096" data-d="i" data-f="g"><a href="../../lessons/l096-semantic-versioning-and-changelogs/index.html">L096 Semantic versioning and changelogs</a></li><li data-id="L097" data-d="i" data-f="g"><a href="../../lessons/l097-licensing-and-intellectual-property/index.html">L097 Licensing and intellectual property</a></li><li data-id="L098" data-d="i" data-f="g"><a href="../../lessons/l098-packaging-and-documentation/index.html">L098 Packaging and documentation</a></li><li data-id="L099" data-d="i" data-f="g"><a href="../../lessons/l099-publishing-free-and-commercial-plugins/index.html">L099 Publishing free and commercial plugins</a></li><li data-id="L100" data-d="a" data-f="b"><a href="../../lessons/l100-maintaining-compatibility-after-rust-updates/index.html">L100 Maintaining compatibility after Rust updates</a></li><li data-id="L107" data-d="i" data-f="g"><a href="../../lessons/l107-support-issue-tracking-and-community-etiquette/index.html">L107 Support, issue tracking and community etiquette</a></li></ul></details></nav></div><article class="ac-article"><nav class="ac-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../../index.html">Academy</a></li><li><a href="../../projects/index.html">Projects</a></li><li><span aria-current="page">Crafting speed control</span></li></ol></nav><header class="ac-lesson-head"><p class="ac-kicker">Project P17</p><h1>Crafting speed control</h1><ul class="ac-meta"><li><span class="ac-badge ac-diff ac-intermediate">Intermediate</span></li><li>Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)</li><li class="ac-id">P17</li></ul><p class="ac-status">Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.</p></header><div class="ac-body"><h2 id="overview">Overview<a class="ac-anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+<p>CraftSpeedControl was planned as a crafting-time plugin. The sources used for this course confirm the crafting hooks but no game member that holds how long an order takes, so changing crafting time cannot be done safely from verified hooks. This project therefore implements the closest verified behaviour: it decides which items may be crafted and how many per order, with permission tiers. It is honest about the gap rather than guessing at members.</p>
+<h2 id="features">Features<a class="ac-anchor" href="#features" aria-label="Link to this section">#</a></h2>
+<ul><li>Blocks crafting of configured item shortnames.</li><li>Limits the amount in a single craft order, with a separate higher limit for VIP players.</li><li>A bypass permission for administrators.</li><li>Refusal messages to the player, rate limited per player so repeated clicks do not spam chat.</li><li>Shortnames are validated at load and unknown ones are reported.</li><li>Counters for refused crafts, printed on unload.</li><li>Translatable messages through the lang file.</li></ul>
+<h2 id="commands">Commands<a class="ac-anchor" href="#commands" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Command</th><th scope="col">Who can use it</th><th scope="col">What it does</th></tr></thead><tbody><tr><td><code>/craftrules</code></td><td>Any player</td><td>Shows the largest order the player may queue and the blocked items.</td></tr></tbody></table></div>
+<h2 id="permissions">Permissions<a class="ac-anchor" href="#permissions" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Permission</th><th scope="col">Purpose</th></tr></thead><tbody><tr><td><code>craftspeedcontrol.bypass</code></td><td>Skips all rules (blocked list and order limit).</td></tr><tr><td><code>craftspeedcontrol.vip</code></td><td>Uses the VIP order limit instead of the default one.</td></tr></tbody></table></div>
+<h2 id="configuration">Configuration<a class="ac-anchor" href="#configuration" aria-label="Link to this section">#</a></h2>
+<p>File: <code>oxide/config/CraftSpeedControl.json</code> (Carbon: <code>carbon/configs/CraftSpeedControl.json</code>).</p>
+<ul><li><strong>Blocked item shortnames</strong>: lower-cased and trimmed at load; unknown names give a warning but stay in the set.</li><li><strong>Maximum amount per craft order</strong>: 0 means no limit; clamped to 0 to 10000.</li><li><strong>Maximum amount per craft order for VIP</strong>: same, for holders of the VIP permission.</li><li><strong>Tell the player when a craft is refused</strong>: send a chat message.</li><li><strong>Seconds between refusal messages</strong>: 1 to 600, per player.</li><li><strong>Log every refused craft to the console</strong>: off by default to keep the log quiet.</li></ul>
+<figure class="ac-code" data-lang="json"><figcaption>CraftSpeedControl.config.example.json · complete file</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Blocked item shortnames&quot;</span>: [
+    <span class="t-s">&quot;rocket.launcher&quot;</span>
+  ],
+  <span class="t-p">&quot;Maximum amount per craft order (0 means no limit)&quot;</span>: <span class="t-n">10</span>,
+  <span class="t-p">&quot;Maximum amount per craft order for VIP (0 means no limit)&quot;</span>: <span class="t-n">50</span>,
+  <span class="t-p">&quot;Tell the player when a craft is refused&quot;</span>: <span class="t-k">true</span>,
+  <span class="t-p">&quot;Seconds between refusal messages&quot;</span>: <span class="t-n">5</span>,
+  <span class="t-p">&quot;Log every refused craft to the console&quot;</span>: <span class="t-k">false</span>
+}</code></pre></figure>
+<h2 id="dependencies">Dependencies<a class="ac-anchor" href="#dependencies" aria-label="Link to this section">#</a></h2>
+<p>None.</p>
+<h2 id="installation">Installation<a class="ac-anchor" href="#installation" aria-label="Link to this section">#</a></h2>
+<ol><li>Copy <code>CraftSpeedControl.cs</code> into <code>oxide/plugins</code> (Carbon: <code>carbon/plugins</code>).<ul><li>Windows (PowerShell): <code>Copy-Item .\CraftSpeedControl.cs &quot;C:\rustserver\oxide\plugins\CraftSpeedControl.cs&quot;</code></li><li>Ubuntu (bash): <code>cp ./CraftSpeedControl.cs ~/rustserver/oxide/plugins/CraftSpeedControl.cs</code></li></ul></li><li>Check the console for the load message or a compiler error. If the compiler names <code>owner</code> or <code>targetItem</code>, see Known limitations.</li><li>Edit the generated configuration and reload.</li><li>Grant permissions: <code>oxide.grant group admin craftspeedcontrol.bypass</code> and <code>oxide.grant group vip craftspeedcontrol.vip</code> (Carbon: <code>c.grant group ...</code>).</li><li>Reload after changes: <code>oxide.reload CraftSpeedControl</code> (Carbon: <code>c.reload CraftSpeedControl</code>).</li></ol>
+<p>Replace the example paths with your own server folder.</p>
+<h2 id="customization">Customization<a class="ac-anchor" href="#customization" aria-label="Link to this section">#</a></h2>
+<ul><li>Edit the blocked list, or empty it to use only order limits.</li><li>Set an order limit to 0 for no limit at that tier.</li><li>Rename the permissions by changing the two constants (keep the <code>craftspeedcontrol.</code> prefix).</li><li>Extend <code>CmdRules</code> to show remaining quotas if you add counting.</li><li>If you confirm a time member on <code>ItemCraftTask</code> in your IDE, add it in a separate, well-labelled method and test on a private server first. Do not publish before confirming.</li></ul>
+<h2 id="expected-behavior">Expected behavior<a class="ac-anchor" href="#expected-behavior" aria-label="Link to this section">#</a></h2>
+<p>If the plugin loads you should see a configuration file. Crafting a blocked item should be refused with a chat message and the item should not enter the queue. Ordering more than 10 of an item as a normal player should be refused; a player with the VIP permission should be allowed up to 50. A player with bypass should be refused nothing. Crafting time is unchanged.</p>
+<h2 id="known-limitations">Known limitations<a class="ac-anchor" href="#known-limitations" aria-label="Link to this section">#</a></h2>
+<ul><li>It does not change crafting time. This is the main limitation and is deliberate.</li><li>The player behind the crafter is found with <code>crafter.owner</code>, a guess not confirmed by the sources used for this project. If that member is wrong the plugin will not compile; fix <code>ResolvePlayer</code>. If it returned null, rules still apply but bypass, VIP and messages would not work.</li><li>Only the first documented <code>CanCraft</code> form is handled. The second form (<code>PlayerBlueprints, ItemDefinition, int</code>) is not, because it carries no crafter, so a blocked item reached through that path may not be refused.</li><li>Other plugins that return a bool from <code>CanCraft</code> can override this one; last non-null wins.</li><li>How Oxide delivers the three-argument <code>CanCraft</code> call to a four-parameter method like this one is not confirmed. Check the console for hook errors after crafting on a test server.</li><li><code>ItemBlueprint.targetItem.shortname</code> is unconfirmed.</li></ul>
+<h2 id="qualification-status">Qualification status<a class="ac-anchor" href="#qualification-status" aria-label="Link to this section">#</a></h2>
+<ul><li>Source-reviewed only; not compiled; not executed on a Rust server.</li><li>Oxide status: source-level compatible in intent, not run.</li><li>Carbon status: not run.</li><li>Unverified assumptions that matter here: <code>ItemCrafter.owner</code>; <code>ItemBlueprint.targetItem.shortname</code>; <code>ItemManager.FindItemDefinition</code>; <code>BasePlayer.ChatMessage</code>, <code>IsConnected</code> and <code>userID</code>; which <code>CanCraft</code> form fires for which kind of craft; and that Carbon calls <code>CanCraft</code> identically (Oxide docs do not mark Carbon equivalents).</li></ul><h2 id="source-files">Source files</h2><details class="ac-details"><summary>CraftSpeedControl.config.example.json</summary><figure class="ac-code" data-lang="json"><figcaption>CraftSpeedControl.config.example.json · complete file</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Blocked item shortnames&quot;</span>: [
+    <span class="t-s">&quot;rocket.launcher&quot;</span>
+  ],
+  <span class="t-p">&quot;Maximum amount per craft order (0 means no limit)&quot;</span>: <span class="t-n">10</span>,
+  <span class="t-p">&quot;Maximum amount per craft order for VIP (0 means no limit)&quot;</span>: <span class="t-n">50</span>,
+  <span class="t-p">&quot;Tell the player when a craft is refused&quot;</span>: <span class="t-k">true</span>,
+  <span class="t-p">&quot;Seconds between refusal messages&quot;</span>: <span class="t-n">5</span>,
+  <span class="t-p">&quot;Log every refused craft to the console&quot;</span>: <span class="t-k">false</span>
+}
+</code></pre></figure><p><a href="../../downloads/projects/p17-crafting-speed-control/CraftSpeedControl.config.example.json" download>Download CraftSpeedControl.config.example.json</a></p></details><details class="ac-details"><summary>CraftSpeedControl.cs</summary><figure class="ac-code" data-lang="csharp"><figcaption>CraftSpeedControl.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----</span>
+<span class="t-c">// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/</span>
+<span class="t-c">// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.</span>
+<span class="t-c">// SPDX-License-Identifier: MIT</span>
+<span class="t-c">// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.</span>
+<span class="t-c">// ---- end notice ----</span>
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">Newtonsoft</span>.<span class="t-t">Json</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    <span class="t-c">// CraftSpeedControl by WildCat Studio (unofficial; not made by or endorsed by Facepunch).</span>
+    <span class="t-c">// Source-reviewed only: not compiled, not executed on a Rust server.</span>
+    <span class="t-c">//</span>
+    <span class="t-c">// IMPORTANT LIMITATION: this plugin does NOT change how long crafting takes. The sources used</span>
+    <span class="t-c">// for this project confirm no member of ItemCraftTask or ItemBlueprint that holds a</span>
+    <span class="t-c">// crafting duration, so changing time cannot be done safely from verified hooks.</span>
+    <span class="t-c">// The closest verified behaviour is implemented instead: it decides WHAT may be queued</span>
+    <span class="t-c">// and HOW MUCH per order, per permission tier, using the CanCraft hook.</span>
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;CraftSpeedControl&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Controls crafting by allow/deny list and order size per permission tier. Does not change craft time.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">CraftSpeedControl</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermBypass</span> = <span class="t-s">&quot;craftspeedcontrol.bypass&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermVip</span> = <span class="t-s">&quot;craftspeedcontrol.vip&quot;</span>;
+
+        <span class="t-k">private</span> <span class="t-t">PluginConfig</span> _config;
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">HashSet</span>&lt;<span class="t-k">string</span>&gt; _blocked = <span class="t-k">new</span> <span class="t-t">HashSet</span>&lt;<span class="t-k">string</span>&gt;();
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-t">DateTime</span>&gt; _lastNotice = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-t">DateTime</span>&gt;();
+        <span class="t-k">private</span> <span class="t-k">int</span> _denied;
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">PluginConfig</span>
+        {
+            <span class="t-c">// CUSTOMIZE: items nobody (without bypass) may craft.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Blocked item shortnames&quot;</span>, <span class="t-t">ObjectCreationHandling</span> = <span class="t-t">ObjectCreationHandling</span>.<span class="t-t">Replace</span>)]
+            <span class="t-k">public</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; <span class="t-t">Blocked</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; { <span class="t-s">&quot;rocket.launcher&quot;</span> };
+
+            <span class="t-c">// CUSTOMIZE: the most items one craft order may contain. 0 means no limit.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Maximum amount per craft order (0 means no limit)&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">MaxAmount</span> = <span class="t-n">10</span>;
+
+            <span class="t-c">// CUSTOMIZE: the same limit for holders of craftspeedcontrol.vip. 0 means no limit.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Maximum amount per craft order for VIP (0 means no limit)&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">VipMaxAmount</span> = <span class="t-n">50</span>;
+
+            <span class="t-c">// CUSTOMIZE: tell the player why a craft was refused.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Tell the player when a craft is refused&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">bool</span> <span class="t-t">TellPlayer</span> = <span class="t-k">true</span>;
+
+            <span class="t-c">// CUSTOMIZE: seconds between two refusal messages to the same player.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Seconds between refusal messages&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">NoticeSeconds</span> = <span class="t-n">5</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Log every refused craft to the console&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">bool</span> <span class="t-t">LogDenied</span> = <span class="t-k">false</span>;
+        }
+
+        <span class="t-c">// ---------------------------------------------------------------- lifecycle</span>
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultConfig</span>()
+        {
+            _config = <span class="t-k">new</span> <span class="t-t">PluginConfig</span>();
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">SaveConfig</span>()
+        {
+            <span class="t-k">if</span> (_config != <span class="t-k">null</span>) { <span class="t-t">Config</span>.<span class="t-t">WriteObject</span>(_config, <span class="t-k">true</span>); }
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultMessages</span>()
+        {
+            lang.<span class="t-t">RegisterMessages</span>(<span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">string</span>&gt;
+            {
+                [<span class="t-s">&quot;Blocked&quot;</span>] = <span class="t-s">&quot;You cannot craft {0} on this server.&quot;</span>,
+                [<span class="t-s">&quot;TooMany&quot;</span>] = <span class="t-s">&quot;You can craft at most {0} at a time.&quot;</span>,
+                [<span class="t-s">&quot;RulesHeader&quot;</span>] = <span class="t-s">&quot;Crafting rules:&quot;</span>,
+                [<span class="t-s">&quot;RulesLimit&quot;</span>] = <span class="t-s">&quot;Largest order for you: {0}&quot;</span>,
+                [<span class="t-s">&quot;RulesUnlimited&quot;</span>] = <span class="t-s">&quot;Largest order for you: no limit&quot;</span>,
+                [<span class="t-s">&quot;RulesBlocked&quot;</span>] = <span class="t-s">&quot;Blocked items: {0}&quot;</span>,
+                [<span class="t-s">&quot;RulesNoBlocked&quot;</span>] = <span class="t-s">&quot;Blocked items: none&quot;</span>
+            }, <span class="t-k">this</span>, <span class="t-s">&quot;en&quot;</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermBypass</span>, <span class="t-k">this</span>);
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermVip</span>, <span class="t-k">this</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Loaded</span>()
+        {
+            <span class="t-k">try</span>
+            {
+                _config = <span class="t-t">Config</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">PluginConfig</span>&gt;();
+                <span class="t-k">if</span> (_config == <span class="t-k">null</span>) { <span class="t-k">throw</span> <span class="t-k">new</span> <span class="t-t">InvalidOperationException</span>(<span class="t-s">&quot;The configuration file was empty.&quot;</span>); }
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Could not read the configuration, using defaults: &quot;</span> + ex.<span class="t-t">Message</span>);
+                <span class="t-t">LoadDefaultConfig</span>();
+                <span class="t-t">SaveConfig</span>();
+            }
+
+            _config.<span class="t-t">MaxAmount</span> = <span class="t-t">Math</span>.<span class="t-t">Max</span>(<span class="t-n">0</span>, <span class="t-t">Math</span>.<span class="t-t">Min</span>(<span class="t-n">10000</span>, _config.<span class="t-t">MaxAmount</span>));
+            _config.<span class="t-t">VipMaxAmount</span> = <span class="t-t">Math</span>.<span class="t-t">Max</span>(<span class="t-n">0</span>, <span class="t-t">Math</span>.<span class="t-t">Min</span>(<span class="t-n">10000</span>, _config.<span class="t-t">VipMaxAmount</span>));
+            _config.<span class="t-t">NoticeSeconds</span> = <span class="t-t">Math</span>.<span class="t-t">Max</span>(<span class="t-n">1</span>, <span class="t-t">Math</span>.<span class="t-t">Min</span>(<span class="t-n">600</span>, _config.<span class="t-t">NoticeSeconds</span>));
+            <span class="t-k">if</span> (_config.<span class="t-t">Blocked</span> == <span class="t-k">null</span>) { _config.<span class="t-t">Blocked</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;(); }
+
+            _blocked.<span class="t-t">Clear</span>();
+            <span class="t-k">foreach</span> (<span class="t-k">string</span> raw <span class="t-k">in</span> _config.<span class="t-t">Blocked</span>)
+            {
+                <span class="t-k">string</span> name = (raw ?? <span class="t-k">string</span>.<span class="t-t">Empty</span>).<span class="t-t">Trim</span>().<span class="t-t">ToLowerInvariant</span>();
+                <span class="t-k">if</span> (name.<span class="t-t">Length</span> == <span class="t-n">0</span>) { <span class="t-k">continue</span>; }
+
+                <span class="t-k">if</span> (!<span class="t-t">IsKnownItem</span>(name))
+                {
+                    <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Blocked item shortname is not a known item and will never match: &quot;</span> + name);
+                }
+
+                _blocked.<span class="t-t">Add</span>(name);
+            }
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            _lastNotice.<span class="t-t">Clear</span>();
+            <span class="t-t">Puts</span>(<span class="t-s">&quot;CraftSpeedControl unloading. Crafts refused while loaded: &quot;</span> + _denied + <span class="t-s">&quot;.&quot;</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerDisconnected</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> reason)
+        {
+            <span class="t-k">if</span> (player != <span class="t-k">null</span>) { _lastNotice.<span class="t-t">Remove</span>(player.userID); }
+        }
+
+        <span class="t-c">// ---------------------------------------------------------------- hook</span>
+
+        <span class="t-c">// Signature as documented for Oxide: object CanCraft(ItemCrafter, ItemBlueprint, int, bool).</span>
+        <span class="t-c">// For CanCraft a bool return OVERRIDES the game: false denies, true forces allow.</span>
+        <span class="t-c">// So we only ever return false (deny) or null (no opinion). Never return true.</span>
+        <span class="t-k">private</span> <span class="t-k">object</span> <span class="t-t">CanCraft</span>(<span class="t-t">ItemCrafter</span> crafter, <span class="t-t">ItemBlueprint</span> bp, <span class="t-k">int</span> amount, <span class="t-k">bool</span> free)
+        {
+            <span class="t-t">BasePlayer</span> player = <span class="t-t">ResolvePlayer</span>(crafter);
+            <span class="t-k">if</span> (player != <span class="t-k">null</span> &amp;&amp; permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermBypass</span>)) { <span class="t-k">return</span> <span class="t-k">null</span>; }
+
+            <span class="t-k">string</span> shortname = <span class="t-t">GetTargetShortname</span>(bp);
+            <span class="t-k">if</span> (shortname != <span class="t-k">null</span> &amp;&amp; _blocked.<span class="t-t">Contains</span>(shortname)) { <span class="t-k">return</span> <span class="t-t">Refuse</span>(player, <span class="t-s">&quot;Blocked&quot;</span>, shortname); }
+
+            <span class="t-k">int</span> limit = <span class="t-t">LimitFor</span>(player);
+            <span class="t-k">if</span> (limit &gt; <span class="t-n">0</span> &amp;&amp; amount &gt; limit) { <span class="t-k">return</span> <span class="t-t">Refuse</span>(player, <span class="t-s">&quot;TooMany&quot;</span>, limit); }
+
+            <span class="t-k">return</span> <span class="t-k">null</span>;
+        }
+
+        <span class="t-c">// ---------------------------------------------------------------- command</span>
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;craftrules&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdRules</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) { <span class="t-k">return</span>; }
+
+            <span class="t-k">string</span> id = player.<span class="t-t">UserIDString</span>;
+            <span class="t-k">int</span> limit = <span class="t-t">LimitFor</span>(player);
+            player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;RulesHeader&quot;</span>, id));
+            player.<span class="t-t">ChatMessage</span>(limit &gt; <span class="t-n">0</span> ? <span class="t-t">Msg</span>(<span class="t-s">&quot;RulesLimit&quot;</span>, id, limit) : <span class="t-t">Msg</span>(<span class="t-s">&quot;RulesUnlimited&quot;</span>, id));
+
+            <span class="t-k">if</span> (_blocked.<span class="t-t">Count</span> == <span class="t-n">0</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;RulesNoBlocked&quot;</span>, id));
+            }
+            <span class="t-k">else</span>
+            {
+                <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; names = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;(_blocked);
+                names.<span class="t-t">Sort</span>(<span class="t-t">StringComparer</span>.<span class="t-t">Ordinal</span>);
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;RulesBlocked&quot;</span>, id, <span class="t-k">string</span>.<span class="t-t">Join</span>(<span class="t-s">&quot;, &quot;</span>, names.<span class="t-t">ToArray</span>())));
+            }
+        }
+
+        <span class="t-c">// ---------------------------------------------------------------- helpers</span>
+
+        <span class="t-k">private</span> <span class="t-k">int</span> <span class="t-t">LimitFor</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-k">bool</span> vip = player != <span class="t-k">null</span> &amp;&amp; permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermVip</span>);
+            <span class="t-k">return</span> vip ? _config.<span class="t-t">VipMaxAmount</span> : _config.<span class="t-t">MaxAmount</span>;
+        }
+
+        <span class="t-c">// Counts the refusal, tells the player at a limited rate and returns false (deny).</span>
+        <span class="t-k">private</span> <span class="t-k">object</span> <span class="t-t">Refuse</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> messageKey, <span class="t-k">object</span> detail)
+        {
+            _denied++;
+            <span class="t-k">if</span> (_config.<span class="t-t">LogDenied</span>) { <span class="t-t">Puts</span>(<span class="t-s">&quot;Craft refused (&quot;</span> + messageKey + <span class="t-s">&quot;): &quot;</span> + detail); }
+
+            <span class="t-k">if</span> (_config.<span class="t-t">TellPlayer</span> &amp;&amp; player != <span class="t-k">null</span> &amp;&amp; player.<span class="t-t">IsConnected</span>)
+            {
+                <span class="t-t">DateTime</span> now = <span class="t-t">DateTime</span>.<span class="t-t">UtcNow</span>;
+                <span class="t-t">DateTime</span> last;
+                <span class="t-k">if</span> (!_lastNotice.<span class="t-t">TryGetValue</span>(player.userID, <span class="t-k">out</span> last) || (now - last).<span class="t-t">TotalSeconds</span> &gt;= _config.<span class="t-t">NoticeSeconds</span>)
+                {
+                    _lastNotice[player.userID] = now;
+                    player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(messageKey, player.<span class="t-t">UserIDString</span>, detail));
+                }
+            }
+
+            <span class="t-k">return</span> <span class="t-k">false</span>;
+        }
+
+        <span class="t-c">// UNVERIFIED: how to get the BasePlayer from an ItemCrafter. The member name &quot;owner&quot; is</span>
+        <span class="t-c">// a guess based on common plugins; the sources used for this project do not confirm it. Open ItemCrafter in</span>
+        <span class="t-c">// your IDE (F12) and fix this one method. Returning null is safe: the rules still apply,</span>
+        <span class="t-c">// but bypass and VIP checks and player messages are skipped.</span>
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-t">BasePlayer</span> <span class="t-t">ResolvePlayer</span>(<span class="t-t">ItemCrafter</span> crafter)
+        {
+            <span class="t-k">return</span> crafter != <span class="t-k">null</span> ? crafter.owner : <span class="t-k">null</span>;
+        }
+
+        <span class="t-c">// UNVERIFIED: ItemBlueprint.targetItem.shortname (also used by lesson L068). Confirm in your IDE.</span>
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">string</span> <span class="t-t">GetTargetShortname</span>(<span class="t-t">ItemBlueprint</span> bp)
+        {
+            <span class="t-k">if</span> (bp == <span class="t-k">null</span> || bp.targetItem == <span class="t-k">null</span>) { <span class="t-k">return</span> <span class="t-k">null</span>; }
+
+            <span class="t-k">return</span> bp.targetItem.shortname;
+        }
+
+        <span class="t-c">// UNVERIFIED: ItemManager.FindItemDefinition(string) Confirm in your IDE.</span>
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">bool</span> <span class="t-t">IsKnownItem</span>(<span class="t-k">string</span> shortname)
+        {
+            <span class="t-k">return</span> <span class="t-t">ItemManager</span>.<span class="t-t">FindItemDefinition</span>(shortname) != <span class="t-k">null</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">string</span> <span class="t-t">Msg</span>(<span class="t-k">string</span> key, <span class="t-k">string</span> userId, <span class="t-k">params</span> <span class="t-k">object</span>[] args)
+        {
+            <span class="t-k">string</span> text = lang.<span class="t-t">GetMessage</span>(key, <span class="t-k">this</span>, userId);
+            <span class="t-k">return</span> args.<span class="t-t">Length</span> == <span class="t-n">0</span> ? text : <span class="t-k">string</span>.<span class="t-t">Format</span>(text, args);
+        }
+    }
+}
+</code></pre></figure><p><a href="../../downloads/projects/p17-crafting-speed-control/CraftSpeedControl.cs" download>Download CraftSpeedControl.cs</a></p></details><p><a class="ac-btn" href="../../downloads/projects/p17-crafting-speed-control.zip" download>Download the project (ZIP)</a></p><p class="ac-related">Taught in lessons: <a href="../../lessons/l043-gathering-and-crafting-events/index.html">L043</a>, <a href="../../lessons/l044-hook-return-values-and-plugin-conflicts/index.html">L044</a>, <a href="../../lessons/l045-permission-registration/index.html">L045</a>, <a href="../../lessons/l054-configuration-classes/index.html">L054</a>, <a href="../../lessons/l057-configuration-validation/index.html">L057</a>, <a href="../../lessons/l062-localization/index.html">L062</a>, <a href="../../lessons/l068-crafting-adjustments/index.html">L068</a></p></div><nav class="ac-pager"><a class="ac-pg" href="../../projects/index.html">All projects</a></nav></article><nav class="ac-toc" aria-label="On this page"><p class="ac-toc-title">On this page</p><ol><li><a href="#overview">Overview</a></li><li><a href="#features">Features</a></li><li><a href="#commands">Commands</a></li><li><a href="#permissions">Permissions</a></li><li><a href="#configuration">Configuration</a></li><li><a href="#dependencies">Dependencies</a></li><li><a href="#installation">Installation</a></li><li><a href="#customization">Customization</a></li><li><a href="#expected-behavior">Expected behavior</a></li><li><a href="#known-limitations">Known limitations</a></li><li><a href="#qualification-status">Qualification status</a></li><li><a href="#source-files">Source files</a></li></ol></nav></div></main>
+<footer class="ac-footer"><p>WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.</p><p>Content version 0.1.0. Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.</p></footer>
+<script src="../../assets/search-index.js" defer></script><script src="../../assets/academy.js" defer></script></body></html>

@@ -1,0 +1,13 @@
+[
+  { "id": "basic-plugin", "file": "BasicPlugin.cs", "title": "Basic plugin", "summary": "The smallest useful plugin: file shape, lifecycle methods, one player hook and one chat command." },
+  { "id": "commands", "file": "CommandsTemplate.cs", "title": "Chat and console commands", "summary": "Chat and console commands with argument validation and a per-player cooldown." },
+  { "id": "permissions", "file": "PermissionsTemplate.cs", "title": "Permissions and groups", "summary": "Register permissions, gate chat and console commands behind them and check group membership." },
+  { "id": "configuration", "file": "ConfigurationTemplate.cs", "title": "Configuration file", "summary": "A typed JSON configuration with defaults, value validation and recovery from a damaged file." },
+  { "id": "persistent-data", "file": "PersistentDataTemplate.cs", "title": "Persistent data", "summary": "Save and load per-player records in a data file with periodic saves and damaged-file recovery." },
+  { "id": "localization", "file": "LocalizationTemplate.cs", "title": "Localization", "summary": "Keep player messages in a language file so owners can reword and translate them." },
+  { "id": "timers", "file": "TimersTemplate.cs", "title": "Timers", "summary": "Once, Every and Repeat timers, a per-player countdown and correct clean-up on unload." },
+  { "id": "cui", "file": "CuiTemplate.cs", "title": "Custom user interface", "summary": "A CUI panel with buttons whose handlers re-check permissions and validate input." },
+  { "id": "plugin-dependencies", "file": "DependenciesTemplate.cs", "title": "Plugin dependencies", "summary": "Use another plugin through PluginReference and keep working when it is missing or unloads." },
+  { "id": "external-integrations", "file": "IntegrationsTemplate.cs", "title": "External integrations", "summary": "Web requests with a timeout, defensive parsing and a webhook secret kept in config." },
+  { "id": "professional-structure", "file": "ProfessionalPlugin.cs", "title": "Professional structure", "summary": "A full plugin skeleton organised in regions for config, data, language, hooks, commands, UI and cleanup." }
+]

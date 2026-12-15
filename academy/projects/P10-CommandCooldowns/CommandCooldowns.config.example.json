@@ -1,0 +1,10 @@
+{
+  "Tip cooldown in seconds": 15,
+  "Call staff cooldown in seconds": 120,
+  "Maximum call message length": 100,
+  "Tips": [
+    "A furnace burns wood slowly; load it before you log out.",
+    "Sleeping bags let you respawn close to your base.",
+    "Keep a few bandages in your belt for emergencies."
+  ]
+}

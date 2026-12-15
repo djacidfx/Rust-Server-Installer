@@ -1,0 +1,16 @@
+{
+  "Welcome message ({0} = name, empty = off)": "Welcome, {0}! Type /rules and /serverhelp to get started.",
+  "Seconds to wait before the welcome message": 5.0,
+  "Rules": [
+    "1. Be respectful to other players.",
+    "2. No cheating or exploiting bugs.",
+    "3. Follow the instructions of the staff."
+  ],
+  "Announcements": [
+    "Tip: type /rules to read the server rules.",
+    "Tip: type /report <player> <reason> if someone breaks the rules."
+  ],
+  "Minutes between announcements": 10.0,
+  "Seconds between reports from one player": 60.0,
+  "Maximum stored reports": 100
+}

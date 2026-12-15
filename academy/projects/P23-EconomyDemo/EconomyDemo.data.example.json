@@ -1,0 +1,42 @@
+{
+  "NextEntryId": 4,
+  "Balances": {
+    "76561198000000001": 70,
+    "76561198000000002": 130
+  },
+  "Ledger": [
+    {
+      "Id": 1,
+      "TimeUtc": "2026-12-15T10:00:00Z",
+      "Type": "open",
+      "From": 0,
+      "To": 76561198000000001,
+      "Amount": 100,
+      "FromBalanceAfter": 0,
+      "ToBalanceAfter": 100,
+      "Note": "account opened"
+    },
+    {
+      "Id": 2,
+      "TimeUtc": "2026-12-15T10:00:05Z",
+      "Type": "open",
+      "From": 0,
+      "To": 76561198000000002,
+      "Amount": 100,
+      "FromBalanceAfter": 0,
+      "ToBalanceAfter": 100,
+      "Note": "account opened"
+    },
+    {
+      "Id": 3,
+      "TimeUtc": "2026-12-15T10:01:00Z",
+      "Type": "transfer",
+      "From": 76561198000000001,
+      "To": 76561198000000002,
+      "Amount": 30,
+      "FromBalanceAfter": 70,
+      "ToBalanceAfter": 130,
+      "Note": "player payment"
+    }
+  ]
+}

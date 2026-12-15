@@ -1,0 +1,5 @@
+{
+  "Maximum entries": 500,
+  "Maximum age in days": 30,
+  "Save interval in seconds": 120
+}

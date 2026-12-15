@@ -1,0 +1,13 @@
+{
+  "Header": "Server rules",
+  "Rules per page": 5,
+  "Rules": [
+    "Be respectful to other players.",
+    "No cheating or using exploits.",
+    "No spamming or advertising in chat.",
+    "Do not block spawn areas or roads with structures.",
+    "Follow instructions from the admin team.",
+    "Have fun!"
+  ],
+  "More pages text": "Type /rules {next} for the next page."
+}

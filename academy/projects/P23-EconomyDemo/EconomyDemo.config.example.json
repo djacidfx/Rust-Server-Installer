@@ -1,0 +1,10 @@
+{
+  "Currency name": "points",
+  "Starting balance": 100,
+  "Maximum balance": 1000000000,
+  "Minimum transfer": 1,
+  "Maximum transfer": 100000,
+  "Seconds between payments": 3,
+  "Save interval (seconds)": 120,
+  "Maximum audit entries kept": 1000
+}

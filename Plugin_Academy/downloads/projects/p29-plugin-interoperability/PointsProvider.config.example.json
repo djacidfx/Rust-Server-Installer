@@ -1,0 +1,5 @@
+{
+  "Maximum balance": 100000,
+  "Maximum amount per call": 1000,
+  "Seconds between saves when something changed": 60.0
+}

@@ -1,0 +1,14 @@
+{
+  "Webhook URL (keep secret)": "",
+  "Send server started message": true,
+  "Send new wipe message": true,
+  "Send player joined message (count only)": true,
+  "Send player left message (count only)": true,
+  "Server started text": "The server is online.",
+  "New wipe text": "A new map has been generated.",
+  "Player joined text": "A player joined. Players online: {0}",
+  "Player left text": "A player left. Players online: {0}",
+  "Maximum queued messages": 20,
+  "Seconds between messages": 3.0,
+  "Request timeout seconds": 10.0
+}
