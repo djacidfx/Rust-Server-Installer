@@ -1407,6 +1407,34 @@ Write-Host 'Uninstall all checks passed.'
             $script:answers.Enqueue('CHANGE carbonp'); Reject { Invoke-RemoteAction 'carbonp' 'plugin-delete' $words }
         }
         Require ($script:panel.Count -eq $count) 'A refused plugin file was sent.'
+        # Files and backups through the panel: reads ask nothing, a restore needs its own phrase, and nothing is sent when refused.
+        $realReceive = ${function:Receive-SignedFile}
+        $script:received = @()
+        function Receive-SignedFile([string]$Url,[long]$Limit,[string]$Folder,[string]$FileName) { $script:received += ,@($Url,$Limit,$FileName); return [pscustomobject]@{Path="$Folder\$FileName"; Size=12; Hash=('ab' * 32)} }
+        $uuid = '0a1b2c3d-1111-2222-3333-444455556666'
+        $script:answer = [pscustomobject]@{data=@([pscustomobject]@{attributes=[pscustomobject]@{name='cfg'; size=0; is_file=$false}},[pscustomobject]@{attributes=[pscustomobject]@{name='users.cfg'; size=5; is_file=$true}})}
+        $shown = Invoke-PanelAction (Read-RemoteProfiles)['panel'] 'panel' 'files' @('/server/rust')
+        Require ($shown.Contains('cfg/ | 0 bytes') -and $script:panel[-1][1] -ceq '/servers/1a7ce997/files/list?directory=%2Fserver%2Frust') 'File list.'
+        $script:answer = [pscustomobject]@{attributes=[pscustomobject]@{url='https://node.example.com/d?token=abc'}}
+        $script:answers.Clear()
+        $null = Invoke-RemoteAction 'panel' 'download' @('/server/rust/cfg/users.cfg') 6>$null
+        Require ($script:received[-1][2] -ceq 'users.cfg' -and $script:received[-1][1] -eq 64MB) 'Download.'
+        $null = Invoke-RemoteAction 'panel' 'backup-download' @($uuid) 6>$null
+        Require ($script:received[-1][2] -ceq "backup-$uuid.tar.gz" -and $script:received[-1][1] -eq 4GB) 'Backup download.'
+        $count = $script:panel.Count
+        foreach ($case in @(@('files','relative'),@('files','/a/../b'),@('files','/a b'),@('download','/'),@('download'),@('backup-download','nope'),@('backup-restore'))) {
+            Reject { Invoke-RemoteAction 'panel' $case[0] @($case | Select-Object -Skip 1) }
+        }
+        $script:answers.Clear(); $script:answers.Enqueue('CHANGE panel')
+        Reject { Invoke-RemoteAction 'panel' 'backup-restore' @($uuid) }
+        Require ($script:panel.Count -eq $count) 'A refused file action was sent.'
+        $script:answer = $null
+        $script:answers.Clear(); $script:answers.Enqueue("RESTORE $uuid")
+        $null = Invoke-RemoteAction 'panel' 'backup-restore' @($uuid) 6>$null
+        Require ($script:panel[-1][1] -ceq "/servers/1a7ce997/backups/$uuid/restore" -and $script:panel[-1][2].truncate -eq $false) 'Restore request.'
+        ${function:Receive-SignedFile} = $realReceive
+        foreach ($address in 'http://node.example.com/x','https://u:p@node.example.com/x','ftp://node.example.com/x') { Reject { Receive-SignedFile $address 100 $env:RUST_REMOTE_HOME 'f' } }
+        $script:answers.Clear()
         $script:answers.Clear()
         $script:answer = $null
         $log = Get-Content -LiteralPath (Join-Path $env:RUST_REMOTE_HOME 'remote-audit.log') -Raw

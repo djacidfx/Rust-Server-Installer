@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import ssl
 import stat
 import subprocess
@@ -30,7 +31,8 @@ CAPABILITIES = {
                   'doctor', 'network', 'players', 'cleanup', 'wipe', 'restore', 'config', 'map', 'plugins', 'framework'},
     'ssh-windows': {'status', 'start', 'stop', 'restart', 'logs', 'backup', 'snapshots', 'verify', 'check', 'update',
                     'doctor', 'network', 'players', 'cleanup', 'wipe', 'restore', 'config', 'map', 'plugins', 'framework'},
-    'pterodactyl': {'status', 'start', 'stop', 'restart', 'console', 'backups', 'backup', 'plugins', 'plugin-put', 'plugin-delete'},
+    'pterodactyl': {'status', 'start', 'stop', 'restart', 'console', 'backups', 'backup', 'plugins', 'plugin-put', 'plugin-delete',
+                    'files', 'download', 'backup-download', 'backup-restore'},
 }
 HINT = {
     'pterodactyl': 'The panel decides what can be done here. Use your host\'s control panel for the rest.',
@@ -49,6 +51,10 @@ KEY = re.compile(r'ptlc_[A-Za-z0-9]{20,80}')
 PLUGIN = re.compile(r'[A-Za-z0-9_-]{1,64}\.cs')
 PLUGIN_FOLDER = {'oxide': '/oxide/plugins', 'carbon': '/carbon/plugins'}
 PLUGIN_LIMIT = 1 << 20
+UUID = re.compile(r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}')
+PART = re.compile(r'[A-Za-z0-9._-]{1,100}')
+FILE_LIMIT = 64 << 20
+BACKUP_LIMIT = 4 << 30
 
 
 def require(ok, message):
@@ -260,6 +266,81 @@ def panel_plugins(profile, name, action, words):
             'A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins')
 
 
+def remote_path(text):
+    """A folder or file on the server: absolute, plain parts, no dots-only parts."""
+    require(len(text) <= 300 and text.startswith('/') and not text.endswith('//'), 'Give a path that starts with /, for example /server/rust/cfg')
+    parts = [part for part in text.split('/') if part]
+    require(all(PART.fullmatch(part) and part not in ('.', '..') for part in parts),
+            'A path has plain parts of letters, digits, . _ and - only, and no .. part.')
+    return '/' + '/'.join(parts)
+
+
+def fetch_signed(url, limit, folder, filename):
+    """Save what a one-time https address returns, never overwriting, never following a redirect, never sending the key."""
+    parts = urllib.parse.urlsplit(url)
+    require(parts.scheme == 'https' and parts.hostname and not parts.username and not parts.password,
+            'The panel gave a download address that is not plain https. Nothing was fetched.')
+    request = urllib.request.Request(url, headers={'User-Agent': 'rust-server-installer-remote'})
+    opener = urllib.request.build_opener(Refuse, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    private_folder(folder)
+    # A name no other download can share, so cleanup can only ever remove a file this call created.
+    target = folder / (time.strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(3) + '-' + filename)
+    digest, size, created = hashlib.sha256(), 0, False
+    try:
+        with opener.open(request, timeout=60) as response:
+            declared = response.headers.get('Content-Length')
+            require(not declared or int(declared) <= limit, 'The file is larger than this client takes. Nothing was saved.')
+            descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            created = True
+            with os.fdopen(descriptor, 'wb') as stream:
+                while True:
+                    block = response.read(1 << 20)
+                    if not block:
+                        break
+                    size += len(block)
+                    require(size <= limit, 'The file is larger than this client takes. Nothing was saved.')
+                    digest.update(block)
+                    stream.write(block)
+                stream.flush()
+                os.fsync(stream.fileno())
+    except BaseException as error:
+        if created:
+            target.unlink(missing_ok=True)
+        if isinstance(error, (urllib.error.URLError, OSError)) and not isinstance(error, FileExistsError):
+            raise ConnectionError(f'The download failed: {printable(getattr(error, "reason", error))}. Nothing was kept.') from None
+        raise
+    return target, size, digest.hexdigest()
+
+
+def panel_files(profile, name, action, words):
+    """Look at files and backups on the host and fetch them to this computer. Only restoring a backup changes the server."""
+    server = f'/servers/{profile["server"]}'
+    folder = HOME / 'downloads' / name
+    if action == 'files':
+        require(len(words) <= 1, 'Usage: files [FOLDER]')
+        directory = remote_path(words[0]) if words else '/'
+        value = panel_request(profile, name, 'GET', f'{server}/files/list?directory=' + urllib.parse.quote(directory, safe=''))
+        rows = [item['attributes'] for item in value.get('data', [])]
+        return '\n'.join(f'{printable(row["name"])}{"" if row.get("is_file") else "/"} | {row.get("size", 0)} bytes'
+                         for row in rows) or f'Nothing in {directory}.'
+    if action == 'download':
+        require(len(words) == 1, 'Usage: download FILE')
+        path = remote_path(words[0])
+        require(path != '/', 'Name a file, not the top folder.')
+        link = panel_request(profile, name, 'GET', f'{server}/files/download?file=' + urllib.parse.quote(path, safe=''))
+        target, size, digest = fetch_signed(link['attributes']['url'], FILE_LIMIT, folder, path.rsplit('/', 1)[1])
+        return f'Saved {size} bytes to {target}\nSHA-256 {digest}'
+    require(len(words) == 1 and UUID.fullmatch(words[0]), f'Usage: {action} BACKUP-ID (the long id shown by: backups)')
+    if action == 'backup-download':
+        link = panel_request(profile, name, 'GET', f'{server}/backups/{words[0]}/download')
+        target, size, digest = fetch_signed(link['attributes']['url'], BACKUP_LIMIT, folder, f'backup-{words[0]}.tar.gz')
+        return f'Saved {size} bytes to {target}\nSHA-256 {digest}\nA backup copy on this computer is only as private as this folder.'
+    # Never asks the panel to delete the existing files first; files not in the backup stay.
+    panel_request(profile, name, 'POST', f'{server}/backups/{words[0]}/restore', {'truncate': False})
+    return ('Restore requested. The panel needs the server stopped, replaces files with the backup\'s versions and keeps files '
+            'that are not in it. Watch the result with: status')
+
+
 def panel(profile, name, action, words):
     server = f'/servers/{profile["server"]}'
     if action == 'status':
@@ -281,16 +362,18 @@ def panel(profile, name, action, words):
         return 'Backup requested. It is made on the host; list it with: backups'
     if action in ('plugins', 'plugin-put', 'plugin-delete'):
         return panel_plugins(profile, name, action, words)
+    if action in ('files', 'download', 'backup-download', 'backup-restore'):
+        return panel_files(profile, name, action, words)
     value = panel_request(profile, name, 'GET', server + '/backups')
     rows = [item['attributes'] for item in value.get('data', [])]
-    return '\n'.join(f'{printable(row["name"])} | {row["bytes"] >> 20} MiB | {"done" if row.get("completed_at") else "running"}'
+    return '\n'.join(f'{row["uuid"]} | {printable(row["name"])} | {row["bytes"] >> 20} MiB | {"done" if row.get("completed_at") else "running"}'
                      for row in rows) or 'No backups.'
 
 
 # Commands.
 
 CHANGES = {'start', 'stop', 'restart', 'backup', 'console', 'update', 'wipe', 'restore', 'cleanup', 'config', 'map', 'plugins',
-           'framework', 'plugin-put', 'plugin-delete'}
+           'framework', 'plugin-put', 'plugin-delete', 'backup-restore'}
 
 
 def confirm(phrase, ask=input):
@@ -305,7 +388,10 @@ def run(name, action, words=(), ask=input, ssh=subprocess.run):
             f'{profile["type"]} servers cannot do "{printable(action)}" from here. {HINT[profile["type"]]}')
     # The remote manager asks for its own phrases. Over the panel's API nothing else would, so this does.
     changes = CHANGES - {'plugins'} if profile['type'] == 'pterodactyl' else CHANGES
-    if profile['type'] == 'pterodactyl' and action in changes:
+    if profile['type'] == 'pterodactyl' and action == 'backup-restore':
+        require(len(words) == 1 and UUID.fullmatch(words[0]), 'Usage: backup-restore BACKUP-ID (the long id shown by: backups)')
+        confirm(f'RESTORE {words[0]}', ask)
+    elif profile['type'] == 'pterodactyl' and action in changes:
         confirm(f'CHANGE {name}', ask)
     audit(name, action, 'started')
     outcome = 'interrupted'
