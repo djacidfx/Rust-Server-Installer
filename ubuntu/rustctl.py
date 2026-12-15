@@ -4537,6 +4537,10 @@ def uninstall_all():
         try:
             run(str(TOOL), '--instance', name, 'uninstall')
         except subprocess.CalledProcessError:
+            # The uninstall can succeed and the optional deletion of its data fail afterwards.
+            if name not in registered() and all(entry['name'] != name for entry in journals()):
+                print(f'{name} is uninstalled, but its data was not deleted. See the message above.')
+                continue
             left = ', '.join(names[done:])
             raise ValueError(f'The server {name} was not uninstalled, so this stopped. Still installed: {left}. '
                              'Deal with the message above, then run sudo rustctl uninstall all again.') from None

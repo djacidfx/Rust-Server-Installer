@@ -49,9 +49,10 @@ Require (-not $Words.Count -or $Action -in @('config','presets','map','maps','se
     'history','auto-update','notify') -or ($Action -eq 'uninstall' -and $Words.Count -eq 1 -and $Words[0] -ceq 'all')) "$Action takes no further words."
 if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
 Assert-Root $InstallRoot
-Assert-Private $InstallRoot
-# Every server under the same parent folder, one at a time through its own uninstall.
+# Every server under the same parent folder, one at a time through its own uninstall. The named folder itself
+# need not exist.
 if ($Action -eq 'uninstall' -and $Words.Count) { Uninstall-EveryServer (Split-Path $InstallRoot) $PSCommandPath; return }
+Assert-Private $InstallRoot
 # Both work on a damaged or half-removed server, so they come before the checks below.
 if ($Action -eq 'doctor') { Show-Screen 'SERVER DOCTOR' -Art 'tower'; Show-Doctor $InstallRoot $PSCommandPath; return }
 if ($Action -eq 'support-report') { Save-SupportReport $InstallRoot $PSCommandPath $Destination; return }

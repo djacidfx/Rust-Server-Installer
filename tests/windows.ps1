@@ -1261,8 +1261,9 @@ Write-Host 'Custom map check passed.'
         [pscustomobject]@{Root='C:\s\a'; Complete=$true}
         [pscustomobject]@{Root='C:\s\half'; Complete=$false}
     }
-    function Test-Path { param($LiteralPath) return $false }
-    function Assert-FolderChangeAllowed($Root,$Source) {}
+    function Test-Path { param($LiteralPath) return $script:present }
+    function Get-ChildItem {}
+    $script:present = $false
     function Show-Screen {}
     function Show-Installations($Installations) {}
     function Write-Caution($Text) {}
@@ -1277,8 +1278,21 @@ Write-Host 'Custom map check passed.'
     Uninstall-EveryServer 'C:\s' 'C:\p\Manage-RustServer.ps1' 6>$null
     Require (($script:ran -join ',') -ceq 'C:\s\a,C:\s\b') 'Wrong servers or order.'
     $script:ran = @(); $script:code = 1
+    Uninstall-EveryServer 'C:\s' 'C:\p\Manage-RustServer.ps1' 6>$null
+    Require ($script:ran.Count -eq 2) 'Stopped although the server was removed.'
+    $script:ran = @(); $script:present = $true
     Reject { Uninstall-EveryServer 'C:\s' 'C:\p\Manage-RustServer.ps1' 6>$null }
     Require ($script:ran.Count -eq 1) 'Went on after a failed uninstall.'
+}
+& {
+    # A real child process: its exit code comes back alone, whatever it printed.
+    . "$PSScriptRoot/../windows/Instances.ps1"
+    $child = Join-Path $PSScriptRoot ('Child ' + [guid]::NewGuid() + '.ps1')
+    try {
+        Set-Content -LiteralPath $child -Value 'param($Action,$InstallRoot) Write-Host "child $Action $InstallRoot"; Write-Output "printed"; exit 3'
+        $code = Invoke-ServerUninstall $child 'C:\a folder'
+        Require ($code -is [int] -and $code -eq 3) "Child exit code lost: $code"
+    } finally { Remove-Item -LiteralPath $child }
 }
 Write-Host 'Uninstall all checks passed.'
 
@@ -1980,7 +1994,13 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
                 & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $server.Id | Out-Null
                 $global:LASTEXITCODE = 0
             }
-        } finally { Start-Sleep -Seconds 1; Remove-Item -LiteralPath $root -Recurse -Force }
+        } finally {
+            # Windows can hold the ended stand-in program for a moment.
+            foreach ($attempt in 1..10) {
+                Start-Sleep -Seconds 1
+                try { Remove-Item -LiteralPath $root -Recurse -Force; break } catch { if ($attempt -eq 10) { throw } }
+            }
+        }
     }
     Write-Host 'Native crash restart checks passed with a stand-in program.'
     # Doctor against the real Windows queries: every check must be able to read what it needs.

@@ -209,9 +209,16 @@ function Uninstall-Server($Config,[string]$Source,[string]$Destination,[scriptbl
 }
 
 # Runs one server's uninstall in its own process, so that its questions and checks are exactly the usual ones.
+# The process shares this window: its screens and prompts must not be captured by PowerShell.
 function Invoke-ServerUninstall([string]$Manager,[string]$Root) {
-    & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $Manager uninstall -InstallRoot $Root
-    return $LASTEXITCODE
+    $words = "-NoProfile -ExecutionPolicy Bypass -File `"$Manager`" uninstall -InstallRoot `"$Root`""
+    $process = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList $words -NoNewWindow -Wait -PassThru
+    return $process.ExitCode
+}
+
+function Test-ServerPresent([string]$Root) {
+    return (Test-Path -LiteralPath (Join-Path $Root 'server-config.json')) -or
+        (Test-Path -LiteralPath (Join-Path $Root 'clone-unfinished.json'))
 }
 
 function Uninstall-EveryServer([string]$Base,[string]$Manager) {
@@ -219,19 +226,30 @@ function Uninstall-EveryServer([string]$Base,[string]$Manager) {
     $ready = @($found | Where-Object { $_.Complete -or (Test-Path -LiteralPath (Join-Path $_.Root 'clone-unfinished.json')) } |
         Sort-Object Complete, Root)
     Require ($ready.Count) 'No installed server was found.'
-    foreach ($server in $ready) { Assert-FolderChangeAllowed $server.Root (Split-Path $Manager) }
+    $from = [IO.Path]::GetFullPath($Manager)
+    foreach ($server in $ready) {
+        Require (-not $from.StartsWith($server.Root + [IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)) 'Run this from the installer folder, not from a server folder.'
+    }
+    # Unfinished setups and folders whose settings cannot be read are not touched, and are named.
+    $taken = @($ready | ForEach-Object Root)
+    $left = @(Get-ChildItem -LiteralPath $Base -Directory -Force -ErrorAction SilentlyContinue | Where-Object {
+        $_.FullName -notin $taken -and
+        ((Test-Path -LiteralPath (Join-Path $_.FullName 'server-config.json')) -or (Test-Path -LiteralPath (Join-Path $_.FullName 'reservation.json'))) -and
+        ((Test-Path -LiteralPath (Join-Path $_.FullName 'management')) -or (Test-Path -LiteralPath (Join-Path $_.FullName 'steamcmd')))
+    } | ForEach-Object FullName)
     Show-Screen 'UNINSTALL EVERY SERVER' -Danger
     Show-Installations $ready
-    foreach ($server in @($found | Where-Object { $_.Root -notin @($ready | ForEach-Object Root) })) {
-        Write-Caution "Left alone, because its setup never finished: $($server.Root)"
-    }
+    foreach ($folder in $left) { Write-Caution "Left alone, because its setup is unfinished or its settings cannot be read: $folder" }
     Write-Host 'Each one asks for its own typed phrase and keeps its world and backups unless you choose to delete them.'
     Require ("$(Read-Host 'Type UNINSTALL ALL')" -ceq 'UNINSTALL ALL') 'Cancelled.'
     for ($n = 0; $n -lt $ready.Count; $n++) {
         $code = Invoke-ServerUninstall $Manager $ready[$n].Root
-        Require ($code -eq 0) "This stopped. Still installed: $(@($ready[$n..($ready.Count-1)] | ForEach-Object Root) -join ', '). Deal with the message above, then run uninstall all again."
+        if ($code -eq 0) { continue }
+        # The uninstall can succeed and the optional deletion of its data fail afterwards.
+        Require (-not (Test-ServerPresent $ready[$n].Root)) "This stopped. Still installed: $(@($ready[$n..($ready.Count-1)] | ForEach-Object Root) -join ', '). Deal with the message above, then run uninstall all again."
+        Write-Caution "$($ready[$n].Root) is uninstalled, but its data was not deleted. See the message above."
     }
-    Write-Good 'Every server is uninstalled.'
+    if ($left.Count) { Write-Good "Uninstalled. Still on this computer: $($left -join ', ')" } else { Write-Good 'Every server is uninstalled.' }
 }
 
 # The separate step that deletes worlds and backups. A verified copy must exist outside first.

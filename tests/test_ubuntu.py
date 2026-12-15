@@ -1961,7 +1961,7 @@ class Servers(ServerTree):
                 raise subprocess.CalledProcessError(1, words)
 
         with patch.object(r, 'others', lambda: ['second', 'third']), patch.object(r, 'journals', lambda: []), \
-                patch.object(r, 'run', ran):
+                patch.object(r, 'registered', lambda: ['second']), patch.object(r, 'run', ran):
             with self.answer('no'), self.assertRaises(ValueError):
                 r.uninstall_all()
             self.assertEqual(calls, [])
