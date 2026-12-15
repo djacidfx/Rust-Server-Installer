@@ -120,7 +120,7 @@ function Get-RemoteKey([string]$Name) {
 function Write-RemoteAudit([string]$Name,[string]$Action,[string]$Outcome) {
     $place = Get-RemoteHome
     $null = New-Item -ItemType Directory -Path $place -Force
-    $line = [ordered]@{time=(Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz'); profile=$Name; action=$Action; outcome=$Outcome} | ConvertTo-Json -Compress
+    $line = [ordered]@{time=(Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz',[Globalization.CultureInfo]::InvariantCulture); profile=$Name; action=$Action; outcome=$Outcome} | ConvertTo-Json -Compress
     [IO.File]::AppendAllText((Join-Path $place 'remote-audit.log'),$line + [Environment]::NewLine,(New-Object Text.UTF8Encoding $false))
 }
 
@@ -168,7 +168,7 @@ function Invoke-PanelRequest($Profile,[string]$Name,[string]$Method,[string]$Pat
         $response = $_.Exception.PSObject.Properties['Response']
         $code = if ($response -and $response.Value) { [int]$response.Value.StatusCode } else { 0 }
         $change = if ($Method -ne 'GET') { ' The change may still have happened. Check status.' } else { '' }
-        if ($code -in 301,302,303,307,308) { throw 'The panel redirected the request. Nothing was sent on.' }
+        if ($code -in 301,302,303,307,308 -or $_.FullyQualifiedErrorId -like 'MaximumRedirectExceeded*') { throw 'The panel redirected the request. Nothing was sent on.' }
         if ($code -in 401,403) { throw "The panel answered $code. Check the key and its rights." }
         if ($code -eq 404) { throw 'The panel answered 404. Nothing was changed.' }
         if ($code) { throw "The panel answered $code.$(if ($code -ge 500) { $change })" }

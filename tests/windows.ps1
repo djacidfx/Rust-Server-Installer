@@ -1352,6 +1352,9 @@ Write-Host 'Uninstall all checks passed.'
         }
         $log = Get-Content -LiteralPath (Join-Path $env:RUST_REMOTE_HOME 'remote-audit.log') -Raw
         Require ($log.Contains('"action":"restart"') -and -not $log.Contains($key) -and -not $log.Contains('hello')) 'Audit content.'
+        # The real argument line and process start, with a command shell as the stand-in program.
+        Require ((ConvertTo-ArgumentLine @('-p','22','a b','say "hi"')) -ceq '-p 22 "a b" "say \"hi\""') 'Argument line.'
+        Require ((Invoke-Ssh @('/c','exit 3') $env:ComSpec) -eq 3) 'Real child exit code.'
         # An SSH failure is reported as unknown; other exit codes are passed on.
         function Invoke-Ssh([string[]]$Arguments) { return $script:exit }
         $script:exit = 3

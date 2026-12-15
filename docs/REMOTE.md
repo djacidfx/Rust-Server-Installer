@@ -25,12 +25,12 @@ A profile can only do what its type allows. Anything else is refused, with the r
 
 ```
 .\Remote-RustServer.ps1 (or python3 remote/rustremote.py) add NAME ssh-linux   host=H user=U [port=22] [instance=default]
-python3 remote/rustremote.py add NAME ssh-windows host=H user=U [port=22] root=C:\Users\U\AppData\Local\RustServer
-python3 remote/rustremote.py add NAME pterodactyl url=https://panel.example.com server=8CHARID
-python3 remote/rustremote.py key NAME
-python3 remote/rustremote.py list
-python3 remote/rustremote.py remove NAME
-python3 remote/rustremote.py NAME ACTION [WORDS]
+(either client) add NAME ssh-windows host=H user=U [port=22] root=C:\Users\U\AppData\Local\RustServer
+(either client) add NAME pterodactyl url=https://panel.example.com server=8CHARID
+(either client) key NAME
+(either client) list
+(either client) remove NAME
+(either client) NAME ACTION [WORDS]
 ```
 
 Examples: `NAME status`, `NAME backup`, `NAME restart`, `NAME verify -Snapshot ID` (Windows) or `NAME verify ID` (Linux). A profile name is lowercase letters, digits and hyphens; `list`, `add`, `remove` and `key` are taken.
