@@ -167,7 +167,7 @@ MENU = (
     ('ADMIN', 'admins', 'Owners and moderators', 'List owners and moderators'),
     ('ADMIN', 'admin', 'Add an owner or moderator', 'Add an owner (full control) or moderator'),
     ('ADMIN', 'remove', 'Remove a role', 'Remove an owner or moderator'),
-    ('ADMIN', 'edit', 'Edit settings', 'Change name, description, player limit or address'),
+    ('ADMIN', 'edit', 'Edit settings', 'Open the settings editor'),
     ('ADMIN', 'startup', 'Start at boot', 'Start the server when the computer starts'),
     ('ADMIN', 'schedule', 'Daily backup', 'Back up daily while the server is stopped'),
     ('ADMIN', 'launchers', 'Command shortcuts', 'Create the command shortcuts again'),
@@ -188,7 +188,7 @@ MENU = (
     ('MAINTENANCE', 'wipe', 'Wipe the world', 'Reset the world, learned blueprints or both. Destructive'),
     ('MAINTENANCE', 'wipes', 'Scheduled wipes', 'Plan automatic wipes'),
     ('MAINTENANCE', 'cleanup', 'Remove old version copies',
-     'Delete copies left by earlier updates. The rollback copy stays. Destructive'),
+     'Delete copies from earlier updates, wipes and restores. Destructive'),
     ('INFORMATION', 'appearance', 'Appearance', 'Choose display mode, menu view, arrow keys and remarks'),
     ('INFORMATION', 'about', 'About', 'Version, licence and project website'),
     ('INFORMATION', 'help', 'Help', 'What to do first, and where to read more'),
@@ -3079,12 +3079,29 @@ def delete_configuration(name):
     print('Deleted the saved configuration', name)
 
 
+def backup_before_start(value):
+    """Whether every managed start makes a backup first. The first question of setup, changeable afterwards."""
+    require(value in ('true', 'false'), 'Use true or false.')
+    marker = SETTINGS.with_name('backup-before-start')
+    with exclusive(NAME):
+        if value == 'true':
+            marker.touch()
+        else:
+            marker.unlink(missing_ok=True)
+            (HOME / 'backup-due').unlink(missing_ok=True)
+    print(f'Backup before start: {"on" if value == "true" else "off"}.'
+          + (f' Copies accumulate unless you set {command()} retention.' if value == 'true' else ''))
+
+
 def config_command(args):
     action, rest = (args[0], args[1:]) if args else ('', ())
     if not action:
         return config_editor()
     if action == 'show' and not rest:
-        return show_config(read_settings(SETTINGS))
+        show_config(read_settings(SETTINGS))
+        state = 'on' if SETTINGS.with_name('backup-before-start').exists() else 'off'
+        print(f'Backup before start: {state}. Change: {command()} config set backupbeforestart true|false')
+        return
     if action == 'history' and not rest:
         show_history()
         return
@@ -3094,6 +3111,9 @@ def config_command(args):
         return show_saved_configurations()
     if action in ('save', 'load', 'delete') and len(rest) == 1:
         return {'save': save_configuration, 'load': load_configuration, 'delete': delete_configuration}[action](*rest)
+    if action == 'set' and len(rest) == 2 and rest[0] == 'backupbeforestart' or \
+            action == 'reset' and rest == ('backupbeforestart',):
+        return backup_before_start(rest[1] if action == 'set' else 'false')
     if (action == 'set' and len(rest) >= 2) or (action == 'reset' and len(rest) == 1):
         c = read_settings(SETTINGS)
         value = ' '.join(rest[1:]) if action == 'set' else None
@@ -3437,21 +3457,32 @@ def cleanup(identity):
         # previous only goes missing after it was set aside as a .retained copy.
         require(not names or os.path.isdir(HOME / 'previous'),
                 'The rollback copy named previous is missing. Nothing was deleted.')
+        require(not os.path.lexists(HOME / RESTORE_JOURNAL),
+                f'A restore did not finish. Run {command()} restore undo first.')
     names += unfinished
+    if os.path.isdir(HOME / 'game'):
+        with folder('game') as game, os.scandir(game) as entries:
+            names += sorted(f'game/{entry.name}' for entry in entries
+                            if re.fullmatch(r'\.(wipe|restore)-[a-z0-9_]{8}', entry.name)
+                            and entry.is_dir(follow_symlinks=False))
     if not names:
-        print('No old version copies. Nothing to remove.')
+        print('No old copies. Nothing to remove.')
         return
     total = 0
     for name in names:
-        with folder(name) as fd:
+        with folder(*name.split('/')) as fd:
             size, made = tree_size(fd), datetime.fromtimestamp(os.fstat(fd).st_mtime)
         total += size
-        note = '  unfinished update' if name.startswith('.version-') else ''
+        note = ('  unfinished update' if name.startswith('.version-') else
+                '  world from before a wipe' if name.startswith('game/.wipe-') else
+                '  files from before a restore' if name.startswith('game/.restore-') else '')
         mods = [mod for mod in ('oxide', 'carbon') if os.path.isdir(HOME / name / 'game' / mod)]
         if mods:
             note += f'  holds {" and ".join(mods)} plugin data'
+        if os.path.isdir(HOME / name / 'plugins-previous'):
+            note += '  holds replaced plugin files'
         print(f'{HOME / name}  {size_text(size)}  from {made:%Y-%m-%d %H:%M}{note}')
-    print(f'{len(names)} copies, {size_text(total)}. Each is an earlier installation, saves included.')
+    print(f'{len(names)} copies, {size_text(total)}. Each holds an earlier installation or world, saves included.')
     print('The copy used by rollback, previous, and your backups are kept. Deletion cannot be undone.')
     phrase = f'CLEANUP {identity}'
     require(input(f'Type {phrase} to delete these copies: ') == phrase, 'Cancelled.')
@@ -3547,27 +3578,6 @@ def published_build(c):
     os.replace(out.name, HOME / 'update-check.json')
     updated = re.search('"' + key + r'"\s*\{[^{}]*?"timeupdated"\s*"([0-9]+)"', data)
     return latest[1], int(updated[1]) if updated else 0
-
-
-def edit_settings(c):
-    updated = c.copy()
-    for key in ('hostname', 'description', 'maxplayers', 'ip'):
-        value = input(f'{FIELDS[key][0]} [{c[key]}] ').strip() or c[key]
-        require(valid(key, value), f'Invalid {key}. Settings unchanged.')
-        updated[key] = value
-    if updated == c:
-        return
-    print(json.dumps(updated, indent=2))
-    require(input('Type APPLY to save these settings: ') == 'APPLY', 'Cancelled.')
-    state = run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT,
-                capture_output=True, text=True).stdout.strip()
-    require(state == 'inactive', 'Stop the server before editing.')
-    record_change(c, updated, 'quick edit')
-    with tempfile.NamedTemporaryFile(dir=SETTINGS.parent, delete=False) as out:
-        out.write(json.dumps(updated).encode())
-    os.chmod(out.name, 0o644)
-    os.replace(out.name, SETTINGS)
-    print(f'Settings saved. To undo: {command()} config history')
 
 
 def save_plan(plan):
@@ -3678,15 +3688,40 @@ def wipe_menu(c):
     save_plan(plan)
 
 
-def run_due(c):
+def wipe_due_now(c):
+    """(plan, time) when the schedule asks for a wipe this minute, else None."""
     plan = json.loads((SETTINGS.parent / 'wipe.json').read_text())
     now = clock(plan, c)
     if not (plan['enabled'] and not now.fold and now.strftime('%H:%M') == plan['time']
             and occurrence(plan, now.date())):
+        return None
+    return plan, now
+
+
+def run_due(c):
+    due = wipe_due_now(c)
+    if not due:
         return
+    plan, now = due
     plan['last'] = now.date().isoformat()
     save_plan(plan)
     print('Scheduled wipe attempt', plan, flush=True)
+    told = []
+
+    def report(event):
+        told.append(event)
+        notify(event)
+
+    try:
+        wipe_due(c, plan, report)
+    except BaseException:
+        # No one is watching a timer, so every failure is sent once.
+        if not told:
+            notify('wipe-failed')
+        raise
+
+
+def wipe_due(c, plan, report):
     # Undoing an interrupted update after this would undo the wipe too. No one is watching, so say it was left.
     settle_update('update-failed')
     state = run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT, capture_output=True, text=True).stdout.strip()
@@ -3704,7 +3739,7 @@ def run_due(c):
                 break
             except ValueError:
                 if attempt == 3:
-                    notify('wipe-skipped')
+                    report('wipe-skipped')
                     raise
                 time.sleep(60)
     if state == 'active':
@@ -3714,7 +3749,7 @@ def run_due(c):
                 capture_output=True, text=True).stdout.strip() == 'inactive', 'Server still running.')
     status = child_status(lambda: offline(c, 'wipe', (plan['scope'],), approved=True, incoming=step and step[1]))
     if status == BACKUP_STATUS:
-        notify('backup-failed')
+        report('backup-failed')
     require(status == 0, 'Check snapshots and logs before restarting.')
     if step:
         commit_rotation(c, step)
@@ -5714,6 +5749,39 @@ def steam_id(value):
 UNCONFIRMED = 'Sent, not confirmed. Read any reply above, and use players to see who is still connected.'
 
 
+def staff(identity, steam):
+    """Whether users.cfg makes this ID an owner or moderator. Run as the server account."""
+    path = GAME / 'server' / identity / 'cfg' / 'users.cfg'
+    if not os.path.lexists(path):
+        return False
+    pattern = rf'\ufeff?\s*(ownerid|moderatorid)\s+"?{steam}"?(\s|$)'
+    return any(re.match(pattern, line, re.I) for line in small_text(path).splitlines())
+
+
+def stopped_ban(identity, action, steam, reason):
+    """Edit bans.cfg of a stopped server, as the server account. A running one would overwrite it from memory."""
+    path = GAME / 'server' / identity / 'cfg' / 'bans.cfg'
+    require(not path.is_symlink(), 'Unexpected bans.cfg link.')
+    previous = path.read_bytes() if path.exists() else b''
+    pattern = rf'(?:\xef\xbb\xbf)?\s*banid\s+"?{steam}"?(?:\s|$)'.encode()
+    lines = previous.splitlines(keepends=True)
+    others = [line for line in lines if not re.match(pattern, line, re.I)]
+    if action == 'ban':
+        if len(others) != len(lines):
+            print('That ID is already in the ban list file. Nothing changed.')
+            return False
+        if previous and not previous.endswith(b'\n'):
+            previous += b'\n'
+        text = previous + f'banid {steam} "banned" {reason}\n'.encode()
+    else:
+        require(len(others) != len(lines), 'That ID is not in the ban list file.')
+        check_credentials(path.with_name('server.cfg'))
+        backup(identity)
+        text = b''.join(others)
+    write_file(path, text, 0o600)
+    return True
+
+
 def moderate(action, args):
     """players, kick, ban, unban, say and console. Everything is checked before it is sent."""
     if action == 'players' and not args:
@@ -5733,8 +5801,18 @@ def moderate(action, args):
     reason = quoted_text(' '.join(args[1:]) or 'No reason given', 'Reason')
     meaning = dict(kick='disconnects the player, who can join again', ban='blocks the player from joining',
                    unban='lets the player join again')[action]
+    identity = read_settings(SETTINGS)['identity']
+    if action == 'ban':
+        require(not as_account(lambda: staff(identity, target)), 'That ID is an owner or moderator. Stop the server '
+                f'and remove the role first: {command()} remove {target}')
     print(f'{action.upper()} {target}: {meaning}.')
     confirm(f'{action.upper()} {target}')
+    if action != 'kick' and unit_state(UNIT) == 'inactive':
+        with stopped_server():
+            if as_account(lambda: stopped_ban(identity, action, target, reason)):
+                print(f'Saved: bans.cfg {"now holds" if action == "ban" else "no longer holds"} this ID. '
+                      'The game reads the file at its next start.')
+        return
     if action == 'kick':
         show_reply(console_send(f'kick {target} {reason}'))
     elif action == 'ban':
@@ -5780,6 +5858,7 @@ EVENTS = {
     'update-failed': 'an automatic update did not succeed. Run auto-update on the server to see why.',
     'backup-failed': 'a backup could not be made.',
     'wipe-done': 'the scheduled wipe finished.',
+    'wipe-failed': 'the scheduled wipe did not finish. Run status and check the logs on the server.',
     'wipe-skipped': 'a scheduled wipe was skipped because the next map could not be checked. The map was kept.',
     'test': 'this is a test message.',
 }
@@ -5855,7 +5934,7 @@ def notify_command(args):
         print('A webhook is set.' if webhook() else 'Notifications are off.')
         print('A message is sent for: a crash, the restart limit, a server that stops answering (with history on), '
               'an automatic update done or failed, a failed daily, before-start or maintenance backup, and a '
-              'finished or skipped scheduled wipe.')
+              'finished, skipped or failed scheduled wipe.')
         action = ask('set, test, off or Enter to leave: ')
         if not action:
             return
@@ -6574,8 +6653,6 @@ def control(action, c):
             run('systemctl', 'enable', '--now', timer)
         elif opt_in('Disable daily backups?'):
             run('systemctl', 'disable', '--now', timer)
-    elif action == 'edit':
-        edit_settings(c)
     elif action == 'retention':
         set_retention(c)
     elif action == 'resume-pruning':
@@ -6714,6 +6791,9 @@ def main(*argv):
     if action in ('history', 'auto-update'):
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         return (history_command if action == 'history' else auto_update_command)(args)
+    if action == 'edit' and not args:
+        require(os.getuid() == 0, 'Run sudo rustctl edit')
+        return config_editor()
     if action in ('plugins', 'map', 'config', 'presets'):
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         handlers = dict(plugins=plugins_command, map=map_command, config=config_command, presets=presets_command)
@@ -6721,12 +6801,18 @@ def main(*argv):
     if not args and action == 'network':
         require(os.getuid() == 0, 'Run sudo rustctl network')
         return network(c)
-    if action in ('start', 'stop', 'restart', 'status', 'logs', 'finish', 'startup', 'installed', 'edit', 'schedule', 'launchers', 'wipes', 'due', 'retention', 'resume-pruning') and not args:
+    if action in ('start', 'stop', 'restart', 'status', 'logs', 'finish', 'startup', 'installed', 'schedule', 'launchers', 'wipes', 'due', 'retention', 'resume-pruning') and not args:
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         if action in ('logs', 'status'):
             return control(action, c)
         with open(LOCK, 'a') as guard:
-            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                # The wipe has only this minute, so losing it to other maintenance is announced.
+                if action == 'due' and known(lambda: wipe_due_now(c)):
+                    notify('wipe-failed')
+                raise
             if action == 'installed':
                 require((HOME / 'configured').is_file(), 'Incomplete installation.')
                 launchers()

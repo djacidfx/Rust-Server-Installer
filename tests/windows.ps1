@@ -562,6 +562,21 @@ Write-Host 'Terminal interface tests passed.'
         Require (-not (Test-Path -LiteralPath "$root/$copy")) 'Copy not deleted.'
         foreach ($name in $keep) { Require (Test-Path -LiteralPath "$root/$name/file") "Cleanup removed $name." }
 
+        # What a stopped update, a wipe and a restore leave behind is listed and removed too.
+        $left = [ordered]@{}
+        foreach ($pair in @(@('update','','candidate'),@('wipe','','previous'),@('restore','backups/','previous'))) {
+            $left[$pair[0]] = "$root/$($pair[1])$([guid]::NewGuid())"
+            New-Item -ItemType Directory -Path "$($left[$pair[0]])/$($pair[2])" -Force | Out-Null
+        }
+        Set-Content -LiteralPath "$root/restore-pending.json" -Value '{}'
+        & { function Read-Host { param($Prompt) 'DELETE COPIES rustserver' }; Reject { Remove-OldVersionCopies $root 'rustserver' 6>$null } }
+        foreach ($folder in $left.get_Values()) { Require (Test-Path -LiteralPath $folder) 'Deleted during an unfinished restore.' }
+        Remove-Item -LiteralPath "$root/restore-pending.json"
+        $said = & { function Read-Host { param($Prompt) 'DELETE COPIES rustserver' }; Remove-OldVersionCopies $root 'rustserver' 6>&1 3>&1 | Out-String -Width 4096 }
+        foreach ($words in 'unfinished update','world from before a wipe','files from before a restore') { Require ($said.Contains($words)) "Cleanup did not name: $words" }
+        foreach ($folder in $left.get_Values()) { Require (-not (Test-Path -LiteralPath $folder)) "Left behind: $folder" }
+        foreach ($name in $keep) { Require (Test-Path -LiteralPath "$root/$name/file") "Cleanup removed $name." }
+
         # Logs keep the last few starts.
         $log = "$root/server.log"
         1..8 | ForEach-Object { Set-Content -LiteralPath $log -Value $_; Backup-ServerLog $log; Start-Sleep -Milliseconds 5 }
@@ -601,6 +616,35 @@ Write-Host 'Preference, menu, reply, cleanup, log and resume tests passed.'
         $second = Get-Content -LiteralPath "$dir/b.cfg" -Raw
         Require ($first -cne $second -and $first -cmatch '[a-f0-9]{64}') 'Credential uniqueness failed.'
         Require (-not (Test-Steam64 '76561190000000000')) 'Steam account range failed.'
+
+        # A mistyped answer is asked again; Enter keeps the default; endless nonsense stops.
+        & {
+            $script:replies = [Collections.Generic.Queue[string]]::new([string[]]@('70000','abc','28025',''))
+            function Read-Host { param($Prompt) $script:replies.Dequeue() }
+            function Write-Warning($Message) {}
+            Require ((Read-Answer 'Port' '28015' { param($v) ValidPort $v } 'Bad') -ceq '28025') 'A wrong value was not asked again.'
+            Require ((Read-Answer 'Port' '28015' { param($v) ValidPort $v } 'Bad') -ceq '28015') 'Enter did not keep the default.'
+            function Read-Host { param($Prompt) 'x' }
+            Reject { Read-Answer 'Port' '28015' { param($v) ValidPort $v } 'Bad' }
+        }
+
+        # A failed SteamCMD download is tried three times and leaves no partial file.
+        & {
+            $script:tries = 0
+            function Write-Warning($Message) {}
+            function Invoke-WebRequest { param($Uri,$OutFile,[switch]$UseBasicParsing,$MaximumRedirection,$TimeoutSec)
+                $script:tries++
+                Set-Content -LiteralPath $OutFile -Value 'partial'
+                if ($script:tries -lt $script:works) { throw 'network' }
+            }
+            $script:works = 3
+            Get-SteamArchive "$dir/steam.zip" 0
+            Require ($script:tries -eq 3 -and (Test-Path -LiteralPath "$dir/steam.zip")) 'Download was not retried.'
+            Remove-Item -LiteralPath "$dir/steam.zip"
+            $script:tries = 0; $script:works = 9
+            Reject { Get-SteamArchive "$dir/steam.zip" 0 }
+            Require ($script:tries -eq 3 -and -not (Test-Path -LiteralPath "$dir/steam.zip")) 'A failed download stayed.'
+        }
     } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
 }
 Write-Host 'Credential generation and account range tests passed.'
