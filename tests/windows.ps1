@@ -2060,6 +2060,15 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Say @('APPLY gamma'); $null = Config 'restore',$id
         Require (-not (Now).PSObject.Properties['GameMode'] -and -not (Now).PSObject.Properties['Website'] -and (Now).MaxPlayers -eq 80) 'Restore did not return the earlier settings.'
 
+        # A clock set back must not put a new change behind an older one.
+        $last = @(Get-ChildItem -LiteralPath "$gamma/config-history" -File | Sort-Object Name)[-1]
+        Copy-Item -LiteralPath $last.FullName -Destination "$gamma/config-history/20990101-000000-999.json"
+        Say @('APPLY gamma'); $null = Config 'set','maxplayers','81'
+        $newest = "$gamma/config-history/20990101-000001-000.json"
+        Require ((Test-Path -LiteralPath $newest) -and (Config 'history') -match '(?s)20990101-000001-000.*20990101-000000-999') 'History order.'
+        Remove-Item -LiteralPath "$gamma/config-history/20990101-000000-999.json",$newest
+        Say @('APPLY gamma'); $null = Config 'set','maxplayers','80'
+
         # Editor: a wrong value is asked again, Enter applies after the phrase, running is view only.
         Say @('5','9999','60','','APPLY gamma'); $said = Run edit $gamma
         Require ($said.Contains('From 1 to 500') -and (Now).MaxPlayers -eq 60) "Editor: $said"

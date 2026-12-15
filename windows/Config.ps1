@@ -153,8 +153,14 @@ function Write-StoreFile([string]$File,$Value) {
 # Written before the settings are, so no applied change is ever missing from the history.
 function Add-ConfigHistory([string]$Root,$Before,$After,[string]$Reason) {
     $folder = Get-StoreFolder $Root 'config-history'
-    $file = Join-Path $folder ((Get-TimeStamp) + '.json')
-    while (Test-Path -LiteralPath $file) { Start-Sleep -Milliseconds 2; $file = Join-Path $folder ((Get-TimeStamp) + '.json') }
+    $name = Get-TimeStamp
+    # Sorts in the order the changes were made, even after the clock has been set back.
+    $latest = Get-ChildItem -LiteralPath $folder -File | Where-Object Name -CMatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\.json\z' | ForEach-Object BaseName | Sort-Object | Select-Object -Last 1
+    if ($latest -and [string]::CompareOrdinal($name,$latest) -le 0) {
+        $next = ([long]($latest -replace '-','') + 1).ToString('D17')
+        $name = '{0}-{1}-{2}' -f $next.Substring(0,8),$next.Substring(8,6),$next.Substring(14)
+    }
+    $file = Join-Path $folder ($name + '.json')
     Write-StoreFile $file ([ordered]@{format=1; time=(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'); reason=$Reason; before=$Before; after=$After})
     Require ((Read-StoreFile $file).before.Identity -ceq $Before.Identity) 'The earlier settings could not be kept. Nothing was changed.'
 }

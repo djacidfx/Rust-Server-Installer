@@ -2785,8 +2785,12 @@ def record_change(before, after, reason):
     place = SETTINGS.parent / 'history'
     public_directory(place, 0o700)
     now = time.time_ns()
-    # Sorts in the order the changes were made.
     name = time.strftime('%Y%m%d-%H%M%S-', time.localtime(now // 10**9)) + f'{now % 10**9:09d}'
+    # Sorts in the order the changes were made, even after the clock has been set back.
+    latest = max((path.stem for path in place.glob('*.json') if re.fullmatch(HISTORY_ID, path.stem)), default='')
+    if name <= latest:
+        digits = f'{int(latest.replace("-", "")) + 1:023d}'
+        name = f'{digits[:8]}-{digits[8:14]}-{digits[14:]}'
     entry = dict(format=1, time=datetime.now().isoformat(timespec='seconds'), reason=reason, before=before,
                  after=after)
     write_file(place / (name + '.json'), json.dumps(entry).encode(), 0o600)

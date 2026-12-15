@@ -2998,6 +2998,17 @@ class Settings(ServerTree):
             (live / name).write_text('save')
         return live
 
+    def test_history_keeps_its_order_after_the_clock_is_set_back(self):
+        self.set('maxplayers', '20')
+        place = r.SETTINGS.parent / 'history'
+        only = next(place.glob('*.json'))
+        only.rename(place / '20990101-000000-999999999.json')
+        self.set('maxplayers', '30')
+        self.set('maxplayers', '40')
+        self.assertEqual([name for name, _ in r.history()], ['20990101-000001-000000001',
+                         '20990101-000001-000000000', '20990101-000000-999999999'])
+        self.assertEqual([entry['after']['maxplayers'] for _, entry in r.history()], ['40', '30', '20'])
+
     def test_a_change_is_previewed_confirmed_recorded_and_can_be_undone(self):
         before = r.SETTINGS.read_bytes()
         with self.answer('no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
