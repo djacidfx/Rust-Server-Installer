@@ -157,7 +157,7 @@ function Get-DoctorChecks([string]$Root,[string]$Manager) {
     }
     Invoke-Check 'Restore' {
         if (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json')) {
-            New-Check 'FAIL' 'Restore' 'A restore did not finish.' 'Run status to see where the earlier files are.'
+            New-Check 'FAIL' 'Restore' 'A restore did not finish.' 'Run restore undo to put the earlier files back.'
         }
     }
     Invoke-Check 'Unfinished work' {

@@ -54,7 +54,7 @@ Commands below are written as on Ubuntu: `sudo rustctl COMMAND`. On Windows use 
 | 3.2 | Change the world, `restore` the ID, start. | The earlier building, inventory and plugin data are back. |
 | 3.3 | Set retention to 3 (Ubuntu `retention`, Windows `config set backupkeep 3`) and make five backups. | The newest three remain. |
 | 3.4 | `export` to a second drive, delete the local copy, `import`. | The imported snapshot verifies and restores. |
-| 3.5 | Fill the disk, then `backup`; interrupt a `restore` by cutting power. | A clear failure; Ubuntu `restore undo` or the Windows instructions bring the earlier files back. |
+| 3.5 | Fill the disk, then `backup`; interrupt a `restore` by cutting power. | A clear failure; `restore undo` on Ubuntu and on Windows brings the earlier files back. |
 | 3.6 | Daily schedule on; move the clock across a daylight-saving change and past a missed time. | One run per day; no double run. |
 | 3.7 | Ubuntu: `config set backupbeforestart false`, then `true`; start each time. | No backup, then one backup. |
 

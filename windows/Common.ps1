@@ -393,13 +393,47 @@ function Get-RestoreNotice([string]$Root) {
     $plan = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
     $lines = @("A restore of backup $($plan.Snapshot) was interrupted, so this server may be half restored. Nothing is lost.",
         "Your files from before it are in $(Join-Path $plan.Work 'previous') and $(Join-Path $plan.Work 'previous-mods'),",
-        "and in the safety backup $($plan.Safety). To go back, move each of these to the place after the arrow,",
-        'first moving aside anything already there:')
+        "and in the safety backup $($plan.Safety). To put them back, run restore undo and type its phrase.",
+        'To do it by hand instead, move each of these to the place after the arrow, first moving aside anything already there:')
     foreach ($move in @($plan.Moves)) {
         if (Test-Path -LiteralPath $move.Old) { $lines += "  $($move.Old) -> $($move.Live)" }
     }
     $lines += "Then delete $file."
     return $lines -join [Environment]::NewLine
+}
+
+# Puts back what an unfinished restore moved. Nothing is deleted: what the restore had put in place is set aside
+# beside the earlier files. Safe to run again after any interruption.
+function Undo-Restore([string]$Root) {
+    $file = Join-Path $Root 'restore-pending.json'
+    $plan = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    $base = [IO.Path]::GetFullPath($Root).TrimEnd('\') + '\'
+    $inside = {
+        param($Path)
+        $full = if ($Path -is [string] -and $Path -and [IO.Path]::IsPathRooted($Path)) { [IO.Path]::GetFullPath($Path) }
+        $full -and $full.StartsWith($base,[StringComparison]::OrdinalIgnoreCase) -and $full.Length -gt $base.Length
+    }
+    $moves = @($plan.Moves)
+    Require ((& $inside $plan.Work) -and $moves.Count -gt 0 -and -not @($moves | Where-Object {
+        -not ((& $inside $_.Live) -and (& $inside $_.Old)) })) 'The note about the unfinished restore cannot be read.'
+    $aside = Join-Path $plan.Work 'undone'
+    $number = 0
+    for ($i = $moves.Count - 1; $i -ge 0; $i--) {
+        $move = $moves[$i]
+        $number++
+        $made = $move.PSObject.Properties['Existed'] -and $move.Existed -is [bool] -and -not $move.Existed
+        $back = Test-Path -LiteralPath $move.Old
+        if (($back -or $made) -and (Test-Path -LiteralPath $move.Live)) {
+            $null = [IO.Directory]::CreateDirectory($aside)
+            Move-Path $move.Live (Join-Path $aside ('{0}-{1}' -f $number,(Split-Path $move.Live -Leaf)))
+        }
+        if ($back) {
+            $null = [IO.Directory]::CreateDirectory((Split-Path $move.Live))
+            Move-Path $move.Old $move.Live
+        }
+    }
+    Remove-Item -LiteralPath $file -Force
+    Write-Host "Your files from before restoring backup $($plan.Snapshot) are back. What the restore had put in place is set aside in $aside."
 }
 
 # Two SteamCMD runs in one folder disturb each other. The update check runs without the manager lock,
@@ -546,7 +580,7 @@ function Restore-Snapshot([string]$Live,[string]$Folder,[string]$Name,[string]$I
     if ($Root) {
         $marker = Join-Path $Root 'restore-pending.json'
         Write-JsonFile $marker ([ordered]@{Snapshot=$Name; Safety=$safety; Work=$work
-            Moves=@($swaps | ForEach-Object { [ordered]@{Live=$_.Live; Old=$_.Old} })})
+            Moves=@($swaps | ForEach-Object { [ordered]@{Live=$_.Live; Old=$_.Old; Existed=(Test-Path -LiteralPath $_.Live)} })})
     }
     Invoke-Swaps $swaps { Require (Test-ManifestMatch $expected (Get-SnapshotManifest $Live)) 'Restoration could not be verified. Original data restored.' } $marker
     if ($withMods -and $installed -eq 'none') { Set-PreservedFramework (Join-Path $Root 'game') $made }

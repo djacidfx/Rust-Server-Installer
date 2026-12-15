@@ -72,7 +72,8 @@ if (-not (Test-Path -LiteralPath $cfgPath) -and (Test-Path -LiteralPath (Join-Pa
 }
 # A restore that stopped part way may have moved the world or plugin folders aside.
 $interrupted = Get-RestoreNotice $InstallRoot
-if ($interrupted -and $Action -notin @('menu','dashboard','list','logs','about','appearance','history','notify','observe')) { throw $interrupted }
+$undoing = $Action -eq 'restore' -and @($Words).Count -eq 1 -and "$($Words[0])" -ceq 'undo'
+if ($interrupted -and -not $undoing -and $Action -notin @('menu','dashboard','list','logs','about','appearance','history','notify','observe')) { throw $interrupted }
 # So may an update or rollback that lost power between its two moves. rollback recovers from that.
 $switching = Get-SwitchNotice $InstallRoot
 if ($switching) {
@@ -119,6 +120,19 @@ function Get-SnapshotNames([string]$Root) {
         Sort-Object Name -Descending | Select-Object -ExpandProperty Name
 }
 
+if ($undoing) {
+    Require (Test-Path -LiteralPath (Join-Path $InstallRoot 'restore-pending.json')) 'No restore is waiting to be undone.'
+    $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
+    try {
+        Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
+        Resolve-UpdatePending $InstallRoot
+        Write-Host 'This puts back the files an unfinished restore moved aside. Nothing is deleted.'
+        Require ((Read-Host "Type UNDO RESTORE $($c.Identity) to continue") -ceq "UNDO RESTORE $($c.Identity)") 'Cancelled.'
+        Undo-Restore $InstallRoot
+    }
+    finally { $lock.Dispose() }
+    return
+}
 if ($switching -and $Action -eq 'rollback') {
     $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
     try {

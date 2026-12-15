@@ -385,7 +385,7 @@ function Show-Dashboard($Config,[string]$Root) {
         foreach ($line in @(Split-UiText "$($entry.Value)" ([Math]::Max(20,$width - 16)))) { Write-Host ('  {0,-14}{1}' -f $label,$line); $label = '' }
     }
     if ((Test-Path -LiteralPath (Join-Path $Root 'previous/game')) -and -not (Test-Path -LiteralPath $game)) { $cautions.Add('An update or rollback was interrupted. Run rollback to recover.') }
-    if (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json')) { $cautions.Add('A restore did not finish. Run status to see where the earlier files are.') }
+    if (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json')) { $cautions.Add('A restore did not finish. Run restore undo to put the earlier files back.') }
     if (Get-WipeRecord $Root) { $cautions.Add('A wipe was interrupted and the world folder is missing. Run wipe to put it back.') }
     if ($rows['Crash restart'] -like '*NOT watching*') { $cautions.Add('Crash restart is on but nothing is watching. Restart the server, or turn crash-restart off and on.') }
     try { if (Test-MaintenanceRunning $Root) { $cautions.Add('Maintenance is running in another window or task. Wait for it to finish.') } } catch {}
