@@ -1,8 +1,8 @@
 # WildCat Studio · Windows setup
 
-> **This guide describes what is coming in 2.0.0, which is not released.** The published 2.0.0-rc.1 download does not have players, announcements, kick, ban and the console, history, automatic updates, notifications, crash restart, the `config` settings editor, presets and map rotation, plugin management and plugins in backups, `doctor`, `uninstall` and other server care, or the guided recovery of an interrupted wipe or update. For rc.1 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+> This guide describes 2.0.0-rc.2. For 2.0.0-rc.1 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
 
-Free software, release candidate. Start on a test PC. 2.0.0-rc.1 was tested on Windows 11 Pro x64 with a real Rust server, using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
+Free software, release candidate. Start on a test PC. 2.0.0-rc.2 has not yet been run against a real server. 2.0.0-rc.1 was tested on Windows 11 Pro x64 with a real Rust server, using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
 
 ## Menu and screens
 
@@ -144,7 +144,7 @@ These commands are new and have not yet been qualified on a real system.
 | Command | What to expect |
 |---|---|
 | crash-restart | Off until you turn it on. If the server ends unexpectedly it starts again, at most three times in ten minutes, after 10, 30 and 90 seconds. Not after a manager stop, maintenance, a quit typed in the server window or closing that window. It works only while you stay signed in. A frozen server is restarted only if you also choose that, see above. `status` says whether it is watching. |
-| rename -NewName FOLDER | Renames the installation folder and keeps the world and backups. The server must be stopped and have no scheduled tasks, including automatic updates. |
+| rename -NewName FOLDER | Run it (and `uninstall`) from the installer folder through `Setup.bat`, then Manage, not from the server folder's own manager. Renames the installation folder and keeps the world and backups. The server must be stopped and have no scheduled tasks, including automatic updates. |
 | clone -NewName FOLDER [-WithWorld] | A separate server with its own ports, save folder name and password. If it is interrupted, run `uninstall` on the new folder. |
 | archive -Destination FOLDER | A verified copy of the world, settings and plugin files outside the installation, then offers to uninstall. |
 | doctor | Changes nothing. PASS, WARN or FAIL checks, each with what to do next. |
