@@ -835,6 +835,7 @@ def about_page(data, shell):
         pth = ACA / "registers" / name
         if pth.exists():
             parts.append(mdlite.render(pth.read_text(encoding="utf-8"), resolve, ids=ids))
+    parts = [x.replace("<h1", "<h2").replace("</h1>", "</h2>") for x in parts]  # the page has one h1
     body = '<header class="ac-lesson-head"><h1>About, licensing and sources</h1><p class="ac-unofficial">%s</p></header><div class="ac-body">%s</div>' % (esc(UNOFFICIAL), "".join(parts))
     return frm, shell.render(frm, "About the Academy, licensing and unverified assumptions", "Independence statement, licensing and attribution registers and the list of unverified runtime assumptions for the Plugin Development Academy.",
                              layout(data, shell, frm, None, body, toc_html(ids), [("About", "about")]), crumbs=[("About", "about")])
