@@ -131,7 +131,7 @@ namespace Oxide.Plugins
             }
             catch (System.DivideByZeroException ex)
             {
-                PrintError("LogDemo: caught a problem on purpose: " + ex.Message);
+                PrintError("LogDemo: caught a problem on purpose: " + ex.GetType().Name);
             }
 
             reminder = timer.Once(5f, () => Puts("LogDemo: five seconds after start."));
@@ -157,7 +157,7 @@ This is source-reviewed only: not compiled, not executed, not runtime-qualified.
 - `private Timer reminder;` is a **field**: a variable that belongs to the plugin and lives as long as the plugin does. It stores a timer so `Unload` can stop it.
 - `Init`, `Loaded`, `OnServerInitialized` and `Unload` are the lifecycle methods described in Oxide's plugin lifecycle documentation: the plugin passes through them in that order, and `Unload` runs when the plugin is removed or reloaded. Each prints one `Puts` line so you can see the order.
 - `PrintWarning` and `PrintError` write at the warning and error levels, so the framework can show them differently. Use them for what they mean, not to get attention.
-- `try { ... } catch (...) { ... }` runs code that might fail. Dividing by zero makes C# throw a `DivideByZeroException`; the `catch` block receives it as `ex` and logs `ex.Message`, which is a short description of the problem. This is the safe way to turn a crash into a useful log line. Oxide's guidelines recommend try/catch with `Puts` logging.
+- `try { ... } catch (...) { ... }` runs code that might fail. Dividing by zero makes C# throw a `DivideByZeroException`; the `catch` block receives it as `ex` and logs what failed and `ex.GetType().Name`, the kind of error. It does not log `ex.Message`, which can contain paths or values. This is the safe way to turn a crash into a useful log line. Oxide's guidelines recommend try/catch with `Puts` logging.
 - `timer.Once(5f, ...)` runs the lambda (an inline mini-method written `() => ...`) once, five seconds later. The timer is kept in `reminder`, and `Unload` calls `reminder.Destroy()` so a reload does not leave a timer calling into the old copy.
 
 ## Expected behavior
@@ -169,7 +169,7 @@ LogDemo: Init, the earliest stage.
 LogDemo: Loaded.
 LogDemo: the server has finished starting. This is an information line.
 LogDemo: this is a warning line. Something is odd, but nothing is broken.
-LogDemo: caught a problem on purpose: Attempted to divide by zero.
+LogDemo: caught a problem on purpose: DivideByZeroException
 LogDemo: five seconds after start.
 ```
 

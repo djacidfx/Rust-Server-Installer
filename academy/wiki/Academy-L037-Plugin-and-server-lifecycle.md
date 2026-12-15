@@ -138,7 +138,7 @@ namespace Oxide.Plugins
 
         private void OnNewSave(string strFilename)
         {
-            Puts($"OnNewSave: a new save was created ({strFilename}). Reset wipe-only data here.");
+            Puts("OnNewSave: a new save was created. Reset wipe-only data here.");
         }
 
         private void OnServerShutdown()

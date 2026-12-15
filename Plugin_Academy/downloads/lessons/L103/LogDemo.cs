@@ -35,7 +35,7 @@ namespace Oxide.Plugins
             }
             catch (System.DivideByZeroException ex)
             {
-                PrintError("LogDemo: caught a problem on purpose: " + ex.Message);
+                PrintError("LogDemo: caught a problem on purpose: " + ex.GetType().Name);
             }
 
             reminder = timer.Once(5f, () => Puts("LogDemo: five seconds after start."));
