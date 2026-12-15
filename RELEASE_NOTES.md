@@ -59,7 +59,7 @@ Based on 2.0.0-rc.2, with the changes below. Everything listed for 2.0.0-rc.2, i
 ### What has been tested, and what has not
 
 - Done: the automated test suites on Windows (PowerShell 5.1 and 7) and Ubuntu 24.04 (under WSL2), which use stand-ins for the game, Steam and the system services; an independent review; reproducible archives.
-- Not done: any run of this version against a real Rust server, on either platform. The new settings have not been checked in game, and `uninstall all`, `restore undo` on Windows and the map checks have run only in tests. See rows 9.1 to 9.4 of the [qualification procedure](docs/QUALIFICATION.md), in addition to everything outstanding for 2.0.0-rc.2.
+- Not done: any run of this version against a real Rust server, on either platform. The new settings have not been checked in game, and `uninstall all`, `restore undo` on Windows and the map checks have run only in tests. All of that is outstanding, in addition to everything outstanding for 2.0.0-rc.2 in the [qualification procedure](docs/QUALIFICATION.md).
 
 ### Reporting a bug
 
