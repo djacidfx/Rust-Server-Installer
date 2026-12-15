@@ -3,7 +3,8 @@ Description=Rust Dedicated Game Server
 Wants=network-online.target
 After=network-online.target
 StartLimitIntervalSec=600
-StartLimitBurst=3
+# Counts the first start as well, so this allows three restarts.
+StartLimitBurst=4
 # Runs once the service is left failed; it reports only a reached restart limit.
 OnFailure=rust-alert.service
 

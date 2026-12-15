@@ -332,6 +332,7 @@ Write-Host 'Simulated SteamCMD stable, staging, failure and executable checks pa
 & {
     . "$PSScriptRoot/../windows/Interface.ps1"
     $calls = [Collections.Generic.List[string]]::new()
+    function Test-UiHold { $false }
     function Read-Host { param($Prompt) $responses.Dequeue() }
     function Open-StudioPage { param([switch]$Website) $calls.Add($(if ($Website) { $StudioSite } else { $SupportSite })) }
     $responses = [Collections.Queue]::new()
@@ -2564,6 +2565,7 @@ Write-Host 'Uninstall, rename, clone, archive, doctor and support report checks 
     . "$PSScriptRoot/../windows/Common.ps1"
     . "$PSScriptRoot/../windows/Interface.ps1"
     function Show-Banner {}
+    function Test-UiHold { $false }
     $base = Join-Path ([IO.Path]::GetTempPath()) ('Menu ' + [guid]::NewGuid())
     $names = @(Get-MenuItems | ForEach-Object Name)
     try {
@@ -2582,6 +2584,36 @@ Write-Host 'Uninstall, rename, clone, archive, doctor and support report checks 
     } finally { Remove-Item -LiteralPath $base -Recurse -Force }
 }
 Write-Host 'Menu leaving check passed.'
+
+# With a person at the console each result and each help text is held, and every action shows its path.
+& {
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    function Show-Banner {}
+    function Test-UiHold { $true }
+    $names = @(Get-MenuItems | ForEach-Object Name)
+    $items = @(Get-MenuItems)
+    $shown = @(Get-MenuSelection $items 'beginner' '')
+    $hidden = $items[@(0..($items.Count-1) | Where-Object { $_ -notin $shown })[0]].Name
+    $replies = [Collections.Queue]::new()
+    foreach ($entry in @('?','','?1','',[string](1 + $names.IndexOf('Help')),'','')) { $replies.Enqueue($entry) }
+    function Read-Host { param($Prompt) $replies.Dequeue() }
+    $said = Show-Management 'Example' 'unused' 6>&1 | Out-String
+    Require ($replies.Count -eq 0) "Results were not held ($($replies.Count) replies unused)."
+    Require ($said.Contains('Main menu > Help')) 'The menu path is missing.'
+    Require ($said.Contains("] ${hidden}: ")) "Help did not list the hidden entry $hidden."
+}
+Write-Host 'Menu holding check passed.'
+
+& {
+    . "$PSScriptRoot/../windows/Theme.ps1"
+    $text = 'Crash restart is on but nothing is watching. Restart the server, or turn crash-restart off and on.'
+    $lines = @(Split-UiText $text 40)
+    Require ($lines.Count -gt 1 -and -not @($lines | Where-Object Length -gt 40).Count) 'Text was not wrapped to the width.'
+    Require (($lines -join ' ') -ceq $text) 'Wrapping changed the words.'
+    Require ((@(Split-UiText ('x' * 45) 20) -join '') -ceq ('x' * 45)) 'A long word was lost.'
+    Require (@(Split-UiText '' 20).Count -eq 1) 'An empty value printed no row.'
+}
+Write-Host 'Narrow terminal wrapping check passed.'
 
 # Notifications: the address is never readable in files, output or the support report, and sending never fails.
 & {

@@ -193,13 +193,22 @@ function Show-Management([string]$Root,[string]$Manager) {
         if ($pick -eq 'a') { $view = 'all'; continue }
         if ($pick -eq 'b') { $view = 'beginner'; continue }
         if ($pick.StartsWith('/')) { $filter = $pick.Substring(1).Trim(); continue }
-        if ($pick -eq '?') { foreach ($i in $visible) { Write-Host ('  [{0,2}] {1}: {2}' -f ($i+1),$items[$i].Name,$items[$i].Help) }; continue }
+        if ($pick -eq '?') {
+            foreach ($i in 0..($items.Count-1)) { Write-Host ('  [{0,2}] {1}: {2}' -f ($i+1),$items[$i].Name,$items[$i].Help) }
+            if (Test-UiHold) { $null = Read-Host 'Press Enter to return to the menu' }
+            continue
+        }
         if ($pick -notmatch '^\??[1-9][0-9]?$' -or [int]$pick.TrimStart('?') -gt $items.Count) { continue }
         $item = $items[[int]$pick.TrimStart('?')-1]
         $op = $item.Name
-        # The arrow menu is drawn again below, so wait until the result has been read.
-        $hold = $preference.arrows -eq 'on' -and -not (Test-UiPlain)
-        if ($pick.StartsWith('?')) { Write-Info "${op}: $($item.Help)."; continue }
+        # The dashboard and menu are drawn again below, so wait until the result has been read.
+        $hold = Test-UiHold
+        if ($pick.StartsWith('?')) {
+            Write-Info "${op}: $($item.Help)."
+            if ($hold) { $null = Read-Host 'Press Enter to return to the menu' }
+            continue
+        }
+        Write-Host "`nMain menu > $op"
         $params = @{InstallRoot=$Root; Action=$op}
         try {
             if ($op -eq 'Support WildCat Studio') { Open-StudioPage; continue }
@@ -368,18 +377,29 @@ function Show-Dashboard($Config,[string]$Root) {
             if ($next) { "$($plan.Scope) on $($next.ToString('yyyy-MM-dd HH:mm')) local time" }
         }
     }
-    foreach ($entry in $rows.GetEnumerator()) { Write-Host ('  {0,-14}{1}' -f $entry.Key,$entry.Value) }
-    if ((Test-Path -LiteralPath (Join-Path $Root 'previous/game')) -and -not (Test-Path -LiteralPath $game)) { Write-Caution 'An update or rollback was interrupted. Run rollback to recover.' }
-    if (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json')) { Write-Caution 'A restore did not finish. Run status to see where the earlier files are.' }
-    if (Get-WipeRecord $Root) { Write-Caution 'A wipe was interrupted and the world folder is missing. Run wipe to put it back.' }
-    if ($rows['Crash restart'] -like '*NOT watching*') { Write-Caution 'Crash restart is on but nothing is watching. Restart the server, or turn crash-restart off and on.' }
-    try { if (Test-MaintenanceRunning $Root) { Write-Caution 'Maintenance is running in another window or task. Wait for it to finish.' } } catch {}
-    if ($free -ne 'unknown' -and [int]$free -lt 20) { Write-Caution 'Under 20 GiB free. Updates need that much. See cleanup.' }
-    if ($state -like '*not confirmed*') { Write-Caution 'The last run ended without a verified save. Check the world, then use confirm.' }
+    # On a console a long value or warning wraps under its own column.
+    $width = if (Test-UiRedirected) { [int]::MaxValue } else { (Get-UiWidth) - 1 }
+    $cautions = [Collections.Generic.List[string]]::new()
+    foreach ($entry in $rows.GetEnumerator()) {
+        $label = $entry.Key
+        foreach ($line in @(Split-UiText "$($entry.Value)" ([Math]::Max(20,$width - 16)))) { Write-Host ('  {0,-14}{1}' -f $label,$line); $label = '' }
+    }
+    if ((Test-Path -LiteralPath (Join-Path $Root 'previous/game')) -and -not (Test-Path -LiteralPath $game)) { $cautions.Add('An update or rollback was interrupted. Run rollback to recover.') }
+    if (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json')) { $cautions.Add('A restore did not finish. Run status to see where the earlier files are.') }
+    if (Get-WipeRecord $Root) { $cautions.Add('A wipe was interrupted and the world folder is missing. Run wipe to put it back.') }
+    if ($rows['Crash restart'] -like '*NOT watching*') { $cautions.Add('Crash restart is on but nothing is watching. Restart the server, or turn crash-restart off and on.') }
+    try { if (Test-MaintenanceRunning $Root) { $cautions.Add('Maintenance is running in another window or task. Wait for it to finish.') } } catch {}
+    if ($free -ne 'unknown' -and [int]$free -lt 20) { $cautions.Add('Under 20 GiB free. Updates need that much. See cleanup.') }
+    if ($state -like '*not confirmed*') { $cautions.Add('The last run ended without a verified save. Check the world, then use confirm.') }
     try {
         $copies = @(Get-OldVersionCopies $Root).Count
-        if ($copies) { Write-Caution "$copies old version copies kept from earlier updates. See cleanup." }
+        if ($copies) { $cautions.Add("$copies old version copies kept from earlier updates. See cleanup.") }
     } catch {}
+    foreach ($caution in $cautions) {
+        $lines = @(Split-UiText $caution ([Math]::Max(20,$width - 7)))
+        Write-Caution $lines[0]
+        foreach ($line in $lines | Select-Object -Skip 1) { Write-Ui "       $line" 'amber' }
+    }
 }
 
 # Folders that updates set aside. The current rollback copy, named previous, is never listed.
