@@ -74,7 +74,16 @@ WildCat Studio adopted the separate MIT licence for the examples, lesson example
 | Facepunch | Examples refer to game types by name only; no game assets or assemblies are shipped. The lessons tell readers to reference their own server's assemblies. |
 | Reuse by readers | Anyone may copy, change and publish the MIT-licensed examples, keeping the copyright and licence notice. Lesson text may not be copied under MIT. |
 
-Still to do: a legal review of the Carbon question. Until then the Carbon-native exception stays. This register is information for readers, not legal advice.
+### Carbon research (December 2026)
+
+I read Carbon's published sources on 15 December 2026 (repository at commit `e54e3589183737ed8d4569444eb02f1ea7eac13c`) and the GNU General Public License FAQ. What I found:
+
+- Carbon's core, SDK, common and Oxide-compatibility repositories are licensed GPL-3.0 with the standard text and no added exception. Its documentation repository is MIT. I found no plugin licensing exception and no maintainer statement about plugins.
+- The GNU FAQ treats a plugin and its host as one combined program or as separate programs depending on how they communicate, and calls the boundary a legal question. A plugin that inherits a Carbon base class and runs in the same process is in the uncertain area. Source text alone is the weakest case for copyleft, and a compiled plugin shipped with Carbon is the strongest.
+- Loading an Oxide-style MIT example through Carbon does not change that example's licence. What matters is the licence of any combination that is distributed.
+- The two Carbon-native examples use only Carbon's public names and copy none of its source or documentation text, so no upstream attribution is owed.
+
+Decision: the Carbon-native examples stay GPL-3.0-only, and the Oxide-style examples stay MIT. I will change this only after a written statement from Carbon's maintainers or a published exception. This is my reading of public sources, not legal advice, and it has not been reviewed by a lawyer.
 
 
 ## Source and asset attribution register
