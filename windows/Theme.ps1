@@ -60,6 +60,8 @@ function Test-UiCapable {
 function Get-UiMode {
     if ($env:WILDCAT_PLAIN -or $env:TERM -eq 'dumb' -or (Test-UiRedirected)) { return 'plain' }
     $mode = (Get-UiPreference).mode
+    # A saved enhanced choice must not print raw codes on a console that cannot show them.
+    if ($mode -eq 'enhanced' -and -not (Test-UiCapable)) { return 'classic' }
     if ($mode -ne 'auto') { return $mode }
     if (Test-UiCapable) { return 'enhanced' }
     return 'classic'

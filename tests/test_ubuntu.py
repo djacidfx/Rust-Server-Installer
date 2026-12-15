@@ -1241,7 +1241,13 @@ class TerminalInterface(unittest.TestCase):
                 with contextlib.redirect_stdout(stream):
                     return r.mode()
 
-            self.assertEqual(observed(), 'enhanced')
+            with patch.object(r, 'UI_LOCALE', 'en_GB.UTF-8'), patch.object(r, 'UI_ANSI', True):
+                self.assertEqual(observed(), 'enhanced')
+            with patch.object(r, 'UI_LOCALE', 'C'), patch.object(r, 'UI_ANSI', True):
+                self.assertEqual(observed(), 'classic')
+                path.write_text('{"mode": "enhanced"}')
+                self.assertEqual(observed(), 'enhanced')
+                path.unlink()
             self.assertEqual(observed(encoding='ascii'), 'classic')
             self.assertEqual(observed(tty=False), 'plain')
             path.write_text('{"mode": "enhanced", "quips": "off"}')

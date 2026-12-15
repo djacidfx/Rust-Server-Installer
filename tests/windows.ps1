@@ -481,6 +481,12 @@ Write-Host 'Terminal interface tests passed.'
             Require ((Get-UiMode) -ceq 'enhanced') 'Capable terminal not enhanced.'
             function Test-UiCapable { $false }
             Require ((Get-UiMode) -ceq 'classic') 'Incapable terminal not classic.'
+            & {
+                function Get-UiPreference { @{mode='enhanced'} }
+                Require ((Get-UiMode) -ceq 'classic') 'Saved enhanced choice used on an incapable terminal.'
+                function Test-UiCapable { $true }
+                Require ((Get-UiMode) -ceq 'enhanced') 'Saved enhanced choice ignored.'
+            }
             function Test-UiCapable { $true }
             # Capture what would reach the console; PowerShell 7 strips escapes from redirected streams.
             & {
