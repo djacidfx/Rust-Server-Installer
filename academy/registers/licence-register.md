@@ -1,6 +1,6 @@
 ## Copyright and licensing register
 
-This register is information for readers and for the owner. It is not legal advice.
+This register is information for readers. It is not legal advice.
 
 | Material | Author | Status |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ How it is marked. Every example `.cs` file starts with a managed notice block th
 
 ### Approval and verification
 
-The owner approved the separate MIT licence for the examples, lesson example code, downloadable C# files and starter templates on 2026-12-15, subject to the safeguards below. The copyright holder named in every notice is WildCat Studio.
+WildCat Studio adopted the separate MIT licence for the examples, lesson example code, downloadable C# files and starter templates on 2026-12-15, subject to the safeguards below. The copyright holder named in every notice is WildCat Studio.
 
 | Safeguard | Result |
 | --- | --- |
@@ -47,4 +47,4 @@ The owner approved the separate MIT licence for the examples, lesson example cod
 | Facepunch | Examples refer to game types by name only; no game assets or assemblies are shipped. The lessons tell readers to reference their own server's assemblies. |
 | Reuse by readers | Anyone may copy, change and publish the MIT-licensed examples, keeping the copyright and licence notice. Lesson text may not be copied under MIT. |
 
-Still to do: a legal review of the Carbon question. Until then the Carbon-native exception stays. This register is information for readers and the owner, not legal advice.
+Still to do: a legal review of the Carbon question. Until then the Carbon-native exception stays. This register is information for readers, not legal advice.

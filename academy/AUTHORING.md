@@ -115,7 +115,7 @@ External links must appear in `registers/source-register.md` (the checker compar
 3. Regenerate: `handbook`, `wiki`, and `site` (the website checkout must sit beside this one; pass its handbook page as `--shell`).
 4. Run `verify`. It rebuilds the offline and Wiki editions in a temporary folder and fails if the committed copies differ.
 5. Commit the installer repository (`Plugin_Academy/`, `academy/wiki/`) and the website repository separately. The website's `release/PLUGIN-ACADEMY.md` lists its steps.
-6. Merge into the Wiki only when the owner approves: `merge-wiki --clone <path to a Wiki clone>` replaces the `Academy-*` pages and the sidebar block and leaves every other Wiki page alone.
+6. Merge into the Wiki only after a final check: `merge-wiki --clone <path to a Wiki clone>` replaces the `Academy-*` pages and the sidebar block and leaves every other Wiki page alone.
 7. Raise `contentVersion` in `curriculum.json` and add a line to `registers/CHANGELOG.md` for any change a reader would notice.
 
 When Rust, Oxide or Carbon change, re-read the sources behind the affected lessons, update the lesson, its `Unverified` callouts and the source register, and say what changed in the changelog.
