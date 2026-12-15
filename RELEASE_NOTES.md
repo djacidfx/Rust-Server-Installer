@@ -70,7 +70,7 @@ Stop every server. On Windows, run `upgrade` from the newer package once for eac
 
 ## 2.0.0-rc.1 (release candidate)
 
-A rewrite of the 2023 batch installer into a guided installer and server manager for Windows and Ubuntu. Read [platforms and known limitations](docs/PLATFORMS.md) before relying on it.
+A guided installer and server manager for Windows and Ubuntu. Read [platforms and known limitations](docs/PLATFORMS.md) before relying on it.
 
 ### New
 
@@ -86,7 +86,7 @@ A rewrite of the 2023 batch installer into a guided installer and server manager
 
 ### Security
 
-- The unverified extension file shipped with the 2023 installer is not used or distributed.
+- No unverified extension file is used or distributed.
 - Passwords are generated locally and never placed on a command line. Remote console is not offered.
 - Downloads by the installer are verified before use (Carbon’s own self-updates in rc.1 are not); existing folders are never overwritten by setup.
 
@@ -99,9 +99,5 @@ A rewrite of the 2023 batch installer into a guided installer and server manager
 
 ### Upgrading
 
-- From the 2023 batch installer: nothing is imported automatically. Keep the old folder and follow [Migration](docs/MIGRATION.md).
+- From an older batch-script installation: nothing is imported automatically. Keep the old folder and follow [Migration](docs/MIGRATION.md).
 - From an earlier, unreleased build of this rewrite: Windows, choose Manage and run `upgrade`; Ubuntu, run `sudo bash ubuntu-install.sh --upgrade`.
-
-## Earlier
-
-The 2023 release was a standalone batch installer for Windows. It is retired: legacy and unsupported, kept only for reference and its download history, and no longer developed.
