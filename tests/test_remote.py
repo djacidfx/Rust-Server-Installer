@@ -306,6 +306,78 @@ class Remote(unittest.TestCase):
                 m.fetch_signed('https://node.example.com/x', 100, folder, 'g.bin')
             self.assertEqual(sorted(p.name for p in folder.iterdir()), before)
 
+    def test_a_file_only_host_gets_only_checked_file_commands_under_its_own_folder(self):
+        with self.assertRaises(ValueError):
+            m.add('bad', 'sftp', dict(host='files.example.com', user='a b', root='/'))
+        for root in ('relative', '/a/../b', '/a b'):
+            with self.assertRaises(ValueError, msg=root):
+                m.add('bad', 'sftp', dict(host='files.example.com', user='rust.1a2b', root=root))
+        m.add('files', 'sftp', dict(host='files.example.com', user='rust.1a2b', port='2022', root='/home/rust/server', framework='carbon'))
+        m.add('jail', 'sftp', dict(host='files.example.com', user='rust'))
+        self.assertEqual((m.load()['files']['root'], m.load()['jail']['root'], m.load()['jail']['framework']), ('/home/rust/server', '/', 'oxide'))
+        sent = []
+        listing = ('drwxr-xr-x    2 rust rust  4096 Dec 15 08:00 cfg\n-rw-r--r--    1 rust rust    13 Dec 15 08:00 Mine.cs\n'
+                   '-rw-r--r--    1 rust rust     5 Dec 15 2025 My Plugin.cs\n')
+
+        def fake(profile, commands, folder=None, runner=None):
+            sent.append((profile['user'], list(commands), folder))
+            if commands[0].startswith('ls -l "/home/rust/server/server/cfg/users.cfg"'):
+                return '-rw-r--r--    1 rust rust     5 Dec 15 08:00 /home/rust/server/server/cfg/users.cfg\n'
+            if commands[0].startswith('get '):
+                (m.HOME / 'downloads' / 'files').mkdir(parents=True, exist_ok=True)
+                (folder / commands[0].split('"')[3]).write_bytes(b'hello')
+                return ''
+            return listing
+
+        with patch.object(m, 'sftp_run', fake):
+            self.assertIn('cfg/ | 4096 bytes', m.panel_sftp(m.load()['files'], 'files', 'files', ()))
+            self.assertEqual(sent[-1][1], ['ls -l "/home/rust/server/"'])
+            self.assertEqual(m.panel_sftp(m.load()['files'], 'files', 'plugins', ()), 'Mine.cs | 13 bytes')
+            self.assertEqual(sent[-1][1], ['ls -l "/home/rust/server/carbon/plugins"'])
+            m.run('files', 'files', ('/server',), ask=lambda prompt: self.fail('asked'))
+            out = m.panel_sftp(m.load()['files'], 'files', 'download', ('/server/cfg/users.cfg',))
+            self.assertIn('Saved 5 bytes', out)
+            self.assertIn(hashlib.sha256(b'hello').hexdigest(), out)
+            good = self.temp / 'Mine.cs'
+            good.write_text('class Mine {}')
+            with self.assertRaisesRegex(ValueError, 'Cancelled'):
+                m.run('files', 'plugin-put', (str(good),), ask=lambda prompt: 'no')
+            count = len(sent)
+            m.run('files', 'plugin-put', (str(good),), ask=lambda prompt: 'CHANGE files')
+            self.assertEqual(sent[count][1], ['put "Mine.cs" "/home/rust/server/carbon/plugins/Mine.cs"'])
+            self.assertFalse((m.HOME / 'sftp-stage' / 'Mine.cs').exists())
+            m.run('files', 'plugin-delete', ('Mine.cs',), ask=lambda prompt: 'CHANGE files')
+            self.assertEqual(sent[-1][1], ['rm "/home/rust/server/carbon/plugins/Mine.cs"'])
+            count = len(sent)
+            for action, words in (('files', ('relative',)), ('files', ('/a/../b',)), ('files', ('/a"b',)), ('download', ('/',)),
+                                  ('download', ()), ('plugin-delete', ('../x.cs',)), ('plugin-delete', ('a"b.cs',)), ('plugin-put', ())):
+                with self.assertRaises(ValueError, msg=(action, words)):
+                    m.run('files', action, words, ask=lambda prompt: 'CHANGE files')
+            for action in ('start', 'status', 'console', 'backup', 'restart'):
+                with self.assertRaises(ValueError, msg=action):
+                    m.run('files', action, (), ask=lambda prompt: 'CHANGE files')
+            self.assertEqual(len(sent), count)
+            self.assertEqual(m.panel_sftp(m.load()['jail'], 'jail', 'files', ('/server',)).count('cfg'), 1)
+            self.assertEqual(sent[-1][1], ['ls -l "/server"'])
+
+    def test_the_sftp_command_uses_keys_known_hosts_and_a_batch_from_this_program_only(self):
+        profile = dict(type='sftp', host='files.example.com', user='rust.1a2b', port=2022, root='/', framework='oxide')
+        seen = {}
+
+        def runner(arguments, **options):
+            seen['arguments'], seen['options'] = arguments, options
+            return SimpleNamespace(returncode=0, stdout='ok', stderr='')
+
+        self.assertEqual(m.sftp_run(profile, ['ls -l "/x"'], None, runner), 'ok')
+        self.assertEqual(seen['arguments'][:3], ['sftp', '-b', '-'])
+        self.assertIn('StrictHostKeyChecking=yes', seen['arguments'])
+        self.assertEqual(seen['arguments'][-2:], ['--', 'rust.1a2b@files.example.com'])
+        self.assertEqual(seen['options']['input'], 'ls -l "/x"\n')
+        self.assertNotIn('shell', seen['options'])
+        failing = lambda arguments, **options: SimpleNamespace(returncode=255, stdout='', stderr='Host key verification failed.\n')
+        with self.assertRaisesRegex(ConnectionError, 'host key is known'):
+            m.sftp_run(profile, ['ls'], None, failing)
+
     def test_guided_setup_asks_in_plain_words_and_stores_the_same_checked_profile(self):
         calls = []
         record = lambda *args: calls.append(args) or 0
