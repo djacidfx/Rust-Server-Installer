@@ -54,7 +54,7 @@ For a panel, create a client API key in the panel's account settings, then run `
 
 ## The menu
 
-`menu` (`.\Remote-RustServer.ps1 menu` or `python3 remote/rustremote.py menu`) lists your saved servers by number, then lists what that kind of server can do in plain words, and asks for anything the choice needs. Actions that change something say so and still ask for the same typed phrase as the command line does, because every choice goes through the same code as `NAME ACTION`. `S` starts the guided setup; `Q` and an empty answer leave. A failed action is reported and the menu stays open.
+`menu` (`.\Remote-RustServer.ps1 menu` or `python3 remote/rustremote.py menu`) lists your saved servers by number, then lists what that kind of server can do in plain words, and asks for anything the choice needs. Actions that change something say so and still ask for the same typed phrase as the command line does, because every choice goes through the same code as `NAME ACTION`. On Windows it is also option 6 of the installer's first menu (`Start-Installer.bat`). `S` starts the guided setup; `Q` and an empty answer leave. A failed action is reported and the menu stays open.
 
 ## Servers run by AMP
 
@@ -79,7 +79,7 @@ An `sftp` profile has a host, an account, a port and a server folder (the top fo
 
 ## Not implemented
 
-Restoring a backup, files and downloads through AMP; other control panels (a panel is only added when its interface can be honestly checked); saved scheduling; an entry in the installer's own menus (the remote menu below is started from the remote client); and uploading anything through a panel except `.cs` plugin files in the one plugin folder of the chosen framework. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
+Restoring a backup, files and downloads through AMP; other control panels (a panel is only added when its interface can be honestly checked); saved scheduling; an entry in the Ubuntu installer (on Ubuntu start the remote menu from the extracted folder, see below); and uploading anything through a panel except `.cs` plugin files in the one plugin folder of the chosen framework. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
 
 ## Qualification still needed
 

@@ -31,11 +31,13 @@ Require ([Environment]::OSVersion.Platform -eq 'Win32NT' -and [Environment]::Is6
 $manager = Join-Path $PSScriptRoot 'Manage-RustServer.ps1'
 Write-Host ' [1] Install a server    [2] Manage a server    [3] Help'
 Write-Host ' [4] Exit                [5] Open Administrator Handbook'
+Write-Host ' [6] Manage a remote server (rented machine, game host, panel or AMP)'
 $choice = Ask 'Choose a number' '1'
+if ($choice -eq '6') { & (Join-Path $PSScriptRoot 'Remote-RustServer.ps1') menu; return }
 if ($choice -eq '5') { Open-Handbook; return }
 if ($choice -eq '4') { return }
 if ($choice -eq '3') { Write-Host 'Read windows/README.md. Use a regular PowerShell window and LocalAppData.'; return }
-Require ($choice -in @('1','2')) 'Choose an option from 1 to 5.'
+Require ($choice -in @('1','2')) 'Choose an option from 1 to 6.'
 if (-not $PSBoundParameters.ContainsKey('InstallRoot')) {
     $folder = Ask 'Folder under your private LocalAppData directory' 'WildCatRustServer'
     Require ($folder -cmatch '\A[\w][\w -]{0,49}\z') 'Enter only a folder name.'

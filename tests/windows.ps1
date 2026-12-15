@@ -3012,6 +3012,11 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
             Say @('2',''); $said = & "$package/Install-RustServer.ps1" -InstallRoot $alpha 6>&1 | Out-String -Width 4096
             Require ($said.Contains('Everything is kept')) "The wizard does not reach data removal: $said"
             Say @('1'); Reject { & "$package/Install-RustServer.ps1" -InstallRoot $alpha 6>$null }
+            # Option 6 hands over to the remote client's menu and changes nothing here.
+            Set-Content -LiteralPath "$package/Remote-RustServer.ps1" -Encoding ASCII -Value 'param([string]$Command); Write-Host "REMOTE $Command"'
+            Say @('6'); $said = & "$package/Install-RustServer.ps1" -InstallRoot $alpha 6>&1 | Out-String -Width 4096
+            Require ($said.Contains('[6] Manage a remote server') -and $said.Contains('REMOTE menu')) "Option 6 does not open the remote menu: $said"
+            Say @('7'); Reject { & "$package/Install-RustServer.ps1" -InstallRoot $alpha 6>$null }
         }
         Say @('no'); Reject { Run uninstall $alpha @{Destination=$away} }
         Require (Test-Path -LiteralPath "$alpha/game/server/alpha") 'Deleted without the phrase.'
