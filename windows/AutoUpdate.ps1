@@ -12,8 +12,60 @@ function Read-AutoUpdate([string]$Root) {
     Assert-Private $file
     $plan = Get-Content -Raw -LiteralPath $file | ConvertFrom-Json
     Require ($plan.Start -cmatch '\A([01][0-9]|2[0-3]):[0-5][0-9]\z' -and $plan.End -cmatch '\A([01][0-9]|2[0-3]):[0-5][0-9]\z' -and
-        $plan.Start -cne $plan.End -and $plan.WithPlayers -is [bool]) 'The automatic update settings are damaged. Turn auto-update off and on again.'
+        $plan.Start -cne $plan.End -and $plan.WithPlayers -is [bool] -and
+        (-not $plan.PSObject.Properties['Warn'] -or ($plan.Warn -is [ValueType] -and "$($plan.Warn)" -cmatch '\A[0-9]{1,2}\z' -and $plan.Warn -le 30))) 'The automatic update settings are damaged. Turn auto-update off and on again.'
     return $plan
+}
+
+# Minutes of warning before players are disconnected; 0 where the plan has none (made by an earlier version).
+function Get-UpdateWarn($Plan) {
+    if ($Plan.PSObject.Properties['Warn'] -and $Plan.WithPlayers) { return [int]$Plan.Warn }
+    return 0
+}
+
+# A wipe due soon, or just now: an update holding the server then would make it miss its only minute.
+function Test-WipeClose([string]$Root,[datetime]$Now = (Get-Date),[int]$Hours = 3) {
+    $path = Join-Path $Root 'wipe.json'
+    if (-not (Test-Path -LiteralPath $path)) { return $false }
+    try {
+        $plan = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
+        if ($plan.Enabled -ne $true) { return $false }
+        $time = [datetime]::ParseExact($plan.Time,'HH:mm',[cultureinfo]::InvariantCulture).TimeOfDay
+        foreach ($offset in 0,1) {
+            $day = $Now.Date.AddDays($offset)
+            if (-not (Test-WipeDay $plan $day)) { continue }
+            $left = $day.Add($time) - $Now
+            if ($left -ge [TimeSpan]::FromMinutes(-5) -and $left -lt [TimeSpan]::FromHours($Hours)) { return $true }
+        }
+    } catch { }
+    return $false
+}
+
+# Tells the players, then waits out the minutes. False when the administrator cancels, the server stops or the
+# plan changes meanwhile. The caller holds the manager lock, so no wipe, backup or manual maintenance runs at the same time.
+$UpdateCountdownCancel = 'countdown-cancel'
+function Invoke-UpdateCountdown([string]$Root,$Plan) {
+    $cancel = Join-Path $Root $UpdateCountdownCancel
+    Remove-Item -LiteralPath $cancel -Force -ErrorAction Ignore
+    Write-UpdateLog $Root 'Warning the players of an update.'
+    $saved = $Plan | ConvertTo-Json -Compress
+    try {
+        for ($left = Get-UpdateWarn $Plan; $left -ge 1; $left--) {
+            if ($left -in @((Get-UpdateWarn $Plan),5,1)) {
+                try {
+                    $process = Get-ServerProcess
+                    if ($process) { Send-ConsoleLine $process "say `"The server restarts for an update in $left minute$(if ($left -ne 1) { 's' }).`"" }
+                } catch { Write-UpdateLog $Root "A warning could not be sent: $($_.Exception.Message)" }
+            }
+            for ($i = 0; $i -lt 12; $i++) {
+                Start-Sleep -Seconds 5
+                if (Test-Path -LiteralPath $cancel) { return $false }
+            }
+            $now = Read-AutoUpdate $Root
+            if (-not $now -or ($now | ConvertTo-Json -Compress) -cne $saved -or -not (Get-ServerProcess)) { return $false }
+        }
+        return $true
+    } finally { Remove-Item -LiteralPath $cancel -Force -ErrorAction Ignore }
 }
 
 # The window may pass midnight.
@@ -355,6 +407,7 @@ function Invoke-AutoUpdate([string]$Root,[string]$Manager) {
     Assert-TaskPolicy
     $script:LateQuit = $null
     $waited = ''
+    $postponed = $false
     $attempted = $false
     while (Test-UpdateWindow $plan (Get-Date)) {
         try {
@@ -373,9 +426,10 @@ function Invoke-AutoUpdate([string]$Root,[string]$Manager) {
                     return
                 }
                 if ($need.Waiting) { Write-UpdateLog $Root "Nothing done: waiting for a $($need.Framework) release made after the new game build."; return }
-                $held = Open-ManagerLock $Root
+                if (Test-WipeClose $Root) { $held = $null; $postponed = $true; $waited = 'a scheduled wipe is less than three hours away' }
+                else { $held = Open-ManagerLock $Root }
             }
-            if (-not $held) { $waited = 'other maintenance was running' }
+            if (-not $held) { if (-not $postponed) { $waited = 'other maintenance was running' }; $postponed = $false }
             else {
                 try {
                     $plan = Read-AutoUpdate $Root
@@ -387,7 +441,16 @@ function Invoke-AutoUpdate([string]$Root,[string]$Manager) {
                     Assert-ServerCredential (Join-Path $Root "game/server/$($config.Identity)/cfg/server.cfg")
                     # Maintenance in between changes what is installed; the next round looks again.
                     if ((Get-InstalledState $Root) -cne $seen) { $waited = 'other maintenance was running' }
+                    elseif (Test-WipeClose $Root) { $waited = 'a scheduled wipe is less than three hours away' }
                     elseif (Test-UpdateAllowed $config $plan) {
+                        # Players are warned first, then it is checked again that the server and the plan are as they were.
+                        if ((Get-UpdateWarn $plan) -and "$(Get-PlayerCount $config.Bind $config.QueryPort)" -cnotmatch '\A0/') {
+                            if (-not (Invoke-UpdateCountdown $Root $plan)) {
+                                Write-UpdateLog $Root 'Not updated: the update was cancelled, or the server or the plan changed during the countdown.'
+                                return
+                            }
+                            if (-not (Get-ServerProcess)) { Write-UpdateLog $Root 'Nothing done: the server is not running.'; return }
+                        }
                         $attempted = $true
                         Invoke-LockedUpdate $Root $config $need
                         break
@@ -422,11 +485,18 @@ function Get-AutoUpdateTask([string]$Root) {
 
 function Invoke-AutoUpdateCommand($Config,[string]$Manager,[string[]]$Words) {
     $root = $Config.InstallRoot
-    Require ($Words.Count -le 1) 'Use auto-update, auto-update on or auto-update off.'
+    Require ($Words.Count -le 1) 'Use auto-update, auto-update on, auto-update off or auto-update cancel.'
     $word = if ($Words.Count) { $Words[0] } else { '' }
+    if ($word -ceq 'cancel') {
+        $held = Open-ManagerLock $root
+        if ($held) { $held.Dispose(); Write-Host 'No update countdown is running.'; return }
+        Write-JsonFile (Join-Path $root $UpdateCountdownCancel) ([ordered]@{Cancel=$true})
+        Write-Host 'Asked the update countdown to end, if one is running. The server is left as it is.'
+        return
+    }
     if (-not $word -or $word -eq 'status') {
         $plan = Read-AutoUpdate $root
-        if ($plan) { Write-Host "Automatic updates are on, daily from $($plan.Start) to $($plan.End), $(if ($plan.WithPlayers) { 'also with players connected' } else { 'only with nobody connected' })." }
+        if ($plan) { Write-Host "Automatic updates are on, daily from $($plan.Start) to $($plan.End), $(if (Get-UpdateWarn $plan) { "also with players connected, warned $(Get-UpdateWarn $plan) minutes ahead" } elseif ($plan.WithPlayers) { 'also with players connected, without warning' } else { 'only with nobody connected' })." }
         else { Write-Host 'Automatic updates are off.' }
         $log = Join-Path $root 'auto-update.log'
         if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 10 | ForEach-Object { Write-Host "  $_" } }
@@ -464,7 +534,14 @@ function Invoke-AutoUpdateCommand($Config,[string]$Manager,[string[]]$Words) {
     $end = "$(Read-Host 'No later than HH:MM [06:00]')".Trim()
     if (-not $end) { $end = '06:00' }
     Require ($start -cmatch '\A([01][0-9]|2[0-3]):[0-5][0-9]\z' -and $end -cmatch '\A([01][0-9]|2[0-3]):[0-5][0-9]\z' -and $start -cne $end) 'Give two different times as HH:MM.'
-    $players = "$(Read-Host 'Also update while players are connected? They are disconnected without warning [y/N]')" -match '\A(y|yes)\z'
+    $players = "$(Read-Host 'Also update while players are connected? [y/N]')" -match '\A(y|yes)\z'
+    $warn = 0
+    if ($players) {
+        $text = "$(Read-Host 'Minutes of warning to the players before the restart, 1 to 30, or 0 for none [5]')".Trim()
+        if (-not $text) { $text = '5' }
+        Require ($text -cmatch '\A[0-9]{1,2}\z' -and [int]$text -le 30) 'Type a number from 0 to 30.'
+        $warn = [int]$text
+    }
     Show-TaskPolicyNotice
     $phrase = "AUTO UPDATE $($Config.Identity)"
     Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled.'
@@ -474,7 +551,7 @@ function Invoke-AutoUpdateCommand($Config,[string]$Manager,[string[]]$Words) {
     $arguments = '-NoProfile -NonInteractive ' + (Get-PolicyArgument) + $tail
     $action = New-ScheduledTaskAction -Execute (Get-Process -Id $PID).Path -Argument $arguments
     $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)
-    Write-JsonFile (Get-AutoUpdateFile $root) ([ordered]@{Start=$start; End=$end; WithPlayers=[bool]$players})
+    Write-JsonFile (Get-AutoUpdateFile $root) ([ordered]@{Start=$start; End=$end; WithPlayers=[bool]$players; Warn=$warn})
     try { Register-ScheduledTask -TaskName $name -Action $action -Principal $principal -Trigger $trigger -Settings $settings | Out-Null }
     catch { Remove-Item -LiteralPath (Get-AutoUpdateFile $root) -Force; throw }
     Write-Good 'Automatic updates are on.'
