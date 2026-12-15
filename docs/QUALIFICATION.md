@@ -7,7 +7,7 @@ The automated tests use stand-in programs. **Nothing here counts as done until i
 - A computer that can run a real Rust server: Facepunch lists about 12 GB of free memory. Allow 100 GiB of free disk for the test systems.
 - Ubuntu 24.04 LTS x86-64 and Windows 11, each a disposable test system. A Linux host with KVM for the automated runners.
 - A licensed Rust game client, and for the internet tests a router you may configure and a second network.
-- My acceptance of the Steam Subscriber Agreement (and Windows licence terms) for the test systems.
+- The tester's acceptance of the Steam Subscriber Agreement (and Windows licence terms) for the test systems.
 - Both archives built from the release commit, with their checksums recorded:
 
 ```sh

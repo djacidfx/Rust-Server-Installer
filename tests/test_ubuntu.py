@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 import contextlib
 import datetime
 import fcntl
@@ -1696,7 +1696,7 @@ class Additions(unittest.TestCase):
         (self.home / 'LICENSE').write_text('GPL')
         r.about()
         text = self.output.getvalue()
-        for words in (r.PRODUCT, 'Copyright (C) 2026 WildCat Studio', 'GPL-3.0-only', 'no warranty',
+        for words in (r.PRODUCT, 'Copyright (C) 2023-2026 WildCat Studio', 'GPL-3.0-only', 'no warranty',
                       str(self.home / 'LICENSE'), 'THIRD_PARTY.md:', r.SITE, 'unlock nothing', 'Original project: https://github.com/djacidfx/Rust-Server-Installer'):
             self.assertIn(words, text)
 

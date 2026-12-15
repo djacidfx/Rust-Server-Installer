@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 . "$PSScriptRoot/Config.ps1"
 function Get-Roles([string]$Directory,[string]$Remove) {
     $users = Join-Path $Directory 'users.cfg'

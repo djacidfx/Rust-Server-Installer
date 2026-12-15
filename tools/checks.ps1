@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Runs both workflows in .github/workflows on one commit from a Windows computer with WSL Ubuntu 24.04.
 # Keep the steps here and there the same. -Post records the results as commit statuses with gh.
 # -PullRequest also writes the commit, environment and each step's result as a comment on that pull request.

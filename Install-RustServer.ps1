@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 <#
 WildCat Studio Rust Dedicated Server - Windows first-run wizard.
 Run in PowerShell: powershell -NoProfile -File .\Install-RustServer.ps1

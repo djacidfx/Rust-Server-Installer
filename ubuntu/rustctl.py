@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 """Control Rust server instances, one per invocation. Only system operations run as root."""
 import ctypes
 from datetime import date, datetime, timedelta
@@ -872,7 +872,7 @@ HANDBOOK = 'Rust_Server_Administrator_Handbook.html'
 def about():
     screen('ABOUT')
     print(PRODUCT)
-    print('Copyright (C) 2026 WildCat Studio. Licensed GPL-3.0-only.')
+    print('Copyright (C) 2023-2026 WildCat Studio. Licensed GPL-3.0-only.')
     print('There is no warranty. You may share and change it under the terms of that licence.')
     for name in ('LICENSE', 'THIRD_PARTY.md'):
         places = (CONFIG / name, Path(__file__).resolve().parents[1] / name)

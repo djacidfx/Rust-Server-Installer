@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # The running server's own console window is the only channel: one line is typed into it, and a reply
 # is looked for in server.log. No network port and no password are involved; RCON stays off.
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Server Doctor and support report. Read only: nothing is changed, stopped or sent anywhere.
 # Check texts are fixed wording with numbers, so the support report can repeat them.
 

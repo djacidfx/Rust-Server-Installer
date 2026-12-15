@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 """Build the Windows and Ubuntu archives from one committed tree.
 
 Usage: python3 tools/package.py OUTPUT_DIRECTORY [COMMIT]

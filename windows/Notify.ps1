@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Opt-in notices to an HTTPS webhook that accepts Discord-style JSON. The address is a secret: it is
 # stored protected for this Windows account, typed only at a hidden prompt, and never printed or logged.
 # Sending never changes the outcome of the operation that sent it.

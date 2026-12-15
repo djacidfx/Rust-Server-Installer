@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- SPDX-License-Identifier: GPL-3.0-only. Copyright (C) 2026 WildCat Studio. https://wildcatstudio.us/ -->
+<!-- SPDX-License-Identifier: GPL-3.0-only. Copyright (C) 2023-2026 WildCat Studio. https://wildcatstudio.us/ -->
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -78,8 +78,8 @@ footer{display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;margin
 <li><span class="os">Windows and Ubuntu</span> At least 20 GiB of free disk to install, plus room for several more full copies for backups, updates and rollback. A reliable internet connection. An SSD is strongly preferred.</li>
 <li><span class="os">Windows and Ubuntu</span> Plenty of memory. Below 12 GiB the installer suggests a smaller world and fewer players. Facepunch's own guide currently lists 12 GB of free RAM for a dedicated server. Larger maps, more players and plugins need more.</li></ul>
 <h3>Get and verify the folder</h3>
-<p>Use the archive for your platform from the 2.0.0-rc.2 release on the <a href="https://github.com/djacidfx/Rust-Server-Installer/releases">releases page</a>, together with its <b>SHA256SUMS</b> file. The older 2023 batch release cannot follow these steps. If the digest is missing or differs, stop before extracting. These examples assume the ZIP is in your current directory.</p>
-<p>GitHub marks release candidates as pre-releases and may still label the 2023 release "Latest". That older one is a different program. A <dfn>digest</dfn> is a fingerprint of a file; if one character differs, the file is not the published one.</p>
+<p>Use the archive for your platform from the 2.0.0-rc.2 release on the <a href="https://github.com/djacidfx/Rust-Server-Installer/releases">releases page</a>, together with its <b>SHA256SUMS</b> file. The 2023 batch release is retired and unsupported, and it cannot follow these steps. If the digest is missing or differs, stop before extracting. These examples assume the ZIP is in your current directory.</p>
+<p>GitHub marks release candidates as pre-releases and may still label the 2023 release "Latest". That older one is a different program, now retired and unsupported. A <dfn>digest</dfn> is a fingerprint of a file; if one character differs, the file is not the published one.</p>
 <p><span class="os win">Windows</span> Open the folder that holds the download, type <code>powershell</code> in the File Explorer address bar, press Enter, then calculate the fingerprint.</p>
 <pre><code>Get-FileHash -Algorithm SHA256 .\WildCat-Rust-Server-Installer-2.0.0-rc.2-windows.zip</code></pre>
 <p><span class="os ubu">Ubuntu</span> Open Terminal in the download folder and calculate the same fingerprint.</p>
@@ -539,7 +539,7 @@ sudo rustctl logs</code></pre>
 <li>No single command removes every server and the installer. Old batch installations are not imported.</li></ul>
 </section>
 <section data-group="Reference" id="license"><h2>Licence and copyright</h2>
-<p>Copyright (C) 2026 WildCat Studio. Free software under the GNU General Public License version 3 only (GPL-3.0-only), with no warranty. You may use, share and change it under the terms of that licence. The full text is in <b>LICENSE</b>; third-party software is listed in <b>THIRD_PARTY.md</b>. <b>about</b> in the manager shows where they are.</p>
+<p>Copyright (C) 2023-2026 WildCat Studio. Free software under the GNU General Public License version 3 only (GPL-3.0-only), with no warranty. You may use, share and change it under the terms of that licence. The full text is in <b>LICENSE</b>; third-party software is listed in <b>THIRD_PARTY.md</b>. <b>about</b> in the manager shows where they are.</p>
 <p>Rust, Steam, SteamCMD, the Microsoft runtime, Oxide/uMod and Carbon belong to their owners and have their own terms; none of them is included in the package. This is an independent community utility, not affiliated with or endorsed by Facepunch Studios or Valve.</p>
 <figure><a href="img/ubuntu-about.webp"><img src="img/ubuntu-about.webp" alt="Terminal showing version, copyright, GPL-3.0 licence and website" width="1348" height="548" loading="lazy"></a><figcaption><span class="os ubu">Ubuntu</span> The about screen.</figcaption></figure></section>
 <section data-group="Reference" id="support"><h2>Help and voluntary support</h2>

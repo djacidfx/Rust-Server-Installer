@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Uninstall, rename, clone and archive one server. Nothing here follows a link, stops a server,
 # or changes another installation.
 

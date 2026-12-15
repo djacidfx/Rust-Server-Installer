@@ -4,7 +4,7 @@ Rust Server Installer is made by **WildCat Studio**.
 
 - Original project: <https://github.com/djacidfx/Rust-Server-Installer>
 - Website: <https://wildcatstudio.us/>
-- Copyright (C) 2026 WildCat Studio
+- Copyright (C) 2023-2026 WildCat Studio
 - License: GNU General Public License version 3 only (GPL-3.0-only). The unmodified license text is in [LICENSE](LICENSE), and the short notice is in [COPYRIGHT](COPYRIGHT).
 
 ## What you may do
@@ -32,4 +32,4 @@ Rust, Steam, SteamCMD, Oxide/uMod and Carbon belong to their owners. Their notic
 
 ## Limits of this file
 
-This file states the project's intended attribution. It is not legal advice. The copyright years and the ownership of every contribution are for me to confirm, and no lawyer has reviewed the additional terms.
+This file states the project's intended attribution. It is not legal advice. The copyright years follow the repository history, which begins in December 2023. I will confirm the ownership of every contribution, and no lawyer has reviewed the additional terms.

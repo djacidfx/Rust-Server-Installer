@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Pass a verified Ubuntu 24.04 amd64 cloud image. Never boot the base writable.
 set -euo pipefail
 base=$(realpath "$1")
