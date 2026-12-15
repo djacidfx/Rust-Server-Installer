@@ -1297,6 +1297,79 @@ Write-Host 'Custom map check passed.'
 Write-Host 'Uninstall all checks passed.'
 
 & {
+    . "$PSScriptRoot/../windows/Remote.ps1"
+    $env:RUST_REMOTE_HOME = Join-Path $PSScriptRoot ('Remote ' + [guid]::NewGuid())
+    $key = 'ptlc_' + ('a' * 40)
+    # Stand-ins for Windows account encryption and the network.
+    function Protect-RemoteKey([string]$Key) { return 'sealed:' + $Key.Length }
+    function Unprotect-RemoteKey([string]$Text) { return $script:storedKey }
+    $script:panel = @(); $script:answer = $null
+    function Invoke-PanelRequest($Profile,[string]$Name,[string]$Method,[string]$Path,$Body) { $script:panel += ,@($Method,$Path,$Body); return $script:answer }
+    $script:answers = New-Object Collections.Generic.Queue[string]
+    function Read-Host { param($Prompt) return $script:answers.Dequeue() }
+    try {
+        Add-RemoteProfile vps ssh-linux @{host='vps.example.com'; user='admin'; port='2222'; instance='second'}
+        Add-RemoteProfile panel pterodactyl @{url='https://panel.example.com'; server='1a7ce997'}
+        Add-RemoteProfile office ssh-windows @{host='h'; user='DOMAIN\john.smith'; root='C:\Users\a\AppData\Local\Rust Server'}
+        $bad = @(
+            @('ssh-linux',@{host='-oProxyCommand=x'; user='a'}), @('ssh-linux',@{host='h h'; user='a'}), @('ssh-linux',@{host='h'; user='a b'}),
+            @('ssh-linux',@{host='h'; user='a'; port='0'}), @('ssh-linux',@{host='h'; user='a'; instance='x; y'}),
+            @('ssh-windows',@{host='h'; user='a'; root='C:\a" & calc'}), @('ssh-windows',@{host='h'; user='a'; root='C:\a\..\b'}),
+            @('ssh-windows',@{host='h'; user='a'; root='C:\a\'}), @('ssh-windows',@{host='h'; user='a'; root='C:\a\\b'}),
+            @('ssh-windows',@{host='h'; user='a'; root='C:\a '}), @('ssh-windows',@{host='h'; user='-oX'; root='C:\a'}),
+            @('pterodactyl',@{url='http://panel.example.com'; server='1a7ce997'}), @('pterodactyl',@{url='https://u:p@panel.example.com'; server='1a7ce997'}),
+            @('pterodactyl',@{url='https://panel.example.com/x?a=b'; server='1a7ce997'}), @('pterodactyl',@{url='https://panel.example.com'; server='../x'}),
+            @('telnet',@{}))
+        foreach ($case in $bad) { Reject { Add-RemoteProfile 'bad' $case[0] $case[1] } }
+        foreach ($name in 'list','key','Bad Name') { Reject { Add-RemoteProfile $name 'ssh-linux' @{host='h'; user='a'} } }
+        Reject { Add-RemoteProfile vps ssh-linux @{host='h'; user='a'} }
+        $profiles = Read-RemoteProfiles
+        Require ($profiles['vps'].port -eq 2222 -and $profiles['panel'].url -ceq 'https://panel.example.com') 'Profiles not stored.'
+        # Commands are built from checked words only.
+        $line = (Get-SshArguments $profiles['vps'] @('status'))
+        Require ($line[-1] -ceq 'sudo rustctl --instance second status' -and $line[-2] -ceq 'vps.example.com' -and $line[-3] -ceq '--') 'Linux command.'
+        foreach ($word in 'x; reboot','$(id)','a b','-oProxyCommand=x','--instance','') { Reject { Get-SshArguments $profiles['vps'] @('status',$word) } }
+        $windows = (Get-SshArguments $profiles['office'] @('verify','-Snapshot','20260101-000000-001'))[-1]
+        Require ($windows -ceq 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\a\AppData\Local\Rust Server\management\Manage-RustServer.ps1" verify -InstallRoot "C:\Users\a\AppData\Local\Rust Server" -Snapshot 20260101-000000-001') "Windows command: $windows"
+        # Keys need a panel profile and look like keys.
+        foreach ($name in 'vps','missing','../victim') { Reject { Set-RemoteKey $name $key } }
+        Reject { Set-RemoteKey 'panel' 'not-a-key' }
+        Set-RemoteKey 'panel' $key
+        $script:storedKey = $key
+        Require ((Get-RemoteKey 'panel') -ceq $key) 'Key not returned.'
+        Require (-not (Select-String -Path (Join-Path $env:RUST_REMOTE_HOME 'keys/panel') -SimpleMatch $key -Quiet)) 'Key stored in the clear.'
+        # Panel actions are enforced and need the typed phrase.
+        foreach ($action in 'wipe','restore','plugins','config','update') { Reject { Invoke-RemoteAction 'panel' $action @() } }
+        $script:answers.Enqueue('no')
+        Reject { Invoke-RemoteAction 'panel' 'restart' @() }
+        Require ($script:panel.Count -eq 0) 'Sent without the phrase.'
+        $script:answers.Enqueue('CHANGE panel'); $null = Invoke-RemoteAction 'panel' 'restart' @() 6>$null
+        $script:answers.Enqueue('CHANGE panel'); $null = Invoke-RemoteAction 'panel' 'console' @('say','hello') 6>$null
+        Require ($script:panel[0][1] -ceq '/servers/1a7ce997/power' -and $script:panel[0][2].signal -ceq 'restart') 'Power request.'
+        Require ($script:panel[1][1] -ceq '/servers/1a7ce997/command' -and $script:panel[1][2].command -ceq 'say hello') 'Console request.'
+        foreach ($line in ('x' * 201),([string][char]0xe9)) {
+            $script:answers.Enqueue('CHANGE panel'); Reject { Invoke-RemoteAction 'panel' 'console' @($line) }
+        }
+        $log = Get-Content -LiteralPath (Join-Path $env:RUST_REMOTE_HOME 'remote-audit.log') -Raw
+        Require ($log.Contains('"action":"restart"') -and -not $log.Contains($key) -and -not $log.Contains('hello')) 'Audit content.'
+        # The real argument line and process start, with a command shell as the stand-in program.
+        Require ((ConvertTo-ArgumentLine @('-p','22','a b','say "hi"')) -ceq '-p 22 "a b" "say \"hi\""') 'Argument line.'
+        Require ((Invoke-Ssh @('/c','exit 3') $env:ComSpec) -eq 3) 'Real child exit code.'
+        # An SSH failure is reported as unknown; other exit codes are passed on.
+        function Invoke-Ssh([string[]]$Arguments) { return $script:exit }
+        $script:exit = 3
+        Require ((Invoke-RemoteAction 'vps' 'backup' @()) -eq 3) 'Exit code lost.'
+        $script:exit = 255
+        Reject { Invoke-RemoteAction 'vps' 'restart' @() }
+        Require ((Get-Content -LiteralPath (Join-Path $env:RUST_REMOTE_HOME 'remote-audit.log') | Select-Object -Last 1).Contains('outcome unknown')) 'Unknown outcome not recorded.'
+        Reject { Invoke-RemoteAction 'vps' 'console' @() }
+        Remove-RemoteProfile 'panel'
+        Require (-not (Test-Path -LiteralPath (Join-Path $env:RUST_REMOTE_HOME 'keys/panel')) -and -not (Read-RemoteProfiles).Contains('panel')) 'Profile or key kept.'
+    } finally { Remove-Item -LiteralPath $env:RUST_REMOTE_HOME -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item Env:RUST_REMOTE_HOME }
+}
+Write-Host 'Remote client checks passed.'
+
+& {
     . "$PSScriptRoot/../windows/Maintenance.ps1"
     function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing path' }
     function Read-Host { param($Prompt) return 'WIPE map rustserver' }

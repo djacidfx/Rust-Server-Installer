@@ -2,7 +2,7 @@
 
 Maintain a Rust server that is not on this computer: a rented Linux or Windows machine reached over SSH, or a game host that runs a Pterodactyl panel. **This part is new in 2.1.0 and has not been tried on any real host or panel.** The automated tests use stand-in programs only, and no result there counts as qualification.
 
-The client is `remote/rustremote.py`. It needs Python 3.9 or later on the computer you work from (Windows included) and the `ssh` program for SSH profiles. Nothing is installed on the server, RCON is not used, and the host key and TLS checks of SSH and HTTPS are never turned off.
+There are two clients with the same profiles, checks and commands: `Remote-RustServer.ps1` for Windows (Windows PowerShell 5.1 or 7, in the Windows download) and `remote/rustremote.py` for any computer with Python 3.9 or later. Both need the `ssh` program for SSH profiles. Nothing is installed on the server, RCON is not used, and the host key and TLS checks of SSH and HTTPS are never turned off.
 
 ## What is implemented
 
@@ -24,13 +24,13 @@ A profile can only do what its type allows. Anything else is refused, with the r
 ## Using it
 
 ```
-python3 remote/rustremote.py add NAME ssh-linux   host=H user=U [port=22] [instance=default]
-python3 remote/rustremote.py add NAME ssh-windows host=H user=U [port=22] root=C:\Users\U\AppData\Local\RustServer
-python3 remote/rustremote.py add NAME pterodactyl url=https://panel.example.com server=8CHARID
-python3 remote/rustremote.py key NAME
-python3 remote/rustremote.py list
-python3 remote/rustremote.py remove NAME
-python3 remote/rustremote.py NAME ACTION [WORDS]
+.\Remote-RustServer.ps1 (or python3 remote/rustremote.py) add NAME ssh-linux   host=H user=U [port=22] [instance=default]
+(either client) add NAME ssh-windows host=H user=U [port=22] root=C:\Users\U\AppData\Local\RustServer
+(either client) add NAME pterodactyl url=https://panel.example.com server=8CHARID
+(either client) key NAME
+(either client) list
+(either client) remove NAME
+(either client) NAME ACTION [WORDS]
 ```
 
 Examples: `NAME status`, `NAME backup`, `NAME restart`, `NAME verify -Snapshot ID` (Windows) or `NAME verify ID` (Linux). A profile name is lowercase letters, digits and hyphens; `list`, `add`, `remove` and `key` are taken.
@@ -44,12 +44,12 @@ For a panel, create a client API key in the panel's account settings, then run `
 - Profile values are checked: host names, account names, ports, instance names, Windows folders (no quotes, no trailing backslash, no `..`) and the panel address (plain `https`, no user, path or query).
 - The remote command is built only from fixed pieces and words made of letters, digits, `.`, `_` and `-` (on Windows also `-Option` names). No word is passed through a shell as typed.
 - The panel key goes only in the `Authorization` header of requests to the profile's own address. Redirects are refused. It is shown nowhere and never put on a command line.
-- Profiles, keys and the audit log are files in `~/.config/rust-server-installer` (or `RUST_REMOTE_HOME`). On Linux they are readable by your account only, and a key file with wider rights is refused. **On Windows these are ordinary files in your profile folder, protected only by Windows folder permissions; the key is not encrypted.**
+- Profiles, keys and the audit log are files in `~/.config/rust-server-installer` (Python client) or `%LOCALAPPDATA%\WildCatRustRemote` (PowerShell client), or in `RUST_REMOTE_HOME`. With Python on Linux they are readable by your account only, and a key file with wider rights is refused. **The PowerShell client encrypts the key for your Windows account. The Python client on Windows keeps it as an ordinary file in your profile folder, protected only by Windows folder permissions and not encrypted, so use the PowerShell client there.**
 - The audit log (`remote-audit.log`) records the time, profile, action and outcome of each attempt, never keys, words or console lines.
 
 ## Not implemented
 
-AMP (its API calls can only be read from a running panel, and none was available to check against), file, plugin and backup download or restore through a panel, SFTP-only hosts, other control panels, saved scheduling, a PowerShell client, and menu entries. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
+AMP (its API calls can only be read from a running panel, and none was available to check against), file, plugin and backup download or restore through a panel, SFTP-only hosts, other control panels, saved scheduling, and menu entries. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
 
 ## Qualification still needed
 

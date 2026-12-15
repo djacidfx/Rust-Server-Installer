@@ -1,0 +1,233 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
+# Maintain Rust servers that live somewhere else: SSH hosts and Pterodactyl panels. The same profiles,
+# checks and limits as remote/rustremote.py. See docs/REMOTE.md. Nothing here installs software on the
+# server, uses RCON, or relaxes the host key or TLS checks.
+
+$RemoteTypes = @('ssh-linux','ssh-windows','pterodactyl')
+$RemoteReserved = @('list','add','remove','key')
+$SshActions = @('status','start','stop','restart','logs','backup','snapshots','verify','check','update','doctor','network',
+    'players','cleanup','wipe','restore','config','map','plugins','framework')
+$RemoteCapabilities = @{
+    'ssh-linux' = $SshActions; 'ssh-windows' = $SshActions
+    'pterodactyl' = @('status','start','stop','restart','console','backups','backup')
+}
+$RemoteChanges = @('start','stop','restart','backup','console','update','wipe','restore','cleanup','config','map','plugins','framework')
+
+function Assert-Remote([bool]$Ok,[string]$Message) { if (-not $Ok) { throw $Message } }
+function Get-RemoteHome { if ($env:RUST_REMOTE_HOME) { $env:RUST_REMOTE_HOME } else { Join-Path $env:LOCALAPPDATA 'WildCatRustRemote' } }
+
+function Test-RemoteName([string]$Name) { return $Name -cmatch '\A[a-z]([a-z0-9-]{0,22}[a-z0-9])?\z' }
+
+# Checked copy of what the user typed. Only these fields are ever kept.
+function Get-RemoteProfile([string]$Type,[hashtable]$Fields) {
+    Assert-Remote ($Type -cin $RemoteTypes) "The type must be one of: $($RemoteTypes -join ', ')."
+    if ($Type -eq 'pterodactyl') {
+        $url = [string]$Fields['url']
+        $uri = $null
+        Assert-Remote ([Uri]::TryCreate($url,[UriKind]::Absolute,[ref]$uri) -and $uri.Scheme -eq 'https' -and $uri.Host -cmatch '\A[A-Za-z0-9][A-Za-z0-9.-]{0,252}\z' -and
+            -not $uri.UserInfo -and $uri.AbsolutePath -eq '/' -and -not $uri.Query -and -not $uri.Fragment) 'The panel address must be a plain https address such as https://panel.example.com'
+        Assert-Remote ([string]$Fields['server'] -cmatch '\A[a-z0-9]{8}\z') 'The server ID is the 8 letters and digits in the panel address.'
+        $shown = if ($uri.IsDefaultPort) { "https://$($uri.Host)" } else { "https://$($uri.Host):$($uri.Port)" }
+        return [ordered]@{type=$Type; url=$shown.ToLowerInvariant(); server=[string]$Fields['server']}
+    }
+    Assert-Remote ([string]$Fields['host'] -cmatch '\A[A-Za-z0-9][A-Za-z0-9.-]{0,252}\z') 'Give the host name or address, without spaces.'
+    $pattern = if ($Type -eq 'ssh-windows') { '\A[A-Za-z0-9_][A-Za-z0-9_.@\\-]{0,63}\z' } else { '\A[a-z_][a-z0-9_-]{0,31}\z' }
+    Assert-Remote ([string]$Fields['user'] -cmatch $pattern) 'Give the account name to sign in as.'
+    $port = if ($Fields['port']) { [string]$Fields['port'] } else { '22' }
+    Assert-Remote ($port -cmatch '\A[0-9]{1,5}\z' -and [int]$port -ge 1 -and [int]$port -le 65535) 'The port must be from 1 to 65535.'
+    $out = [ordered]@{type=$Type; host=[string]$Fields['host']; user=[string]$Fields['user']; port=[int]$port}
+    if ($Type -eq 'ssh-linux') {
+        $instance = if ($Fields['instance']) { [string]$Fields['instance'] } else { 'default' }
+        Assert-Remote ($instance -ceq 'default' -or (Test-RemoteName $instance)) 'The instance is default, or the name given to an added server.'
+        $out['instance'] = $instance
+    } else {
+        $root = [string]$Fields['root']
+        Assert-Remote ($root -cmatch '\A[A-Za-z]:(\\[A-Za-z0-9_.-]([A-Za-z0-9 _.-]{0,100}[A-Za-z0-9_.-])?){1,10}\z' -and
+            -not @($root.Split('\')[1..($root.Split('\').Count-1)] | Where-Object { $_ -in @('.','..') }).Count) 'Give the server folder, such as C:\Users\you\AppData\Local\RustServer'
+        $out['root'] = $root
+    }
+    return $out
+}
+
+function Read-RemoteProfiles {
+    $file = Join-Path (Get-RemoteHome) 'remote.json'
+    $all = [ordered]@{}
+    if (Test-Path -LiteralPath $file) {
+        $data = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+        foreach ($property in $data.PSObject.Properties) {
+            $entry = [ordered]@{}
+            foreach ($field in $property.Value.PSObject.Properties) { $entry[$field.Name] = $field.Value }
+            $all[$property.Name] = $entry
+        }
+    }
+    return $all
+}
+
+function Write-RemoteProfiles($Profiles) {
+    $place = Get-RemoteHome
+    $null = New-Item -ItemType Directory -Path $place -Force
+    $file = Join-Path $place 'remote.json'
+    $temporary = "$file.$PID.tmp"
+    try {
+        [IO.File]::WriteAllText($temporary,($Profiles | ConvertTo-Json -Depth 5),(New-Object Text.UTF8Encoding $false))
+        Move-Item -LiteralPath $temporary -Destination $file -Force
+    } finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary } }
+}
+
+function Add-RemoteProfile([string]$Name,[string]$Type,[hashtable]$Fields) {
+    Assert-Remote ((Test-RemoteName $Name) -and $Name -cnotin $RemoteReserved) 'A profile name is lowercase letters, digits and hyphens, starting with a letter. list, add, remove and key are taken.'
+    $profiles = Read-RemoteProfiles
+    Assert-Remote (-not $profiles.Contains($Name)) "A profile named $Name already exists."
+    $profiles[$Name] = Get-RemoteProfile $Type $Fields
+    Write-RemoteProfiles $profiles
+}
+
+function Remove-RemoteProfile([string]$Name) {
+    $profiles = Read-RemoteProfiles
+    Assert-Remote ($profiles.Contains($Name)) "No profile named $Name."
+    $profiles.Remove($Name)
+    Write-RemoteProfiles $profiles
+    $key = Join-Path (Join-Path (Get-RemoteHome) 'keys') $Name
+    if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key }
+}
+
+# The key is encrypted for this Windows account (DPAPI), so another account cannot use the file.
+function Protect-RemoteKey([string]$Key) { return ConvertFrom-SecureString (ConvertTo-SecureString $Key -AsPlainText -Force) }
+function Unprotect-RemoteKey([string]$Text) {
+    $secure = ConvertTo-SecureString $Text
+    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+}
+
+function Set-RemoteKey([string]$Name,[string]$Key) {
+    $profiles = Read-RemoteProfiles
+    Assert-Remote ($profiles.Contains($Name) -and $profiles[$Name].type -ceq 'pterodactyl') "Add a panel profile named $Name first."
+    Assert-Remote ($Key -cmatch '\Aptlc_[A-Za-z0-9]{20,80}\z') 'That does not look like a panel client key. It starts with ptlc_.'
+    $folder = Join-Path (Get-RemoteHome) 'keys'
+    $null = New-Item -ItemType Directory -Path $folder -Force
+    [IO.File]::WriteAllText((Join-Path $folder $Name),(Protect-RemoteKey $Key),[Text.Encoding]::ASCII)
+}
+
+function Get-RemoteKey([string]$Name) {
+    $file = Join-Path (Join-Path (Get-RemoteHome) 'keys') $Name
+    Assert-Remote (Test-Path -LiteralPath $file) "No key is stored for $Name. Run: key $Name"
+    $key = Unprotect-RemoteKey ([IO.File]::ReadAllText($file).Trim())
+    Assert-Remote ($key -cmatch '\Aptlc_[A-Za-z0-9]{20,80}\z') 'The stored key is damaged. Store it again.'
+    return $key
+}
+
+function Write-RemoteAudit([string]$Name,[string]$Action,[string]$Outcome) {
+    $place = Get-RemoteHome
+    $null = New-Item -ItemType Directory -Path $place -Force
+    $line = [ordered]@{time=(Get-Date).ToString('yyyy-MM-ddTHH:mm:sszzz',[Globalization.CultureInfo]::InvariantCulture); profile=$Name; action=$Action; outcome=$Outcome} | ConvertTo-Json -Compress
+    [IO.File]::AppendAllText((Join-Path $place 'remote-audit.log'),$line + [Environment]::NewLine,(New-Object Text.UTF8Encoding $false))
+}
+
+# The command line to run over there, from checked pieces only.
+function Get-RemoteWords($Profile,[string[]]$Words) {
+    foreach ($word in $Words) {
+        Assert-Remote ($word -cmatch '\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z' -or ($Profile.type -ceq 'ssh-windows' -and $word -cmatch '\A-[A-Za-z]{2,20}\z')) "Unexpected word: $word"
+    }
+    if ($Profile.type -ceq 'ssh-linux') {
+        $head = @('sudo','rustctl') + $(if ($Profile.instance -cne 'default') { @('--instance',$Profile.instance) })
+        return (@($head) + @($Words)) -join ' '
+    }
+    $manager = $Profile.root + '\management\Manage-RustServer.ps1'
+    return "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$manager`" $($Words[0]) -InstallRoot `"$($Profile.root)`"" +
+        (@($Words | Select-Object -Skip 1 | ForEach-Object { " $_" }) -join '')
+}
+
+function Get-SshArguments($Profile,[string[]]$Words) {
+    return @('-t','-o','ConnectTimeout=15','-p',[string]$Profile.port,'-l',$Profile.user,'--',$Profile.host,(Get-RemoteWords $Profile $Words))
+}
+
+# One argument for a Windows command line: quoted, with inner quotes escaped.
+function ConvertTo-ArgumentLine([string[]]$Arguments) {
+    return (@($Arguments | ForEach-Object { if ($_ -match '[\s"]' -or $_ -eq '') { '"' + $_.Replace('"','\"') + '"' } else { $_ } }) -join ' ')
+}
+
+# The program shares this window, so its prompts work and PowerShell does not capture its output.
+function Invoke-Ssh([string[]]$Arguments,[string]$Program = 'ssh.exe') {
+    $command = Get-Command $Program -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    Assert-Remote ([bool]$command) 'The OpenSSH client (ssh.exe) is not installed. Add it in Windows optional features.'
+    $process = Start-Process -FilePath $command.Source -ArgumentList (ConvertTo-ArgumentLine $Arguments) -NoNewWindow -Wait -PassThru
+    return [int]$process.ExitCode
+}
+
+# Pterodactyl client API over https. The key is sent only to the profile's own address, and redirects are refused.
+function Invoke-PanelRequest($Profile,[string]$Name,[string]$Method,[string]$Path,$Body) {
+    $key = Get-RemoteKey $Name
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $arguments = @{Uri=($Profile.url + '/api/client' + $Path); Method=$Method; MaximumRedirection=0; TimeoutSec=30
+            Headers=@{Authorization="Bearer $key"; Accept='Application/vnd.pterodactyl.v1+json'}; UseBasicParsing=$true}
+        if ($null -ne $Body) { $arguments.Body = ($Body | ConvertTo-Json -Compress); $arguments.ContentType = 'application/json' }
+        return Invoke-RestMethod @arguments
+    } catch {
+        $response = $_.Exception.PSObject.Properties['Response']
+        $code = if ($response -and $response.Value) { [int]$response.Value.StatusCode } else { 0 }
+        $change = if ($Method -ne 'GET') { ' The change may still have happened. Check status.' } else { '' }
+        if ($code -in 301,302,303,307,308 -or $_.FullyQualifiedErrorId -like 'MaximumRedirectExceeded*') { throw 'The panel redirected the request. Nothing was sent on.' }
+        if ($code -in 401,403) { throw "The panel answered $code. Check the key and its rights." }
+        if ($code -eq 404) { throw 'The panel answered 404. Nothing was changed.' }
+        if ($code) { throw "The panel answered $code.$(if ($code -ge 500) { $change })" }
+        throw "The panel could not be reached.$change"
+    } finally { $key = $null }
+}
+
+function Invoke-PanelAction($Profile,[string]$Name,[string]$Action,[string[]]$Words) {
+    $server = "/servers/$($Profile.server)"
+    switch ($Action) {
+        'status' {
+            $value = (Invoke-PanelRequest $Profile $Name 'GET' "$server/resources" $null).attributes
+            $resources = $value.resources
+            return ('{0} | memory {1} MiB | disk {2} MiB | uptime {3} s' -f ($value.current_state -replace '[^\x20-\x7e]',''),
+                [long]($resources.memory_bytes/1MB),[long]($resources.disk_bytes/1MB),[long]($resources.uptime/1000))
+        }
+        { $_ -in 'start','stop','restart' } {
+            $null = Invoke-PanelRequest $Profile $Name 'POST' "$server/power" @{signal=$Action}
+            return "Sent $Action. The panel carries it out; check status. Whether the game saved first is not reported."
+        }
+        'console' {
+            Assert-Remote ($Words.Count -ge 1) 'Usage: console LINE'
+            $line = $Words -join ' '
+            Assert-Remote ($line.Length -le 200 -and $line -cmatch '\A[\x20-\x7e]+\z') 'A console line is up to 200 plain characters.'
+            $null = Invoke-PanelRequest $Profile $Name 'POST' "$server/command" @{command=$line}
+            return 'Sent. The server does not report whether it understood.'
+        }
+        'backup' {
+            $null = Invoke-PanelRequest $Profile $Name 'POST' "$server/backups" @{}
+            return 'Backup requested. It is made on the host; list it with: backups'
+        }
+        default {
+            $rows = @((Invoke-PanelRequest $Profile $Name 'GET' "$server/backups" $null).data | ForEach-Object { $_.attributes })
+            if (-not $rows.Count) { return 'No backups.' }
+            return (@($rows | ForEach-Object { '{0} | {1} MiB | {2}' -f ($_.name -replace '[^\x20-\x7e]',''),[long]($_.bytes/1MB),$(if ($_.completed_at) { 'done' } else { 'running' }) }) -join [Environment]::NewLine)
+        }
+    }
+}
+
+function Invoke-RemoteAction([string]$Name,[string]$Action,[string[]]$Words) {
+    $profiles = Read-RemoteProfiles
+    Assert-Remote ($profiles.Contains($Name)) "No profile named $Name. Run: list"
+    $profile = $profiles[$Name]
+    Assert-Remote ($Action -cin $RemoteCapabilities[$profile.type]) "$($profile.type) servers cannot do `"$Action`" from here. $(if ($profile.type -ceq 'pterodactyl') { "The panel decides what can be done here. Use your host's control panel for the rest." } else { 'That is not a command of the manager on the server.' })"
+    if ($profile.type -ceq 'pterodactyl' -and $Action -cin $RemoteChanges) {
+        Assert-Remote ("$(Read-Host "Type CHANGE $Name to go on")".Trim() -ceq "CHANGE $Name") 'Cancelled. Nothing was changed.'
+    }
+    Write-RemoteAudit $Name $Action 'started'
+    $outcome = 'interrupted'
+    try {
+        if ($profile.type -ceq 'pterodactyl') { Write-Host (Invoke-PanelAction $profile $Name $Action $Words); $code = 0 }
+        else {
+            $code = Invoke-Ssh (Get-SshArguments $profile (@($Action) + @($Words)))
+            Assert-Remote ($code -ne 255) "The connection failed or broke off. What happened on the server is not known: look at it with: $Name status"
+        }
+        $outcome = if ($code -eq 0) { 'finished' } else { "exit $code" }
+        return $code
+    } catch {
+        $outcome = if ($Action -cin $RemoteChanges) { 'outcome unknown or failed' } else { 'failed' }
+        throw
+    } finally { Write-RemoteAudit $Name $Action $outcome }
+}
