@@ -1432,6 +1432,41 @@ Write-Host 'Uninstall all checks passed.'
         $script:answers.Clear(); $script:answers.Enqueue("RESTORE $uuid")
         $null = Invoke-RemoteAction 'panel' 'backup-restore' @($uuid) 6>$null
         Require ($script:panel[-1][1] -ceq "/servers/1a7ce997/backups/$uuid/restore" -and $script:panel[-1][2].truncate -eq $false) 'Restore request.'
+        # A host that only offers SFTP: checked profile, only file commands, nothing run there.
+        foreach ($bad in @(@{host='files.example.com'; user='a b'},@{host='files.example.com'; user='rust'; root='relative'},@{host='files.example.com'; user='rust'; root='/a/../b'},@{host='files.example.com'; user='rust'; root='/a b'})) { Reject { Get-RemoteProfile 'sftp' $bad } }
+        $sf = Get-RemoteProfile 'sftp' @{host='files.example.com'; user='rust.1a2b'; port='2022'; root='/home/rust/server'; framework='carbon'}
+        Add-RemoteProfile files sftp @{host='files.example.com'; user='rust.1a2b'; port='2022'; root='/home/rust/server'; framework='carbon'}
+        $jail = Get-RemoteProfile 'sftp' @{host='files.example.com'; user='rust'}
+        Require ($sf.root -ceq '/home/rust/server' -and $jail.root -ceq '/' -and $jail.framework -ceq 'oxide' -and $sf.port -eq 2022) 'Sftp profile.'
+        $realSftp = ${function:Invoke-Sftp}
+        $script:sent = @()
+        function Invoke-Sftp($Profile,[string[]]$Commands,[string]$Folder) {
+            $script:sent += ,@($Commands,$Folder)
+            if ($Commands[0] -like 'ls -l "/home/rust/server/server/cfg/users.cfg"') { return "-rw-r--r--    1 rust rust     5 Dec 15 08:00 /home/rust/server/server/cfg/users.cfg`n" }
+            if ($Commands[0] -like 'get *') { [IO.File]::WriteAllBytes((Join-Path $Folder ($Commands[0].Split('"')[3])),[Text.Encoding]::ASCII.GetBytes('hello')); return '' }
+            return "drwxr-xr-x    2 rust rust  4096 Dec 15 08:00 cfg`n-rw-r--r--    1 rust rust    13 Dec 15 08:00 Mine.cs`n-rw-r--r--    1 rust rust     5 Dec 15 2025 My Plugin.cs`n"
+        }
+        Require ((Invoke-PanelSftp $sf 'files' 'files' @()).Contains('cfg/ | 4096 bytes') -and $script:sent[-1][0][0] -ceq 'ls -l "/home/rust/server/"') 'Sftp files.'
+        Require ((Invoke-PanelSftp $sf 'files' 'plugins' @()) -ceq 'Mine.cs | 13 bytes' -and $script:sent[-1][0][0] -ceq 'ls -l "/home/rust/server/carbon/plugins"') 'Sftp plugins.'
+        $got = Invoke-PanelSftp $sf 'files' 'download' @('/server/cfg/users.cfg')
+        Require ($got.Contains('Saved 5 bytes') -and $got.Contains('2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824')) 'Sftp download.'
+        $good = Join-Path $env:RUST_REMOTE_HOME 'Mine.cs'; [IO.File]::WriteAllText($good,'class Mine {}')
+        $script:answers.Clear(); $script:answers.Enqueue('no')
+        Reject { Invoke-RemoteAction 'files' 'plugin-put' @($good) }
+        $count = $script:sent.Count
+        $script:answers.Clear(); $script:answers.Enqueue('CHANGE files')
+        $null = Invoke-RemoteAction 'files' 'plugin-put' @($good) 6>$null
+        Require ($script:sent[$count][0][0] -ceq 'put "Mine.cs" "/home/rust/server/carbon/plugins/Mine.cs"' -and -not (Test-Path (Join-Path $env:RUST_REMOTE_HOME 'sftp-stage\Mine.cs'))) 'Sftp put.'
+        $script:answers.Clear(); $script:answers.Enqueue('CHANGE files')
+        $null = Invoke-RemoteAction 'files' 'plugin-delete' @('Mine.cs') 6>$null
+        Require ($script:sent[-1][0][0] -ceq 'rm "/home/rust/server/carbon/plugins/Mine.cs"') 'Sftp delete.'
+        $count = $script:sent.Count
+        foreach ($case in @(@('files','relative'),@('files','/a/../b'),@('files','/a"b'),@('download','/'),@('download'),@('plugin-delete','../x.cs'),@('plugin-put'),@('start'),@('status'),@('console'),@('backup'),@('restart'))) {
+            $script:answers.Clear(); $script:answers.Enqueue('CHANGE files')
+            Reject { Invoke-RemoteAction 'files' $case[0] @($case | Select-Object -Skip 1) }
+        }
+        Require ($script:sent.Count -eq $count) 'A refused sftp action was sent.'
+        ${function:Invoke-Sftp} = $realSftp
         ${function:Receive-SignedFile} = $realReceive
         foreach ($address in 'http://node.example.com/x','https://u:p@node.example.com/x','ftp://node.example.com/x') { Reject { Receive-SignedFile $address 100 $env:RUST_REMOTE_HOME 'f' } }
         $script:answers.Clear()

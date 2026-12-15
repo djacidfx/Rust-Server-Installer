@@ -4,13 +4,14 @@
 # checks and limits as remote/rustremote.py. See docs/REMOTE.md. Nothing here installs software on the
 # server, uses RCON, or relaxes the host key or TLS checks.
 
-$RemoteTypes = @('ssh-linux','ssh-windows','pterodactyl')
+$RemoteTypes = @('ssh-linux','ssh-windows','pterodactyl','sftp')
 $RemoteReserved = @('list','add','remove','key','setup')
 $SshActions = @('status','start','stop','restart','logs','backup','snapshots','verify','check','update','doctor','network',
     'players','cleanup','wipe','restore','config','map','plugins','framework')
 $RemoteCapabilities = @{
     'ssh-linux' = $SshActions; 'ssh-windows' = $SshActions
     'pterodactyl' = @('status','start','stop','restart','console','backups','backup','plugins','plugin-put','plugin-delete','files','download','backup-download','backup-restore')
+    'sftp' = @('files','download','plugins','plugin-put','plugin-delete')
 }
 $PluginFolders = @{oxide='/oxide/plugins'; carbon='/carbon/plugins'}
 $PluginLimit = 1MB
@@ -39,12 +40,17 @@ function Get-RemoteProfile([string]$Type,[hashtable]$Fields) {
         return [ordered]@{type=$Type; url=$shown.ToLowerInvariant(); server=[string]$Fields['server']; framework=$framework}
     }
     Assert-Remote ([string]$Fields['host'] -cmatch '\A[A-Za-z0-9][A-Za-z0-9.-]{0,252}\z') 'Give the host name or address, without spaces.'
-    $pattern = if ($Type -eq 'ssh-windows') { '\A[A-Za-z0-9_][A-Za-z0-9_.@\\-]{0,63}\z' } else { '\A[a-z_][a-z0-9_-]{0,31}\z' }
+    $pattern = if ($Type -eq 'ssh-windows') { '\A[A-Za-z0-9_][A-Za-z0-9_.@\\-]{0,63}\z' } elseif ($Type -eq 'sftp') { '\A[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\z' } else { '\A[a-z_][a-z0-9_-]{0,31}\z' }
     Assert-Remote ([string]$Fields['user'] -cmatch $pattern) 'Give the account name to sign in as.'
     $port = if ($Fields['port']) { [string]$Fields['port'] } else { '22' }
     Assert-Remote ($port -cmatch '\A[0-9]{1,5}\z' -and [int]$port -ge 1 -and [int]$port -le 65535) 'The port must be from 1 to 65535.'
     $out = [ordered]@{type=$Type; host=[string]$Fields['host']; user=[string]$Fields['user']; port=[int]$port}
-    if ($Type -eq 'ssh-linux') {
+    if ($Type -eq 'sftp') {
+        $out['root'] = if ($Fields['root']) { Get-RemotePath ([string]$Fields['root']) } else { '/' }
+        $framework = if ($Fields['framework']) { [string]$Fields['framework'] } else { 'oxide' }
+        Assert-Remote ($framework -cin @('oxide','carbon')) 'The framework is oxide or carbon.'
+        $out['framework'] = $framework
+    } elseif ($Type -eq 'ssh-linux') {
         $instance = if ($Fields['instance']) { [string]$Fields['instance'] } else { 'default' }
         Assert-Remote ($instance -ceq 'default' -or (Test-RemoteName $instance)) 'The instance is default, or the name given to an added server.'
         $out['instance'] = $instance
@@ -184,6 +190,20 @@ function Invoke-PanelRequest($Profile,[string]$Name,[string]$Method,[string]$Pat
     } finally { $key = $null }
 }
 
+# One ordinary UTF-8 .cs file of up to 1 MiB, read once: its bytes, SHA-256 and plain name.
+function Get-CheckedPluginFile([string[]]$Words) {
+    Assert-Remote ($Words.Count -eq 1) 'Usage: plugin-put FILE.cs'
+    $file = $Words[0]
+    Assert-Remote ((Split-Path -Leaf $file) -cmatch '\A[A-Za-z0-9_-]{1,64}\.cs\z') 'A plugin file has a plain name ending in .cs, for example MyPlugin.cs'
+    $item = Get-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+    Assert-Remote ($item -and -not $item.PSIsContainer -and -not $item.LinkType -and $item.Length -gt 0 -and $item.Length -le $PluginLimit) 'Give an ordinary file of up to 1 MiB.'
+    $data = [IO.File]::ReadAllBytes($item.FullName)
+    Assert-Remote ($data.Length -eq $item.Length) 'The file changed while it was read. Try again.'
+    try { $null = [Text.UTF8Encoding]::new($false,$true).GetString($data) } catch { throw 'A plugin file is plain text in UTF-8.' }
+    $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($data)).Replace('-','').ToLowerInvariant()
+    return [pscustomobject]@{Data=$data; Hash=$hash; Name=(Split-Path -Leaf $file)}
+}
+
 # Plugin files in the one folder of the chosen framework. Only .cs files with plain names are ever touched.
 function Invoke-PanelPlugins($Profile,[string]$Name,[string]$Action,[string[]]$Words) {
     $server = "/servers/$($Profile.server)"
@@ -206,17 +226,9 @@ function Invoke-PanelPlugins($Profile,[string]$Name,[string]$Action,[string[]]$W
         $null = Invoke-PanelRequest $Profile $Name 'POST' "$server/files/delete" @{root=$folder; files=@($Words[0])}
         return "Asked the panel to delete $($Words[0]) from $folder. Check with: plugins"
     }
-    Assert-Remote ($Words.Count -eq 1) 'Usage: plugin-put FILE.cs'
-    $file = $Words[0]
-    Assert-Remote ((Split-Path -Leaf $file) -cmatch $plain) 'A plugin file has a plain name ending in .cs, for example MyPlugin.cs'
-    $item = Get-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
-    Assert-Remote ($item -and -not $item.PSIsContainer -and -not $item.LinkType -and $item.Length -gt 0 -and $item.Length -le $PluginLimit) 'Give an ordinary file of up to 1 MiB.'
-    $data = [IO.File]::ReadAllBytes($item.FullName)
-    Assert-Remote ($data.Length -eq $item.Length) 'The file changed while it was read. Try again.'
-    try { $null = [Text.UTF8Encoding]::new($false,$true).GetString($data) } catch { throw 'A plugin file is plain text in UTF-8.' }
-    $null = Invoke-PanelRequest $Profile $Name 'POST' "$server/files/write?file=$([Uri]::EscapeDataString("$folder/$(Split-Path -Leaf $file)"))" $null $data
-    $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($data)).Replace('-','').ToLowerInvariant()
-    return "Sent $(Split-Path -Leaf $file), $($data.Length) bytes, SHA-256 $hash, to $folder. A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins"
+    $plugin = Get-CheckedPluginFile $Words
+    $null = Invoke-PanelRequest $Profile $Name 'POST' "$server/files/write?file=$([Uri]::EscapeDataString("$folder/$($plugin.Name)"))" $null $plugin.Data
+    return "Sent $($plugin.Name), $($plugin.Data.Length) bytes, SHA-256 $($plugin.Hash), to $folder. A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins"
 }
 
 # A folder or file on the server: absolute, plain parts, no dots-only parts.
@@ -293,6 +305,94 @@ function Invoke-PanelFiles($Profile,[string]$Name,[string]$Action,[string[]]$Wor
     return "Restore requested. The panel needs the server stopped, replaces files with the backup's versions and keeps files that are not in it. Watch the result with: status"
 }
 
+# File commands over OpenSSH's sftp: a key, a known host key, and a batch made only by this program.
+function Invoke-Sftp($Profile,[string[]]$Commands,[string]$Folder) {
+    $program = Get-Command 'sftp.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    Assert-Remote ([bool]$program) 'The OpenSSH client (sftp.exe) is not installed. Add it in Windows optional features.'
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = $program.Source
+    $info.Arguments = ConvertTo-ArgumentLine @('-b','-','-P',[string]$Profile.port,'-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=20','--',"$($Profile.user)@$($Profile.host)")
+    $info.UseShellExecute = $false; $info.RedirectStandardInput = $true; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
+    if ($Folder) { $info.WorkingDirectory = $Folder }
+    $process = [Diagnostics.Process]::Start($info)
+    try {
+        $outTask = $process.StandardOutput.ReadToEndAsync(); $errTask = $process.StandardError.ReadToEndAsync()
+        $process.StandardInput.Write((($Commands | ForEach-Object { "$_`n" }) -join '')); $process.StandardInput.Close()
+        if (-not $process.WaitForExit(300000)) { try { $process.Kill() } catch { }; throw 'The host did not finish in time. What happened there is not known.' }
+        $out = $outTask.Result; $err = $errTask.Result
+        if ($process.ExitCode -ne 0) {
+            $detail = (@("$err".Trim() -split "`n" | Where-Object { $_ }) | Select-Object -Last 1) -replace '[^\x20-\x7e]',''
+            throw "The file connection failed or was refused$(if ($detail) { ": $detail" }). Connect once by hand with sftp so that the host key is known, and use an SSH key."
+        }
+        return [string]$out
+    } finally { $process.Dispose() }
+}
+
+function Get-SftpEntries([string]$Text) {
+    foreach ($line in ($Text -split "`r?`n")) {
+        if ($line -cmatch '\A([-dl])\S{9}\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\w{3}\s+\d+\s+[\d:]+\s+(.*)\z') { [pscustomobject]@{Kind=$Matches[1]; Size=[long]$Matches[2]; Name=$Matches[3]} }
+    }
+}
+
+# Files on a host that offers only SFTP. Paths are under the profile's folder, in plain parts, and nothing else is run.
+function Invoke-PanelSftp($Profile,[string]$Name,[string]$Action,[string[]]$Words) {
+    $join = { param($Path) $(if ($Profile.root -ceq '/') { '' } else { $Profile.root }) + $Path }
+    $quote = { param($Text) '"' + $Text + '"' }
+    $folder = Join-Path (Join-Path (Get-RemoteHome) 'downloads') $Name
+    $short = { param($Entry) ($Entry.Name -replace '[^\x20-\x7e]','').Substring($Entry.Name.LastIndexOf('/') + 1) }
+    if ($Action -ceq 'files') {
+        Assert-Remote ($Words.Count -le 1) 'Usage: files [FOLDER]'
+        $directory = if ($Words.Count) { Get-RemotePath $Words[0] } else { '/' }
+        $rows = @(Get-SftpEntries (Invoke-Sftp $Profile @("ls -l $(& $quote (& $join $directory))") $null))
+        if (-not $rows.Count) { return "Nothing in $directory." }
+        return (@($rows | ForEach-Object { '{0}{1} | {2} bytes' -f (& $short $_),$(if ($_.Kind -ceq 'd') { '/' } else { '' }),$_.Size }) -join [Environment]::NewLine)
+    }
+    if ($Action -ceq 'download') {
+        Assert-Remote ($Words.Count -eq 1) 'Usage: download FILE'
+        $path = Get-RemotePath $Words[0]
+        Assert-Remote ($path -ne '/') 'Name a file, not the top folder.'
+        $rows = @(Get-SftpEntries (Invoke-Sftp $Profile @("ls -l $(& $quote (& $join $path))") $null))
+        Assert-Remote ($rows.Count -eq 1 -and $rows[0].Kind -ceq '-') 'That is not an ordinary file.'
+        Assert-Remote ($rows[0].Size -le $FileLimit) 'The file is larger than this client takes. Nothing was saved.'
+        $null = New-Item -ItemType Directory -Path $folder -Force
+        $local = (Get-Date).ToString('yyyyMMdd-HHmmss-',[Globalization.CultureInfo]::InvariantCulture) + $path.Substring($path.LastIndexOf('/') + 1)
+        $target = Join-Path $folder $local
+        Assert-Remote (-not (Test-Path -LiteralPath $target)) 'A file with that name was just saved. Try again in a moment.'
+        $done = $false
+        try {
+            $null = Invoke-Sftp $Profile @("get $(& $quote (& $join $path)) $(& $quote $local)") $folder
+            $item = Get-Item -LiteralPath $target -Force
+            Assert-Remote (-not $item.PSIsContainer -and $item.Length -le $FileLimit) 'The file is larger than this client takes. Nothing was saved.'
+            $data = [IO.File]::ReadAllBytes($target)
+            $done = $true
+        } finally { if (-not $done -and (Test-Path -LiteralPath $target)) { Remove-Item -LiteralPath $target -Force } }
+        $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($data)).Replace('-','').ToLowerInvariant()
+        return "Saved $($data.Length) bytes to $target$([Environment]::NewLine)SHA-256 $hash"
+    }
+    $pluginFolder = $PluginFolders[[string]$Profile.framework]
+    $plugins = & $join $pluginFolder
+    if ($Action -ceq 'plugins') {
+        Assert-Remote ($Words.Count -eq 0) 'Usage: plugins'
+        $rows = @(Get-SftpEntries (Invoke-Sftp $Profile @("ls -l $(& $quote $plugins)") $null) | Where-Object { $_.Kind -ceq '-' -and (& $short $_) -cmatch '\A[A-Za-z0-9_-]{1,64}\.cs\z' })
+        if (-not $rows.Count) { return "No plugin files in $pluginFolder." }
+        return (@($rows | ForEach-Object { '{0} | {1} bytes' -f (& $short $_),$_.Size }) -join [Environment]::NewLine)
+    }
+    if ($Action -ceq 'plugin-delete') {
+        Assert-Remote ($Words.Count -eq 1 -and $Words[0] -cmatch '\A[A-Za-z0-9_-]{1,64}\.cs\z') 'Usage: plugin-delete NAME.cs'
+        $null = Invoke-Sftp $Profile @("rm $(& $quote "$plugins/$($Words[0])")") $null
+        return "Deleted $($Words[0]) from $pluginFolder. Check with: plugins"
+    }
+    $plugin = Get-CheckedPluginFile $Words
+    $stage = Join-Path (Get-RemoteHome) 'sftp-stage'
+    $null = New-Item -ItemType Directory -Path $stage -Force
+    $staged = Join-Path $stage $plugin.Name
+    try {
+        [IO.File]::WriteAllBytes($staged,$plugin.Data)
+        $null = Invoke-Sftp $Profile @("put $(& $quote $plugin.Name) $(& $quote "$plugins/$($plugin.Name)")") $stage
+    } finally { if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Force } }
+    return "Sent $($plugin.Name), $($plugin.Data.Length) bytes, SHA-256 $($plugin.Hash), to $pluginFolder. A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins"
+}
+
 function Invoke-PanelAction($Profile,[string]$Name,[string]$Action,[string[]]$Words) {
     $server = "/servers/$($Profile.server)"
     switch ($Action) {
@@ -341,8 +441,9 @@ function Start-RemoteSetup {
     Write-Host '  1  A rented Linux computer (VPS or dedicated server), reached over SSH'
     Write-Host '  2  A rented Windows computer, reached over SSH'
     Write-Host '  3  A game host with a Pterodactyl control panel'
-    $kind = @{'1'='ssh-linux'; '2'='ssh-windows'; '3'='pterodactyl'}["$(Read-Host 'Number')".Trim()]
-    Assert-Remote ([bool]$kind) 'Choose 1, 2 or 3. Nothing was saved.'
+    Write-Host '  4  A host that only gives file access over SFTP (needs an SSH key)'
+    $kind = @{'1'='ssh-linux'; '2'='ssh-windows'; '3'='pterodactyl'; '4'='sftp'}["$(Read-Host 'Number')".Trim()]
+    Assert-Remote ([bool]$kind) 'Choose 1, 2, 3 or 4. Nothing was saved.'
     $name = "$(Read-Host 'A short name for it (lowercase letters, digits and hyphens)')".Trim()
     $fields = @{}
     if ($kind -ceq 'pterodactyl') {
@@ -353,7 +454,11 @@ function Start-RemoteSetup {
         $fields['host'] = "$(Read-Host 'Host name or address of the computer')".Trim()
         $fields['user'] = "$(Read-Host 'Account to sign in as')".Trim()
         $fields['port'] = "$(Read-Host 'SSH port [22]')".Trim()
-        if ($kind -ceq 'ssh-linux') { $fields['instance'] = "$(Read-Host 'Name of the server there [default]')".Trim() }
+        if ($kind -ceq 'sftp') {
+            $fields['root'] = "$(Read-Host 'Server folder there, such as /home/you/server [/]')".Trim()
+            $fields['framework'] = "$(Read-Host 'Plugin framework, oxide or carbon [oxide]')".Trim()
+        }
+        elseif ($kind -ceq 'ssh-linux') { $fields['instance'] = "$(Read-Host 'Name of the server there [default]')".Trim() }
         else { $fields['root'] = "$(Read-Host 'Folder of the server there, such as C:\Users\you\AppData\Local\RustServer')".Trim() }
     }
     foreach ($field in @($fields.Keys)) { if (-not $fields[$field]) { $fields.Remove($field) } }
@@ -365,9 +470,10 @@ function Start-RemoteSetup {
         Write-Host "Key stored for this Windows account only. Every change through the panel will ask you to type CHANGE $name."
     } else {
         $port = if ($fields['port']) { $fields['port'] } else { '22' }
-        Write-Host "Connect once by hand so that your computer learns the server's host key, and check that it is the right one: ssh -p $port $($fields['user'])@$($fields['host'])"
+        $tool = if ($kind -ceq 'sftp') { "sftp -P $port" } else { "ssh -p $port" }
+        Write-Host "Connect once by hand so that your computer learns the server's host key, and check that it is the right one: $tool $($fields['user'])@$($fields['host'])"
     }
-    if ("$(Read-Host 'Look at its status now? [Y/n]')".Trim() -match '\A(|y|yes)\z') { return (Invoke-RemoteAction $name 'status' @()) }
+    if ("$(Read-Host "Look at $(if ($kind -ceq 'sftp') { 'its files' } else { 'its status' }) now? [Y/n]")".Trim() -match '\A(|y|yes)\z') { return (Invoke-RemoteAction $name $(if ($kind -ceq 'sftp') { 'files' } else { 'status' }) @()) }
     return 0
 }
 
@@ -376,17 +482,19 @@ function Invoke-RemoteAction([string]$Name,[string]$Action,[string[]]$Words) {
     Assert-Remote ($profiles.Contains($Name)) "No profile named $Name. Run: list"
     $profile = $profiles[$Name]
     Assert-Remote ($Action -cin $RemoteCapabilities[$profile.type]) "$($profile.type) servers cannot do `"$Action`" from here. $(if ($profile.type -ceq 'pterodactyl') { "The panel decides what can be done here. Use your host's control panel for the rest." } else { 'That is not a command of the manager on the server.' })"
-    $changes = if ($profile.type -ceq 'pterodactyl') { @($RemoteChanges | Where-Object { $_ -cne 'plugins' }) } else { $RemoteChanges }
+    $noShell = $profile.type -cin @('pterodactyl','sftp')
+    $changes = if ($noShell) { @($RemoteChanges | Where-Object { $_ -cne 'plugins' }) } else { $RemoteChanges }
     if ($profile.type -ceq 'pterodactyl' -and $Action -ceq 'backup-restore') {
         Assert-Remote ($Words.Count -eq 1 -and $Words[0] -cmatch $BackupId) 'Usage: backup-restore BACKUP-ID (the long id shown by: backups)'
         Assert-Remote ("$(Read-Host "Type RESTORE $($Words[0]) to go on")".Trim() -ceq "RESTORE $($Words[0])") 'Cancelled. Nothing was changed.'
-    } elseif ($profile.type -ceq 'pterodactyl' -and $Action -cin $changes) {
+    } elseif ($noShell -and $Action -cin $changes) {
         Assert-Remote ("$(Read-Host "Type CHANGE $Name to go on")".Trim() -ceq "CHANGE $Name") 'Cancelled. Nothing was changed.'
     }
     Write-RemoteAudit $Name $Action 'started'
     $outcome = 'interrupted'
     try {
         if ($profile.type -ceq 'pterodactyl') { Write-Host (Invoke-PanelAction $profile $Name $Action $Words); $code = 0 }
+        elseif ($profile.type -ceq 'sftp') { Write-Host (Invoke-PanelSftp $profile $Name $Action $Words); $code = 0 }
         else {
             $code = Invoke-Ssh (Get-SshArguments $profile (@($Action) + @($Words)))
             Assert-Remote ($code -ne 255) "The connection failed or broke off. What happened on the server is not known: look at it with: $Name status"

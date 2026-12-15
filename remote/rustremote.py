@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 
 HOME = Path(os.environ.get('RUST_REMOTE_HOME') or Path.home() / '.config' / 'rust-server-installer')
-TYPES = ('ssh-linux', 'ssh-windows', 'pterodactyl')
+TYPES = ('ssh-linux', 'ssh-windows', 'pterodactyl', 'sftp')
 
 # What each kind of profile can do. Anything else is refused with a reason, never attempted.
 # SSH profiles pass the word on to the manager installed there, which asks its own questions.
@@ -33,12 +33,16 @@ CAPABILITIES = {
                     'doctor', 'network', 'players', 'cleanup', 'wipe', 'restore', 'config', 'map', 'plugins', 'framework'},
     'pterodactyl': {'status', 'start', 'stop', 'restart', 'console', 'backups', 'backup', 'plugins', 'plugin-put', 'plugin-delete',
                     'files', 'download', 'backup-download', 'backup-restore'},
+    'sftp': {'files', 'download', 'plugins', 'plugin-put', 'plugin-delete'},
 }
 HINT = {
     'pterodactyl': 'The panel decides what can be done here. Use your host\'s control panel for the rest.',
     'ssh-linux': 'That is not a command of the manager on the server.',
     'ssh-windows': 'That is not a command of the manager on the server.',
+    'sftp': 'A host that only gives file access cannot start, stop or run anything. Use its own control panel for that.',
 }
+# Profiles that never run a command over there: every change asks for a typed phrase here instead.
+NO_SHELL = ('pterodactyl', 'sftp')
 NAME = re.compile(r'[a-z]([a-z0-9-]{0,22}[a-z0-9])?')
 HOST = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}')
 USER = re.compile(r'[a-z_][a-z0-9_-]{0,31}')
@@ -51,6 +55,8 @@ KEY = re.compile(r'ptlc_[A-Za-z0-9]{20,80}')
 PLUGIN = re.compile(r'[A-Za-z0-9_-]{1,64}\.cs')
 PLUGIN_FOLDER = {'oxide': '/oxide/plugins', 'carbon': '/carbon/plugins'}
 PLUGIN_LIMIT = 1 << 20
+SFTPUSER = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}')
+LISTING = re.compile(r'([-dl])\S{9}\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\w{3}\s+\d+\s+[\d:]+\s+(.*)')
 UUID = re.compile(r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}')
 PART = re.compile(r'[A-Za-z0-9._-]{1,100}')
 FILE_LIMIT = 64 << 20
@@ -131,12 +137,16 @@ def check_profile(kind, fields):
         require(out['framework'] in PLUGIN_FOLDER, 'The framework is oxide or carbon.')
         return out
     require(HOST.fullmatch(fields.get('host', '')), 'Give the host name or address, without spaces.')
-    require((WINUSER if kind == 'ssh-windows' else USER).fullmatch(fields.get('user', '')),
+    require((WINUSER if kind == 'ssh-windows' else SFTPUSER if kind == 'sftp' else USER).fullmatch(fields.get('user', '')),
             'Give the account name to sign in as.')
     port = str(fields.get('port') or '22')
     require(port.isdigit() and 1 <= int(port) <= 65535, 'The port must be from 1 to 65535.')
     out.update(host=fields['host'], user=fields['user'], port=int(port))
-    if kind == 'ssh-linux':
+    if kind == 'sftp':
+        out['root'] = remote_path(fields.get('root', '') or '/')
+        out['framework'] = fields.get('framework') or 'oxide'
+        require(out['framework'] in PLUGIN_FOLDER, 'The framework is oxide or carbon.')
+    elif kind == 'ssh-linux':
         instance = fields.get('instance', '') or 'default'
         require(instance == 'default' or NAME.fullmatch(instance),
                 'The instance is default, or the name given to an added server.')
@@ -232,6 +242,25 @@ def panel_request(profile, name, method, path, body=None, raw=None):
     return json.loads(data) if data else {}
 
 
+def checked_plugin_file(words):
+    """(bytes, SHA-256, plain name) of one ordinary UTF-8 .cs file of up to 1 MiB, read once."""
+    require(len(words) == 1, 'Usage: plugin-put FILE.cs')
+    path = Path(words[0])
+    require(PLUGIN.fullmatch(path.name), 'A plugin file has a plain name ending in .cs, for example MyPlugin.cs')
+    try:
+        info = os.lstat(path)
+    except OSError:
+        raise ValueError('That file cannot be read.') from None
+    require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= PLUGIN_LIMIT, 'Give an ordinary file of up to 1 MiB.')
+    data = path.read_bytes()
+    require(len(data) == info.st_size, 'The file changed while it was read. Try again.')
+    try:
+        data.decode('utf-8')
+    except UnicodeDecodeError:
+        raise ValueError('A plugin file is plain text in UTF-8.') from None
+    return data, hashlib.sha256(data).hexdigest(), path.name
+
+
 def panel_plugins(profile, name, action, words):
     """Plugin files in the one folder of the chosen framework. Only .cs files with plain names are ever touched."""
     server = f'/servers/{profile["server"]}'
@@ -247,22 +276,9 @@ def panel_plugins(profile, name, action, words):
         require(len(words) == 1 and PLUGIN.fullmatch(words[0]), 'Usage: plugin-delete NAME.cs')
         panel_request(profile, name, 'POST', f'{server}/files/delete', {'root': folder, 'files': [words[0]]})
         return f'Asked the panel to delete {words[0]} from {folder}. Check with: plugins'
-    require(len(words) == 1, 'Usage: plugin-put FILE.cs')
-    path = Path(words[0])
-    require(PLUGIN.fullmatch(path.name), 'A plugin file has a plain name ending in .cs, for example MyPlugin.cs')
-    try:
-        info = os.lstat(path)
-    except OSError:
-        raise ValueError('That file cannot be read.') from None
-    require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= PLUGIN_LIMIT, 'Give an ordinary file of up to 1 MiB.')
-    data = path.read_bytes()
-    require(len(data) == info.st_size, 'The file changed while it was read. Try again.')
-    try:
-        data.decode('utf-8')
-    except UnicodeDecodeError:
-        raise ValueError('A plugin file is plain text in UTF-8.') from None
-    panel_request(profile, name, 'POST', f'{server}/files/write?file=' + urllib.parse.quote(f'{folder}/{path.name}', safe=''), raw=data)
-    return (f'Sent {path.name}, {len(data)} bytes, SHA-256 {hashlib.sha256(data).hexdigest()}, to {folder}. '
+    data, digest, plain = checked_plugin_file(words)
+    panel_request(profile, name, 'POST', f'{server}/files/write?file=' + urllib.parse.quote(f'{folder}/{plain}', safe=''), raw=data)
+    return (f'Sent {plain}, {len(data)} bytes, SHA-256 {digest}, to {folder}. '
             'A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins')
 
 
@@ -341,6 +357,86 @@ def panel_files(profile, name, action, words):
             'that are not in it. Watch the result with: status')
 
 
+def sftp_run(profile, commands, folder=None, runner=subprocess.run):
+    """Run file commands over OpenSSH's sftp with a key, a known host key and a batch from this program only."""
+    arguments = ['sftp', '-b', '-', '-P', str(profile['port']), '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=20',
+                 '--', f'{profile["user"]}@{profile["host"]}']
+    try:
+        done = runner(arguments, input=''.join(line + '\n' for line in commands), capture_output=True, text=True,
+                      timeout=300, cwd=folder)
+    except FileNotFoundError:
+        raise ValueError('The OpenSSH client (sftp) is not installed.') from None
+    except subprocess.TimeoutExpired:
+        raise ConnectionError('The host did not finish in time. What happened there is not known.') from None
+    if done.returncode != 0:
+        detail = printable((done.stderr or '').strip().splitlines()[-1]) if (done.stderr or '').strip() else ''
+        raise ConnectionError('The file connection failed or was refused'
+                              + (f': {detail}' if detail else '') + '. Connect once by hand with sftp so that the host key is known, and use an SSH key.')
+    return done.stdout or ''
+
+
+def sftp_join(profile, path):
+    return ('' if profile['root'] == '/' else profile['root']) + path
+
+
+def sftp_entries(text):
+    return [(m.group(1), int(m.group(2)), m.group(3)) for m in map(LISTING.fullmatch, text.splitlines()) if m]
+
+
+def panel_sftp(profile, name, action, words, runner=None):
+    """Files on a host that offers only SFTP. Paths are under the profile's folder, in plain parts, and nothing else is run."""
+    run_sftp = runner or sftp_run
+    quote = lambda text: '"' + text + '"'
+    folder = HOME / 'downloads' / name
+    if action == 'files':
+        require(len(words) <= 1, 'Usage: files [FOLDER]')
+        directory = remote_path(words[0]) if words else '/'
+        text = run_sftp(profile, [f'ls -l {quote(sftp_join(profile, directory))}'])
+        rows = sftp_entries(text)
+        shown = [f'{printable(row[2].rsplit("/", 1)[-1])}{"/" if row[0] == "d" else ""} | {row[1]} bytes' for row in rows]
+        return '\n'.join(shown) or f'Nothing in {directory}.'
+    if action == 'download':
+        require(len(words) == 1, 'Usage: download FILE')
+        path = remote_path(words[0])
+        require(path != '/', 'Name a file, not the top folder.')
+        rows = sftp_entries(run_sftp(profile, [f'ls -l {quote(sftp_join(profile, path))}']))
+        require(len(rows) == 1 and rows[0][0] == '-', 'That is not an ordinary file.')
+        require(rows[0][1] <= FILE_LIMIT, 'The file is larger than this client takes. Nothing was saved.')
+        private_folder(folder)
+        local = time.strftime('%Y%m%d-%H%M%S-') + path.rsplit('/', 1)[1]
+        target = folder / local
+        require(not target.exists(), 'A file with that name was just saved. Try again in a moment.')
+        try:
+            run_sftp(profile, [f'get {quote(sftp_join(profile, path))} {quote(local)}'], folder)
+            info = os.lstat(target)
+            require(stat.S_ISREG(info.st_mode) and info.st_size <= FILE_LIMIT, 'The file is larger than this client takes. Nothing was saved.')
+            data = target.read_bytes()
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
+        return f'Saved {len(data)} bytes to {target}\nSHA-256 {hashlib.sha256(data).hexdigest()}'
+    plugins = sftp_join(profile, PLUGIN_FOLDER[profile['framework']])
+    if action == 'plugins':
+        require(not words, 'Usage: plugins')
+        rows = sftp_entries(run_sftp(profile, [f'ls -l {quote(plugins)}']))
+        shown = [f'{printable(n.rsplit("/", 1)[-1])} | {size} bytes' for kind, size, n in rows if kind == '-' and PLUGIN.fullmatch(n.rsplit('/', 1)[-1])]
+        return '\n'.join(shown) or f'No plugin files in {PLUGIN_FOLDER[profile["framework"]]}.'
+    if action == 'plugin-delete':
+        require(len(words) == 1 and PLUGIN.fullmatch(words[0]), 'Usage: plugin-delete NAME.cs')
+        run_sftp(profile, [f'rm {quote(plugins + "/" + words[0])}'])
+        return f'Deleted {words[0]} from {PLUGIN_FOLDER[profile["framework"]]}. Check with: plugins'
+    data, digest, plain = checked_plugin_file(words)
+    stage = private_folder(HOME / 'sftp-stage')
+    staged = stage / plain
+    write_private(staged, data)
+    try:
+        run_sftp(profile, [f'put {quote(plain)} {quote(plugins + "/" + plain)}'], stage)
+    finally:
+        staged.unlink(missing_ok=True)
+    return (f'Sent {plain}, {len(data)} bytes, SHA-256 {digest}, to {PLUGIN_FOLDER[profile["framework"]]}. '
+            'A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins')
+
+
 def panel(profile, name, action, words):
     server = f'/servers/{profile["server"]}'
     if action == 'status':
@@ -387,17 +483,20 @@ def run(name, action, words=(), ask=input, ssh=subprocess.run):
     require(action in CAPABILITIES[profile['type']],
             f'{profile["type"]} servers cannot do "{printable(action)}" from here. {HINT[profile["type"]]}')
     # The remote manager asks for its own phrases. Over the panel's API nothing else would, so this does.
-    changes = CHANGES - {'plugins'} if profile['type'] == 'pterodactyl' else CHANGES
+    changes = CHANGES - {'plugins'} if profile['type'] in NO_SHELL else CHANGES
     if profile['type'] == 'pterodactyl' and action == 'backup-restore':
         require(len(words) == 1 and UUID.fullmatch(words[0]), 'Usage: backup-restore BACKUP-ID (the long id shown by: backups)')
         confirm(f'RESTORE {words[0]}', ask)
-    elif profile['type'] == 'pterodactyl' and action in changes:
+    elif profile['type'] in NO_SHELL and action in changes:
         confirm(f'CHANGE {name}', ask)
     audit(name, action, 'started')
     outcome = 'interrupted'
     try:
         if profile['type'] == 'pterodactyl':
             print(panel(profile, name, action, tuple(words)))
+            code = 0
+        elif profile['type'] == 'sftp':
+            print(panel_sftp(profile, name, action, tuple(words)))
             code = 0
         else:
             code = ssh(ssh_command(profile, (action, *words))).returncode
@@ -429,9 +528,10 @@ def setup(ask=input, secret=None, test=None):
     print('Which kind of server is it?\n'
           '  1  A rented Linux computer (VPS or dedicated server), reached over SSH\n'
           '  2  A rented Windows computer, reached over SSH\n'
-          '  3  A game host with a Pterodactyl control panel')
-    kind = {'1': 'ssh-linux', '2': 'ssh-windows', '3': 'pterodactyl'}.get(ask('Number: ').strip())
-    require(kind, 'Choose 1, 2 or 3. Nothing was saved.')
+          '  3  A game host with a Pterodactyl control panel\n'
+          '  4  A host that only gives file access over SFTP (needs an SSH key)')
+    kind = {'1': 'ssh-linux', '2': 'ssh-windows', '3': 'pterodactyl', '4': 'sftp'}.get(ask('Number: ').strip())
+    require(kind, 'Choose 1, 2, 3 or 4. Nothing was saved.')
     name = ask('A short name for it (lowercase letters, digits and hyphens): ').strip()
     fields = {}
     if kind == 'pterodactyl':
@@ -442,7 +542,10 @@ def setup(ask=input, secret=None, test=None):
         fields['host'] = ask('Host name or address of the computer: ').strip()
         fields['user'] = ask('Account to sign in as: ').strip()
         fields['port'] = ask('SSH port [22]: ').strip()
-        if kind == 'ssh-linux':
+        if kind == 'sftp':
+            fields['root'] = ask('Server folder there, such as /home/you/server [/]: ').strip()
+            fields['framework'] = ask('Plugin framework, oxide or carbon [oxide]: ').strip()
+        elif kind == 'ssh-linux':
             fields['instance'] = ask('Name of the server there [default]: ').strip()
         else:
             fields['root'] = ask('Folder of the server there, such as C:\\Users\\you\\AppData\\Local\\RustServer: ').strip()
@@ -456,9 +559,10 @@ def setup(ask=input, secret=None, test=None):
         print('Key stored. Every change through the panel will ask you to type CHANGE ' + name + '.')
     else:
         print('Connect once by hand so that your computer learns the server\'s host key, and check that it is the right one: '
-              f'ssh -p {fields.get("port") or 22} {fields["user"]}@{fields["host"]}')
-    if ask('Look at its status now? [Y/n] ').strip().lower() in ('', 'y', 'yes'):
-        return test(name, 'status', (), ask)
+              + (f'sftp -P {fields.get("port") or 22} {fields["user"]}@{fields["host"]}' if kind == 'sftp'
+                 else f'ssh -p {fields.get("port") or 22} {fields["user"]}@{fields["host"]}'))
+    if ask(f'Look at {"its files" if kind == "sftp" else "its status"} now? [Y/n] ').strip().lower() in ('', 'y', 'yes'):
+        return test(name, 'files' if kind == 'sftp' else 'status', (), ask)
     return 0
 
 
