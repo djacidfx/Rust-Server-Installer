@@ -52,12 +52,28 @@ function Assert-UpdateSpace([string]$Root) {
 }
 
 # Deletes only the set-aside copies that updates leave behind. Saves, backups and the rollback copy stay.
+# Folders that wipes, restores and stopped updates leave behind. Only a folder with a known layout is listed.
+function Get-LeftoverCopies([string]$Root) {
+    foreach ($place in @($Root,(Join-Path $Root 'backups'))) {
+        foreach ($folder in Get-ChildItem -LiteralPath $place -Directory -Force -ErrorAction SilentlyContinue |
+            Where-Object Name -CMatch '\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z') {
+            $holds = @('candidate','previous','staged' | Where-Object { Test-Path -LiteralPath (Join-Path $folder.FullName $_) })
+            if (-not $holds.Count) { continue }
+            $kind = if ('candidate' -in $holds) { 'unfinished update' } elseif ($place -ne $Root) { 'files from before a restore' } else { 'world from before a wipe' }
+            [pscustomobject]@{FullName=$folder.FullName; Kind=$kind}
+        }
+    }
+}
+
 function Remove-OldVersionCopies([string]$Root,[string]$Identity) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
-    $copies = @(Get-OldVersionCopies $Root)
-    if (-not $copies.Count) { Write-Host 'No old version copies to delete.'; return }
+    Require ($null -eq (Get-WipeRecord $Root)) 'A wipe was interrupted. Run wipe to put the world back first. Nothing was deleted.'
+    Require (-not (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json'))) 'A restore did not finish. Run status and finish it first. Nothing was deleted.'
+    $versions = @(Get-OldVersionCopies $Root | ForEach-Object { [pscustomobject]@{FullName=$_.FullName; Kind=''} })
+    $copies = @($versions) + @(Get-LeftoverCopies $Root)
+    if (-not $copies.Count) { Write-Host 'No old copies to delete.'; return }
     # Without previous, one of these may be the only way back.
-    Require (Test-Path -LiteralPath (Join-Path $Root 'previous')) 'The rollback copy named previous is missing. Nothing was deleted.'
+    Require (-not $versions.Count -or (Test-Path -LiteralPath (Join-Path $Root 'previous'))) 'The rollback copy named previous is missing. Nothing was deleted.'
     foreach ($copy in $copies) {
         Assert-Private $copy.FullName
         # A link inside a copy could lead the deletion elsewhere.
@@ -66,14 +82,23 @@ function Remove-OldVersionCopies([string]$Root,[string]$Identity) {
         $size = [long]0
         foreach ($file in Get-ChildItem -LiteralPath $copy.FullName -Recurse -Force -File) { $size += $file.Length }
         $mods = @('oxide','carbon' | Where-Object { Test-Path -LiteralPath (Join-Path $copy.FullName "game/$_") })
-        $note = if ($mods.Count) { "  holds $($mods -join ' and ') plugin data" } else { '' }
+        $note = if ($copy.Kind) { "  $($copy.Kind)" } else { '' }
+        if ($mods.Count) { $note += "  holds $($mods -join ' and ') plugin data" }
         Write-Host ('{0,6:0.0} GiB  {1}{2}' -f ($size/1GB),$copy.FullName,$note)
     }
-    Write-Danger 'These older copies of the game, their saves, plugins, plugin data and added files are removed for good.'
+    Write-Danger 'These older copies of the game or world, with their saves, plugins, plugin data and added files, are removed for good.'
     Write-Danger 'previous (rollback) and backups stay. Backups made by older manager versions hold no plugins.'
     Require ((Read-Host "Type DELETE COPIES $Identity") -ceq "DELETE COPIES $Identity") 'Cancelled.'
     foreach ($copy in $copies) { Remove-Item -LiteralPath $copy.FullName -Recurse -Force }
-    Write-Good "Deleted $($copies.Count) old version copies."
+    Write-Good "Deleted $($copies.Count) old copies."
+}
+
+# A stopped update or rollback leaves only copies, so they are removed at once. cleanup lists any that stay.
+function Remove-UnusedWork([string]$Work) {
+    try {
+        if (@(Get-ChildItem -LiteralPath $Work -Recurse -Force -Attributes ReparsePoint).Count) { return }
+        Remove-Item -LiteralPath $Work -Recurse -Force
+    } catch { Write-Warning "The unfinished copy is still in $Work. See cleanup." }
 }
 
 # The installation from before the last switch goes back by renaming folders, so it needs no free space.
@@ -160,45 +185,52 @@ function Switch-Game([string]$Root,$Config,[ValidateSet('UPDATE','ROLLBACK')][st
     $work = Join-Path $Root ([guid]::NewGuid().ToString())
     $stage = Join-Path $work 'candidate'
     New-Item -ItemType Directory -Path $work | Out-Null
-    if ($Mode -eq 'ROLLBACK') {
-        Copy-Item -LiteralPath $prior -Destination $stage -Force -Recurse
-        Require (Test-ManifestMatch $expected (Get-SnapshotManifest $stage)) 'Rollback staging failed.'
-    } else {
-        New-Item -ItemType Directory -Path $stage | Out-Null
-        Install-Game $Root $stage $Config
-        Write-Host 'Download finished. Copying saves and checking the old installation; this takes a minute or two.'
-        $copy = Join-Path $stage 'server'
-        Copy-Item -LiteralPath $data -Destination $copy -Force -Recurse
-        Require ((Get-SnapshotManifest $copy | ConvertTo-Json -Depth 100 -Compress) -ceq
-            (Get-SnapshotManifest $data | ConvertTo-Json -Depth 100 -Compress)) 'Save verification failed.'
-        Copy-ModFolders $live $stage $current $Framework
-        if ($release -and $source -ne 'none' -and $source -ne $Framework) { Copy-PluginFiles $stage $source $Framework }
-        if ($release) { Install-Framework $stage $work $release }
-        elseif ($source -ne 'none') { Write-JsonFile (Join-Path $stage $FrameworkState) ([ordered]@{Name='none'; Last=$source}) }
-        # Extensions the administrator added sit beside the framework's own files.
-        $managed = 'RustDedicated_Data/Managed'
-        $kept = Join-Path $Root 'kept-extensions'
-        $extensions = @(if ($current -eq 'oxide') { Get-AddedExtensions $Root }
-            elseif (Test-Path -LiteralPath $kept) { Get-ChildItem -LiteralPath $kept -Filter 'Oxide.Ext.*.dll' -File })
-        foreach ($extension in $extensions) {
-            if ($Framework -eq 'oxide') {
-                $target_file = Join-Path (Join-Path $stage $managed) $extension.Name
-                if (Test-Path -LiteralPath $target_file) { continue }
-                Copy-Verified $extension.FullName $target_file
-                Write-Warning "Carried your extension $($extension.Name). Check that it supports the new build."
-            } elseif ($current -eq 'oxide') {
-                $null = [IO.Directory]::CreateDirectory($kept)
-                Copy-Verified $extension.FullName (Join-Path $kept $extension.Name)
-                Write-Host "Kept your extension $($extension.Name) in $kept"
+    $switching = $false
+    try {
+        if ($Mode -eq 'ROLLBACK') {
+            Copy-Item -LiteralPath $prior -Destination $stage -Force -Recurse
+            Require (Test-ManifestMatch $expected (Get-SnapshotManifest $stage)) 'Rollback staging failed.'
+        } else {
+            New-Item -ItemType Directory -Path $stage | Out-Null
+            Install-Game $Root $stage $Config
+            Write-Host 'Download finished. Copying saves and checking the old installation; this takes a minute or two.'
+            $copy = Join-Path $stage 'server'
+            Copy-Item -LiteralPath $data -Destination $copy -Force -Recurse
+            Require ((Get-SnapshotManifest $copy | ConvertTo-Json -Depth 100 -Compress) -ceq
+                (Get-SnapshotManifest $data | ConvertTo-Json -Depth 100 -Compress)) 'Save verification failed.'
+            Copy-ModFolders $live $stage $current $Framework
+            if ($release -and $source -ne 'none' -and $source -ne $Framework) { Copy-PluginFiles $stage $source $Framework }
+            if ($release) { Install-Framework $stage $work $release }
+            elseif ($source -ne 'none') { Write-JsonFile (Join-Path $stage $FrameworkState) ([ordered]@{Name='none'; Last=$source}) }
+            # Extensions the administrator added sit beside the framework's own files.
+            $managed = 'RustDedicated_Data/Managed'
+            $kept = Join-Path $Root 'kept-extensions'
+            $extensions = @(if ($current -eq 'oxide') { Get-AddedExtensions $Root }
+                elseif (Test-Path -LiteralPath $kept) { Get-ChildItem -LiteralPath $kept -Filter 'Oxide.Ext.*.dll' -File })
+            foreach ($extension in $extensions) {
+                if ($Framework -eq 'oxide') {
+                    $target_file = Join-Path (Join-Path $stage $managed) $extension.Name
+                    if (Test-Path -LiteralPath $target_file) { continue }
+                    Copy-Verified $extension.FullName $target_file
+                    Write-Warning "Carried your extension $($extension.Name). Check that it supports the new build."
+                } elseif ($current -eq 'oxide') {
+                    $null = [IO.Directory]::CreateDirectory($kept)
+                    Copy-Verified $extension.FullName (Join-Path $kept $extension.Name)
+                    Write-Host "Kept your extension $($extension.Name) in $kept"
+                }
             }
         }
-    }
-    Require ((Get-SnapshotManifest $live | ConvertTo-Json -Depth 100 -Compress) -ceq $before) 'Installation changed.'
-    Set-Content -LiteralPath (Join-Path $work 'manifest.json') -Value $before -Encoding UTF8
-    Require ($null -eq (Get-ServerProcess)) 'Server running.'
-    if (Test-Path -LiteralPath $previous) {
-        Assert-Private $previous
-        [IO.Directory]::Move($previous,(Join-Path $Root ('retained-' + [guid]::NewGuid().ToString())))
+        Require ((Get-SnapshotManifest $live | ConvertTo-Json -Depth 100 -Compress) -ceq $before) 'Installation changed.'
+        Set-Content -LiteralPath (Join-Path $work 'manifest.json') -Value $before -Encoding UTF8
+        Require ($null -eq (Get-ServerProcess)) 'Server running.'
+        if (Test-Path -LiteralPath $previous) {
+            Assert-Private $previous
+            [IO.Directory]::Move($previous,(Join-Path $Root ('retained-' + [guid]::NewGuid().ToString())))
+        }
+        $switching = $true
+    } finally {
+        # Runs on errors and on Ctrl+C alike.
+        if (-not $switching) { Remove-UnusedWork $work }
     }
     [IO.Directory]::Move($work,$previous)
     $old = Join-Path $previous 'game'
