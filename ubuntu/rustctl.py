@@ -3325,7 +3325,7 @@ def check_next_map(c, step):
     url = updated.get('mapurl')
     if not url or world_of(updated) == world_of(c):
         return
-    expected = read_maps()['maps'][name].get('sha256')
+    expected = fingerprints().get(url) or read_maps()['maps'][name].get('sha256')
     print(f'Checking the next map in the rotation, {name}.', flush=True)
     try:
         digest = as_account(lambda: map_digest(url))

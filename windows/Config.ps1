@@ -651,7 +651,8 @@ function Get-RotationStep([string]$Root,$Config,[string]$Kind) {
     if ((Get-MapUrl $new) -and (Test-WorldChange $Config $new)) {
         # A dead or changed link would leave a wiped server that cannot start.
         $digest = Get-MapDigest (Get-MapUrl $new) $Root
-        $expected = if ($map.PSObject.Properties['Sha256']) { [string]$map.Sha256 } else { '' }
+        $expected = Get-MapFingerprint $Root (Get-MapUrl $new)
+        if (-not $expected -and $map.PSObject.Properties['Sha256']) { $expected = [string]$map.Sha256 }
         Require (-not $expected -or $expected -ceq $digest) 'The next map in the rotation changed since it was saved. Nothing was wiped. Review map.'
     }
     return [pscustomobject]@{Name=$name; Settings=$new}
