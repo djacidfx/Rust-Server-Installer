@@ -5,7 +5,7 @@
 [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
 > [!WARNING]
-> **This copy is 2.0.1-beta.1. PRE-RELEASE — ACTIVE DEVELOPMENT.** A maintenance and feature preview. Full real-world qualification is not complete. Use it only in disposable or non-production environments, and back up existing server files and configurations first. Read its section at the top of the [release notes](RELEASE_NOTES.md). It is built on 2.0.0-rc.2: what it adds is listed under [New in 2.0.1-beta.1](#new-in-201-beta1), and everything described for 2.0.0-rc.2 applies to it.
+> **This copy is 2.1.0-alpha.1. PRE-RELEASE — ACTIVE DEVELOPMENT.** An experimental remote administration preview. Full real-world qualification is not complete. Use it only in disposable or non-production environments, and back up existing server files and configurations first. It is built on 2.0.1-beta.1 and 2.0.0-rc.2: what it adds is listed under [New in 2.1.0-alpha.1](#new-in-210-alpha1), and everything described for those versions applies to it.
 
 [![License GPL v3](https://img.shields.io/badge/license-GPL_v3-blue)](LICENSE)
 [![Release candidate](https://img.shields.io/badge/status-release_candidate-orange)](RELEASE_NOTES.md)
@@ -71,6 +71,14 @@ All three are addressed in 2.0.0-rc.2. The [release notes](RELEASE_NOTES.md) giv
 ## Modding on Ubuntu and Linux
 
 Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. 2.0.0-rc.2 installs and manages them on Ubuntu as well as on Windows; this has not yet been qualified on a real system. 2.0.0-rc.1 automates them on Windows only, and if you add a framework by hand to a server it manages, it then refuses to update or roll back that server. See the [modding guide](https://wildcatstudio.us/rust-server-installer/#modding) and [first-plugin walkthrough](https://wildcatstudio.us/rust-server-installer/handbook/#mod-start).
+
+## New in 2.1.0-alpha.1
+
+Experimental. Tested with stand-ins only; nothing here has been tried against a real host or panel.
+
+- Remote maintenance from your own computer: Linux and Windows servers over SSH, Pterodactyl panels, servers run by AMP, and hosts that only offer SFTP. Start with `python3 remote/rustremote.py menu`, or option 6 of the Windows installer menu. Read [remote maintenance](docs/REMOTE.md) first.
+- Windows automatic updates wait when a scheduled wipe is less than three hours away, and can warn players with a countdown. `auto-update cancel` ends it.
+- New guides: [configuration reference](docs/CONFIGURATION.md), [backups and disaster recovery](docs/BACKUP_RECOVERY.md) and [troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## New in 2.0.1-beta.1
 
