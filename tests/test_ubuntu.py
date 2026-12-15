@@ -3065,6 +3065,45 @@ class Settings(ServerTree):
                          '20990101-000001-000000000', '20990101-000000-999999999'])
         self.assertEqual([entry['after']['maxplayers'] for _, entry in r.history()], ['40', '30', '20'])
 
+    def test_a_custom_map_that_changed_is_refused_when_switching_to_it(self):
+        url = 'https://maps.example.test/castle.map'
+        body = [b'first ' * 400]
+
+        def served(address, limit, consume):
+            consume(body[0])
+            return len(body[0])
+
+        def run(*words, replies=()):
+            with self.answer(*replies):
+                r.map_command(words)
+
+        with patch.object(r, 'as_account', lambda work: work()), patch.object(r, 'read_url', served), \
+                patch.object(r, 'MAP_COPY_SPACE', 0):
+            run('save', 'castle', url)
+            run('save', 'plain', '5', '3000')
+            digest = hashlib.sha256(body[0]).hexdigest()
+            self.assertEqual(r.fingerprints(), {url: digest})
+            self.assertEqual((r.HOME / 'map-cache' / (digest + '.map')).read_bytes(), body[0])
+            body[0] = b'second ' * 400
+            before = r.SETTINGS.read_bytes()
+            with self.assertRaisesRegex(ValueError, 'changed since'):
+                run('use', 'castle')
+            self.assertEqual(r.SETTINGS.read_bytes(), before)
+            body[0] = b'first ' * 400
+            run('use', 'castle', replies=('NEW WORLD second',))
+            run('use', 'plain', replies=('NEW WORLD second',))
+            body[0] = b'second ' * 400
+            with self.assertRaisesRegex(ValueError, 'changed since'):
+                r.restore_configuration(r.history()[0][0])
+            for number in range(4):
+                body[0] = str(number).encode() * 2000
+                r.map_digest(url)
+            self.assertEqual(len(list((r.HOME / 'map-cache').glob('*'))), 3)
+            run('cache')
+            self.assertIn('.map', self.output.getvalue())
+            run('cache', 'clear', replies=('CLEAR MAPS',))
+            self.assertEqual(list((r.HOME / 'map-cache').glob('*')), [])
+
     def test_a_change_is_previewed_confirmed_recorded_and_can_be_undone(self):
         before = r.SETTINGS.read_bytes()
         with self.answer('no'), self.assertRaisesRegex(ValueError, 'Cancelled'):
