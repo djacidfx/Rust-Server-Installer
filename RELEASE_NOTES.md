@@ -1,10 +1,10 @@
 # Release notes
 
-[Product page](https://wildcatstudio.us/rust-server-installer/) · [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/) · [2.0.0-rc.1 download](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1)
+[Product page](https://wildcatstudio.us/rust-server-installer/) · [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/) · [Downloads](https://github.com/djacidfx/Rust-Server-Installer/releases)
 
-## Unreleased (coming in 2.0.0, not in any download)
+## 2.0.0-rc.2 (release candidate)
 
-None of this is in the 2.0.0-rc.1 archives. It is covered by automated tests; no 2.0.0 release candidate has been qualified on a real system yet.
+Everything here is new since 2.0.0-rc.1. It is covered by automated tests; **2.0.0-rc.2 has not yet been qualified on a real system.** Published archives are on the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases).
 
 ### New on both platforms
 
@@ -16,11 +16,13 @@ None of this is in the 2.0.0-rc.1 archives. It is covered by automated tests; no
 - Opt-in restart of a server that has stopped answering.
 - Server Doctor, support report, uninstall, rename, clone and archive.
 - Plugin listing, disable and enable, and plugin files in backups.
+- Menus keep a result on screen until Enter, and long status lines wrap on narrow terminals.
 
 ### New on Windows
 
 - Opt-in crash restart, at most three times in ten minutes.
 - Guided recovery when a wipe, update or rollback was interrupted.
+- The menu path is shown for every action, and `?` lists help for every entry.
 
 ### New on Ubuntu
 
@@ -28,12 +30,14 @@ None of this is in the 2.0.0-rc.1 archives. It is covered by automated tests; no
 - A local server console that only root can use.
 - `stop`, shutdown, reboot and `systemctl stop` ask the game to save and then quit. If no save is confirmed within 150 seconds, a manual `rustctl stop` leaves the server running; on shutdown or `systemctl stop` the game is signalled and ends without saving. A game that is still starting is then ended without a save.
 - `restore undo` for a restore that was cut off.
+- A failing server is restarted up to three times in ten minutes. Before an automatic restart, the backup before start (if on) is made at most once an hour, and not at all when less than 20 GiB would stay free. A backup that is still owed because an earlier start failed is made first, whatever these limits say.
 
 ### Fixed since 2.0.0-rc.1
 
 - Ubuntu: a reboot, shutdown or `systemctl stop` now asks a running game to save before it ends. The limits are listed above.
 - Windows: changing the framework carries plugins, settings and data, and `update` and `framework` carry `HarmonyMods` and `HarmonyConfig`.
 - Windows: Carbon's own updater is switched off.
+- Retention no longer removes a newer backup when two were made within the same second, or when names and file times disagree.
 
 ### Upgrading from 2.0.0-rc.1
 

@@ -1,7 +1,7 @@
 @echo off
 setlocal DisableDelayedExpansion
 set "PSModulePath="
-echo WildCat Studio - Rust Server Installer 2.0.0-rc.1
+echo WildCat Studio - Rust Server Installer 2.0.0-rc.2
 echo Free software, release candidate. Use an ordinary Windows account.
 echo Existing batch installations are never imported or changed automatically.
 echo Read docs\MIGRATION.md before moving an existing server.

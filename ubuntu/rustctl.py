@@ -858,7 +858,7 @@ def available(c):
 
 SITE = 'https://wildcatstudio.us/'
 SUPPORT = SITE + 'support/'
-PRODUCT = 'WildCat Studio | Rust Server Installer | 2.0.0-rc.1'
+PRODUCT = 'WildCat Studio | Rust Server Installer | 2.0.0-rc.2'
 
 
 HANDBOOK = 'Rust_Server_Administrator_Handbook.html'

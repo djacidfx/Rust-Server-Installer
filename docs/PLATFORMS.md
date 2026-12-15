@@ -1,8 +1,8 @@
 # Platforms, features and known limitations
 
-Version 2.0.0-rc.1, the [published pre-release](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1). Everything above [Coming in 2.0.0](#coming-in-200) is about rc.1 only. "Tested" means it was run with a real Rust server in a test virtual machine, on the computer itself. It does not mean that a player has joined. Automated tests with stand-in programs are not counted as tested.
+Version 2.0.0-rc.2. **It has not yet been qualified on a real system.** The tables below record what was run with the previous candidate, [2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1); none of it carries over until it is repeated. "Tested" means it was run with a real Rust server in a test virtual machine, on the computer itself. It does not mean that a player has joined. Automated tests with stand-in programs are not counted as tested.
 
-## Platforms
+## Platforms (2.0.0-rc.1 results)
 
 | Platform | State |
 |---|---|
@@ -13,7 +13,7 @@ Version 2.0.0-rc.1, the [published pre-release](https://github.com/djacidfx/Rust
 | Windows 10, Windows Server, standard (non-administrator) Windows accounts | Not tested |
 | Other Linux distributions, ARM, containers | Not supported |
 
-## Features
+## Features (2.0.0-rc.1 results)
 
 | Feature | Windows | Ubuntu |
 |---|---|---|
@@ -56,25 +56,25 @@ Linux Rust servers, Ubuntu included, run Oxide/uMod and Carbon. "Not automated" 
 
 ## Known limitations
 
-These are limits of 2.0.0-rc.1. Several are removed in 2.0.0, described below.
+These apply to 2.0.0-rc.2.
 
 - Remote console is unavailable: Rust did not accept a password from the private configuration file, and the installer never puts a password on the command line.
 - The server's query port may listen on all network interfaces even when the game address is this computer only. Keep your firewall on.
 - Windows server stop needs the server's own console window (or `-UseConsole`), and Windows tasks run only while you are signed in.
-- Identity backups do not include plugins or plugin data. Copy the `oxide` or `carbon` folder yourself.
+- Saving on Ubuntu shutdown is not guaranteed; see below.
 - A Unity TLS certificate message can appear in the Ubuntu server log. No certificate checks were disabled.
-- There is no uninstall command. The platform guides give the manual steps.
+- `uninstall` removes one server at a time. There is no single command that removes every server and the installer itself.
 - Existing batch installations are not imported. See [Migration](MIGRATION.md).
-- Downloads by the installer are checked against recorded SHA-256 values where the publisher offers no signature; Carbon’s own self-updates in rc.1 are not checked.
+- Downloads by the installer are checked against recorded SHA-256 values where the publisher offers no signature.
 
-## Coming in 2.0.0
+## New in 2.0.0-rc.2
 
-None of this is in 2.0.0-rc.1 or any other download. It is built on `main` and covered by automated tests. No 2.0.0 release candidate has been qualified on a real system yet; some parts have been tried on development builds, which does not count. The current state is in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66).
+None of this is in 2.0.0-rc.1. It is covered by automated tests with stand-in programs; some parts were tried on development builds, which does not count. The current state is in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66).
 
 | Feature | Windows | Ubuntu |
 |---|---|---|
 | Save and quit on shutdown, reboot and `systemctl stop` | No change from rc.1 | New |
-| Crash restart | New, opt in, at most three times in ten minutes | As rc.1 |
+| Crash restart | New, opt in, at most three times in ten minutes | Up to three automatic restarts in ten minutes; rc.1 allowed two |
 | Restart of a frozen server | Opt in with crash restart, after about five minutes | Opt in with history, after about fifteen minutes, at most three times a day |
 | Settings editor, presets, saved configurations, map rotation | New | New |
 | Oxide/uMod, Carbon, custom maps | Plugin files carried across changes | New |
