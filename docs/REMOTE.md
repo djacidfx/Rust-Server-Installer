@@ -54,7 +54,7 @@ For a panel, create a client API key in the panel's account settings, then run `
 
 ## Servers run by AMP
 
-An `amp` profile has the AMP address (https only), your AMP account name and, for an AMP that manages several servers, the instance id. It can `status`, `start`, `stop`, `restart`, `console LINE`, `backup` and `backups`. AMP's password is asked for (hidden) every time and is never stored, the way a panel key is for Pterodactyl; the client signs in, does the one thing and signs out. Changes ask you to type `CHANGE` and the profile name before the password is asked. Redirects are refused and answers are size limited. **These calls were written from AMP's published API description and have not been checked against a running AMP**; an AMP that answers differently will show an error or an unknown state number rather than a guess.
+An `amp` profile has the AMP address (https only), your AMP account name and, for an AMP that manages several servers, the instance id. It can `status`, `start`, `stop`, `restart`, `console LINE`, `backup` and `backups`. AMP's password is asked for (hidden) every time and is never stored, the way a panel key is for Pterodactyl; the client signs in, does the one thing and signs out. Changes ask you to type `CHANGE` and the profile name before the password is asked. Redirects are refused, and the Python client reads at most 4 MiB of an answer (the Windows client reads the answer whole). AMP itself serves plain http by default; this client only uses https, so AMP needs a real certificate or a reverse proxy in front of it, and a self-signed certificate is refused. `console LINE` is sent to AMP as typed, without the filter the local manager applies, so it can run any console command the AMP account may. **These calls were written from AMP's published API description and have not been checked against a running AMP**; an AMP that answers differently will show an error or an unknown state number rather than a guess.
 
 ## Hosts that only offer SFTP
 
@@ -75,7 +75,7 @@ An `sftp` profile has a host, an account, a port and a server folder (the top fo
 
 ## Not implemented
 
-Restoring a backup, files and downloads through AMP, other control panels (a panel is only added when its interface can be honestly checked), saved scheduling, and uploading anything through a panel except `.cs` plugin files in the one plugin folder of the chosen framework, other control panels, saved scheduling, and menu entries. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
+Restoring a backup, files and downloads through AMP; other control panels (a panel is only added when its interface can be honestly checked); saved scheduling; menu entries; and uploading anything through a panel except `.cs` plugin files in the one plugin folder of the chosen framework. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
 
 ## Qualification still needed
 

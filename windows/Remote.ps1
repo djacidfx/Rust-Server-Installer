@@ -411,7 +411,7 @@ function Invoke-AmpCall($Profile,[string]$Path,$Body) {
     $base = if ($Profile.instance -and $Path -cne 'Core/Login') { "$($Profile.url)/API/ADSModule/Servers/$($Profile.instance)/API" } else { "$($Profile.url)/API" }
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $value = Invoke-RestMethod -Uri "$base/$Path" -Method Post -Body ($Body | ConvertTo-Json -Compress) -ContentType 'application/json' -Headers @{Accept='text/javascript'} -MaximumRedirection 0 -TimeoutSec 30 -UseBasicParsing
+        $value = Invoke-RestMethod -Uri "$base/$Path" -Method Post -Body ([Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Compress))) -ContentType 'application/json; charset=utf-8' -Headers @{Accept='text/javascript'} -MaximumRedirection 0 -TimeoutSec 30 -UseBasicParsing
     } catch {
         $response = $_.Exception.PSObject.Properties['Response']
         $code = if ($response -and $response.Value) { [int]$response.Value.StatusCode } else { 0 }
@@ -437,8 +437,8 @@ function Invoke-Amp($Profile,[string]$Name,[string]$Action,[string[]]$Words,[str
     try {
         if ($Action -ceq 'status') {
             $value = Invoke-AmpCall $Profile 'Core/GetStatus' @{SESSIONID=$session}
-            $state = [int]$value.State
-            $parts = @($(if ($AmpStates.ContainsKey($state)) { $AmpStates[$state] } else { "$state" }))
+            $state = if ($value.PSObject.Properties['State'] -and $value.State -is [ValueType]) { [int]$value.State } else { $null }
+            $parts = @($(if ($null -ne $state -and $AmpStates.ContainsKey($state)) { $AmpStates[$state] } elseif ($null -ne $state) { "$state" } else { 'unknown' }))
             if ($value.PSObject.Properties['Metrics'] -and $value.Metrics) {
                 foreach ($label in 'CPU Usage','Memory Usage','Active Users') {
                     $metric = $value.Metrics.PSObject.Properties[$label]
