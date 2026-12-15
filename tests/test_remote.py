@@ -80,7 +80,7 @@ class Remote(unittest.TestCase):
     def test_capabilities_are_enforced_and_every_attempt_is_audited_without_secrets(self):
         m.add('panel', 'pterodactyl', dict(url='https://panel.example.com', server='1a7ce997'))
         m.store_key('panel', KEY)
-        for action in ('wipe', 'restore', 'plugins', 'config', 'update'):
+        for action in ('wipe', 'restore', 'config', 'update', 'framework'):
             with self.assertRaisesRegex(ValueError, 'control panel'):
                 m.run('panel', action)
         calls = []
@@ -162,6 +162,65 @@ class Remote(unittest.TestCase):
                 m.run('panel', 'stop', ask=lambda prompt: 'CHANGE panel')
         self.assertIn('outcome unknown or failed', (m.HOME / 'remote-audit.log').read_text())
         self.assertEqual(m.main(['panel', 'update']), 1)
+
+    def test_plugin_files_go_only_to_the_plugin_folder_and_only_as_checked_text(self):
+        m.add('panel', 'pterodactyl', dict(url='https://panel.example.com', server='1a7ce997', framework='carbon'))
+        m.add('plain', 'pterodactyl', dict(url='https://panel.example.com', server='1a7ce997'))
+        with self.assertRaises(ValueError):
+            m.add('bad', 'pterodactyl', dict(url='https://panel.example.com', server='1a7ce997', framework='../x'))
+        self.assertEqual(m.load()['plain']['framework'], 'oxide')
+        m.store_key('panel', KEY)
+        good = self.temp / 'Mine.cs'
+        good.write_text('class Mine {}')
+        calls = []
+        answer = {'data': [{'attributes': {'name': 'Mine.cs', 'size': 13, 'is_file': True}},
+                           {'attributes': {'name': 'x y.cs', 'size': 1, 'is_file': True}},
+                           {'attributes': {'name': 'data', 'size': 0, 'is_file': False}}]}
+
+        def fake(profile, name, method, path, body=None, raw=None):
+            calls.append((method, path, body, raw))
+            return answer if method == 'GET' else {}
+
+        with patch.object(m, 'panel_request', fake):
+            # Listing changes nothing, so it asks nothing.
+            m.run('panel', 'plugins', ask=lambda prompt: self.fail('asked'))
+            self.assertEqual(calls[-1][:2], ('GET', '/servers/1a7ce997/files/list?directory=%2Fcarbon%2Fplugins'))
+            self.assertIn('Mine.cs | 13 bytes', m.panel(m.load()['panel'], 'panel', 'plugins', ()))
+            self.assertNotIn('x y', m.panel(m.load()['panel'], 'panel', 'plugins', ()))
+            with self.assertRaisesRegex(ValueError, 'Cancelled'):
+                m.run('panel', 'plugin-put', (str(good),), ask=lambda prompt: 'no')
+            count = len(calls)
+            m.run('panel', 'plugin-put', (str(good),), ask=lambda prompt: 'CHANGE panel')
+            self.assertEqual(calls[count][:2], ('POST', '/servers/1a7ce997/files/write?file=%2Fcarbon%2Fplugins%2FMine.cs'))
+            self.assertEqual(calls[count][3], b'class Mine {}')
+            m.run('panel', 'plugin-delete', ('Mine.cs',), ask=lambda prompt: 'CHANGE panel')
+            self.assertEqual(calls[-1], ('POST', '/servers/1a7ce997/files/delete', {'root': '/carbon/plugins', 'files': ['Mine.cs']}, None))
+            count = len(calls)
+            bad_text = self.temp / 'Bad.cs'
+            bad_text.write_bytes(b'\xff\xfe')
+            big = self.temp / 'Big.cs'
+            big.write_bytes(b'x' * ((1 << 20) + 1))
+            empty = self.temp / 'Empty.cs'
+            empty.write_bytes(b'')
+            wrong = self.temp / 'notes.txt'
+            wrong.write_text('x')
+            for words in ((str(bad_text),), (str(big),), (str(empty),), (str(wrong),), (str(self.temp),), (str(self.temp / 'Gone.cs'),),
+                          (), (str(good), str(good)), ('..\\..\\x/Mine.cs',)):
+                with self.assertRaises(ValueError, msg=words):
+                    m.run('panel', 'plugin-put', words, ask=lambda prompt: 'CHANGE panel')
+            for words in (('../Mine.cs',), ('a/b.cs',), ('Mine.CS',), ('Mine.cs', 'Other.cs'), (), ('.cs',), ('x' * 70 + '.cs',)):
+                with self.assertRaises(ValueError, msg=words):
+                    m.run('panel', 'plugin-delete', words, ask=lambda prompt: 'CHANGE panel')
+            self.assertEqual(len(calls), count)
+            if os.name == 'posix':
+                link = self.temp / 'Link.cs'
+                link.symlink_to(good)
+                with self.assertRaises(ValueError):
+                    m.run('panel', 'plugin-put', (str(link),), ask=lambda prompt: 'CHANGE panel')
+        text = m.panel_plugins.__doc__
+        self.assertTrue(text)
+        self.assertNotIn(KEY, (m.HOME / 'remote-audit.log').read_text())
+        self.assertIn('"action": "plugin-put"', (m.HOME / 'remote-audit.log').read_text())
 
     def test_removing_a_profile_removes_its_key(self):
         m.add('panel', 'pterodactyl', dict(url='https://panel.example.com', server='1a7ce997'))
