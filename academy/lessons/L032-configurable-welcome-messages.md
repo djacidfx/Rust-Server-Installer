@@ -353,7 +353,7 @@ In `Validate`, add: `if (config.WelcomeMessage.Length > 200) { config.WelcomeMes
 :::
 
 :::details Solution 5
-A missing quote or a trailing comma makes the JSON invalid; the warning should contain the JSON library's error text and the plugin should use defaults. Text where a true/false value is expected also fails to read into a `bool`, producing a read error. In each case the plugin must keep running. If one case crashed it, wrap the read in the `try` block as shown.
+A missing quote or a trailing comma makes the JSON invalid; the warning should show the exception type and a line telling you what to check, and the plugin should use defaults. Text where a true/false value is expected also fails to read into a `bool`, producing a read error. In each case the plugin must keep running. If one case crashed it, wrap the read in the `try` block as shown.
 :::
 
 ## Knowledge check

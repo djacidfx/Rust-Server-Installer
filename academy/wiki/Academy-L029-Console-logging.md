@@ -205,7 +205,7 @@ After `oxide.reload LogDemo` the stop line should show the count so far, and the
 
 - **Using `Puts` for everything.** Warnings and errors then look like ordinary news. Use the three levels.
 - **Logging inside very frequent code.** A line for every player movement or every tick makes the log grow by thousands of lines a minute.
-- **Catching an error and doing nothing.** An empty `catch { }` hides real problems. Always log the message.
+- **Catching an error and doing nothing.** An empty `catch { }` hides real problems. Always log what failed and `ex.GetType().Name`.
 - **Wrong placeholder numbers.** `{1}` with only one value fails at runtime. Count from 0.
 - **Forgetting `using System;`.** Without it `Exception` is unknown and the file will not compile.
 - **Putting a `+` in the wrong place.** `"count: " + 1 + 2` gives `count: 12`, not `count: 3`. Use parentheses for sums or a format string.
