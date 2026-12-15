@@ -23,7 +23,7 @@ Old backups are removed only after a new one verified, never damaged or unexpect
 ## Rules to live by
 
 1. **Test a restore before you need it.** Verify a backup, restore it on a copy of the server (`clone`), and start it.
-2. **Keep one copy off the machine.** Export to an external disk. Exports keep private permissions only on file systems that support them; FAT and exFAT cannot, and you are warned. Encrypt the disk if it leaves your hands. Nothing is ever uploaded.
+2. **Keep one copy off the machine.** Export to an external disk. On Ubuntu, exports keep private permissions only on file systems that support them; FAT and exFAT cannot, and you are warned. Encrypt the disk if it leaves your hands. Backups and exports are never uploaded.
 3. **Stop the server first** for a backup, restore, export or import. Management refuses to touch a running world.
 4. **Watch free disk space.** An update needs 20 GiB free and keeps an earlier copy of the installation. `cleanup` lists and, after a typed confirmation, deletes leftovers.
 
@@ -35,11 +35,11 @@ The server refuses other commands and `status` says a restore did not finish. Ru
 
 ### An update broke the server
 
-`rollback` returns to the earlier installation and **its saves**; saves made since the update are in `previous`, not lost. The automatic update does the same by itself when the new version does not start. See the platform guide for details of the two-move switch that a power cut can interrupt.
+`rollback` returns to the earlier installation **and its saves**, and makes a backup of the current data first. On Ubuntu the automatic update also switches back by itself when the new version does not start. See the platform guide for the two-move switch that a power cut can interrupt.
 
 ### A wipe was interrupted
 
-On Windows a cut-off wipe leaves the world from before it complete beside the new one, other commands refuse until it is dealt with, and `wipe` finishes or undoes it. A wipe always makes a verified backup first, so `restore` is available on both platforms. Remove leftovers afterwards with `cleanup`.
+On Windows a cut-off wipe can leave the world folder missing; other commands then refuse, and `wipe` puts back the world from before it. A wipe always makes a verified backup first, so `restore` is available on both platforms. Remove leftovers afterwards with `cleanup`.
 
 ### The settings file is damaged or missing
 

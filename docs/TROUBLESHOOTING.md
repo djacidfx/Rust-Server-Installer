@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with the checks that change nothing: `doctor` lists PASS, WARN and FAIL lines and says what to do next, and `status` shows state, players, resources and warnings. On Ubuntu run `sudo rustctl doctor`; on Windows `./Manage-RustServer.ps1 doctor` (or the menu). `network` shows who can connect and what a firewall or router needs, and contacts no outside service.
+Start with the checks that change nothing: `doctor` lists PASS, WARN and FAIL lines and says what to do next, and `status` shows state, players, resources and warnings. On Ubuntu run `sudo rustctl doctor`; on Windows `./Manage-RustServer.ps1 doctor` (or the menu). `network` shows who can connect and what a firewall or router needs, and on Ubuntu contacts no outside service (on Windows, `diagnose` does the same job).
 
 ## The server does not start
 
@@ -21,18 +21,18 @@ Start with the checks that change nothing: `doctor` lists PASS, WARN and FAIL li
 
 ## Downloads fail
 
-SteamCMD or Rust not downloading: check the internet connection and free disk space (an update needs 20 GiB free). Run the same setup or update command again; interrupted downloads finish where they stopped. A plugin framework or map link that does not match its expected SHA-256 is refused on purpose.
+SteamCMD or Rust not downloading: check the internet connection and free disk space (an update needs 20 GiB free). Run the same setup or update command again; setup checks what was already downloaded, and an update stages a fresh validated copy. A plugin framework or map link that does not match its expected SHA-256 is refused on purpose.
 
 ## A command says it is refused
 
 - "Stop the server first": backups, restores and settings saves need a stopped server.
-- "takes no further words": the command was given extra words it does not accept.
+- On Windows, "takes no further words": the command was given extra words it does not accept.
 - A typed phrase was wrong: nothing was changed. The phrase is shown on screen each time.
-- "Another management operation is running": wait for it, or run `status`.
+- "Another management operation is running" (Windows) or "in progress" (Ubuntu): wait for it, or run `status`.
 
 ## Remote servers
 
-`remote NAME status` shows the state. A message saying what happened on the server is not known means the connection broke; look at it with `status` before repeating a change. A hosting panel answering 401 or 403 means the key or its rights are wrong; 404 means nothing was changed. See [remote maintenance](REMOTE.md).
+`NAME status` in the remote client (`.\Remote-RustServer.ps1 NAME status` or `python3 remote/rustremote.py NAME status`) shows the state. A message saying what happened on the server is not known means the connection broke; look at it with `status` before repeating a change. A hosting panel answering 401 or 403 means the key or its rights are wrong; 404 means nothing was changed. See [remote maintenance](REMOTE.md).
 
 ## Asking for help
 
