@@ -3099,6 +3099,24 @@ class Settings(ServerTree):
                 body[0] = str(number).encode() * 2000
                 r.map_digest(url)
             self.assertEqual(len(list((r.HOME / 'map-cache').glob('*'))), 3)
+            # A link that now serves a web page is refused; one that cannot be reached is only reported.
+            body[0] = b'<html>' * 400
+            with self.assertRaisesRegex(ValueError, 'web page'):
+                run('use', 'castle')
+
+            def unreachable(address, limit, consume):
+                raise OSError('no route')
+
+            run('use', 'plain', replies=('NEW WORLD second',)) if r.read_settings(r.SETTINGS).get('mapurl') else None
+            with patch.object(r, 'read_url', unreachable):
+                run('use', 'castle', replies=('NEW WORLD second',))
+            self.assertIn('could not be checked', self.output.getvalue())
+            run('use', 'plain', replies=('NEW WORLD second',))
+            # A newer file accepted through the link also satisfies the saved name.
+            r.remember_map(url, hashlib.sha256(b'third ' * 400).hexdigest())
+            body[0] = b'third ' * 400
+            run('use', 'castle', replies=('NEW WORLD second',))
+            (r.HOME / 'map-cache' / 'left.part').write_bytes(b'x')
             run('cache')
             self.assertIn('.map', self.output.getvalue())
             run('cache', 'clear', replies=('CLEAR MAPS',))

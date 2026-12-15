@@ -79,6 +79,7 @@ function Test-TakesOver([string]$Action,[string[]]$Words) {
     $first = if ($Words -and $Words.Count) { $Words[0] } else { '' }
     if ($Action -eq 'config' -and $first -cin @('show','history','saved')) { return $false }
     if ($Action -in @('map','maps','seeds') -and $first -ceq 'list') { return $false }
+    if ($Action -in @('map','maps') -and $first -ceq 'cache' -and $Words.Count -eq 1) { return $false }
     return $Action -in @('start','stop','restart','update','rollback','framework','restore','backup','confirm','wipe',
         'admin','remove','edit','config','presets','map','maps','seeds','plugins','import','cleanup','upgrade',
         'crash-restart','uninstall','rename','clone','archive','say','kick','ban','unban','console')

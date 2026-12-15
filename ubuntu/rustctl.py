@@ -2106,6 +2106,10 @@ def open_url(url):
     return urllib.request.build_opener(HttpsOnly()).open(request, timeout=60)
 
 
+class BrokenDownload(ValueError):
+    """The address could not be read to the end, as opposed to serving the wrong thing."""
+
+
 def read_url(url, limit, consume):
     """Pass the body of an https address to `consume` in blocks, refusing more than `limit` bytes."""
     total = 0
@@ -2116,7 +2120,8 @@ def read_url(url, limit, consume):
                 require(total <= limit, 'The download is larger than expected.')
                 consume(block)
     except http.client.HTTPException as error:
-        raise ValueError(f'The download broke off ({type(error).__name__}). Nothing was installed. Try again.') from None
+        raise BrokenDownload(f'The download broke off ({type(error).__name__}). Nothing was installed. '
+                             'Try again.') from None
     return total
 
 
@@ -2766,11 +2771,19 @@ def check_switch(c, updated, expected=None):
     url = updated.get('mapurl')
     if not url or url == c.get('mapurl'):
         return
-    expected = expected or fingerprints().get(url)
+    # The last accepted file counts, which may be newer than the one noted when the map was saved.
+    expected = fingerprints().get(url) or expected
     print('Checking the map file.', flush=True)
-    try:
-        digest = as_account(lambda: map_digest(url))
-    except ValueError:
+
+    def fetch():
+        try:
+            return map_digest(url)
+        except (OSError, BrokenDownload):
+            return None
+
+    # A link that serves something else than a map is refused by map_digest itself.
+    digest = as_account(fetch)
+    if digest is None:
         # The game may still hold the file, so an unreachable link is reported and the choice stays yours.
         say('INFO', 'The map link could not be checked. If it no longer works, the server may not start.', 'info')
         return
@@ -2782,21 +2795,34 @@ def check_switch(c, updated, expected=None):
 
 def map_cache(args):
     place = HOME / 'map-cache'
-    copies = sorted(place.glob('*.map')) if place.is_dir() and not place.is_symlink() else []
+
+    def kept():
+        if not place.is_dir() or place.is_symlink():
+            return []
+        return [(path.name, path.stat().st_size) for path in sorted(place.glob('*.map'))]
+
+    # The server account controls this folder, so it is only ever read and emptied as that account.
+    copies = as_account(kept)
     if not args:
         if not copies:
             print('No kept map copies.')
             return
         links = {digest: url for url, digest in fingerprints().items()}
         links.update({item['sha256']: item['mapurl'] for item in read_maps()['maps'].values() if 'sha256' in item})
-        for path in copies:
-            print(f'{path}  {size_text(path.stat().st_size)}  {links.get(path.stem, "link not recorded")}')
+        for name, size in copies:
+            link = links.get(name[:-len('.map')], 'link not recorded')
+            print(f'{printable(place / name)}  {size_text(size)}  {printable(link)}')
         return
     require(args == ('clear',), 'Usage: map cache | map cache clear')
     with exclusive(NAME):
         confirm('CLEAR MAPS')
-        for path in copies:
-            path.unlink()
+
+        def clear():
+            if place.is_dir() and not place.is_symlink():
+                for path in [*place.glob('*.map'), *place.glob('*.part')]:
+                    path.unlink()
+
+        as_account(clear)
     print('Deleted the kept map copies.')
 
 

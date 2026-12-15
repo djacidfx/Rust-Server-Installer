@@ -160,10 +160,12 @@ function Set-MapFingerprint([string]$Root,[string]$Url,[string]$Digest) {
 function Assert-MapUnchanged([string]$Root,$Current,$New,[string]$Expected) {
     $url = Get-MapUrl $New
     if (-not $url -or $url -ceq (Get-MapUrl $Current)) { return }
-    if (-not $Expected) { $Expected = Get-MapFingerprint $Root $url }
+    # The last accepted file counts, which may be newer than the one noted when the map was saved.
+    $known = Get-MapFingerprint $Root $url
+    if ($known) { $Expected = $known }
     Write-Host 'Checking the map file.'
     try { $digest = Get-MapDigest $url $Root }
-    catch {
+    catch [Net.WebException] {
         # The game may still hold the file, so an unreachable link is reported and the choice stays yours.
         Write-Warning 'The map link could not be checked. If it no longer works, the server may not start.'
         return
@@ -190,7 +192,8 @@ function Get-MapDigest([string]$Url,[string]$WorkFolder) {
     Assert-MapUrl $Url
     $file = Join-Path $WorkFolder ([guid]::NewGuid().ToString() + '.map')
     try {
-        Save-Download $Url $file
+        # An unreadable address is told apart from one that serves something else than a map.
+        try { Save-Download $Url $file } catch { throw [Net.WebException]::new($_.Exception.Message) }
         $length = (Get-Item -LiteralPath $file).Length
         Require ($length -ge 1KB -and $length -le 1GB) 'The map file has an implausible size.'
         $stream = [IO.File]::OpenRead($file)
