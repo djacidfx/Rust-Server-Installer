@@ -1,6 +1,6 @@
 # Moving from a batch installation
 
-Keep the old server intact. The new launcher starts a separate wizard and never imports a server automatically. The standalone Setup.bat from the original 2023 release is retired and unsupported, and it behaves differently. Do not use its generated update or wipe scripts on the new installation.
+Keep the old server intact. The new launcher starts a separate wizard and never imports a server automatically. Do not use the update or wipe scripts of an older batch installation on the new installation.
 
 1. Before migration, keep players offline, use the old server console to run `server.save`, wait for confirmation and run `quit`. Confirm RustDedicated has exited.
 2. Keep two private copies of the entire existing installation, including the server identity, configuration, plugin files and custom maps. Compare file counts and SHA-256 hashes and test one copy on an isolated machine. The old launcher may contain an administration password. Keep it private and retire that password.
