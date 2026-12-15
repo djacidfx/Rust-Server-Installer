@@ -297,7 +297,7 @@ The method never prints an IP address. Even for moderators the plugin shows only
 
 ## Expected behavior
 
-If the plugin loads, you should see the line `Loading plugin "Player Inspector"` style output in the server console (the exact wording is Oxide's). If you see a compile error, read the line number and compare with the "Common mistakes" section.
+If the plugin loads, you should see a line in the server console that names the plugin and its version (the exact wording is Oxide's). If you see a compile error, read the line number and compare with the "Common mistakes" section.
 
 In game, `/whoami` is expected to answer with five or six lines: your name, id, health as `x / y`, alive, connected, sleeping and, once the plugin has seen you connect, a number of minutes online. Connected and alive are expected to read `True` and sleeping `False` for a player who is playing.
 
@@ -321,7 +321,7 @@ In game, `/whoami` is expected to answer with five or six lines: your name, id, 
 - **Compile error naming a member such as `IsSleeping`.** Game members can change between Rust updates. Open your editor's member list for `BasePlayer`, find the current name, and adjust. This is exactly what the Unverified callout above warns about.
 - **`/inspect` says "More than one match" for my exact name.** Use the id instead; the exact id match returns one player immediately.
 - **Minutes online is missing.** The player connected while the plugin was not loaded and a reload happened before `OnServerInitialized` filled the dictionary. Reconnect, or check that `OnServerInitialized` is spelled exactly.
-- **The player list is empty during startup.** `activePlayerList` only contains connected players. A server that has just booted has none until someone joins.
+- **The player list is empty during startup.** `activePlayerList` only contains connected players. A server that has only recently booted has none until someone joins.
 
 ## Security considerations
 

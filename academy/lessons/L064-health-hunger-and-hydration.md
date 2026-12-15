@@ -218,8 +218,8 @@ private object OnRunPlayerMetabolism(PlayerMetabolism instance, BaseCombatEntity
 ```
 
 ```csharp fragment
-// UNVERIFIED: the member names below are the ones commonly seen in community plugins,
-// but they were not confirmed by this course's research. Check them in your own IDE.
+// UNVERIFIED: this course did not confirm the hunger and hydration member names,
+// so no member names are written below. Confirm them in your own IDE first.
 private void OnPlayerMetabolize(PlayerMetabolism instance, BaseCombatEntity ownerEntity, float delta)
 {
     // Example of the idea only: read a value from `instance`, compare it with a limit,
@@ -363,7 +363,7 @@ A reasonable plan: use `OnPlayerMetabolize` (it runs after the update and its re
 :::
 
 :::details Solution 5
-Write the exact name your editor shows, its type, and "unverified until tested". A common finding is that these values are held in small objects with their own value and limit members rather than as bare numbers; confirm that in your editor before relying on it.
+Write the exact name your editor shows, its type, and "unverified until tested". Do not assume their types: confirm them in your editor before relying on them.
 :::
 
 ## Knowledge check

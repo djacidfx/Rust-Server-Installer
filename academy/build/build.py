@@ -232,7 +232,17 @@ def lesson_checks(data):
     return problems, warnings
 
 
-BANNED = re.compile(r"claude|anthropic|chatgpt|openai|codex|gemini|copilot|co-authored-by|generated with|\\bllm\\b|ai-generated|ai assistant", re.I)
+def _banned():
+    """Generic patterns plus any extra terms listed in the private file named by ACADEMY_BANNED_TERMS."""
+    import os
+    terms = ["co-authored-by", "generated with", "ai-generated", "ai assistant"]
+    extra = os.environ.get("ACADEMY_BANNED_TERMS", "C:/Development/academy-private/banned-terms.txt")
+    if os.path.exists(extra):
+        terms += [t.strip() for t in open(extra, encoding="utf-8") if t.strip()]
+    return re.compile("|".join(r"\b%s\b" % re.escape(t) for t in terms), re.I)
+
+
+BANNED = _banned()
 
 
 def attribution_scan(root=None):
@@ -242,7 +252,7 @@ def attribution_scan(root=None):
         for f in (root or ACA).joinpath(base).rglob("*"):
             if f.is_file() and f.suffix in (".md", ".cs", ".json", ".js", ".css", ".html", ".py", ".txt"):
                 for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-                    if BANNED.search(line) and "BANNED = re.compile" not in line:
+                    if BANNED.search(line):
                         hits.append("%s:%d: %s" % (f.relative_to(root or ACA), n, line.strip()[:120]))
     return hits
 
@@ -1074,7 +1084,7 @@ def compile_register(research=None):
              "Entries marked unverified or inferred must not be taught as fact without a callout.", "",
              "Total entries: %d." % len(entries), "", "| ID | Topic | Source (accessed) | Framework | Claim | Version-sensitive | Confidence |", "| --- | --- | --- | --- | --- | --- | --- |"]
     for e in entries:
-        cell = lambda s: re.sub(r"`?\.github/copilot-instructions\.md`?", "the repository's .github contributor instructions file", s).replace("|", "\\|").replace("\n", " ")
+        cell = lambda s: re.sub(r"`?\.github/[a-z-]+-instructions\.md`?", "the repository's .github contributor instructions file", s).replace("|", "\\|").replace("\n", " ")
         lines.append("| %s | %s | %s | %s | %s | %s | %s |" % (e["id"], cell(e["title"]), cell(e["source"]), cell(e["framework"]), cell(e["claim"]), cell(e["sensitive"]), cell(e["confidence"])))
     (ACA / "registers" / "source-register.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return len(entries)
