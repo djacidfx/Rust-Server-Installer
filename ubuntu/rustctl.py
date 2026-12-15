@@ -3694,12 +3694,21 @@ def wipe_menu(c):
     save_plan(plan)
 
 
-def run_due(c):
+def wipe_due_now(c):
+    """(plan, time) when the schedule asks for a wipe this minute, else None."""
     plan = json.loads((SETTINGS.parent / 'wipe.json').read_text())
     now = clock(plan, c)
     if not (plan['enabled'] and not now.fold and now.strftime('%H:%M') == plan['time']
             and occurrence(plan, now.date())):
+        return None
+    return plan, now
+
+
+def run_due(c):
+    due = wipe_due_now(c)
+    if not due:
         return
+    plan, now = due
     plan['last'] = now.date().isoformat()
     save_plan(plan)
     print('Scheduled wipe attempt', plan, flush=True)
@@ -5931,7 +5940,7 @@ def notify_command(args):
         print('A webhook is set.' if webhook() else 'Notifications are off.')
         print('A message is sent for: a crash, the restart limit, a server that stops answering (with history on), '
               'an automatic update done or failed, a failed daily, before-start or maintenance backup, and a '
-              'finished or skipped scheduled wipe.')
+              'finished, skipped or failed scheduled wipe.')
         action = ask('set, test, off or Enter to leave: ')
         if not action:
             return
@@ -6802,7 +6811,13 @@ def main(*argv):
         if action in ('logs', 'status'):
             return control(action, c)
         with open(LOCK, 'a') as guard:
-            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                # The wipe has only this minute, so losing it to other maintenance is announced.
+                if action == 'due' and known(lambda: wipe_due_now(c)):
+                    notify('wipe-failed')
+                raise
             if action == 'installed':
                 require((HOME / 'configured').is_file(), 'Incomplete installation.')
                 launchers()
