@@ -187,6 +187,8 @@ if ($Action -eq 'notify') {
 }
 # The scheduled run takes the manager lock only while it looks or works.
 if ($Action -eq 'auto-update' -and $Words.Count -eq 1 -and $Words[0] -eq 'run') { Invoke-AutoUpdate $InstallRoot $PSCommandPath; return }
+# Cancelling a countdown must not wait for the lock that the countdown holds.
+if ($Action -eq 'auto-update' -and $Words.Count -eq 1 -and $Words[0] -ceq 'cancel') { Invoke-AutoUpdateCommand $c (Join-Path $InstallRoot 'management/Manage-RustServer.ps1') $Words; return }
 if ($Action -eq 'about') { Show-About $PSScriptRoot; return }
 if ($Action -eq 'appearance') { Set-UiAppearance; return }
 if ($Action -eq 'logs') {
