@@ -208,6 +208,32 @@ function Uninstall-Server($Config,[string]$Source,[string]$Destination,[scriptbl
     Remove-UninstalledData $root $Destination $Release
 }
 
+# Runs one server's uninstall in its own process, so that its questions and checks are exactly the usual ones.
+function Invoke-ServerUninstall([string]$Manager,[string]$Root) {
+    & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $Manager uninstall -InstallRoot $Root
+    return $LASTEXITCODE
+}
+
+function Uninstall-EveryServer([string]$Base,[string]$Manager) {
+    $found = @(Get-Installations $Base -SkipDamaged)
+    $ready = @($found | Where-Object { $_.Complete -or (Test-Path -LiteralPath (Join-Path $_.Root 'clone-unfinished.json')) } |
+        Sort-Object Complete, Root)
+    Require ($ready.Count) 'No installed server was found.'
+    foreach ($server in $ready) { Assert-FolderChangeAllowed $server.Root (Split-Path $Manager) }
+    Show-Screen 'UNINSTALL EVERY SERVER' -Danger
+    Show-Installations $ready
+    foreach ($server in @($found | Where-Object { $_.Root -notin @($ready | ForEach-Object Root) })) {
+        Write-Caution "Left alone, because its setup never finished: $($server.Root)"
+    }
+    Write-Host 'Each one asks for its own typed phrase and keeps its world and backups unless you choose to delete them.'
+    Require ("$(Read-Host 'Type UNINSTALL ALL')" -ceq 'UNINSTALL ALL') 'Cancelled.'
+    for ($n = 0; $n -lt $ready.Count; $n++) {
+        $code = Invoke-ServerUninstall $Manager $ready[$n].Root
+        Require ($code -eq 0) "This stopped. Still installed: $(@($ready[$n..($ready.Count-1)] | ForEach-Object Root) -join ', '). Deal with the message above, then run uninstall all again."
+    }
+    Write-Good 'Every server is uninstalled.'
+}
+
 # The separate step that deletes worlds and backups. A verified copy must exist outside first.
 function Remove-UninstalledData([string]$Root,[string]$Destination,[scriptblock]$Release) {
     $file = Join-Path $Root 'uninstalled-server.json'

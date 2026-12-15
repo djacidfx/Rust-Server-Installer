@@ -187,6 +187,8 @@ For a download that fails during first setup, check internet and free space, the
 
 `uninstall` is new and has not yet been qualified on a real system. Stop the server first. It makes a verified backup, asks for a typed phrase, then removes this server's own scheduled tasks, program files and notification address. The world, backups, logs and plugin files stay, and the folder is shown. Deleting them is a separate step that asks for a folder outside LocalAppData for a last verified copy and then a second phrase. To bring a world back you need the same save folder name, the same seed and size (or custom map link) and the same framework; then `import` a backup and `restore` it. No other server is touched. Firewall rules added by an administrator stay. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
 
+To remove every server, run `.\Manage-RustServer.ps1 uninstall all` from the installer folder. It goes through each server in turn, with the same questions, and stops at the first one that is not uninstalled.
+
 [WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)
 
 ## Direct launchers and recurring resets

@@ -1255,6 +1255,34 @@ Write-Host 'Network report checks passed.'
 Write-Host 'Custom map check passed.'
 
 & {
+    . "$PSScriptRoot/../windows/Instances.ps1"
+    function Get-Installations($Base,[switch]$SkipDamaged) {
+        [pscustomobject]@{Root='C:\s\b'; Complete=$true}
+        [pscustomobject]@{Root='C:\s\a'; Complete=$true}
+        [pscustomobject]@{Root='C:\s\half'; Complete=$false}
+    }
+    function Test-Path { param($LiteralPath) return $false }
+    function Assert-FolderChangeAllowed($Root,$Source) {}
+    function Show-Screen {}
+    function Show-Installations($Installations) {}
+    function Write-Caution($Text) {}
+    function Write-Good($Text) {}
+    function Read-Host { param($Prompt) return $script:typed }
+    function Invoke-ServerUninstall($Manager,$Root) { $script:ran += @($Root); return $script:code }
+    $script:ran = @(); $script:code = 0
+    $script:typed = 'no'
+    Reject { Uninstall-EveryServer 'C:\s' 'C:\p\Manage-RustServer.ps1' 6>$null }
+    Require (-not $script:ran.Count) 'Uninstalled without the phrase.'
+    $script:typed = 'UNINSTALL ALL'
+    Uninstall-EveryServer 'C:\s' 'C:\p\Manage-RustServer.ps1' 6>$null
+    Require (($script:ran -join ',') -ceq 'C:\s\a,C:\s\b') 'Wrong servers or order.'
+    $script:ran = @(); $script:code = 1
+    Reject { Uninstall-EveryServer 'C:\s' 'C:\p\Manage-RustServer.ps1' 6>$null }
+    Require ($script:ran.Count -eq 1) 'Went on after a failed uninstall.'
+}
+Write-Host 'Uninstall all checks passed.'
+
+& {
     . "$PSScriptRoot/../windows/Maintenance.ps1"
     function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing path' }
     function Read-Host { param($Prompt) return 'WIPE map rustserver' }

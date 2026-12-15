@@ -46,10 +46,12 @@ trap {
 Require (-not @($Words | Where-Object { $_ -is [array] }).Count) 'Put quotes around a value that contains commas.'
 $Words = [string[]]@($Words | Where-Object { $null -ne $_ })
 Require (-not $Words.Count -or $Action -in @('config','presets','map','maps','seeds','say','kick','ban','unban','console',
-    'history','auto-update','notify')) "$Action takes no further words."
+    'history','auto-update','notify') -or ($Action -eq 'uninstall' -and $Words.Count -eq 1 -and $Words[0] -ceq 'all')) "$Action takes no further words."
 if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
 Assert-Root $InstallRoot
 Assert-Private $InstallRoot
+# Every server under the same parent folder, one at a time through its own uninstall.
+if ($Action -eq 'uninstall' -and $Words.Count) { Uninstall-EveryServer (Split-Path $InstallRoot) $PSCommandPath; return }
 # Both work on a damaged or half-removed server, so they come before the checks below.
 if ($Action -eq 'doctor') { Show-Screen 'SERVER DOCTOR' -Art 'tower'; Show-Doctor $InstallRoot $PSCommandPath; return }
 if ($Action -eq 'support-report') { Save-SupportReport $InstallRoot $PSCommandPath $Destination; return }
