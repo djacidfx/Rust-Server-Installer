@@ -13,11 +13,11 @@ This is the work on the `develop/2.0.1` and `develop/2.1.0` branches. None of it
 - A change history that stays in order across clock changes.
 - `uninstall all` on both platforms, one server at a time, each with its own typed phrase.
 - `restore undo` on Windows, as on Ubuntu.
-- Windows automatic updates are postponed within three hours of a scheduled wipe, and can warn players with a countdown (`auto-update cancel` ends it).
-- New guides: [configuration reference](docs/CONFIGURATION.md), [backups and disaster recovery](docs/BACKUP_RECOVERY.md) and [troubleshooting](docs/TROUBLESHOOTING.md).
 
 ### Planned for 2.1.0
 
+- Windows automatic updates are postponed within three hours of a scheduled wipe, and can warn players with a countdown (`auto-update cancel` ends it).
+- New guides: [configuration reference](docs/CONFIGURATION.md), [backups and disaster recovery](docs/BACKUP_RECOVERY.md) and [troubleshooting](docs/TROUBLESHOOTING.md).
 - Remote maintenance of rented or hosted servers from your own computer, in Python and PowerShell: Linux and Windows servers over SSH (the manager on the server asks its own questions), and Pterodactyl panels over https (status, power, console, backups, and `.cs` plugin files). A guided `setup` asks in plain words. No agent is installed on the server and RCON is never opened. See [remote maintenance](docs/REMOTE.md).
 - Not included: AMP, SFTP-only hosts, other panels, file downloads and restores through a panel.
 
