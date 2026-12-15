@@ -1,11 +1,15 @@
 # Rust Server Installer
 
-**[Product page](https://wildcatstudio.us/rust-server-installer/)** · **[Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/)** · **[Downloads](https://github.com/djacidfx/Rust-Server-Installer/releases)** · **[Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki)**
+**[Product page](https://wildcatstudio.us/rust-server-installer/)** · **[Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/)** · **[Download 2.0.0-rc.2 (recommended)](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2)** · **[Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki)**
 
 [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
 > [!IMPORTANT]
-> **This copy describes 2.0.0-rc.2, a release candidate that has not yet been qualified on a real system.** Published archives are on the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases); check the version of the archive you take. Read the [platforms and limitations](docs/PLATFORMS.md) and keep verified backups.
+> **Recommended download: 2.0.0-rc.2** — [Windows](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-windows.zip) · [Ubuntu](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-ubuntu.zip) · [checksums](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/SHA256SUMS) · [release page](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2)
+>
+> **This is a pre-release. It is not a production-certified stable release, and full real-system qualification is still outstanding:** it passes the automated tests but has not yet been run against a real Rust server. Try it on a disposable server first, keep verified backups and read the [platforms and limitations](docs/PLATFORMS.md).
+>
+> 2.0.0-rc.2 is recommended over 2.0.0-rc.1 because it fixes known data-loss and security defects in rc.1. 2.0.1-beta.1 and 2.1.0-alpha.1 are development previews, on the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases).
 
 [![License GPL v3](https://img.shields.io/badge/license-GPL_v3-blue)](LICENSE)
 [![Release candidate](https://img.shields.io/badge/status-release_candidate-orange)](RELEASE_NOTES.md)
@@ -17,7 +21,7 @@
 
 Set up a dedicated server for the multiplayer survival game Rust. The guided installer downloads the server through SteamCMD, helps you choose a world and gives you a menu for day-to-day administration.
 
-**Free to use.** Download the Windows or Ubuntu archive from the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases) and read the guide inside it. PowerShell is the supported installer on Windows and Bash on Ubuntu. `Start-Installer.bat` in the Windows package only checks the folder and starts the PowerShell installer. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
+**Free to use.** Download the Windows or Ubuntu archive from the [recommended 2.0.0-rc.2 pre-release](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2) and read the guide inside it. PowerShell is the supported installer on Windows and Bash on Ubuntu. `Start-Installer.bat` in the Windows package only checks the folder and starts the PowerShell installer. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
 
 ## Screenshots
 

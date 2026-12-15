@@ -52,7 +52,7 @@ footer{display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;margin
 <header><div class="kicker">WildCat Studio &nbsp; / &nbsp; Field guide 01</div>
 <h1>Rust Server Administrator Handbook</h1>
 <p>Build a private world, then practise recovering your first save before you invite anyone. This handbook is for people who have never run a Rust server. It covers version 2.0.0-rc.2, a release candidate, and works offline. If you run 2.0.0-rc.1, start with <a href="#upkeep">upgrading</a> and <a href="#coming">what is new</a>. Only external links require internet access.</p>
-<aside class="warning"><strong>Release candidate.</strong> Keep verified backups. Nothing in 2.0.0-rc.2 has been qualified on a real system yet. Player joins and internet hosting have not been tested; see <b>PLATFORMS.md</b> in the docs folder. A successful download, a listening server and a player joining are three separate checks.</aside>
+<aside class="warning"><strong>Recommended pre-release, not a production-certified stable release.</strong> 2.0.0-rc.2 is the recommended version, and full real-system qualification is still outstanding: nothing in it has been qualified on a real system yet. Keep verified backups. Player joins and internet hosting have not been tested; see <b>PLATFORMS.md</b> in the docs folder. A successful download, a listening server and a player joining are three separate checks.</aside>
 <p class="flow">Verify the download → install → start → join → save → back up → practise a restore</p>
 <a href="#windows">Windows walkthrough</a> · <a href="#ubuntu">Ubuntu walkthrough</a> · <a href="#health">Troubleshooting</a> · <a href="#glossary">Glossary</a></header>
 <section data-group="Getting started" id="overview"><h2>What you are building</h2>
@@ -77,7 +77,7 @@ footer{display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;margin
 <li><span class="os">Windows and Ubuntu</span> At least 20 GiB of free disk to install, plus room for several more full copies for backups, updates and rollback. A reliable internet connection. An SSD is strongly preferred.</li>
 <li><span class="os">Windows and Ubuntu</span> Plenty of memory. Below 12 GiB the installer suggests a smaller world and fewer players. Facepunch's own guide currently lists 12 GB of free RAM for a dedicated server. Larger maps, more players and plugins need more.</li></ul>
 <h3>Get and verify the folder</h3>
-<p>Use the archive for your platform from the 2.0.0-rc.2 release on the <a href="https://github.com/djacidfx/Rust-Server-Installer/releases">releases page</a>, together with its <b>SHA256SUMS</b> file. If the digest is missing or differs, stop before extracting. These examples assume the ZIP is in your current directory.</p>
+<p>Use the archive for your platform from the <a href="https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2">recommended 2.0.0-rc.2 release</a>, together with its <b>SHA256SUMS</b> file. If the digest is missing or differs, stop before extracting. These examples assume the ZIP is in your current directory.</p>
 <p>GitHub marks release candidates as pre-releases. A <dfn>digest</dfn> is a fingerprint of a file; if one character differs, the file is not the published one.</p>
 <p><span class="os win">Windows</span> Open the folder that holds the download, type <code>powershell</code> in the File Explorer address bar, press Enter, then calculate the fingerprint.</p>
 <pre><code>Get-FileHash -Algorithm SHA256 .\WildCat-Rust-Server-Installer-2.0.0-rc.2-windows.zip</code></pre>
