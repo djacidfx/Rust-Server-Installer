@@ -12,15 +12,27 @@ pwsh -NoProfile -File tests/windows.ps1
 pwsh -NoProfile -File tests/legacy.ps1
 ```
 
-While hosted Actions jobs cannot run, `tools/checks.ps1` stands in for them. On Windows with WSL Ubuntu 24.04, PowerShell 7, Python 3 and ShellCheck it runs both workflows on one commit, and `-Post` records the results as the `local/windows` and `local/ubuntu` statuses on that commit. Record which Windows and Ubuntu versions ran. These checks do not waive independent review and are not release qualification.
+### Local checks are the standing method
 
-Unlike a hosted runner, the script runs the commit's code under your own Windows and WSL accounts, where your GitHub sign-in is available. Run it only on code you have reviewed, or inside an isolated guest. The WSL user must not be root.
+Hosted Actions jobs cannot run for this repository because of the account's billing state, so by the owner's standing decision of 2026-12-14 the checks run locally. No paid usage is enabled for this. The workflows in `.github/workflows` are kept and run only when started by hand. Do not register a self-hosted runner: it would let a public pull request run code on a maintainer's computer.
+
+`tools/checks.ps1` runs both workflows' steps on one commit. It needs Windows with WSL Ubuntu 24.04, PowerShell 7, Python 3 and ShellCheck. A missing tool stops the run instead of skipping a step.
+
+1. Push the branch and open the pull request.
+2. Get an independent review of its exact head.
+3. Run the checks on that head. `-Post` records the `local/windows` and `local/ubuntu` statuses on the commit, and `-PullRequest` adds a comment with the commit, versions and each step's result.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\checks.ps1 -Commit HEAD -Post
+powershell -ExecutionPolicy Bypass -File tools\checks.ps1 -Commit FULL_SHA -Post -PullRequest NUMBER
 ```
 
-Read tests/vm/README.md in the source tree for the disposable Ubuntu test. Run native PowerShell and cmd.exe checks in an isolated Windows guest. Include the exact commit, OS, commands, observed failures, retest outcomes and limitations. Distinguish a test double from a real server. Apart from the stand-in above, local checks do not waive required hosted checks, and nothing waives independent review.
+4. Merge only with both statuses green on the head being merged and an approval of that head. A new commit needs both again.
+
+The script runs the commit's code under your own Windows and WSL accounts, where your GitHub sign-in is available. Run it only on code you have read, never on an unreviewed fork, or use an isolated guest. The WSL user must not be root. Run one check at a time; it removes its temporary clones when it ends.
+
+A hosted job that ends with "The job was not started because your account is locked due to a billing issue", with no steps run, is a billing failure and says nothing about the code. Any failure with steps is real until shown otherwise. Local checks use newer Windows than the hosted image and a WSL kernel, not a full Ubuntu system, so they are not release qualification and do not waive independent review.
+
+Read tests/vm/README.md in the source tree for the disposable Ubuntu test. Run native PowerShell and cmd.exe checks in an isolated Windows guest. Include the exact commit, OS, commands, observed failures, retest outcomes and limitations. Distinguish a test double from a real server. Nothing waives independent review.
 
 Build the release archives with `python3 tools/package.py OUTPUT_DIRECTORY [COMMIT]`. The output directory must be new; the same commit gives byte-identical archives. The version is set in `tools/package.py`, `ubuntu/rustctl.py`, `windows/Interface.ps1` and `Setup.bat`. Test from the extracted archives and keep their checksums. Do not publish without approval.
 
