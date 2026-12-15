@@ -54,7 +54,7 @@ Based on 2.0.0-rc.2, with the changes below. Everything listed for 2.0.0-rc.2, i
 - A change history that stays in order across clock changes.
 - `uninstall all` on both platforms, one server at a time, each with its own typed phrase.
 - `restore undo` on Windows, as on Ubuntu.
-- Copyright and attribution notices: `COPYRIGHT`, `ATTRIBUTION.md` and the additional terms under GPLv3 section 7 in `docs/ADDITIONAL_TERMS.md`, which apply from the first published version after 2.0.0 that contains them.
+- `COPYRIGHT` and `ATTRIBUTION.md` in both archives. The license is the standard GPLv3 with no additional terms; acknowledgment of WildCat Studio and donations are voluntary.
 
 ### What has been tested, and what has not
 
