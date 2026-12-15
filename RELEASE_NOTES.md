@@ -4,6 +4,14 @@
 
 ## 2.0.0-rc.2 (release candidate)
 
+> **PRE-RELEASE — ACTIVE DEVELOPMENT**
+>
+> I am making this version available for early testing and community feedback. Although automated checks have been performed, full real-world qualification is not yet complete. Bugs, compatibility problems and unexpected behavior may remain.
+>
+> I recommend using this version only in disposable or non-production environments. Back up existing server files and configurations before testing.
+>
+> Development is ongoing, and additional fixes, improvements and compatibility testing are planned.
+
 Everything here is new since 2.0.0-rc.1. It is covered by automated tests; **2.0.0-rc.2 has not yet been qualified on a real system.** Published archives are on the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases).
 
 ### New on both platforms
@@ -48,6 +56,17 @@ Stop every server. On Windows, run `upgrade` from the newer package once for eac
 - Windows: restarting the PC or signing out while an automatic update is still starting the server may leave it stopped.
 - Windows: players, moderation, history and the automatic update's save and quit work by typing into the server window. Replies that cannot be read back are reported as `sent, not confirmed`.
 - Remote console (RCON) is not offered; it is planned for consideration in 2.1.0. See the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65).
+
+### What has been tested, and what has not
+
+- Done for this version: the automated test suites on Windows (PowerShell 5.1 and 7) and Ubuntu 24.04 (under WSL2), which use stand-ins for the game, Steam and the system services; an independent review of each change; and checks that the two archives build reproducibly and contain what they should.
+- Not done yet: any run of this version against a real Rust server, on either platform. That includes installing, starting, saving, backup and restore, wipes, updates, Oxide/uMod and Carbon, and joining with a game client. The results for 2.0.0-rc.1 do not carry over. The full list is in the [qualification procedure](docs/QUALIFICATION.md).
+- The C# examples in the Plugin Development Academy are source-reviewed. They have not been compiled or run on a server.
+- Most handbook screenshots are from 2.0.0-rc.1.
+
+### Reporting a bug
+
+Open an [issue](https://github.com/djacidfx/Rust-Server-Installer/issues/new) and tell me the version, your operating system (and PowerShell version on Windows), what you typed or chose, what you expected and what happened. `support-report` in the manager prepares a summary; read it before you post it. Never post passwords, tokens, webhook addresses, Steam IDs, IP addresses or raw logs. For a security problem, follow [SECURITY.md](SECURITY.md) and do not open a public issue.
 
 ## 2.0.0-rc.1 (release candidate)
 
