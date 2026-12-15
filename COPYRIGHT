@@ -1,0 +1,14 @@
+Rust Server Installer
+Copyright (C) 2026 WildCat Studio
+https://wildcatstudio.us/
+
+This program is free software under the GNU General Public License,
+version 3 only (GPL-3.0-only). The full license text is in the file
+LICENSE. There is no warranty, to the extent the license allows.
+
+Original project: https://github.com/djacidfx/Rust-Server-Installer
+
+Rust, Steam and SteamCMD belong to their owners, and so do Oxide/uMod and
+Carbon. None of them is included here, and this project is not affiliated
+with or endorsed by Facepunch Studios or Valve. Their notices and terms are
+listed in THIRD_PARTY.md and stay as they are.

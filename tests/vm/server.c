@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-only. Copyright (C) 2026 WildCat Studio. */
 /* Test double only. Bind three loopback sockets and record orderly SIGINT exit. */
 #include <arpa/inet.h>
 #include <signal.h>
