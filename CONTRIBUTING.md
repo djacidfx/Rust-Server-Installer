@@ -14,7 +14,7 @@ pwsh -NoProfile -File tests/legacy.ps1
 
 ### Local checks are the standing method
 
-Hosted Actions jobs cannot run for this repository because of the account's billing state, so by the owner's standing decision of 2026-12-14 the checks run locally. No paid usage is enabled for this. The workflows in `.github/workflows` are kept and run only when started by hand. Do not register a self-hosted runner: it would let a public pull request run code on a maintainer's computer.
+Hosted Actions jobs do not currently start for this repository, so by the owner's standing decision of 2026-12-14 the checks run locally, without paid usage. The workflows in `.github/workflows` are kept and run only when started by hand. Do not register a self-hosted runner: it would let a public pull request run code on a maintainer's computer.
 
 `tools/checks.ps1` runs both workflows' steps on one commit. It needs Windows with WSL Ubuntu 24.04, PowerShell 7, Python 3 and ShellCheck. A missing tool stops the run instead of skipping a step.
 
@@ -30,7 +30,7 @@ powershell -ExecutionPolicy Bypass -File tools\checks.ps1 -Commit FULL_SHA -Post
 
 The script runs the commit's code under your own Windows and WSL accounts, where your GitHub sign-in is available. Run it only on code you have read, never on an unreviewed fork, or use an isolated guest. The WSL user must not be root. Run one check at a time; it removes its temporary clones when it ends.
 
-A hosted job that ends with "The job was not started because your account is locked due to a billing issue", with no steps run, is a billing failure and says nothing about the code. Any failure with steps is real until shown otherwise. Local checks use newer Windows than the hosted image and a WSL kernel, not a full Ubuntu system, so they are not release qualification and do not waive independent review.
+A hosted job that was never started, with no runner, no steps and an account or billing message, says nothing about the code. Any failure with steps is real until shown otherwise. Local checks use newer Windows than the hosted image and a WSL kernel, not a full Ubuntu system, so they are not release qualification and do not waive independent review.
 
 Read tests/vm/README.md in the source tree for the disposable Ubuntu test. Run native PowerShell and cmd.exe checks in an isolated Windows guest. Include the exact commit, OS, commands, observed failures, retest outcomes and limitations. Distinguish a test double from a real server. Nothing waives independent review.
 

@@ -30,16 +30,26 @@ $results = [Collections.Generic.List[string]]::new()
 
 function Invoke-Step([string]$Platform, [string]$Name, [scriptblock]$Run) {
     Write-Host "=== $Platform`: $Name"
-    $global:LASTEXITCODE = 0
+    # A program that never starts sets no exit code, so it must not inherit a success.
+    $global:LASTEXITCODE = -1
+    $output = @()
     # A program that writes to stderr is not a failure by itself; the exit code decides.
     $ErrorActionPreference = 'Continue'
     & $Run | Tee-Object -Variable output | Out-Host
     $exit = $LASTEXITCODE
-    $counts = @($output | ForEach-Object { "$_" } | Where-Object { $_ -cmatch '\A(Ran [0-9]+ tests?|OK\b|FAILED \()' }) -join '; '
+    $counts = @($output | ForEach-Object { "$_" } | Where-Object { $_ -cmatch '\A(Ran [0-9]+ tests? in [0-9.]+s|OK( \([a-z0-9 =,]+\))?|FAILED \([a-z0-9 =,]+\))\z' }) -join '; '
     $outcome = 'passed'
     if ($exit -ne 0) { $outcome = "FAILED (exit $exit)"; $failed[$Platform] += $Name; Write-Host "--- FAILED: $Name (exit $exit)" }
     $results.Add("| $Platform | $Name | $outcome$(if ($counts) { ": $counts" }) |")
 }
+
+# Checked before the run, and again before anything is recorded.
+function Assert-PullRequestHead {
+    Push-Location -LiteralPath $repository
+    try { $head = (& gh pr view $PullRequest --json headRefOid --jq .headRefOid) } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0 -or $head -cne $sha) { throw "Pull request $PullRequest is not at $sha, so nothing was recorded." }
+}
+if ($PullRequest) { Assert-PullRequestHead }
 
 try {
     & git clone -q --no-hardlinks $repository $work
@@ -88,10 +98,7 @@ exit $status
 
 # gh takes the repository from the current folder.
 Push-Location -LiteralPath $repository
-if ($PullRequest) {
-    $head = (& gh pr view $PullRequest --json headRefOid --jq .headRefOid)
-    if ($LASTEXITCODE -ne 0 -or $head -cne $sha) { throw "Pull request $PullRequest is not at $sha, so nothing was recorded." }
-}
+if ($PullRequest) { Assert-PullRequestHead }
 foreach ($platform in @('windows', 'ubuntu')) {
     $state = 'success'; $text = 'Passed on a maintainer computer'
     if ($failed[$platform].Count) { $state = 'failure'; $text = 'Failed: ' + ($failed[$platform] -join ', ') }
