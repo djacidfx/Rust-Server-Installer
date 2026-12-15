@@ -50,7 +50,8 @@ private void LoadData()
     try { _data = Interface.Oxide.DataFileSystem.ReadObject<StoredData>(DataName); }
     catch (Exception ex)
     {
-        PrintWarning("Data file unreadable, starting empty: " + ex.Message);
+        PrintWarning("Data file unreadable, starting empty: " + ex.GetType().Name);
+        PrintWarning("Check the data file with a JSON validator and keep a copy of it before changing anything.");
         _data = new StoredData();
     }
 }

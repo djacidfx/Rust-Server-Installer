@@ -64,7 +64,7 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 // Report the problem and keep the plugin running.
-                PrintError("logdemo_fail failed: " + ex.Message);
+                PrintError("logdemo_fail failed: " + ex.GetType().Name);
                 player.ChatMessage("Something went wrong. An administrator has been told in the console.");
             }
         }

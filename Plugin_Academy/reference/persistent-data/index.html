@@ -28,7 +28,8 @@
     <span class="t-k">try</span> { _data = <span class="t-t">Interface</span>.<span class="t-t">Oxide</span>.<span class="t-t">DataFileSystem</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">StoredData</span>&gt;(<span class="t-t">DataName</span>); }
     <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
     {
-        <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Data file unreadable, starting empty: &quot;</span> + ex.<span class="t-t">Message</span>);
+        <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Data file unreadable, starting empty: &quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span>);
+        <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Check the data file with a JSON validator and keep a copy of it before changing anything.&quot;</span>);
         _data = <span class="t-k">new</span> <span class="t-t">StoredData</span>();
     }
 }

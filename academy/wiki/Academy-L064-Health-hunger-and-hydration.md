@@ -135,7 +135,8 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Configuration could not be read, using defaults: " + ex.Message);
+                PrintWarning("Configuration could not be read, using defaults: " + ex.GetType().Name);
+                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
                 settings = new Settings();
             }
 

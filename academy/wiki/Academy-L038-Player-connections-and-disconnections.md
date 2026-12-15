@@ -132,7 +132,8 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning($"Could not read {DataName}, starting with an empty log: {ex.Message}");
+                PrintWarning($"Could not read {DataName}, starting with an empty log: {ex.GetType().Name}");
+                PrintWarning("Check the data file with a JSON validator and keep a copy of it before changing anything.");
                 data = new StoredData();
             }
 
