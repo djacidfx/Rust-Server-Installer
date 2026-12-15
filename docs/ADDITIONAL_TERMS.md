@@ -8,7 +8,7 @@ The unmodified license text is in [LICENSE](../LICENSE). If you receive this sof
 
 1. **Credit (section 7(b)).** Keep the line "Copyright (C) 2026 WildCat Studio" and the link to the original project, <https://github.com/djacidfx/Rust-Server-Installer>, in the legal notices the program shows (the `about` command). The source files carry the copyright line and the license identifier.
 2. **Website (section 7(b)).** Keep the link to <https://wildcatstudio.us/> in those same legal notices.
-3. **Donation link (a request, not a payment).** The `about` output already shows the optional support link. Keep that line in the notices as it is. It is a link only. Nobody has to donate and no feature depends on it.
+3. **Donation link (a request, not a payment).** The `about` output already shows the optional support link. Keep that line in the notices as it is. Donations are optional: the link is there so anyone who wants to can help fund the project. Nobody has to donate and no feature depends on it.
 4. **Origin (section 7(c)).** Do not present a modified version as the original, or as made, tested or endorsed by WildCat Studio. Mark a modified version in a reasonable way as different, for example in its name and in its `about` output.
 5. **Names (section 7(e)).** These terms grant no right to use the names "WildCat Studio" or "Rust Server Installer" as trademarks, beyond what is needed to say truthfully where the work comes from.
 
