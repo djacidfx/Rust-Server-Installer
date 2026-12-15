@@ -3413,6 +3413,54 @@ Write-Host 'Fresh settings checks passed.'
             Reset-Case; $world.Count = $count
             Require ((Run-Auto) -ceq '' -and (Get-Log).Contains('Not updated today') -and $world.Running) "Updated with count '$count'."
         }
+        # A scheduled wipe less than three hours away postpones the update; one further off, or already done, does not.
+        function Set-WipePlan([string]$Time,[string]$Last = '') {
+            Write-JsonFile (Join-Path $root 'wipe.json') ([ordered]@{Enabled=$true; First='2026-01-01'; Last=$Last; Days=1; Time=$Time})
+        }
+        Reset-Case; Set-WipePlan '06:30'
+        Require ((Run-Auto) -ceq '' -and (Get-Log).Contains('a scheduled wipe is less than three hours away')) "Updated before a wipe: $(Get-Log)"
+        Reset-Case; Set-WipePlan '08:30'; $world.Hours = 0
+        Require (-not (Test-WipeClose $root ([datetime]::new(2026,1,1,4,0,0)))) 'A wipe 4.5 hours away counted as close.'
+        Require (Test-WipeClose $root ([datetime]::new(2026,1,1,5,45,0))) 'A wipe 2.75 hours away did not count.'
+        Require (Test-WipeClose $root ([datetime]::new(2026,1,1,8,33,0))) 'A wipe a few minutes ago did not count.'
+        Require (-not (Test-WipeClose $root ([datetime]::new(2026,1,1,8,40,0)))) 'A wipe 10 minutes ago counted.'
+        Remove-Item -LiteralPath (Join-Path $root 'wipe.json')
+        Write-JsonFile (Join-Path $root 'wipe.json') ([ordered]@{Enabled=$false; First='2026-01-01'; Last=''; Days=1; Time='05:00'})
+        Require (-not (Test-WipeClose $root ([datetime]::new(2026,1,1,4,0,0)))) 'A disabled wipe counted.'
+        Set-Content -LiteralPath (Join-Path $root 'wipe.json') -Value '{damaged'
+        Require (-not (Test-WipeClose $root ([datetime]::new(2026,1,1,4,0,0)))) 'A damaged plan counted.'
+        Remove-Item -LiteralPath (Join-Path $root 'wipe.json')
+        Reset-Case; Require ((Run-Auto) -ceq 'stop,UPDATE,start,notice:update-done') 'No wipe plan, not updated.'
+
+        # With a warning set, players are told 5 and 1 minutes ahead (and at the start), and the update then goes ahead.
+        $world.Said = @()
+        function Send-ConsoleLine($Process,[string]$Line) { $world.Said += $Line }
+        Reset-Case; $world.Count = '3/50'
+        Write-JsonFile (Join-Path $root 'auto-update.json') ([ordered]@{Start='04:00'; End='06:00'; WithPlayers=$true; Warn=6})
+        $world.Hours = 0
+        Require ((Run-Auto) -ceq 'stop,UPDATE,start,notice:update-done') "Warned update: $($world.Steps)"
+        Require (($world.Said -join '|') -ceq 'say "The server restarts for an update in 6 minutes."|say "The server restarts for an update in 5 minutes."|say "The server restarts for an update in 1 minute."') "Warnings: $($world.Said -join '|')"
+        Require (-not (Test-Path -LiteralPath (Join-Path $root 'countdown-cancel'))) 'The cancel file was left.'
+        # Nobody connected, or no warning set: nothing is announced.
+        $world.Said = @(); Reset-Case
+        Write-JsonFile (Join-Path $root 'auto-update.json') ([ordered]@{Start='04:00'; End='06:00'; WithPlayers=$true; Warn=5})
+        Require ((Run-Auto) -ceq 'stop,UPDATE,start,notice:update-done' -and $world.Said.Count -eq 0) 'Announced to nobody.'
+        $world.Said = @(); Reset-Case; $world.Count = '3/50'
+        Write-JsonFile (Join-Path $root 'auto-update.json') ([ordered]@{Start='04:00'; End='06:00'; WithPlayers=$true})
+        Require ((Run-Auto) -ceq 'stop,UPDATE,start,notice:update-done' -and $world.Said.Count -eq 0) 'An old plan announced.'
+        # Cancelled during the countdown: nothing is stopped.
+        $world.Said = @(); Reset-Case; $world.Count = '3/50'
+        Write-JsonFile (Join-Path $root 'auto-update.json') ([ordered]@{Start='04:00'; End='06:00'; WithPlayers=$true; Warn=5})
+        function Start-Sleep { param($Seconds,$Milliseconds) $world.Hours++; Set-Content -LiteralPath (Join-Path $root 'countdown-cancel') -Value 'x' }
+        Require ((Run-Auto) -ceq '' -and $world.Running -and (Get-Log).Contains('cancelled')) "Cancelled countdown: $($world.Steps) $(Get-Log)"
+        Require (-not (Test-Path -LiteralPath (Join-Path $root 'countdown-cancel'))) 'The cancel file stayed after the countdown.'
+        function Start-Sleep { param($Seconds,$Milliseconds) $world.Hours++ }
+        # A damaged or too large warning is refused.
+        foreach ($bad in 31,-1,'x') {
+            Write-JsonFile (Join-Path $root 'auto-update.json') ([ordered]@{Start='04:00'; End='06:00'; WithPlayers=$true; Warn=$bad})
+            Reject { Read-AutoUpdate $root }
+        }
+
         Reset-Case; $world.Count = '3/50'
         Write-JsonFile (Join-Path $root 'auto-update.json') ([ordered]@{Start='04:00'; End='06:00'; WithPlayers=$true})
         Require ((Run-Auto) -ceq 'stop,UPDATE,start,notice:update-done') 'Opted in with players, not updated.'
