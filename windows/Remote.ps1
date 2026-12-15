@@ -4,7 +4,7 @@
 # checks and limits as remote/rustremote.py. See docs/REMOTE.md. Nothing here installs software on the
 # server, uses RCON, or relaxes the host key or TLS checks.
 
-$RemoteTypes = @('ssh-linux','ssh-windows','pterodactyl','sftp')
+$RemoteTypes = @('ssh-linux','ssh-windows','pterodactyl','sftp','amp')
 $RemoteReserved = @('list','add','remove','key','setup')
 $SshActions = @('status','start','stop','restart','logs','backup','snapshots','verify','check','update','doctor','network',
     'players','cleanup','wipe','restore','config','map','plugins','framework')
@@ -12,7 +12,10 @@ $RemoteCapabilities = @{
     'ssh-linux' = $SshActions; 'ssh-windows' = $SshActions
     'pterodactyl' = @('status','start','stop','restart','console','backups','backup','plugins','plugin-put','plugin-delete','files','download','backup-download','backup-restore')
     'sftp' = @('files','download','plugins','plugin-put','plugin-delete')
+    'amp' = @('status','start','stop','restart','console','backup','backups')
 }
+# AMP's state numbers, as published for its API. Any other number is shown as it is.
+$AmpStates = @{0='Stopped'; 5='Pre-start'; 7='Configuring'; 10='Starting'; 20='Ready'; 30='Restarting'; 40='Stopping'; 45='Preparing for sleep'; 50='Sleeping'; 60='Waiting'; 70='Installing'; 75='Updating'; 80='Awaiting input'; 100='Failed'; 200='Suspended'; 250='Maintenance'; 999='Indeterminate'}
 $PluginFolders = @{oxide='/oxide/plugins'; carbon='/carbon/plugins'}
 $PluginLimit = 1MB
 $FileLimit = 64MB
@@ -26,15 +29,25 @@ function Get-RemoteHome { if ($env:RUST_REMOTE_HOME) { $env:RUST_REMOTE_HOME } e
 function Test-RemoteName([string]$Name) { return $Name -cmatch '\A[a-z]([a-z0-9-]{0,22}[a-z0-9])?\z' }
 
 # Checked copy of what the user typed. Only these fields are ever kept.
+function Get-PanelAddress([string]$Url) {
+    $uri = $null
+    Assert-Remote ([Uri]::TryCreate($Url,[UriKind]::Absolute,[ref]$uri) -and $uri.Scheme -eq 'https' -and $uri.Host -cmatch '\A[A-Za-z0-9][A-Za-z0-9.-]{0,252}\z' -and
+        -not $uri.UserInfo -and $uri.AbsolutePath -eq '/' -and -not $uri.Query -and -not $uri.Fragment) 'The panel address must be a plain https address such as https://panel.example.com'
+    if ($uri.IsDefaultPort) { return "https://$($uri.Host)" } else { return "https://$($uri.Host):$($uri.Port)" }
+}
+
 function Get-RemoteProfile([string]$Type,[hashtable]$Fields) {
     Assert-Remote ($Type -cin $RemoteTypes) "The type must be one of: $($RemoteTypes -join ', ')."
+    if ($Type -eq 'amp') {
+        $shown = Get-PanelAddress ([string]$Fields['url'])
+        Assert-Remote ([string]$Fields['user'] -cmatch '\A[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}\z') 'Give the AMP account name to sign in as.'
+        $instance = [string]$Fields['instance']
+        Assert-Remote (-not $instance -or $instance -cmatch '\A[A-Za-z0-9][A-Za-z0-9-]{0,63}\z') 'The instance is the id AMP shows for the server, letters, digits and hyphens. Leave it empty for a panel of one server.'
+        return [ordered]@{type=$Type; url=$shown.ToLowerInvariant(); user=[string]$Fields['user']; instance=$instance}
+    }
     if ($Type -eq 'pterodactyl') {
-        $url = [string]$Fields['url']
-        $uri = $null
-        Assert-Remote ([Uri]::TryCreate($url,[UriKind]::Absolute,[ref]$uri) -and $uri.Scheme -eq 'https' -and $uri.Host -cmatch '\A[A-Za-z0-9][A-Za-z0-9.-]{0,252}\z' -and
-            -not $uri.UserInfo -and $uri.AbsolutePath -eq '/' -and -not $uri.Query -and -not $uri.Fragment) 'The panel address must be a plain https address such as https://panel.example.com'
         Assert-Remote ([string]$Fields['server'] -cmatch '\A[a-z0-9]{8}\z') 'The server ID is the 8 letters and digits in the panel address.'
-        $shown = if ($uri.IsDefaultPort) { "https://$($uri.Host)" } else { "https://$($uri.Host):$($uri.Port)" }
+        $shown = Get-PanelAddress ([string]$Fields['url'])
         $framework = if ($Fields['framework']) { [string]$Fields['framework'] } else { 'oxide' }
         Assert-Remote ($framework -cin @('oxide','carbon')) 'The framework is oxide or carbon.'
         return [ordered]@{type=$Type; url=$shown.ToLowerInvariant(); server=[string]$Fields['server']; framework=$framework}
@@ -393,6 +406,74 @@ function Invoke-PanelSftp($Profile,[string]$Name,[string]$Action,[string[]]$Word
     return "Sent $($plugin.Name), $($plugin.Data.Length) bytes, SHA-256 $($plugin.Hash), to $pluginFolder. A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins"
 }
 
+# One AMP API call over https. Redirects are refused and nothing but the answer is kept.
+function Invoke-AmpCall($Profile,[string]$Path,$Body) {
+    $base = if ($Profile.instance -and $Path -cne 'Core/Login') { "$($Profile.url)/API/ADSModule/Servers/$($Profile.instance)/API" } else { "$($Profile.url)/API" }
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $value = Invoke-RestMethod -Uri "$base/$Path" -Method Post -Body ($Body | ConvertTo-Json -Compress) -ContentType 'application/json' -Headers @{Accept='text/javascript'} -MaximumRedirection 0 -TimeoutSec 30 -UseBasicParsing
+    } catch {
+        $response = $_.Exception.PSObject.Properties['Response']
+        $code = if ($response -and $response.Value) { [int]$response.Value.StatusCode } else { 0 }
+        if ($code) { throw "AMP answered $code. The change may still have happened. Check status." }
+        throw 'AMP could not be reached. The change may still have happened. Check status.'
+    }
+    if ($value -and $value.PSObject.Properties['Status'] -and $value.Status -eq $false) { throw ('AMP refused: ' + (("$($value.Title)$($value.Message)") -replace '[^\x20-\x7e]','')) }
+    return $value
+}
+
+function Read-AmpPassword([string]$User) {
+    $secure = Read-Host "AMP password for $User (hidden, never stored)" -AsSecureString
+    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+}
+
+# Status and the basic controls of one AMP server. The password signs in once and is never stored.
+function Invoke-Amp($Profile,[string]$Name,[string]$Action,[string[]]$Words,[string]$Password) {
+    $login = Invoke-AmpCall $Profile 'Core/Login' ([ordered]@{username=$Profile.user; password=$Password; token=''; rememberMe=$false})
+    $session = if ($login -and $login.PSObject.Properties['success'] -and $login.success) { [string]$login.sessionID } else { '' }
+    Assert-Remote ($session -cmatch '\A[A-Za-z0-9-]{8,128}\z') 'AMP did not accept the account name and password.'
+    try {
+        if ($Action -ceq 'status') {
+            $value = Invoke-AmpCall $Profile 'Core/GetStatus' @{SESSIONID=$session}
+            $state = [int]$value.State
+            $parts = @($(if ($AmpStates.ContainsKey($state)) { $AmpStates[$state] } else { "$state" }))
+            if ($value.PSObject.Properties['Metrics'] -and $value.Metrics) {
+                foreach ($label in 'CPU Usage','Memory Usage','Active Users') {
+                    $metric = $value.Metrics.PSObject.Properties[$label]
+                    if ($metric -and $metric.Value -and $metric.Value.PSObject.Properties['RawValue'] -and $metric.Value.RawValue -is [ValueType]) { $parts += "$($label.ToLowerInvariant()) $($metric.Value.RawValue.ToString([Globalization.CultureInfo]::InvariantCulture))" }
+                }
+            }
+            return ($parts -join ' | ')
+        }
+        if ($Action -cin 'start','stop','restart') {
+            $null = Invoke-AmpCall $Profile "Core/$($Action.Substring(0,1).ToUpperInvariant() + $Action.Substring(1))" @{SESSIONID=$session}
+            return "Sent $Action. AMP carries it out; check status. Whether the game saved first is not reported."
+        }
+        if ($Action -ceq 'console') {
+            Assert-Remote ($Words.Count -ge 1) 'Usage: console LINE'
+            $line = $Words -join ' '
+            Assert-Remote ($line.Length -le 200 -and $line -cmatch '\A[\x20-\x7e]+\z') 'A console line is up to 200 plain characters.'
+            $null = Invoke-AmpCall $Profile 'Core/SendConsoleMessage' @{SESSIONID=$session; message=$line}
+            return 'Sent. The console output is not read back here.'
+        }
+        if ($Action -ceq 'backup') {
+            Assert-Remote ($Words.Count -eq 0) 'Usage: backup'
+            $null = Invoke-AmpCall $Profile 'LocalFileBackupPlugin/TakeBackup' ([ordered]@{SESSIONID=$session; Title=('Remote backup ' + (Get-Date).ToString('yyyy-MM-dd HH:mm:ss',[Globalization.CultureInfo]::InvariantCulture)); Description='Taken by the remote client'; Sticky=$false})
+            return 'Backup requested. Check with: backups'
+        }
+        Assert-Remote ($Action -ceq 'backups' -and $Words.Count -eq 0) 'Usage: backups'
+        $value = Invoke-AmpCall $Profile 'LocalFileBackupPlugin/GetBackups' @{SESSIONID=$session}
+        $rows = @($(if ($value -and $value.PSObject.Properties['result']) { $value.result } else { $value }))
+        $shown = @($rows | Where-Object { $_ -and $_.PSObject.Properties['Title'] } | ForEach-Object { "$($_.Title -replace '[^\x20-\x7e]','') | $("$($_.Id)" -replace '[^\x20-\x7e]','')" })
+        if (-not $shown.Count) { return 'No backups.' }
+        return ($shown -join [Environment]::NewLine)
+    } finally {
+        try { $null = Invoke-AmpCall $Profile 'Core/Logout' @{SESSIONID=$session} } catch { }
+    }
+}
+
 function Invoke-PanelAction($Profile,[string]$Name,[string]$Action,[string[]]$Words) {
     $server = "/servers/$($Profile.server)"
     switch ($Action) {
@@ -442,11 +523,16 @@ function Start-RemoteSetup {
     Write-Host '  2  A rented Windows computer, reached over SSH'
     Write-Host '  3  A game host with a Pterodactyl control panel'
     Write-Host '  4  A host that only gives file access over SFTP (needs an SSH key)'
-    $kind = @{'1'='ssh-linux'; '2'='ssh-windows'; '3'='pterodactyl'; '4'='sftp'}["$(Read-Host 'Number')".Trim()]
-    Assert-Remote ([bool]$kind) 'Choose 1, 2, 3 or 4. Nothing was saved.'
+    Write-Host '  5  A server run by AMP (the panel asks for your AMP password each time)'
+    $kind = @{'1'='ssh-linux'; '2'='ssh-windows'; '3'='pterodactyl'; '4'='sftp'; '5'='amp'}["$(Read-Host 'Number')".Trim()]
+    Assert-Remote ([bool]$kind) 'Choose 1, 2, 3, 4 or 5. Nothing was saved.'
     $name = "$(Read-Host 'A short name for it (lowercase letters, digits and hyphens)')".Trim()
     $fields = @{}
-    if ($kind -ceq 'pterodactyl') {
+    if ($kind -ceq 'amp') {
+        $fields['url'] = "$(Read-Host 'AMP address, such as https://amp.example.com:8080')".Trim()
+        $fields['user'] = "$(Read-Host 'AMP account name')".Trim()
+        $fields['instance'] = "$(Read-Host 'Instance id of the server (empty if this AMP runs only one)')".Trim()
+    } elseif ($kind -ceq 'pterodactyl') {
         $fields['url'] = "$(Read-Host 'Panel address, such as https://panel.example.com')".Trim()
         $fields['server'] = "$(Read-Host 'Server ID (the 8 letters and digits in the panel address)')".Trim()
         $fields['framework'] = "$(Read-Host 'Plugin framework, oxide or carbon [oxide]')".Trim()
@@ -468,6 +554,8 @@ function Start-RemoteSetup {
         try { Set-RemoteKey $name (Read-PanelKey) }
         catch { throw "$($_.Exception.Message) The profile $name was saved without a key. Run: key $name" }
         Write-Host "Key stored for this Windows account only. Every change through the panel will ask you to type CHANGE $name."
+    } elseif ($kind -ceq 'amp') {
+        Write-Host "Your AMP password is asked for each time and never stored. Every change through AMP will ask you to type CHANGE $name."
     } else {
         $port = if ($fields['port']) { $fields['port'] } else { '22' }
         $tool = if ($kind -ceq 'sftp') { "sftp -P $port" } else { "ssh -p $port" }
@@ -481,8 +569,8 @@ function Invoke-RemoteAction([string]$Name,[string]$Action,[string[]]$Words) {
     $profiles = Read-RemoteProfiles
     Assert-Remote ($profiles.Contains($Name)) "No profile named $Name. Run: list"
     $profile = $profiles[$Name]
-    Assert-Remote ($Action -cin $RemoteCapabilities[$profile.type]) "$($profile.type) servers cannot do `"$Action`" from here. $(if ($profile.type -ceq 'pterodactyl') { "The panel decides what can be done here. Use your host's control panel for the rest." } else { 'That is not a command of the manager on the server.' })"
-    $noShell = $profile.type -cin @('pterodactyl','sftp')
+    Assert-Remote ($Action -cin $RemoteCapabilities[$profile.type]) "$($profile.type) servers cannot do `"$Action`" from here. $(if ($profile.type -ceq 'pterodactyl') { "The panel decides what can be done here. Use your host's control panel for the rest." } elseif ($profile.type -ceq 'amp') { 'AMP is used here only for status, start, stop, restart, console, backup and backups. Use AMP itself for the rest.' } else { 'That is not a command of the manager on the server.' })"
+    $noShell = $profile.type -cin @('pterodactyl','sftp','amp')
     $changes = if ($noShell) { @($RemoteChanges | Where-Object { $_ -cne 'plugins' }) } else { $RemoteChanges }
     if ($profile.type -ceq 'pterodactyl' -and $Action -ceq 'backup-restore') {
         Assert-Remote ($Words.Count -eq 1 -and $Words[0] -cmatch $BackupId) 'Usage: backup-restore BACKUP-ID (the long id shown by: backups)'
@@ -495,6 +583,7 @@ function Invoke-RemoteAction([string]$Name,[string]$Action,[string[]]$Words) {
     try {
         if ($profile.type -ceq 'pterodactyl') { Write-Host (Invoke-PanelAction $profile $Name $Action $Words); $code = 0 }
         elseif ($profile.type -ceq 'sftp') { Write-Host (Invoke-PanelSftp $profile $Name $Action $Words); $code = 0 }
+        elseif ($profile.type -ceq 'amp') { Write-Host (Invoke-Amp $profile $Name $Action $Words (Read-AmpPassword $profile.user)); $code = 0 }
         else {
             $code = Invoke-Ssh (Get-SshArguments $profile (@($Action) + @($Words)))
             Assert-Remote ($code -ne 255) "The connection failed or broke off. What happened on the server is not known: look at it with: $Name status"

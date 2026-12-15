@@ -12,6 +12,7 @@ There are two clients with the same profiles, checks and commands: `Remote-RustS
 | `ssh-windows` | Windows VPS or dedicated server | OpenSSH Server, running the installed `Manage-RustServer.ps1` | This project's Windows manager, installed for that account |
 | `pterodactyl` | Hosting on a Pterodactyl panel | HTTPS client API | A client API key (starts with `ptlc_`) |
 | `sftp` | A host that only gives file access | OpenSSH `sftp` with a key | An SFTP account that signs in with an SSH key |
+| `amp` | A server run by AMP (CubeCoders) | AMP's HTTPS API | An AMP account allowed to control the instance |
 
 A profile can only do what its type allows. Anything else is refused, with the reason, before anything is sent.
 
@@ -51,6 +52,10 @@ Accept an SSH host's key once by hand first (`ssh user@host`). The client runs `
 
 For a panel, create a client API key in the panel's account settings, then run `key NAME` and paste it at the hidden prompt. Every change through a panel asks you to type `CHANGE NAME` first. If a change request cannot be completed, or the panel answers with a server error, the message says it may still have happened.
 
+## Servers run by AMP
+
+An `amp` profile has the AMP address (https only), your AMP account name and, for an AMP that manages several servers, the instance id. It can `status`, `start`, `stop`, `restart`, `console LINE`, `backup` and `backups`. AMP's password is asked for (hidden) every time and is never stored, the way a panel key is for Pterodactyl; the client signs in, does the one thing and signs out. Changes ask you to type `CHANGE` and the profile name before the password is asked. Redirects are refused and answers are size limited. **These calls were written from AMP's published API description and have not been checked against a running AMP**; an AMP that answers differently will show an error or an unknown state number rather than a guess.
+
 ## Hosts that only offer SFTP
 
 An `sftp` profile has a host, an account, a port and a server folder (the top folder you may see, `/` by default) and a plugin framework. It can only `files`, `download`, `plugins`, `plugin-put` and `plugin-delete`; starting, stopping and everything else is refused with the reason, because nothing can be run there. The client runs OpenSSH `sftp` with `StrictHostKeyChecking=yes` and a batch it builds itself from checked paths, so connect once by hand first to learn and check the host key, and use an SSH key (the client never asks for or stores a password). Paths are plain parts under the profile's folder. Downloads follow the same rules as below (no overwriting, 64 MiB limit, SHA-256 printed); changes ask you to type `CHANGE` and the profile name. None of this has been tried on a real host.
@@ -70,7 +75,7 @@ An `sftp` profile has a host, an account, a port and a server folder (the top fo
 
 ## Not implemented
 
-AMP (its API calls can only be read from a running panel, and none was available to check against), uploading anything through a panel except `.cs` plugin files in the one plugin folder of the chosen framework, other control panels, saved scheduling, and menu entries. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
+Restoring a backup, files and downloads through AMP, other control panels (a panel is only added when its interface can be honestly checked), saved scheduling, and uploading anything through a panel except `.cs` plugin files in the one plugin folder of the chosen framework, other control panels, saved scheduling, and menu entries. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
 
 ## Qualification still needed
 
