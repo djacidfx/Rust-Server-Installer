@@ -233,7 +233,7 @@ function Show-Management([string]$Root,[string]$Manager) {
         finally { if ($hold) { $null = Read-Host 'Press Enter to return to the menu' } }
         # After a rename or uninstall this folder is no longer a server.
         if ($op -in @('rename','archive','uninstall') -and -not (Test-Path -LiteralPath (Join-Path $Root 'server-config.json'))) {
-            Write-Info 'This menu belonged to a folder that is no longer a server. Open Setup.bat again to manage another.'
+            Write-Info 'This menu belonged to a folder that is no longer a server. Open Start-Installer.bat again to manage another.'
             return
         }
     }
