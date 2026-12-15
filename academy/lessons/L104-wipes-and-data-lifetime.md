@@ -273,7 +273,7 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 data = null;
-                PrintError("Data file '" + DataName + "' could not be read: " + ex.Message);
+                PrintError("Data file '" + DataName + "' could not be read: " + ex.GetType().Name);
             }
 
             if (data == null)
@@ -408,7 +408,7 @@ private void CmdWipeLast(BasePlayer player, string command, string[] args)
     }
     catch (Exception ex)
     {
-        PrintError("Could not read archive '" + name + "': " + ex.Message);
+        PrintError("Could not read archive '" + name + "': " + ex.GetType().Name);
         player.ChatMessage("The archive could not be read.");
     }
 }

@@ -286,7 +286,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintError("Data file '" + name + "' could not be read: " + ex.Message);
+                PrintError("Data file '" + name + "' could not be read: " + ex.GetType().Name);
                 return null;
             }
         }
@@ -348,6 +348,8 @@ If the plugin loads, you should see a normal load message and no errors. After y
 | Console error mentions the data file | The JSON is damaged | Repair as in [Malformed configuration recovery](lesson:L058); the damaged file is not overwritten |
 
 ## Security considerations
+
+**Log the exception type, not its message.** When a data file cannot be read, the examples log `ex.GetType().Name`. A parser's message can quote part of the file, including a SteamID or other player data, and the console log may be copied into bug reports. See [Malformed configuration recovery](lesson:L058).
 
 **Naive version: save to disk on every disconnect.** A common first draft looks like this:
 

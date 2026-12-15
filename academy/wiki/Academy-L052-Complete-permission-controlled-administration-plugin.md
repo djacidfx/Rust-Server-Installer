@@ -122,6 +122,10 @@ namespace Oxide.Plugins
         private const string ServerConsoleId = "server_console";
         private const string AuditFileName = "AdminToolkit_Audit";
 
+        // Fail closed: a console command with no identified player is refused. Set this to true only after
+        // you have tested on a private server that arg.Player() is null just for the server console and RCON.
+        private bool allowServerConsole = false;
+
         private const int MaxAuditEntries = 500;
         private const int AuditPageSize = 10;
         private const int MaxReasonLength = 60;
@@ -180,7 +184,7 @@ namespace Oxide.Plugins
                 // Keep the damaged file for inspection and write new entries to a different file.
                 auditFile = AuditFileName + "_" + DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
                 audit = new AuditData();
-                PrintWarning("Audit file could not be read (" + ex.Message + "). Starting a new file: " + auditFile);
+                PrintWarning("Audit file could not be read (" + ex.GetType().Name + "). Starting a new file: " + auditFile);
             }
 
             if (audit == null || audit.Entries == null)
@@ -239,7 +243,14 @@ namespace Oxide.Plugins
 
             string[] rest = new string[all.Length - 1];
             Array.Copy(all, 1, rest, 0, rest.Length);
-            Run(FromConsole(arg), all[0].ToLowerInvariant(), rest);
+            Caller who = FromConsole(arg);
+            if (who == null)
+            {
+                arg.ReplyWith("This command needs an identified caller.");
+                return;
+            }
+
+            Run(who, all[0].ToLowerInvariant(), rest);
         }
 
         private Caller FromPlayer(BasePlayer player)
@@ -249,11 +260,22 @@ namespace Oxide.Plugins
 
         private Caller FromConsole(ConsoleSystem.Arg arg)
         {
-            BasePlayer who = arg.Player();
+            BasePlayer player = arg.Player();
+            string id = null;
+            if (player != null)
+            {
+                id = player.UserIDString;
+            }
+            else if (allowServerConsole)
+            {
+                id = ServerConsoleId;
+            }
 
-            // FAIL-OPEN POINT: "no player" becomes the trusted server console, which passes every
-            // permission check. Confirm the null rule for your build (see the Remaining risks section).
-            string id = who != null ? who.UserIDString : ServerConsoleId;
+            if (id == null)
+            {
+                return null;
+            }
+
             return new Caller { Id = id, Reply = text => arg.ReplyWith(text) };
         }
 
@@ -596,7 +618,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Audit file could not be written: " + ex.Message);
+                PrintWarning("Audit file could not be written: " + ex.GetType().Name);
             }
         }
     }
@@ -613,7 +635,7 @@ Source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 **`Loaded()`.** It reads the audit file through `Interface.Oxide.DataFileSystem.ReadObject<AuditData>`. Reading a file with malformed JSON throws an error, so the call is wrapped in `try`/`catch`. If reading fails, the plugin keeps the damaged file untouched (so an owner can inspect it), switches to a new, time-stamped file name for this session and logs a warning. It also repairs a file that loaded but lacked a list. If the file does not exist, the data library creates a default for you.
 
-**Entry points.** There are five chat commands and one console command. They are deliberately thin: each builds a `Caller` and calls `Run` with an action word. The console command `admintoolkit` takes the action as its first word and passes the remaining words on. A chat caller's `Id` is the SteamID string. A console caller's `Id` is the player's SteamID if `arg.Player()` returns one, or `server_console` when it returns nothing.
+**Entry points.** There are five chat commands and one console command. They are deliberately thin: each builds a `Caller` and calls `Run` with an action word. The console command `admintoolkit` takes the action as its first word and passes the remaining words on. A chat caller's `Id` is the SteamID string. A console caller's `Id` is the player's SteamID if `arg.Player()` returns one, or nothing at all when it returns nothing: the caller is then refused, unless you set `allowServerConsole` to `true` after testing, in which case the id is `server_console`.
 
 **`Run`.** A `switch` statement chooses what to do based on the action word. Unknown actions get a neutral "Unknown command." that reveals nothing.
 
@@ -729,7 +751,7 @@ Use this list on any administration plugin, yours or someone else's.
 
 ### Remaining risks
 
-- **Fail-open console identity.** `FromConsole` treats "no player" as `server_console`, and Oxide's permission library answers true for that id. If `arg.Player()` were ever null for a caller who is not the operator, that caller would pass every check, including `give` and `kick`. The plugin cannot detect this itself. Before using it on a live server, confirm the null rule on a private test server (see [Console commands and command contexts](Academy-L049-Console-commands-and-command-contexts)), and, if your build's `ConsoleSystem.Arg` exposes the calling connection, require that to be absent as well, denying otherwise. That member was not confirmed in the sources used for this course, so check it in your IDE. Anyone holding the RCON password also acts as `server_console`.
+- **Console identity is fail-closed by default.** `FromConsole` returns no caller when `arg.Player()` is null, so the console command refuses it with "This command needs an identified caller." Oxide's permission library answers true for the special id `server_console`, so if you set `allowServerConsole` to `true`, anything that produces a null player passes every check, including `give` and `kick`. Only enable it on a server where you tested the null rule step by step (see [Console commands and command contexts](Academy-L049-Console-commands-and-command-contexts)). Which `ConsoleSystem.Arg` member would identify the calling connection was not confirmed in the sources used for this course, so the lesson does not use one. Anyone holding the RCON password also acts as `server_console` when it is enabled.
 - The `DENIED` console line is unbounded: a hostile player could spam it. Rate limit denials (see [Cooldowns and rate limiting](Academy-L051-Cooldowns-and-rate-limiting)) if your logs are shipped somewhere.
 - Compromised staff accounts can use their granted permissions. Grant narrowly and remove permissions when people leave.
 - The audit list lives in a JSON file that anyone with file access can edit. It is an operational record, not tamper-proof evidence.
@@ -884,4 +906,4 @@ Next: the configuration and data lessons ([JSON fundamentals](Academy-L053-JSON-
 
 *WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.*
 
-*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.
+*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.

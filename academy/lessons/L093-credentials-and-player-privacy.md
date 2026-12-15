@@ -206,7 +206,7 @@ namespace Oxide.Plugins
             {
                 // Losing last-visit times is harmless here, so start empty and say so.
                 data = new StoredData();
-                PrintWarning($"Could not read the data file ({ex.Message}). Starting with no records.");
+                PrintWarning($"Could not read the data file ({ex.GetType().Name}). Starting with no records.");
             }
         }
 

@@ -1,7 +1,8 @@
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // DailyRewards - P12 of the Rust Plugin Academy (WildCat Studio, unofficial).
 // Framework: Oxide RustPlugin. Carbon runs Oxide-style plugins; this project has not verified that.
@@ -126,7 +127,7 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 // Without a readable file we cannot prove who already claimed, so claims are paused.
-                PrintError("Data file could not be read: " + ex.Message + ". Claims are paused and the file will not be overwritten.");
+                PrintError("Data file could not be read: " + ex.GetType().Name + ". Claims are paused and the file will not be overwritten.");
                 data = new StoredData();
                 dataSafeToSave = false;
             }
@@ -143,7 +144,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintError("Data file could not be written: " + ex.Message);
+                PrintError("Data file could not be written: " + ex.GetType().Name);
                 return false;
             }
             dirty = false;

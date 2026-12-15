@@ -270,7 +270,7 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 state = new State();
-                PrintWarning($"Could not read the state file ({ex.Message}). Starting fresh.");
+                PrintWarning($"Could not read the state file ({ex.GetType().Name}). Starting fresh.");
             }
         }
 

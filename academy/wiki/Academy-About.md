@@ -32,7 +32,7 @@ This register is information for readers and for the owner. It is not legal advi
 | Material | Author | Status |
 | --- | --- | --- |
 | Lesson text, project READMEs, reference pages | WildCat Studio | Original. Part of the Rust Server Installer repository, so it is distributed under the repository's GNU GPL version 3 licence (GPL-3.0-only). No change has been made. |
-| Example plugins, templates and the generator's output template | WildCat Studio | Original. GPL-3.0-only as part of the repository for now. A separate MIT licence is proposed below and is not in effect. |
+| Example plugins, templates and the generator's output template | WildCat Studio | Original. Licensed under the MIT licence, copyright WildCat Studio, except the Carbon-native examples (see below). |
 | Build tool, CSS, JavaScript, syntax highlighter | WildCat Studio | Original code. No third-party libraries, fonts, icons or images are bundled. |
 | Website pages | WildCat Studio | Use the website's own existing theme, header and footer. |
 | Facepunch assemblies, game binaries and assets | Facepunch Studios | **Not included and never redistributed.** Lessons tell readers to reference the DLLs from their own server installation only. |
@@ -44,39 +44,37 @@ This register is information for readers and for the owner. It is not legal advi
 
 ### Licensing boundaries
 
-Copyright in all original Academy material is held by WildCat Studio. Nothing here changes the licence of the installer.
+Copyright in all original Academy material is held by WildCat Studio. The installer's licence does not change.
 
-| Area | Paths | Licence today | Proposed (not in effect) |
-| --- | --- | --- | --- |
-| The installer and everything else in the repository | Everything outside the two Academy locations below: installer scripts, `docs/`, `tests/`, `tools/`, the handbook, README | GPL-3.0-only, unmodified `LICENSE` | No change |
-| Academy example plugins | `academy/projects/*/*.cs`, their `config.example.json` and `data.example.json`, the C# files in the downloadable project ZIPs and bundles | GPL-3.0-only (repository default) | MIT, copyright WildCat Studio |
-| Starter templates | `academy/templates/*.cs`, `templates.zip`, and the C# text produced by the template generator | GPL-3.0-only (repository default) | MIT, copyright WildCat Studio |
-| Lesson example code | The complete `file=` examples inside lessons and the `downloads/lessons/` files made from them | GPL-3.0-only (repository default) | MIT, copyright WildCat Studio |
-| Academy prose | Lessons, project READMEs, reference pages, glossary, registers | GPL-3.0-only (repository default) | Owner to decide (see below) |
-| Academy software | `academy/build/`, `academy/assets/` (generator script, CSS, JavaScript) | GPL-3.0-only | No change. The generator's output text is covered by the example row above, not the generator program |
-| Generated editions | `Plugin_Academy/`, `academy/wiki/`, the website edition | Each file follows the row of the source it was made from | Same |
-| Third-party material | None bundled | Not applicable | Not applicable |
+| Area | Paths | Licence |
+| --- | --- | --- |
+| The Rust Server Installer and every file outside the Academy example code | Installer scripts, `docs/`, `tests/`, `tools/`, the handbook, README | GPL-3.0-only, unmodified `LICENSE` |
+| Academy example plugins | `academy/projects/*/*.cs` and the example `.json` files beside them, and the same files in project ZIPs and bundles | **MIT**, copyright WildCat Studio |
+| Starter templates | `academy/templates/*.cs`, `templates.zip` | **MIT**, copyright WildCat Studio |
+| Lesson example code | The complete `file=` examples in lessons and the `downloads/lessons/` files made from them | **MIT**, copyright WildCat Studio, except the two Carbon-native examples below |
+| Template generator output | The C# text the generator produces for Oxide | **MIT**, copyright WildCat Studio |
+| Carbon-native examples | Lesson files `CarbonGreeter.cs` (L004) and `CarbonDemo.cs` (L088), and the generator's Carbon output | **GPL-3.0-only** until the Carbon question below is answered |
+| Academy prose | Lessons, project READMEs, reference pages, glossary, registers | GPL-3.0-only (unchanged) |
+| Academy software | `academy/build/`, `academy/assets/` (the generator program, page scripts, styles) | GPL-3.0-only (unchanged) |
+| Generated editions | `Plugin_Academy/`, `academy/wiki/`, the website edition | Each file follows the row of the source it was made from |
+| Third-party material | None bundled | Not applicable |
 
-Notice wording. Example files carry a managed notice block (see `academy/licence.json`). While the proposal is unapproved it names the repository licence and points here. When approved it becomes the single line `SPDX-License-Identifier: MIT`, with the MIT text in a licence file placed in each example folder.
+How it is marked. Every example `.cs` file starts with a managed notice block that names the copyright holder and carries `SPDX-License-Identifier: MIT` (or the GPL-3.0-only line for Carbon-native files). `academy/licence.json` controls the block, `build.py headers` writes it and `build.py check` fails if a file is out of date. Every download folder, every ZIP and every bundle contains `LICENSING.txt` with these boundaries and the full MIT text. Every page of every edition carries a short licensing note, and this register is part of the About page of each edition. Text of the licence: `LICENSING.txt`, generated from the build tool.
 
-### Proposal awaiting owner approval (not applied)
+### Approval and verification
 
-Plugin authors who copy example code into their own plugins would inherit GPL-3.0 terms from the repository licence. WildCat Studio, as copyright holder, may license its own original examples separately, so the proposal is:
+The owner approved the separate MIT licence for the examples, lesson example code, downloadable C# files and starter templates on 2026-12-15, subject to the safeguards below. The copyright holder named in every notice is WildCat Studio.
 
-1. Keep the installer, the Academy software and its text under GPL-3.0-only.
-2. License only the educational plugin examples and starter templates (the rows marked MIT above) under the MIT licence with the notice "Copyright (c) 2026 WildCat Studio". The draft text is in `mit-licence-draft.md`.
-3. Leave the prose licence as it is, or choose a documentation licence in a later decision.
+| Safeguard | Result |
+| --- | --- |
+| Ownership | All Academy commits carry the single WildCat Studio identity; the repository records no outside contributor to `academy/`. No copyright notice other than WildCat Studio's appears in any example or template. |
+| Provenance | The examples are written from scratch against public behaviour described in the source register. No Facepunch assembly, Oxide or Carbon source, or third-party plugin source is included (see the attribution register). Only short identifiers (hook and attribute names) appear, which are facts about an interface. |
+| Oxide | Oxide.Rust, Oxide.Core and Oxide.CSharp are reported as MIT, so permissive examples written against their public API raise no conflict. Oxide.Compiler is MPL-2.0 and is not included. |
+| Carbon | Carbon's own code is GPL-3.0. Whether that licence reaches a plugin loaded by Carbon is unresolved and has not been reviewed by a lawyer. The examples include no Carbon source. To avoid overriding the open question, Carbon-native examples stay GPL-3.0-only. The Oxide-style examples are also loaded by Carbon; the registers state that this has not been confirmed to be free of licensing consequences. |
+| Facepunch | Examples refer to game types by name only; no game assets or assemblies are shipped. The lessons tell readers to reference their own server's assemblies. |
+| Reuse by readers | Anyone may copy, change and publish the MIT-licensed examples, keeping the copyright and licence notice. Lesson text may not be copied under MIT. |
 
-Before applying, confirm:
-
-- WildCat Studio is the sole copyright holder of every example and template (no contributor assignment is recorded in the repository).
-- Nothing in the examples is derived from third-party code. None was copied, but the examples were written against the public behaviour of Oxide and Carbon.
-- Carbon is GPL-3.0. Whether that reaches a plugin loaded by Carbon is unresolved. The examples contain no Carbon source, but a lawyer should say whether permissive terms for Carbon-native examples are safe.
-- Whether the separate licence applies to files in the offline archive and the website downloads, which are built from the same sources.
-
-Applying it takes one reviewed change: set `examples.applied` to `true` and `examples.approvedBy` to the approver in `academy/licence.json`, add the licence file to the example folders, then run the build. Until the owner decides, the Academy states no licence other than the repository's.
-
-This is information for the owner, not legal advice, and no lawyer has reviewed it.
+Still to do: a legal review of the Carbon question. Until then the Carbon-native exception stays. This register is information for readers and the owner, not legal advice.
 
 
 ## Source and asset attribution register
@@ -90,7 +88,7 @@ This is information for the owner, not legal advice, and no lawyer has reviewed 
 | Images | None | No images or screenshots in the Academy | Not applicable | |
 | Hook names and signatures | Hook reference | Facts recorded from the Oxide documentation and the Oxide.Rust source (see research file B) | Oxide repositories are MIT | Names and signatures are facts, not copied prose |
 | Carbon facts | Carbon notes | Carbon documentation and repository (research file C) | Carbon code GPL-3.0, docs MIT | Paraphrased; no code copied |
-| Example code | Lessons, projects, templates | Original to WildCat Studio | Repository licence | Not derived from third-party plugins |
+| Example code | Lessons, projects, templates | Original to WildCat Studio | MIT, copyright WildCat Studio (Carbon-native examples: GPL-3.0-only); see the licence register | Not derived from third-party plugins |
 
 If you believe any material in the Academy is yours and is used without permission, open an issue in the repository and it will be removed or corrected promptly.
 
@@ -590,4 +588,4 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 *WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.*
 
-*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.
+*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.

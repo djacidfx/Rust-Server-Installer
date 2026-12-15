@@ -34,6 +34,7 @@ STATUS = ("Source-reviewed only. The examples in this course have not been compi
 FIXED_ZIP_TIME = (2026, 1, 1, 0, 0, 0)
 
 
+
 class BuildError(Exception):
     pass
 
@@ -267,17 +268,51 @@ def licence_cfg():
     return json.loads((ACA / "licence.json").read_text(encoding="utf-8"))
 
 
-def notice_lines(cfg=None):
-    """Header for example code. Says GPL-3.0-only (the repository's licence) until the owner approves a separate licence."""
+CARBON_NATIVE = re.compile(r"\bCarbonPlugin\b|namespace\s+Carbon\.")
+
+MIT_TEXT = """MIT License
+
+Copyright (c) {year} {holder}
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
+
+
+def mit_applied(cfg=None):
+    ex = (cfg or licence_cfg())["examples"]
+    return bool(ex.get("applied") and ex.get("approvedBy"))
+
+
+def notice_lines(cfg=None, text=""):
+    """Header for example code: MIT once approved, GPL-3.0-only for Carbon-native examples and while unapproved."""
     cfg = cfg or licence_cfg()
-    ex = cfg["examples"]
     head = "// Copyright (c) %s %s - %s" % (cfg["year"], cfg["holder"], cfg["url"])
     what = "// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server."
-    if ex.get("applied") and ex.get("approvedBy"):
-        lic = "// SPDX-License-Identifier: %s" % ex["proposed"]
+    if mit_applied(cfg) and not CARBON_NATIVE.search(text):
+        lic = ["// SPDX-License-Identifier: MIT",
+               "// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register."]
+    elif mit_applied(cfg):
+        lic = ["// Licence: %s. This Carbon-native example is outside the separate MIT licence until the Carbon licensing" % cfg["installer"],
+               "// question is resolved. See LICENSING.txt in the Academy download and the Academy licence register."]
     else:
-        lic = "// Licence: %s as part of the Rust Server Installer repository. See the Academy licence register for any separate licence." % cfg["installer"]
-    return [NOTICE_BEGIN, head, what, lic, NOTICE_END]
+        lic = ["// Licence: %s as part of the Rust Server Installer repository. See the Academy licence register for any separate licence." % cfg["installer"]]
+    return [NOTICE_BEGIN, head, what] + lic + [NOTICE_END]
 
 
 def with_notice(text, cfg=None):
@@ -287,7 +322,43 @@ def with_notice(text, cfg=None):
         end = text.find(NOTICE_END)
         if end != -1:
             text = text[end + len(NOTICE_END):].lstrip("\n")
-    return "\n".join(notice_lines(cfg)) + "\n" + text
+    return "\n".join(notice_lines(cfg, text)) + "\n" + text
+
+
+def licensing_text(cfg=None):
+    """LICENSING.txt shipped with every example download: the boundaries and the full MIT text."""
+    cfg = cfg or licence_cfg()
+    if not mit_applied(cfg):
+        return ("WildCat Studio Plugin Development Academy: licensing\n\nEverything here is GPL-3.0-only as part of the Rust Server Installer "
+                "repository. No separate licence has been applied.\n")
+    return ("WildCat Studio Plugin Development Academy: licensing\n"
+            "==================================================\n\n"
+            "Copyright (c) %(year)s %(holder)s - %(url)s\n\n"
+            "MIT licence (text below) applies to:\n"
+            "  - the example plugin source files (.cs) and example configuration/data files (.json) in the Academy projects;\n"
+            "  - the complete example source files (.cs) in the lessons;\n"
+            "  - the starter templates and the C# text the template generator produces for Oxide.\n\n"
+            "GPL-3.0-only (the licence of the Rust Server Installer repository) continues to apply to:\n"
+            "  - the Rust Server Installer, the Academy software (build tool, template generator program, page scripts and styles);\n"
+            "  - the lesson text, project READMEs, reference pages, glossary and registers;\n"
+            "  - every file marked in its own header as GPL-3.0-only, including the Carbon-native examples (CarbonPlugin or\n"
+            "    namespace Carbon.*) and the Carbon-native output of the template generator, until the question of how Carbon's\n"
+            "    GPL-3.0 licence affects plugins loaded by it has been answered.\n\n"
+            "No Facepunch assemblies, game assets, Oxide or Carbon source, or third-party plugin source is included.\n"
+            "WildCat Studio is an independent, unofficial resource. This is information, not legal advice.\n\n"
+            "----------------------------------------------------------------\n\n") % cfg + MIT_TEXT.format(**cfg)
+
+
+def page_note():
+    return STATUS + " " + licence_note()
+
+
+def licence_note(cfg=None):
+    if not mit_applied(cfg):
+        return "Licence: everything here is GPL-3.0-only as part of the Rust Server Installer repository."
+    return ("Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio "
+            "(Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. "
+            "See About, licensing and sources.")
 
 
 def stamp_headers(check_only=False):
@@ -301,6 +372,12 @@ def stamp_headers(check_only=False):
             changed.append(f.relative_to(ACA).as_posix())
             if not check_only:
                 f.write_text(new, encoding="utf-8", newline="\n")
+    for target in (ACA / "projects" / "LICENSING.txt", ACA / "templates" / "LICENSING.txt"):
+        body = licensing_text()
+        if not target.exists() or target.read_text(encoding="utf-8") != body:
+            changed.append(target.relative_to(ACA).as_posix())
+            if not check_only:
+                target.write_text(body, encoding="utf-8", newline="\n")
     return len(files), changed
 
 
@@ -549,7 +626,7 @@ class Shell:
                 "<button type=\"button\" id=\"ac-theme\" class=\"ac-btn\" hidden>Dark mode</button></nav></header>\n"
                 "<main id=\"main\">%s</main>\n<footer class=\"ac-footer\"><p>%s</p><p>Content version %s. %s</p></footer>\n%s</body></html>\n" % (
                     esc(title), esc(description), "\n".join(css), self.paths.page(frm, ""), home, body,
-                    esc(UNOFFICIAL), "{VERSION}", esc(STATUS), scripts))
+                    esc(UNOFFICIAL), "{VERSION}", esc(page_note()), scripts))
 
 
 def layout(data, shell, frm, current_id, content, toc="", trail=None):
@@ -598,7 +675,7 @@ def lesson_page(data, shell, les):
             '<section class="ac-box ac-objectives" aria-labelledby="obj-h"><h2 id="obj-h">What you will learn</h2><ul>%s</ul>'
             '<h3>Before you start</h3><ul>%s</ul></section>%s%s' % (
                 les.module["number"], esc(les.module["title"]), les.id, esc(les.title), badge(data, "d", les.diff), les.minutes,
-                badge(data, "f", les.fw), les.id, esc(STATUS), objectives, "".join(prereq), dl, proj))
+                badge(data, "f", les.fw), les.id, esc(page_note()), objectives, "".join(prereq), dl, proj))
     done = ('<div class="ac-done"><button type="button" class="ac-btn ac-mark" data-id="%s" hidden>Mark this lesson complete</button></div>' % les.id)
     content = head + '<div class="ac-body">' + body + "</div>" + done + pager
     page = layout(data, shell, frm, les.id, content, toc_html(ids), [(les.module["title"], "") if False else ("Lesson " + les.id, "lessons/" + les.slug)])
@@ -637,7 +714,7 @@ def landing_page(data, shell):
             '<p class="ac-status">%s</p><p class="ac-unofficial">%s</p>'
             '<p class="ac-actions"><a class="ac-btn ac-primary" href="%s">Start with lesson 1</a> <a class="ac-btn" href="%s">Choose a learning path</a> '
             '<a class="ac-btn" href="%s">Template generator</a></p></header>' % (
-                total, len(data["modules"]), len(data["projects"]), esc(STATUS), esc(UNOFFICIAL),
+                total, len(data["modules"]), len(data["projects"]), esc(page_note()), esc(UNOFFICIAL),
                 p.page(frm, "lessons/" + data["lessons"][0].slug), p.page(frm, "learning-paths"), p.page(frm, "generator")))
     body += ('<section class="ac-box" id="find"><h2>Find a lesson</h2><div class="ac-index-tools"><label for="ac-search2">Search</label>'
              '<input type="search" id="ac-search2" placeholder="Search lessons, projects and reference" autocomplete="off" hidden>'
@@ -702,7 +779,7 @@ def project_pages(data, shell):
             'Each has a README, source, configuration, permissions, commands, installation steps, customization notes and limitations.</p><p class="ac-status">%s</p></header>'
             '<section class="ac-box"><h2>Bundles</h2><ul>%s</ul></section>'
             '<div class="ac-scroll" tabindex="0" role="region" aria-label="Project list"><table><thead><tr><th scope="col">ID</th><th scope="col">Project</th><th scope="col">Level</th><th scope="col">What it does</th><th scope="col">Download</th></tr></thead><tbody>%s</tbody></table></div>'
-            % (len(data["projects"]), esc(STATUS), bundles, "".join(rows)))
+            % (len(data["projects"]), esc(page_note()), bundles, "".join(rows)))
     pages.append(("projects", shell.render("projects", "Practical plugin projects", "Thirty original Rust plugin projects, from Hello World to a complete server essentials capstone.",
                                            layout(data, shell, "projects", None, body, "", [("Projects", "projects")]), crumbs=[("Projects", "projects")])))
     for pr in data["projects"]:
@@ -725,7 +802,7 @@ def project_pages(data, shell):
         content = ('<header class="ac-lesson-head"><p class="ac-kicker">Project %s</p><h1>%s</h1>%s<p class="ac-status">%s</p></header>'
                    '<div class="ac-body">%s<h2 id="source-files">Source files</h2>%s'
                    '<p><a class="ac-btn" href="%s" download>Download the project (ZIP)</a></p>%s</div>%s' % (
-                       pr.id, esc(pr.title), meta, esc(STATUS), text, "".join(srcs), p.asset(frm, "downloads/projects/%s.zip" % pr.slug),
+                       pr.id, esc(pr.title), meta, esc(page_note()), text, "".join(srcs), p.asset(frm, "downloads/projects/%s.zip" % pr.slug),
                        ('<p class="ac-related">Taught in lessons: %s</p>' % links) if links else "",
                        '<nav class="ac-pager"><a class="ac-pg" href="%s">All projects</a></nav>' % p.page(frm, "projects")))
         ids.append((2, "source-files", "Source files"))
@@ -748,7 +825,7 @@ def templates_page(data, shell):
     body = ('<header class="ac-lesson-head"><h1>Starter templates</h1><p class="ac-lead">Educational starting points with meaningful comments and clearly marked customization points. '
             'Replace every <code>CUSTOMIZE</code> marker before using a template.</p><p class="ac-status">%s</p>'
             '<p><a class="ac-btn" href="%s" download>Download all templates (ZIP)</a> <a class="ac-btn" href="%s">Template generator</a></p></header>%s' % (
-                esc(STATUS), p.asset(frm, "downloads/bundles/templates.zip"), p.page(frm, "generator"), "".join(items)))
+                esc(page_note()), p.asset(frm, "downloads/bundles/templates.zip"), p.page(frm, "generator"), "".join(items)))
     return frm, shell.render(frm, "Starter templates", "Downloadable educational starter templates for Rust server plugins: commands, permissions, configuration, data, localization, timers and CUI.",
                              layout(data, shell, frm, None, body, "", [("Templates", "templates")]), crumbs=[("Templates", "templates")])
 
@@ -815,7 +892,7 @@ def generator_page(data, shell):
     frm = "generator"
     src = (ACA / "assets" / "generator-page.html").read_text(encoding="utf-8")
     a = shell.paths.asset
-    src = (src.replace("{{STATUS}}", esc(STATUS)).replace("{{TEMPLATES_URL}}", shell.paths.page(frm, "templates"))
+    src = (src.replace("{{STATUS}}", esc(page_note())).replace("{{TEMPLATES_URL}}", shell.paths.page(frm, "templates"))
            .replace("{{HOME_URL}}", shell.paths.page(frm, "")))
     src += '\n<script src="%s"></script>' % shell.paths.asset(frm, "assets/academy-generator.js")
     return frm, shell.render(frm, "Plugin template generator", "A free browser-based generator that writes structured, commented C# starter source for Oxide and Carbon plugins. Nothing leaves your browser.",
@@ -870,30 +947,37 @@ def extract_downloads(data, out, keep_readmes=True):
     dl = out / "downloads"
     if dl.exists():
         shutil.rmtree(dl)
+    dl.mkdir(parents=True, exist_ok=True)
+    lic_path = dl / "LICENSING.txt"
+    lic_path.write_text(licensing_text(), encoding="utf-8", newline="\n")
     for l in data["lessons"]:
         for b in mdlite.parse(l.body):
             if b[0] == "code" and b[1].filename:
                 d = dl / "lessons" / l.id
                 d.mkdir(parents=True, exist_ok=True)
                 body = b[1].text + "\n"
+                shutil.copyfile(lic_path, d / "LICENSING.txt")
                 (d / b[1].filename).write_text(with_notice(body) if b[1].filename.endswith(".cs") else body, encoding="utf-8", newline="\n")
     for p in data["projects"]:
         d = dl / "projects" / p.slug
         d.mkdir(parents=True, exist_ok=True)
         for f in p.files:
             copy_lf(f, d / f.name)
+        shutil.copyfile(lic_path, d / "LICENSING.txt")
         (d / "README.md").write_bytes(download_bytes(p.dir / "README.md")) if (p.dir and keep_readmes) else None
-        write_zip(dl / "projects" / ("%s.zip" % p.slug), [(("%s/%s" % (p.slug, f.name)), f) for f in ([p.dir / "README.md"] if p.dir else []) + p.files])
+        write_zip(dl / "projects" / ("%s.zip" % p.slug), [(("%s/%s" % (p.slug, f.name)), f) for f in ([p.dir / "README.md"] if p.dir else []) + p.files]
+                  + [("%s/LICENSING.txt" % p.slug, lic_path)])
     td = dl / "templates"
     td.mkdir(parents=True, exist_ok=True)
-    tfiles = []
+    shutil.copyfile(lic_path, td / "LICENSING.txt")
+    tfiles = [("templates/LICENSING.txt", lic_path)]
     for t in data["templates"]:
         src = ACA / "templates" / t["file"]
         copy_lf(src, td / t["file"])
         tfiles.append(("templates/" + t["file"], src))
     write_zip(dl / "bundles" / "templates.zip", tfiles)
     for name, levels in (("all", "bia"), ("beginner", "b"), ("intermediate", "i"), ("advanced", "a")):
-        entries = []
+        entries = [("LICENSING.txt", lic_path)]
         for p in data["projects"]:
             if p.level in levels and p.dir:
                 for f in [p.dir / "README.md"] + p.files:
@@ -980,7 +1064,7 @@ def build_html_edition(data, mode, out, shell_path=None):
         return [p[0] for p in pages]
     if out.name == "Plugin_Academy":  # keep line endings fixed for the committed offline edition
         shutil.copyfile(ACA / ".gitattributes", out / ".gitattributes")
-    (out / "CONTENT-VERSION.txt").write_text("Plugin Development Academy content version %s\n%s\n" % (data["version"], STATUS), encoding="utf-8", newline="\n")
+    (out / "CONTENT-VERSION.txt").write_text("Plugin Development Academy content version %s\n%s\n" % (data["version"], page_note()), encoding="utf-8", newline="\n")
     return [p[0] for p in pages]
 
 
@@ -1081,7 +1165,7 @@ def build_wiki(data, out):
         shutil.rmtree(out)
     out.mkdir(parents=True)
     links = wiki_links(data)
-    foot = "\n\n---\n\n*%s*\n\n*%s* Content version %s. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.\n" % (UNOFFICIAL, STATUS, data["version"])
+    foot = "\n\n---\n\n*%s*\n\n*%s* Content version %s. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.\n" % (UNOFFICIAL, page_note(), data["version"])
 
     def write(name, text):
         (out / (name + ".md")).write_text(text, encoding="utf-8", newline="\n")
@@ -1246,6 +1330,13 @@ def cmd_check(data, strict=True):
         print("note: %d external links are not listed verbatim in the source register" % len(unknown))
         rep = ACA / "registers" / "unregistered-links.txt"
         rep.write_text("\n".join(sorted({"%s %s" % (o, u) for o, u in unknown})) + "\n", encoding="utf-8", newline="\n")
+    for name in stamp_headers(check_only=True)[1]:
+        problems.append("licence notice missing or out of date (run build.py headers): " + name)
+    gen = (ACA / "assets" / "academy-generator.js").read_text(encoding="utf-8")
+    if mit_applied() != ("SPDX-License-Identifier: MIT" in gen):
+        problems.append("template generator header does not match academy/licence.json")
+    if not (ACA / "licence.json").exists() or licence_cfg()["holder"] != "WildCat Studio":
+        problems.append("licence.json must name WildCat Studio as the holder")
     for h in attribution_scan():
         problems.append("attribution: " + h)
     for p in problems:

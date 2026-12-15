@@ -198,7 +198,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Data file could not be read, starting empty: " + ex.Message);
+                PrintWarning("Data file could not be read, starting empty: " + ex.GetType().Name);
                 data = new StoredData();
             }
 

@@ -245,7 +245,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintError("Could not read data file '" + name + "': " + ex.Message);
+                PrintError("Could not read data file '" + name + "': " + ex.GetType().Name);
                 return null;
             }
         }
@@ -331,6 +331,8 @@ In chat, `/visits` should answer with the count and the last-seen time, and `/vi
 Always read the console first. Oxide reports compile errors with the file and line, and `PrintError` lines from your own code appear there too.
 
 ## Security considerations
+
+**Log the exception type, not its message.** When a data file cannot be read, the examples log `ex.GetType().Name`. A parser's message can quote part of the file, including a SteamID or other player data, and the console log may be copied into bug reports. See [Malformed configuration recovery](lesson:L058).
 
 **Naive version: keying by name and exposing other players' records.** Imagine this version:
 

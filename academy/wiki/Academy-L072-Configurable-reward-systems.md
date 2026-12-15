@@ -192,7 +192,7 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 // Do NOT start with empty data: that would give every player a free claim.
-                PrintError("Claim data could not be read, claims are disabled until it is fixed: " + ex.Message);
+                PrintError("Claim data could not be read, claims are disabled until it is fixed: " + ex.GetType().Name);
                 _ready = false;
             }
         }
@@ -667,4 +667,4 @@ Anything a player can type can be abused. The configured, clamped amount is the 
 
 *WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.*
 
-*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.
+*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.

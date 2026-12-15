@@ -215,7 +215,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                Lock("The data file could not be read: " + ex.Message);
+                Lock("The data file could not be read: " + ex.GetType().Name);
                 return;
             }
 

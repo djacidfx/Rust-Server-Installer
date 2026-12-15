@@ -1,7 +1,8 @@
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // ServerEssentials - Rust Plugin Academy capstone project P30 (advanced).
 // One well-structured plugin that combines: a welcome message, /rules, rotating announcements,
@@ -138,7 +139,7 @@ namespace Oxide.Plugins
             {
                 dataReadable = false;
                 data = null;
-                PrintError($"Data file unreadable. Statistics and reports are kept in memory only and the file is left untouched; fix or move it, then reload: {ex.Message}");
+                PrintError($"Data file unreadable. Statistics and reports are kept in memory only and the file is left untouched; fix or move it, then reload: {ex.GetType().Name}");
             }
             if (data == null) data = new StoredData();
             if (data.Players == null) data.Players = new Dictionary<string, PlayerStats>();

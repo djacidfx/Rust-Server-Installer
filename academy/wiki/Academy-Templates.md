@@ -13,7 +13,8 @@ The smallest useful plugin: file shape, lifecycle methods, one player hook and o
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // BasicPlugin.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
@@ -113,7 +114,8 @@ Chat and console commands with argument validation and a per-player cooldown.
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // CommandsTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
@@ -244,7 +246,8 @@ Register permissions, gate chat and console commands behind them and check group
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // PermissionsTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
@@ -399,7 +402,8 @@ A typed JSON configuration with defaults, value validation and recovery from a d
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // ConfigurationTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
@@ -564,7 +568,8 @@ Save and load per-player records in a data file with periodic saves and damaged-
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // PersistentDataTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
@@ -697,7 +702,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Stored data could not be read (" + ex.Message + "). Starting empty. "
+                PrintWarning("Stored data could not be read (" + ex.GetType().Name + "). Starting empty. "
                     + "Copy the damaged file now if you want to repair it: the next save replaces it.");
             }
             if (stored == null) stored = new StoredData();
@@ -725,7 +730,8 @@ Keep player messages in a language file so owners can reword and translate them.
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // LocalizationTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
@@ -850,7 +856,8 @@ Once, Every and Repeat timers, a per-player countdown and correct clean-up on un
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // TimersTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
@@ -995,7 +1002,8 @@ A CUI panel with buttons whose handlers re-check permissions and validate input.
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // CuiTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
@@ -1176,7 +1184,8 @@ Use another plugin through PluginReference and keep working when it is missing o
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // DependenciesTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
@@ -1306,7 +1315,8 @@ Web requests with a timeout, defensive parsing and a webhook secret kept in conf
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // IntegrationsTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
@@ -1543,7 +1553,8 @@ A full plugin skeleton organised in regions for config, data, language, hooks, c
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // ProfessionalPlugin.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
@@ -1659,7 +1670,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Stored data could not be read (" + ex.Message + "). Starting empty.");
+                PrintWarning("Stored data could not be read (" + ex.GetType().Name + "). Starting empty.");
             }
             if (stored == null) stored = new StoredData();
             if (stored.Pats == null) stored.Pats = new Dictionary<string, int>();
@@ -1869,4 +1880,4 @@ namespace Oxide.Plugins
 
 *WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.*
 
-*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.
+*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.

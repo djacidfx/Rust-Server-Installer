@@ -1,7 +1,8 @@
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 using System;
 using System.Collections.Generic;
@@ -136,7 +137,7 @@ namespace Oxide.Plugins
                 // Fail closed: if we cannot trust the record of who already claimed, refuse claims.
                 dataHealthy = false;
                 data = new StoredData();
-                PrintWarning($"Could not read the data file ({ex.Message}). Claims are disabled until it is repaired.");
+                PrintWarning($"Could not read the data file ({ex.GetType().Name}). Claims are disabled until it is repaired.");
             }
 
             claimed.Clear();

@@ -225,7 +225,7 @@ namespace Oxide.Plugins
                 // Fail closed: if we cannot trust the record of who already claimed, refuse claims.
                 dataHealthy = false;
                 data = new StoredData();
-                PrintWarning($"Could not read the data file ({ex.Message}). Claims are disabled until it is repaired.");
+                PrintWarning($"Could not read the data file ({ex.GetType().Name}). Claims are disabled until it is repaired.");
             }
 
             claimed.Clear();

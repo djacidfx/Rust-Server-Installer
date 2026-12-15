@@ -128,7 +128,8 @@ Unverified assumptions that matter here (all isolated in the region `Game-member
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // DailyRewards - P12 of the Rust Plugin Academy (WildCat Studio, unofficial).
 // Framework: Oxide RustPlugin. Carbon runs Oxide-style plugins; this project has not verified that.
@@ -253,7 +254,7 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 // Without a readable file we cannot prove who already claimed, so claims are paused.
-                PrintError("Data file could not be read: " + ex.Message + ". Claims are paused and the file will not be overwritten.");
+                PrintError("Data file could not be read: " + ex.GetType().Name + ". Claims are paused and the file will not be overwritten.");
                 data = new StoredData();
                 dataSafeToSave = false;
             }
@@ -270,7 +271,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintError("Data file could not be written: " + ex.Message);
+                PrintError("Data file could not be written: " + ex.GetType().Name);
                 return false;
             }
             dirty = false;
@@ -581,4 +582,4 @@ Repository folder: [academy/projects/P12-DailyRewards](https://github.com/djacid
 
 *WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.*
 
-*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.
+*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.

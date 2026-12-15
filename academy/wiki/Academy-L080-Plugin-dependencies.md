@@ -78,7 +78,7 @@ You will write a small consumer plugin named `PerkBoard` that asks `PointsProvid
 
 5. Watch the server console. You should see a line that the plugin loaded, followed by the message the plugin prints when it finds no provider.
 6. In the game, open the chat and type `/perks`. (Chat commands are typed by a connected player; the server console does not run them.) With no provider installed you should get the "not available" chat message and no error.
-7. Later, after you build `PointsProvider` in [Reusable plugin APIs](Academy-L082-Reusable-plugin-APIs), copy it into the same folder and watch the console. Then use the Oxide console commands `oxide.unload PointsProvider` and `oxide.load PointsProvider` to test how `PerkBoard` reacts. On Carbon the documented reload command is `c.reload PointsProvider`; the source review did not confirm `c.load` or `c.unload`, so check `c.help` on your build.
+7. Later, after you build `PointsProvider` in [Reusable plugin APIs](Academy-L082-Reusable-plugin-APIs), copy it into the same folder and watch the console. Then use the Oxide console commands `oxide.unload PointsProvider` and `oxide.load PointsProvider` to test how `PerkBoard` reacts. On Carbon the documented commands are `c.unload PointsProvider`, `c.load PointsProvider` and `c.reload PointsProvider`; they are separate commands, so use `c.unload` and `c.load` for this test.
 8. To turn this into a hard dependency, add the line `// Requires: PointsProvider` near the top of the file, on its own line. The next sections explain the effect.
 
 ## Complete example
@@ -410,4 +410,4 @@ The Oxide loader reads a line comment of exactly that form.
 
 *WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.*
 
-*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.
+*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.

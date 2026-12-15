@@ -148,7 +148,8 @@ Unverified assumptions that matter here:
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // ServerEssentials - Rust Plugin Academy capstone project P30 (advanced).
 // One well-structured plugin that combines: a welcome message, /rules, rotating announcements,
@@ -285,7 +286,7 @@ namespace Oxide.Plugins
             {
                 dataReadable = false;
                 data = null;
-                PrintError($"Data file unreadable. Statistics and reports are kept in memory only and the file is left untouched; fix or move it, then reload: {ex.Message}");
+                PrintError($"Data file unreadable. Statistics and reports are kept in memory only and the file is left untouched; fix or move it, then reload: {ex.GetType().Name}");
             }
             if (data == null) data = new StoredData();
             if (data.Players == null) data.Players = new Dictionary<string, PlayerStats>();
@@ -628,4 +629,4 @@ Repository folder: [academy/projects/P30-ServerEssentials](https://github.com/dj
 
 *WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.*
 
-*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.
+*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.

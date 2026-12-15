@@ -255,7 +255,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintError("Could not read data file '" + name + "': " + ex.Message);
+                PrintError("Could not read data file '" + name + "': " + ex.GetType().Name);
                 return null;
             }
         }
@@ -341,6 +341,8 @@ In chat, `/visits` should answer with the count and the last-seen time, and `/vi
 Always read the console first. Oxide reports compile errors with the file and line, and `PrintError` lines from your own code appear there too.
 
 ## Security considerations
+
+**Log the exception type, not its message.** When a data file cannot be read, the examples log `ex.GetType().Name`. A parser's message can quote part of the file, including a SteamID or other player data, and the console log may be copied into bug reports. See [Malformed configuration recovery](Academy-L058-Malformed-configuration-recovery).
 
 **Naive version: keying by name and exposing other players' records.** Imagine this version:
 
@@ -543,4 +545,4 @@ The definition of personal data is information relating to an identifiable perso
 
 *WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.*
 
-*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.
+*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.

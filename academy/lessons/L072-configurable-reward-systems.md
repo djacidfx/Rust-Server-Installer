@@ -182,7 +182,7 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 // Do NOT start with empty data: that would give every player a free claim.
-                PrintError("Claim data could not be read, claims are disabled until it is fixed: " + ex.Message);
+                PrintError("Claim data could not be read, claims are disabled until it is fixed: " + ex.GetType().Name);
                 _ready = false;
             }
         }

@@ -12,7 +12,7 @@ prerequisites:
   - L044
   - L090
   - L106
-keywords: [hook debugging, hook conflict, resulted in a conflict, hook timing warning, oxide.unload, oxide.reload, c.reload, Carbon profiler, bisecting plugins]
+keywords: [hook debugging, hook conflict, resulted in a conflict, hook timing warning, oxide.unload, oxide.reload, c.unload, c.reload, Carbon profiler, bisecting plugins]
 ---
 
 ## In plain English
@@ -76,7 +76,7 @@ This lesson targets Oxide mainly, with Carbon notes where the sources say someth
 4. **Bisect the plugins.** Take the suspect plugins out one at a time and retest. Unload one plugin:
 
    - Oxide: `oxide.unload PluginName`
-   - Carbon: the documented Carbon commands include `c.reload` and `c.plugins`, but an unload command was not confirmed. Move the plugin's file out of `carbon/plugins` instead (step 5 shows how); with `ScriptWatchers` on, Carbon notices the file has gone.
+   - Carbon: the documented commands include `c.unload PluginName`, `c.load PluginName`, `c.reload PluginName` and `c.plugins`. Use `c.unload` to remove one plugin for the test. If you prefer to keep the plugin out across restarts, move its file out of `carbon/plugins` (step 5 shows how); with `ScriptWatchers` on, Carbon notices the file has gone.
 
    Retest the failing action. If the problem vanishes, that plugin is part of the cause. Load it again with `oxide.load PluginName` (on Carbon, move the file back) and try another.
 

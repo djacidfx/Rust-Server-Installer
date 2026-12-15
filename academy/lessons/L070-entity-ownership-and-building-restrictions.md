@@ -162,7 +162,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Could not read the data file, starting with empty counts: " + ex.Message);
+                PrintWarning("Could not read the data file, starting with empty counts: " + ex.GetType().Name);
                 _data = null;
             }
 

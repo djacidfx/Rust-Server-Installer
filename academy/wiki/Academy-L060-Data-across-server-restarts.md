@@ -296,7 +296,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintError("Data file '" + name + "' could not be read: " + ex.Message);
+                PrintError("Data file '" + name + "' could not be read: " + ex.GetType().Name);
                 return null;
             }
         }
@@ -358,6 +358,8 @@ If the plugin loads, you should see a normal load message and no errors. After y
 | Console error mentions the data file | The JSON is damaged | Repair as in [Malformed configuration recovery](Academy-L058-Malformed-configuration-recovery); the damaged file is not overwritten |
 
 ## Security considerations
+
+**Log the exception type, not its message.** When a data file cannot be read, the examples log `ex.GetType().Name`. A parser's message can quote part of the file, including a SteamID or other player data, and the console log may be copied into bug reports. See [Malformed configuration recovery](Academy-L058-Malformed-configuration-recovery).
 
 **Naive version: save to disk on every disconnect.** A common first draft looks like this:
 
@@ -550,4 +552,4 @@ Work triggered by player behaviour must be bounded; a flag plus a timer ties the
 
 *WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.*
 
-*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.
+*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.

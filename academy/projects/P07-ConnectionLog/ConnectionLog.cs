@@ -1,7 +1,8 @@
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // ConnectionLog - Academy project P07 (beginner)
 // Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
@@ -147,7 +148,7 @@ namespace Oxide.Plugins
                 // Malformed JSON throws. Keep the broken file for the administrator and
                 // write this session's log to a new file next to it.
                 _dataFileName = DataFileBase + "_recovered_" + DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
-                PrintWarning("The log file could not be read (" + ex.Message + "). It was left untouched. Logging continues in '" + _dataFileName + "'.");
+                PrintWarning("The log file could not be read (" + ex.GetType().Name + "). It was left untouched. Logging continues in '" + _dataFileName + "'.");
                 _data = new StoredData();
             }
             if (_data == null)
@@ -184,7 +185,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Saving the log failed: " + ex.Message);
+                PrintWarning("Saving the log failed: " + ex.GetType().Name);
             }
         }
 

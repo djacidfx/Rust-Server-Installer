@@ -4,8 +4,10 @@
   "url": "https://wildcatstudio.us/",
   "installer": "GPL-3.0-only",
   "examples": {
+    "license": "MIT",
     "proposed": "MIT",
-    "applied": false,
-    "approvedBy": null
+    "applied": true,
+    "approvedBy": "WildCat Studio owner approval, recorded 2026-12-15",
+    "carbonNative": "GPL-3.0-only"
   }
 }

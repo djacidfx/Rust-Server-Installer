@@ -137,7 +137,8 @@ Unverified assumptions that matter here:
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // PluginBridge - Rust Plugin Academy project P29, file 2 of 2 (advanced).
 // Consumes the public API of PointsProvider.cs without requiring it: if the provider is missing,
@@ -371,7 +372,8 @@ namespace Oxide.Plugins
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // PointsProvider - Rust Plugin Academy project P29, file 1 of 2 (advanced).
 // A tiny points ledger that other plugins can use through a public API. Its partner file,
@@ -460,7 +462,7 @@ namespace Oxide.Plugins
             {
                 dataReadable = false;
                 data = null;
-                PrintError($"Data file unreadable. Changes are refused and the file is left untouched; fix or move it, then reload: {ex.Message}");
+                PrintError($"Data file unreadable. Changes are refused and the file is left untouched; fix or move it, then reload: {ex.GetType().Name}");
             }
             if (data == null || data.Balances == null) data = new StoredData();
         }
@@ -592,4 +594,4 @@ Repository folder: [academy/projects/P29-PluginBridge](https://github.com/djacid
 
 *WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.*
 
-*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.
+*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.

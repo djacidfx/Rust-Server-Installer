@@ -30,7 +30,7 @@ It also shows how to treat free text typed by players as untrusted: messages are
 | `/shout <message>` | Players with `gatedcommands.shout` | Broadcasts the message to everyone with a coloured `[Shout]` prefix and the sender's cleaned name. |
 | `/staffchat <message>` | Players with `gatedcommands.staff` | Sends the message to every connected player who also has `gatedcommands.staff`, then tells the sender how many received it. |
 | `/gated` | Everyone | Lists the gated commands the caller may use. |
-| `gated_list` (console) | Server console and RCON; players only with `gatedcommands.admin` | Prints each gated command, its permission, the groups that hold it and the users with a direct grant. |
+| `gated_list` (console) | Players with `gatedcommands.admin`; the server console and RCON only after you set `allowServerConsole` to `true` in the source | Prints each gated command, its permission, the groups that hold it and the users with a direct grant. |
 
 ## Permissions
 
@@ -39,7 +39,7 @@ It also shows how to treat free text typed by players as untrusted: messages are
 | `gatedcommands.perks` | Use `/perks`. |
 | `gatedcommands.shout` | Use `/shout`. |
 | `gatedcommands.staff` | Use `/staffchat` and receive staff chat. |
-| `gatedcommands.admin` | Run `gated_list` as a player (the server console does not need it). |
+| `gatedcommands.admin` | Run `gated_list` as a player. The server console is refused by default. |
 
 ## Configuration
 
@@ -77,7 +77,7 @@ None.
    - Carbon on Ubuntu: `<server folder>/carbon/plugins/`
 3. Check the console for a loading line and for compiler errors.
 4. Grant permissions. Oxide examples: `oxide.grant group default gatedcommands.perks`, `oxide.grant user <name or SteamID> gatedcommands.shout`, `oxide.grant group admin gatedcommands.staff`. Carbon: replace `oxide.grant` with `c.grant`.
-5. To see who holds what, run `gated_list` in the server console. You can also use the native commands `oxide.show perm gatedcommands.shout` (Carbon: `c.show perm ...`, command spelling not verified here).
+5. To see who holds what, run `gated_list` as a player with `gatedcommands.admin` (to use the server console instead, first read the Known limitations and set `allowServerConsole` to `true`). You can also use the native commands `oxide.show perm gatedcommands.shout` (Carbon: `c.show perm ...`, command spelling not verified here).
 6. After editing the configuration or lang file, reload. Oxide: `oxide.reload GatedCommands`. Carbon: `c.reload GatedCommands`.
 
 ## Customization
@@ -99,7 +99,7 @@ If the plugin loads, the console shows a loading line and the config and lang fi
 - `gated_list` asks the permission library about each group once; this project does not verify whether `GroupHasPermission` also counts permissions a group inherits from a parent group, so check the output against `oxide.show perm`.
 - User entries come from the permission library as returned; their exact text format (id only or id with name) is not verified.
 - A player granted `gatedcommands.*` or `*` passes every gate, because the plugin trusts the permission library's answer.
-- The console command identifies the caller through game console members that this project could not verify (see below).
+- The console command identifies the caller through game console members that this project could not verify (see below). So the server console and RCON are refused by default (fail closed); enable them only after testing on a private server.
 - Removing angle brackets also removes harmless uses such as `<3`.
 
 ## Qualification status
@@ -132,7 +132,8 @@ Source-reviewed only; not compiled; not executed on a Rust server. Oxide status:
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // GatedCommands - Academy project P08 (intermediate)
 // Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
@@ -466,8 +467,11 @@ namespace Oxide.Plugins
 
         // UNVERIFIED: the members of ConsoleSystem.Arg used below (Connection, Player(), ReplyWith)
         // come from the game's assemblies, not from the Oxide or Carbon notes. Confirm them in your
-        // IDE. The rule implemented: no Connection means the server console or RCON (allowed);
-        // otherwise the caller must be a player holding gatedcommands.admin.
+        // IDE. The rule implemented: a caller with no Connection (the server console or RCON) is allowed
+        // only if allowServerConsole is true, and it is false by default (fail closed). Otherwise the
+        // caller must be a player holding gatedcommands.admin.
+        private bool allowServerConsole = false;
+
         private bool ConsoleCallerAllowed(ConsoleSystem.Arg arg)
         {
             if (arg == null)
@@ -476,7 +480,7 @@ namespace Oxide.Plugins
             }
             if (arg.Connection == null)
             {
-                return true;
+                return allowServerConsole;
             }
             BasePlayer caller = arg.Player();
             return caller != null && permission.UserHasPermission(caller.UserIDString, PermAdmin);
@@ -564,4 +568,4 @@ Repository folder: [academy/projects/P08-GatedCommands](https://github.com/djaci
 
 *WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.*
 
-*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.
+*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.

@@ -70,7 +70,7 @@ You will write a small consumer plugin named `PerkBoard` that asks `PointsProvid
 
 5. Watch the server console. You should see a line that the plugin loaded, followed by the message the plugin prints when it finds no provider.
 6. In the game, open the chat and type `/perks`. (Chat commands are typed by a connected player; the server console does not run them.) With no provider installed you should get the "not available" chat message and no error.
-7. Later, after you build `PointsProvider` in [Reusable plugin APIs](lesson:L082), copy it into the same folder and watch the console. Then use the Oxide console commands `oxide.unload PointsProvider` and `oxide.load PointsProvider` to test how `PerkBoard` reacts. On Carbon the documented reload command is `c.reload PointsProvider`; the source review did not confirm `c.load` or `c.unload`, so check `c.help` on your build.
+7. Later, after you build `PointsProvider` in [Reusable plugin APIs](lesson:L082), copy it into the same folder and watch the console. Then use the Oxide console commands `oxide.unload PointsProvider` and `oxide.load PointsProvider` to test how `PerkBoard` reacts. On Carbon the documented commands are `c.unload PointsProvider`, `c.load PointsProvider` and `c.reload PointsProvider`; they are separate commands, so use `c.unload` and `c.load` for this test.
 8. To turn this into a hard dependency, add the line `// Requires: PointsProvider` near the top of the file, on its own line. The next sections explain the effect.
 
 ## Complete example

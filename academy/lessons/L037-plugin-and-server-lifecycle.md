@@ -222,7 +222,7 @@ private void Loaded()
     }
     catch (System.Exception ex)
     {
-        PrintWarning($"Could not read the data file, starting empty: {ex.Message}");
+        PrintWarning($"Could not read the data file, starting empty: {ex.GetType().Name}");
         data = new StoredData();
     }
 }

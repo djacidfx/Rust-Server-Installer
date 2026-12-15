@@ -1,7 +1,8 @@
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // GatedCommands - Academy project P08 (intermediate)
 // Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
@@ -335,8 +336,11 @@ namespace Oxide.Plugins
 
         // UNVERIFIED: the members of ConsoleSystem.Arg used below (Connection, Player(), ReplyWith)
         // come from the game's assemblies, not from the Oxide or Carbon notes. Confirm them in your
-        // IDE. The rule implemented: no Connection means the server console or RCON (allowed);
-        // otherwise the caller must be a player holding gatedcommands.admin.
+        // IDE. The rule implemented: a caller with no Connection (the server console or RCON) is allowed
+        // only if allowServerConsole is true, and it is false by default (fail closed). Otherwise the
+        // caller must be a player holding gatedcommands.admin.
+        private bool allowServerConsole = false;
+
         private bool ConsoleCallerAllowed(ConsoleSystem.Arg arg)
         {
             if (arg == null)
@@ -345,7 +349,7 @@ namespace Oxide.Plugins
             }
             if (arg.Connection == null)
             {
-                return true;
+                return allowServerConsole;
             }
             BasePlayer caller = arg.Player();
             return caller != null && permission.UserHasPermission(caller.UserIDString, PermAdmin);

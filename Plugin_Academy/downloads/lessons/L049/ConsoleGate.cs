@@ -1,7 +1,8 @@
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 namespace Oxide.Plugins
 {
@@ -14,6 +15,10 @@ namespace Oxide.Plugins
         private const string ServerConsoleId = "server_console";
         private const int MaxAnnounceLength = 100;
 
+        // Fail closed: a command with no identified player is refused. Change this to true only after
+        // you have tested on a private server that arg.Player() is null just for the server console and RCON.
+        private bool allowServerConsole = false;
+
         private void Init()
         {
             permission.RegisterPermission(PermStatus, this);
@@ -24,6 +29,12 @@ namespace Oxide.Plugins
         private void CmdStatus(ConsoleSystem.Arg arg)
         {
             string callerId = GetCallerId(arg);
+            if (callerId == null)
+            {
+                arg.ReplyWith("This command needs an identified caller.");
+                return;
+            }
+
             if (!permission.UserHasPermission(callerId, PermStatus))
             {
                 arg.ReplyWith("Permission denied.");
@@ -44,6 +55,12 @@ namespace Oxide.Plugins
         private void CmdAnnounce(ConsoleSystem.Arg arg)
         {
             string callerId = GetCallerId(arg);
+            if (callerId == null)
+            {
+                arg.ReplyWith("This command needs an identified caller.");
+                return;
+            }
+
             if (!permission.UserHasPermission(callerId, PermAnnounce))
             {
                 arg.ReplyWith("Permission denied.");
@@ -77,13 +94,13 @@ namespace Oxide.Plugins
         private string GetCallerId(ConsoleSystem.Arg arg)
         {
             BasePlayer caller = arg.Player();
-            if (caller == null)
+            if (caller != null)
             {
-                // FAIL-OPEN POINT: "no player" is treated as the trusted server console.
-                // Confirm this rule for your build before using the plugin on a live server.
-                return ServerConsoleId;
+                return caller.UserIDString;
             }
-            return caller.UserIDString;
+
+            // No player. Trust it as the server console only if the owner has chosen to (see allowServerConsole).
+            return allowServerConsole ? ServerConsoleId : null;
         }
     }
 }

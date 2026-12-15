@@ -96,14 +96,14 @@ Even with a context limit, keep a permission or an explicit "operator only" reas
 
 1. Create a file named exactly `ConsoleGate.cs` and paste in the complete example.
 2. Copy it into `oxide/plugins` (Carbon: `carbon/plugins`). Watch the console for the load line.
-3. In the **server console**, check that the commands exist by running each one. The permission system treats the server console as `server_console`, so the first run should succeed:
+3. In the **server console**, run each command. With the default setting a caller with no identified player is refused, so you should see "This command needs an identified caller." That refusal is the safe behaviour, and it also proves the commands are registered:
 
 ```text
 consolegate_status
 consolegate_announce Server restarts in ten minutes
 ```
 
-4. Join the server as a normal player with no permissions. Open the F1 console and type `consolegate_status`. You should be refused. Nothing in your plugin changed between step 3 and step 4; only the caller did.
+4. Join the server as a normal player with no permissions. Open the F1 console and type `consolegate_status`. You should see "Permission denied." Only the caller changed between step 3 and step 4.
 5. Grant yourself the permission from the server console. Oxide:
 
 ```text
@@ -131,6 +131,10 @@ namespace Oxide.Plugins
         private const string ServerConsoleId = "server_console";
         private const int MaxAnnounceLength = 100;
 
+        // Fail closed: a command with no identified player is refused. Change this to true only after
+        // you have tested on a private server that arg.Player() is null just for the server console and RCON.
+        private bool allowServerConsole = false;
+
         private void Init()
         {
             permission.RegisterPermission(PermStatus, this);
@@ -141,6 +145,12 @@ namespace Oxide.Plugins
         private void CmdStatus(ConsoleSystem.Arg arg)
         {
             string callerId = GetCallerId(arg);
+            if (callerId == null)
+            {
+                arg.ReplyWith("This command needs an identified caller.");
+                return;
+            }
+
             if (!permission.UserHasPermission(callerId, PermStatus))
             {
                 arg.ReplyWith("Permission denied.");
@@ -161,6 +171,12 @@ namespace Oxide.Plugins
         private void CmdAnnounce(ConsoleSystem.Arg arg)
         {
             string callerId = GetCallerId(arg);
+            if (callerId == null)
+            {
+                arg.ReplyWith("This command needs an identified caller.");
+                return;
+            }
+
             if (!permission.UserHasPermission(callerId, PermAnnounce))
             {
                 arg.ReplyWith("Permission denied.");
@@ -194,13 +210,13 @@ namespace Oxide.Plugins
         private string GetCallerId(ConsoleSystem.Arg arg)
         {
             BasePlayer caller = arg.Player();
-            if (caller == null)
+            if (caller != null)
             {
-                // FAIL-OPEN POINT: "no player" is treated as the trusted server console.
-                // Confirm this rule for your build before using the plugin on a live server.
-                return ServerConsoleId;
+                return caller.UserIDString;
             }
-            return caller.UserIDString;
+
+            // No player. Trust it as the server console only if the owner has chosen to (see allowServerConsole).
+            return allowServerConsole ? ServerConsoleId : null;
         }
     }
 }
@@ -214,11 +230,11 @@ Source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 **Command names.** They use lower-case words joined by underscores, as the Oxide plugin guidelines ask. The plugin name appears in the command so it is unlikely to clash with another plugin's command (see [Designing commands](Academy-L105-Designing-commands-names-help-text-and-conflicts)).
 
-**`GetCallerId`.** This is the heart of the lesson. It calls `arg.Player()` to learn who ran the command. If a player ran it, the method returns that player's SteamID text. If the answer is `null` (nothing), it returns the string `server_console`. Every command then checks `permission.UserHasPermission(callerId, perm)` with that id, so one check serves both kinds of caller. For `server_console`, Oxide's permission library answers `true`, which is how the operator at the server console can run everything.
+**`GetCallerId`.** This is the heart of the lesson. It calls `arg.Player()` to learn who ran the command. If a player ran it, the method returns that player's SteamID text and the permission check runs for that player. If the answer is `null` (nothing), the method returns `null` too, and each command refuses with "This command needs an identified caller." That is a **fail-closed** design: when the plugin cannot tell who is asking, it says no.
 
-**What can go wrong here.** The helper treats "no player" as "the operator", and `server_console` passes every permission check. That is correct only if `arg.Player()` is null exclusively for the server console and RCON. If any other situation produced `null` (a command run by another plugin, or a caller the game could not map to a player), the helper would grant it full trust. That is a **fail-open** design: when something unexpected happens, the door opens. A **fail-closed** design does the opposite and refuses when it is unsure. This example is deliberately fail-open at one point so you can see the risk, and it is acceptable only on a private test server after you have confirmed the null rule (practice exercise 5).
+**Why not trust "no player"?** Oxide's permission library answers `true` for the special id `server_console` on every permission. If the helper mapped "no player" to `server_console`, any situation that produced `null` (a command run by another plugin, or a caller the game could not map to a player) would be treated as the trusted operator. That is **fail-open**, and it is the mistake this lesson wants you to avoid.
 
-For a live server, harden it: if your build's `ConsoleSystem.Arg` exposes information about the calling connection, treat the caller as the server console only when there is no player **and** no connection, and deny in every other case. Which member exposes that, and what it holds for RCON, was not confirmed in the sources used for this course, so look it up in your IDE and test it. Also keep dangerous actions behind a permission that you grant deliberately rather than relying on the `server_console` pass, and remember that anyone who holds the RCON password is, in effect, `server_console`.
+**Opting in.** The field `allowServerConsole` is `false`. Set it to `true` only after you have tested on a private server, step by step (exercise 5), that `arg.Player()` is `null` only for the server console and RCON. Which `ConsoleSystem.Arg` member would tell you more about the calling connection was not confirmed in the sources used for this course, so this lesson does not use one. Even with the opt-in, keep dangerous actions behind a permission you grant on purpose, and remember that anyone who holds the RCON password is, in effect, `server_console`.
 
 **Replying.** `arg.ReplyWith(text)` sends the answer back to whoever typed the command, so a player in the F1 console sees it there and an operator sees it in the server console. Carbon documents this call; confirm it for your Oxide build.
 
@@ -232,7 +248,7 @@ For a live server, harden it: if your build's `ConsoleSystem.Arg` exposes inform
 
 If the plugin loads, you should expect:
 
-- From the server console, both commands run without any grant, because the caller id is `server_console`.
+- From the server console (and RCON), both commands answer "This command needs an identified caller." until you set `allowServerConsole` to `true`. With it set, they run without any grant, because the caller id is `server_console`.
 - From the F1 console as an ungranted player, both commands print "Permission denied." and do nothing else.
 - After a grant, `consolegate_status` prints "Connected players: N" to the person who typed it.
 - `consolegate_announce` with no words prints the usage line. With a message, every player sees `[Server] <message>` in chat.
@@ -307,11 +323,11 @@ This is unsafe for specific reasons:
 
 ## Practice exercises
 
-1. **Easy.** Add `consolegate_whoami`, which replies with the caller id (`server_console` or a SteamID) and nothing else. It needs no permission. Explain why that is acceptable.
+1. **Easy.** Add `consolegate_whoami`, which replies with the caller's own SteamID, or says the caller is not identified, and nothing else. It needs no permission. Explain why that is acceptable.
 2. **Easy.** Change the maximum announcement length to 80 and make the error message use the constant instead of a typed number.
 3. **Medium.** Add a `consolegate_players` command that lists up to 20 connected SteamIDs, one per reply line, behind a new permission. Stop after 20 and say how many were not shown.
 4. **Medium.** Write a short table (on paper) of each command and which of the four contexts (chat, F1 console, server console, RCON) you intend to allow it from, and why. Then check each command against it.
-5. **Hard.** Describe how you would test the "null means server console" assumption on a private test server, step by step, without touching a live server. State what result would make you change `GetCallerId`.
+5. **Hard.** Describe how you would test the "null means server console" assumption on a private test server, step by step, without touching a live server. State what result would make you keep `allowServerConsole` set to `false`.
 
 ## Exercise solutions
 
@@ -324,7 +340,8 @@ This is unsafe for specific reasons:
 [ConsoleCommand("consolegate_whoami")]
 private void CmdWhoAmI(ConsoleSystem.Arg arg)
 {
-    arg.ReplyWith(GetCallerId(arg));
+    string id = GetCallerId(arg);
+    arg.ReplyWith(id == null ? "Not identified." : id);
 }
 ```
 It only returns information the caller already has (their own id), so no permission is needed. It is also a handy test for the next exercises.
@@ -377,7 +394,7 @@ A sensible table: `consolegate_status` from F1 console, server console and RCON 
 <details>
 <summary>Solution 5</summary>
 
-On a private test server, run `consolegate_whoami` from the server console, then from the F1 console of a test account. If both print what you expect, the null rule holds for those contexts. Repeat from an RCON tool connected to the test server. If any context prints `server_console` when a player is attached, or a SteamID when none is, change `GetCallerId` to fail closed (deny when unsure) and rely on explicit context checks. Record the framework version you tested, because behaviour can change after game updates.
+On a private test server, run `consolegate_whoami` from the server console, then from the F1 console of a test account, then from an RCON tool connected to the test server. A player should see their own SteamID; the server console and RCON should print "Not identified." Only if every context behaves that way is it reasonable to consider setting `allowServerConsole` to `true`. If any context where a player is attached prints "Not identified.", or any context without a player prints a SteamID, keep the default and rely on explicit checks instead. Record the framework version you tested, because behaviour can change after game updates.
 
 </details>
 
@@ -472,4 +489,4 @@ Next: [Arguments and input validation](Academy-L050-Arguments-and-input-validati
 
 *WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.*
 
-*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.
+*Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.* Content version 0.1.0. Generated from the canonical Academy source; edit `academy/` in the repository, not this page.

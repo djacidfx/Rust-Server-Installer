@@ -250,7 +250,7 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 loadFailed = true;
-                PrintError("Could not read the data file: " + ex.Message + ". Saving is disabled until it is fixed.");
+                PrintError("Could not read the data file: " + ex.GetType().Name + ". Saving is disabled until it is fixed.");
             }
 
             if (data == null)

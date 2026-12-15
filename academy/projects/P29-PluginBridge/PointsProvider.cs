@@ -1,7 +1,8 @@
 // ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
 // Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
 // Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
-// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
 // ---- end notice ----
 // PointsProvider - Rust Plugin Academy project P29, file 1 of 2 (advanced).
 // A tiny points ledger that other plugins can use through a public API. Its partner file,
@@ -90,7 +91,7 @@ namespace Oxide.Plugins
             {
                 dataReadable = false;
                 data = null;
-                PrintError($"Data file unreadable. Changes are refused and the file is left untouched; fix or move it, then reload: {ex.Message}");
+                PrintError($"Data file unreadable. Changes are refused and the file is left untouched; fix or move it, then reload: {ex.GetType().Name}");
             }
             if (data == null || data.Balances == null) data = new StoredData();
         }

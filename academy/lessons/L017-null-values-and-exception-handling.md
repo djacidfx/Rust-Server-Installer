@@ -219,7 +219,7 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 // Log the real reason for the administrator, then carry on with an empty set.
-                PrintWarning($"Could not read the data file {DataName}: {ex.Message}");
+                PrintWarning($"Could not read the data file {DataName}: {ex.GetType().Name}");
             }
             finally
             {
@@ -244,7 +244,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning($"Could not save the data file {DataName}: {ex.Message}");
+                PrintWarning($"Could not save the data file {DataName}: {ex.GetType().Name}");
             }
         }
     }

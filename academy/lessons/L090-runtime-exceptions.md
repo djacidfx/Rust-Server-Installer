@@ -111,7 +111,7 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 loadFailed = true;
-                PrintError("Could not read data file " + DataName + ": " + ex.Message + ". Saving is disabled until it is fixed.");
+                PrintError("Could not read data file " + DataName + ": " + ex.GetType().Name + ". Saving is disabled until it is fixed.");
             }
 
             if (stored == null)
