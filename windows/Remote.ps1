@@ -5,7 +5,7 @@
 # server, uses RCON, or relaxes the host key or TLS checks.
 
 $RemoteTypes = @('ssh-linux','ssh-windows','pterodactyl')
-$RemoteReserved = @('list','add','remove','key')
+$RemoteReserved = @('list','add','remove','key','setup')
 $SshActions = @('status','start','stop','restart','logs','backup','snapshots','verify','check','update','doctor','network',
     'players','cleanup','wipe','restore','config','map','plugins','framework')
 $RemoteCapabilities = @{
@@ -247,6 +247,49 @@ function Invoke-PanelAction($Profile,[string]$Name,[string]$Action,[string[]]$Wo
             return (@($rows | ForEach-Object { '{0} | {1} MiB | {2}' -f ($_.name -replace '[^\x20-\x7e]',''),[long]($_.bytes/1MB),$(if ($_.completed_at) { 'done' } else { 'running' }) }) -join [Environment]::NewLine)
         }
     }
+}
+
+# The key is typed hidden and never echoed.
+function Read-PanelKey {
+    $secure = Read-Host 'Panel client key (hidden)' -AsSecureString
+    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer).Trim() }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+}
+
+# Questions in plain words, then the same checked profile as `add`.
+function Start-RemoteSetup {
+    Write-Host 'Which kind of server is it?'
+    Write-Host '  1  A rented Linux computer (VPS or dedicated server), reached over SSH'
+    Write-Host '  2  A rented Windows computer, reached over SSH'
+    Write-Host '  3  A game host with a Pterodactyl control panel'
+    $kind = @{'1'='ssh-linux'; '2'='ssh-windows'; '3'='pterodactyl'}["$(Read-Host 'Number')".Trim()]
+    Assert-Remote ([bool]$kind) 'Choose 1, 2 or 3. Nothing was saved.'
+    $name = "$(Read-Host 'A short name for it (lowercase letters, digits and hyphens)')".Trim()
+    $fields = @{}
+    if ($kind -ceq 'pterodactyl') {
+        $fields['url'] = "$(Read-Host 'Panel address, such as https://panel.example.com')".Trim()
+        $fields['server'] = "$(Read-Host 'Server ID (the 8 letters and digits in the panel address)')".Trim()
+        $fields['framework'] = "$(Read-Host 'Plugin framework, oxide or carbon [oxide]')".Trim()
+    } else {
+        $fields['host'] = "$(Read-Host 'Host name or address of the computer')".Trim()
+        $fields['user'] = "$(Read-Host 'Account to sign in as')".Trim()
+        $fields['port'] = "$(Read-Host 'SSH port [22]')".Trim()
+        if ($kind -ceq 'ssh-linux') { $fields['instance'] = "$(Read-Host 'Name of the server there [default]')".Trim() }
+        else { $fields['root'] = "$(Read-Host 'Folder of the server there, such as C:\Users\you\AppData\Local\RustServer')".Trim() }
+    }
+    foreach ($field in @($fields.Keys)) { if (-not $fields[$field]) { $fields.Remove($field) } }
+    Add-RemoteProfile $name $kind $fields
+    Write-Host "Saved $name."
+    if ($kind -ceq 'pterodactyl') {
+        Set-RemoteKey $name (Read-PanelKey)
+        Write-Host "Key stored for this Windows account only. Every change through the panel will ask you to type CHANGE $name."
+    } else {
+        $port = if ($fields['port']) { $fields['port'] } else { '22' }
+        Write-Host "Connect once by hand so that your computer learns the server's host key, and check that it is the right one: ssh -p $port $($fields['user'])@$($fields['host'])"
+    }
+    if ("$(Read-Host 'Look at its status now? [Y/n]')".Trim() -match '\A(|y|yes)\z') { return (Invoke-RemoteAction $name 'status' @()) }
+    return 0
 }
 
 function Invoke-RemoteAction([string]$Name,[string]$Action,[string[]]$Words) {
