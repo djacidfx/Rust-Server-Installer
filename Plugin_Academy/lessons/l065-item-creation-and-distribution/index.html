@@ -22,14 +22,15 @@
 <h3 id="part-a-install-the-plugin">Part A: install the plugin<a class="ac-anchor" href="#part-a-install-the-plugin" aria-label="Link to this section">#</a></h3>
 <ol><li>Create <code>ItemGrants.cs</code> (exact capitalisation) and paste in the code from the &quot;Complete example&quot; section.</li><li>Copy it into the plugin folder.</li></ol>
 <p>Windows (PowerShell), Oxide:</p>
-<p>``<code>powershell Copy-Item .\ItemGrants.cs &quot;C:\rustserver\oxide\plugins\ItemGrants.cs&quot; </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Copy-Item</span> .\ItemGrants.cs <span class="t-s">&quot;C:\rustserver\oxide\plugins\ItemGrants.cs&quot;</span></code></pre></figure>
 <p>Ubuntu (bash), Oxide:</p>
-<p>``<code>bash cp ./ItemGrants.cs ~/rustserver/oxide/plugins/ItemGrants.cs </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">cp ./ItemGrants.cs ~/rustserver/oxide/plugins/ItemGrants.cs</code></pre></figure>
 <p>On Carbon use <code>carbon/plugins</code>.</p>
 <ol start="3"><li>Watch the console for the load line or a compile error.</li><li>Open the generated configuration file <code>oxide/config/ItemGrants.json</code> (Carbon: <code>carbon/configs/ItemGrants.json</code>). It lists the allowed shortnames with a maximum amount each, and the starter pack.</li></ol>
 <h3 id="part-b-grant-permissions">Part B: grant permissions<a class="ac-anchor" href="#part-b-grant-permissions" aria-label="Link to this section">#</a></h3>
 <ol start="5"><li>Give yourself the administrator permission and, for testing, the starter permission:</li></ol>
-<p>``<code>text oxide.grant user 76561198000000000 itemgrants.admin oxide.grant user 76561198000000000 itemgrants.starter </code>``</p>
+<figure class="ac-code" data-lang="text"><figcaption>Text</figcaption><pre tabindex="0"><code class="language-text">oxide.grant user 76561198000000000 itemgrants.admin
+oxide.grant user 76561198000000000 itemgrants.starter</code></pre></figure>
 <p>On Carbon use <code>c.grant</code>. Replace the id with your SteamID64. In production, give <code>itemgrants.starter</code> to a group (<a href="../../lessons/l047-permission-groups-and-roles/index.html">L047</a>) and <code>itemgrants.admin</code> only to people you trust.</p>
 <h3 id="part-c-try-it">Part C: try it<a class="ac-anchor" href="#part-c-try-it" aria-label="Link to this section">#</a></h3>
 <ol start="6"><li>Join the server. Type <code>/grant wild wood 100</code>. Replace <code>wild</code> with part of your own name. You should receive 100 wood.</li><li>Type <code>/grant wild wood 999999</code>. The command should refuse because the amount is above the allowed maximum.</li><li>Type <code>/grant wild nonexistentitem 1</code>. The command should refuse because the item is not on the allow-list.</li><li>Type <code>/starterpack</code> and then <code>/starterpack</code> again. The second use should be refused.</li><li>To let a player claim again (for example after a wipe, see <a href="../../lessons/l104-wipes-and-data-lifetime/index.html">L104</a>), delete the file <code>oxide/data/ItemGrants.json</code> while the server is stopped, or empty its list, and reload the plugin.</li></ol>

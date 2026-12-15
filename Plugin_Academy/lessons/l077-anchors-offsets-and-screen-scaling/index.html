@@ -27,9 +27,9 @@
 <h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
 <ol><li>Create <code>LayoutDemo.cs</code> (the file name equals the class name).</li><li>Paste in the complete example and save.</li><li>Copy it into the plugin folder.</li></ol>
 <p>Windows (PowerShell):</p>
-<p>``<code>powershell Copy-Item .\LayoutDemo.cs C:\rustserver\oxide\plugins\ </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Copy-Item</span> .\LayoutDemo.cs C:\rustserver\oxide\plugins\</code></pre></figure>
 <p>Ubuntu (bash):</p>
-<p>``<code>bash cp ./LayoutDemo.cs ~/rustserver/oxide/plugins/ </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">cp ./LayoutDemo.cs ~/rustserver/oxide/plugins/</code></pre></figure>
 <p>Carbon: use <code>carbon/plugins</code>.</p>
 <ol start="4"><li>Grant yourself the permission. Oxide: <code>oxide.grant user YourName layoutdemo.use</code>. Carbon: <code>c.grant user YourName layoutdemo.use</code>.</li><li>In game type <code>/layoutdemo</code> for six cards, <code>/layoutdemo 9</code> for nine, and <code>/layoutdemo 4 unscaled</code> to use the non-scaled layer.</li><li>Change the game&#x27;s window size or interface scale (in the Rust options) and run the command again. Watch which parts stay the same size and which stretch.</li><li>Try <code>/layoutdemo 500</code>. The plugin should draw twelve cards, not five hundred.</li></ol>
 <h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>

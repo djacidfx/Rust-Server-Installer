@@ -24,9 +24,9 @@
 <h3 id="a-when-a-feature-stops-working-and-you-suspect-a-conflict">A. When a feature stops working and you suspect a conflict<a class="ac-anchor" href="#a-when-a-feature-stops-working-and-you-suspect-a-conflict" aria-label="Link to this section">#</a></h3>
 <ol><li><strong>Check the console and log for the warning text.</strong> Search for the words <code>resulted in a conflict</code>. The line names the hook and the plugins involved. Write down the hook name and every plugin listed.</li></ol>
 <p>Windows (PowerShell), from the server folder:</p>
-<p>``<code>powershell Select-String -Path .\oxide\logs\* -Pattern &quot;resulted in a conflict&quot; </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell">Select-String -Path .\oxide\logs\* -Pattern <span class="t-s">&quot;resulted in a conflict&quot;</span></code></pre></figure>
 <p>Ubuntu (bash), from the server folder:</p>
-<p>``<code>bash grep -rn &quot;resulted in a conflict&quot; oxide/logs/ </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">grep -rn <span class="t-s">&quot;resulted in a conflict&quot;</span> oxide/logs/</code></pre></figure>
 <p>On Carbon search <code>carbon/logs</code> instead; remember that Carbon may not print this message.</p>
 <ol start="2"><li><strong>Look up the hook.</strong> In the hook documentation find the hook&#x27;s row and read what a non-null return does. If the hook cancels on any non-null value, then a plugin returning <code>true</code> can block the action just as much as one returning <code>false</code>.</li></ol>
 <ol start="3"><li><strong>Read the plugins&#x27; code or descriptions</strong> to see which of them implement that hook and what they return. If you wrote one of them, check every <code>return</code> in the method. A stray <code>return true;</code> where you meant <code>return null;</code> is a very common cause.</li></ol>
@@ -35,9 +35,13 @@
 <p>Retest the failing action. If the problem vanishes, that plugin is part of the cause. Load it again with <code>oxide.load PluginName</code> (on Carbon, move the file back) and try another.</p>
 <ol start="5"><li><strong>If many plugins are involved, halve the list.</strong> Move half of the plugin files out of the plugins folder, restart or let the watcher unload them, test, and then either restore them or move the other half. After four or five rounds you narrow dozens of plugins to one or two.</li></ol>
 <p>Windows (PowerShell):</p>
-<p>``<code>powershell New-Item -ItemType Directory -Force .\plugins-disabled | Out-Null Move-Item .\oxide\plugins\PluginA.cs .\plugins-disabled\ Move-Item .\oxide\plugins\PluginB.cs .\plugins-disabled\ </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">New-Item</span> -ItemType Directory -Force .\plugins-disabled | Out-Null
+Move-Item .\oxide\plugins\PluginA.cs .\plugins-disabled\
+Move-Item .\oxide\plugins\PluginB.cs .\plugins-disabled\</code></pre></figure>
 <p>Ubuntu (bash):</p>
-<p>``<code>bash mkdir -p plugins-disabled mv oxide/plugins/PluginA.cs plugins-disabled/ mv oxide/plugins/PluginB.cs plugins-disabled/ </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">mkdir</span> -p plugins-disabled
+mv oxide/plugins/PluginA.cs plugins-disabled/
+mv oxide/plugins/PluginB.cs plugins-disabled/</code></pre></figure>
 <p>Use <code>carbon/plugins</code> on Carbon. Move files back the same way to restore them.</p>
 <ol start="6"><li><strong>Reload one plugin at a time after any change.</strong> Use <code>oxide.reload PluginName</code> (or <code>c.reload PluginName</code>) on just the plugin you edited. Reloading everything at once hides which change helped.</li></ol>
 <ol start="7"><li><strong>Decide on the fix.</strong> For your own plugin, change what it returns so that it does not vote when it has no opinion. For someone else&#x27;s plugin, report the conflict to its author with a bug report (<a href="../../lessons/l106-manual-test-plans-and-bug-reports/index.html">Manual test plans and bug reports</a>), or choose which plugin you want to keep. You cannot choose a winner by file name: the winner is the last plugin that returned non-null, and no source promises a stable order.</li></ol>

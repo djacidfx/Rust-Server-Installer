@@ -26,14 +26,14 @@
 <h3 id="part-a-install-the-plugin">Part A: install the plugin<a class="ac-anchor" href="#part-a-install-the-plugin" aria-label="Link to this section">#</a></h3>
 <ol><li>Create <code>ResourceMultipliers.cs</code> (exact capitalisation) and paste in the code from &quot;Complete example&quot;.</li><li>Copy it into your plugin folder.</li></ol>
 <p>Windows (PowerShell), Oxide:</p>
-<p>``<code>powershell Copy-Item .\ResourceMultipliers.cs &quot;C:\rustserver\oxide\plugins\ResourceMultipliers.cs&quot; </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Copy-Item</span> .\ResourceMultipliers.cs <span class="t-s">&quot;C:\rustserver\oxide\plugins\ResourceMultipliers.cs&quot;</span></code></pre></figure>
 <p>Ubuntu (bash), Oxide:</p>
-<p>``<code>bash cp ./ResourceMultipliers.cs ~/rustserver/oxide/plugins/ResourceMultipliers.cs </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">cp ./ResourceMultipliers.cs ~/rustserver/oxide/plugins/ResourceMultipliers.cs</code></pre></figure>
 <p>On Carbon use <code>carbon/plugins</code>.</p>
 <ol start="3"><li>After the first load open the generated file <code>oxide/config/ResourceMultipliers.json</code> (Carbon: <code>carbon/configs/ResourceMultipliers.json</code>). You should see <code>GatherMultiplier</code>, <code>BonusMultiplier</code>, <code>VipMultiplier</code> and <code>MaxAmountPerHit</code>.</li></ol>
 <h3 id="part-b-try-it">Part B: try it<a class="ac-anchor" href="#part-b-try-it" aria-label="Link to this section">#</a></h3>
 <ol start="4"><li>Join the server on a development account and hit a tree. Note how much wood you receive.</li><li>Change <code>GatherMultiplier</code> to <code>2.0</code> in the configuration file and reload with <code>oxide.reload ResourceMultipliers</code> (Carbon: <code>c.reload ResourceMultipliers</code>). Hit a tree again; you should receive roughly twice as much for a comparable hit.</li><li>Set <code>GatherMultiplier</code> to <code>5000</code> and reload. Look at the console: the plugin should print a warning that the value was reduced to the hard limit.</li><li>Grant the VIP permission to yourself and hit a tree again:</li></ol>
-<p>``<code>text oxide.grant user 76561198000000000 resourcemultipliers.vip </code>``</p>
+<figure class="ac-code" data-lang="text"><figcaption>Text</figcaption><pre tabindex="0"><code class="language-text">oxide.grant user 76561198000000000 resourcemultipliers.vip</code></pre></figure>
 <p>On Carbon use <code>c.grant</code>. Replace the id with your SteamID64.</p>
 <h3 id="part-c-inspect-the-members">Part C: inspect the members<a class="ac-anchor" href="#part-c-inspect-the-members" aria-label="Link to this section">#</a></h3>
 <ol start="8"><li>In your editor, with your server&#x27;s assemblies referenced, type <code>item.</code> inside the hook method and read the member list. Find the member that holds the number of items and the member that links to the item&#x27;s definition. Write both names down as &quot;unverified until tested&quot;. Do not copy the assemblies or decompiled text anywhere public.</li></ol>

@@ -18,32 +18,37 @@
 <h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
 <p>All commands are typed in a terminal in your workspace folder. They are identical in PowerShell and in bash, except where noted.</p>
 <ol><li><strong>Check Git works</strong> and your name is set (lessons <a href="../../lessons/l020-windows-development-setup/index.html">Windows development setup</a> or <a href="../../lessons/l021-ubuntu-development-setup/index.html">Ubuntu development setup</a>):</li></ol>
-<p>``<code>powershell git --version git config --global user.name </code>``</p>
-<p>``<code>bash git --version git config --global user.name </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">git</span> --version
+<span class="t-k">git</span> config --global user.name</code></pre></figure>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">git</span> --version
+<span class="t-k">git</span> config --global user.name</code></pre></figure>
 <ol start="2"><li><strong>Create the project folder and enter it.</strong></li></ol>
-<p>``<code>powershell New-Item -ItemType Directory -Force -Path C:\Dev\RustPlugins\PluginWorkspace | Out-Null Set-Location C:\Dev\RustPlugins\PluginWorkspace </code>``</p>
-<p>``<code>bash mkdir -p ~/dev/rustplugins/PluginWorkspace cd ~/dev/rustplugins/PluginWorkspace </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">New-Item</span> -ItemType Directory -Force -Path C:\Dev\RustPlugins\PluginWorkspace | Out-Null
+<span class="t-k">Set-Location</span> C:\Dev\RustPlugins\PluginWorkspace</code></pre></figure>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">mkdir</span> -p ~/dev/rustplugins/PluginWorkspace
+<span class="t-k">cd</span> ~/dev/rustplugins/PluginWorkspace</code></pre></figure>
 <ol start="3"><li><strong>Write the <code>.gitignore</code> before the first commit.</strong> Create a file named exactly <code>.gitignore</code> with the content from the Complete example. Doing this first matters, because a file that Git already tracks is not ignored later.</li></ol>
 <ol start="4"><li><strong>Start the repository.</strong></li></ol>
-<p>``<code>bash git init -b main </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">git</span> init -b main</code></pre></figure>
 <p><code>git init</code> creates the hidden <code>.git</code> folder. The <code>-b main</code> option names the first branch <code>main</code>, which is the usual name (you may choose another). If your copy of Git is old and rejects <code>-b</code>, run <code>git init</code> alone and rename the branch after your first commit with <code>git branch -M main</code>.</p>
 <ol start="5"><li><strong>Add your files and look at the plan.</strong> Put a plugin file (for example <code>plugins/EditorCheck.cs</code> from lesson <a href="../../lessons/l022-code-editor-configuration/index.html">Code editor configuration</a>) and a <code>README.md</code> in the folder. Then:</li></ol>
-<p>``<code>bash git status </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">git</span> status</code></pre></figure>
 <p><code>git status</code> lists files Git sees but is not tracking yet. Read the list. Every file you do not want in public history must be absent from it.</p>
 <ol start="6"><li><strong>Stage the files you mean to save.</strong> <strong>Staging</strong> means choosing which changes go into the next commit.</li></ol>
-<p>``<code>bash git add .gitignore README.md plugins/EditorCheck.cs </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">git</span> add .gitignore README.md plugins/EditorCheck.cs</code></pre></figure>
 <p>Naming files is safer than <code>git add .</code>, which stages everything that is not ignored.</p>
 <ol start="7"><li><strong>Review what is staged.</strong></li></ol>
-<p>``<code>bash git status git diff --staged </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">git</span> status
+<span class="t-k">git</span> diff --staged</code></pre></figure>
 <p><code>git diff --staged</code> prints every line you are about to commit. Search it for passwords, URLs with tokens, and Steam IDs that are not yours.</p>
 <ol start="8"><li><strong>Commit.</strong></li></ol>
-<p>``<code>bash git commit -m &quot;Add EditorCheck plugin and project notes&quot; </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">git</span> commit -m <span class="t-s">&quot;Add EditorCheck plugin and project notes&quot;</span></code></pre></figure>
 <p>A good message says what changed in one line, in the present tense.</p>
 <ol start="9"><li><strong>Change something and commit again.</strong> Edit the plugin&#x27;s <code>[Info]</code> version and add a line to the changelog (below), then repeat <code>git status</code>, <code>git add</code>, <code>git diff --staged</code>, <code>git commit</code>. Small commits are easier to read and to undo.</li></ol>
 <ol start="10"><li><strong>See the history.</strong></li></ol>
-<p>``<code>bash git log --oneline </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">git</span> log --oneline</code></pre></figure>
 <ol start="11"><li><strong>Use a branch for a risky change.</strong></li></ol>
-<p>``<code>bash git switch -c try-new-command </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">git</span> switch -c try-new-command</code></pre></figure>
 <p>Work and commit on the branch. To return to the main line, use <code>git switch main</code>. To bring the work in, use <code>git merge try-new-command</code>. Delete finished branches with <code>git branch -d try-new-command</code>.</p>
 <ol start="12"><li><strong>Optionally push to a private remote.</strong> Create an empty <strong>private</strong> repository on a hosting site, then add it with <code>git remote add origin &lt;address&gt;</code> and <code>git push -u origin main</code>. Do this only after step 7 has become a habit.</li></ol>
 <h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>

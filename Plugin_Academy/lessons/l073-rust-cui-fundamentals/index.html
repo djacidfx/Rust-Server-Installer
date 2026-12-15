@@ -22,9 +22,9 @@
 <p>This lesson&#x27;s plugin does not need a player to be on the server: it writes to the server console. You still need a developer server from <a href="../../lessons/l019-creating-a-development-server-using-rust-server-installer/index.html">L019</a> and the plugin folder from <a href="../../lessons/l025-plugin-directories-and-deployment/index.html">L025</a>.</p>
 <ol><li>Create a new file named exactly <code>CuiInspector.cs</code>. The file name must equal the class name, including capital letters.</li><li>Copy the complete example below into it and save.</li><li>Copy the file into the plugin folder of your development server.</li></ol>
 <p>On Windows (PowerShell), with your own server folder in place of <code>C:\rustserver</code>:</p>
-<p>``<code>powershell Copy-Item .\CuiInspector.cs C:\rustserver\oxide\plugins\ </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Copy-Item</span> .\CuiInspector.cs C:\rustserver\oxide\plugins\</code></pre></figure>
 <p>On Ubuntu (bash):</p>
-<p>``<code>bash cp ./CuiInspector.cs ~/rustserver/oxide/plugins/ </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">cp ./CuiInspector.cs ~/rustserver/oxide/plugins/</code></pre></figure>
 <p>On Carbon replace <code>oxide/plugins</code> with <code>carbon/plugins</code>.</p>
 <ol start="4"><li>Watch the server console. The plugin should compile and load without errors. If it does not, read <a href="../../lessons/l089-compiler-errors/index.html">L089</a>.</li><li>Grant yourself the permission. Oxide: <code>oxide.grant user YourName cuiinspector.use</code>. Carbon: <code>c.grant user YourName cuiinspector.use</code>.</li><li>In game, type <code>/cuidump</code> in chat. Then look at the <strong>server console</strong> (not the in-game F1 console).</li></ol>
 <h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>

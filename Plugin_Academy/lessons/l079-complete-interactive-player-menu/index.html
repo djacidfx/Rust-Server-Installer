@@ -23,9 +23,9 @@
 <h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
 <ol><li>Create <code>PlayerMenu.cs</code> (file name equals class name).</li><li>Paste in the complete example and save.</li><li>Copy it into the plugin folder.</li></ol>
 <p>Windows (PowerShell):</p>
-<p>``<code>powershell Copy-Item .\PlayerMenu.cs C:\rustserver\oxide\plugins\ </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Copy-Item</span> .\PlayerMenu.cs C:\rustserver\oxide\plugins\</code></pre></figure>
 <p>Ubuntu (bash):</p>
-<p>``<code>bash cp ./PlayerMenu.cs ~/rustserver/oxide/plugins/ </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">cp ./PlayerMenu.cs ~/rustserver/oxide/plugins/</code></pre></figure>
 <p>Carbon: use <code>carbon/plugins</code>.</p>
 <ol start="4"><li>Grant the use permission to yourself. Oxide: <code>oxide.grant user YourName playermenu.use</code>. Carbon: <code>c.grant user YourName playermenu.use</code>.</li><li>In game type <code>/pmenu</code>. Click through the three tabs. The Admin tab should not be visible.</li><li>Grant the admin permission (<code>playermenu.admin</code>), type <code>/pmenu</code> again and look for the fourth tab.</li><li>Revoke the admin permission, but leave the menu open. Type <code>playermenu_tab admin</code> in the F1 console. You should be refused.</li><li>Type <code>playermenu_tab hack</code>, <code>playermenu_tab</code> and <code>playermenu_tab rules extra</code> in the console. Nothing should change.</li><li>Click quickly several times. Extra clicks within a fraction of a second should be ignored.</li><li>Press Close, then open again and reload the plugin. The menu should vanish with the reload.</li></ol>
 <h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>

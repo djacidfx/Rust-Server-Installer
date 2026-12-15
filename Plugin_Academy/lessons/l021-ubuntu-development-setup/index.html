@@ -19,25 +19,31 @@
 <h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
 <p>Open a terminal. Type each command exactly, then press <kbd>Enter</kbd>.</p>
 <ol><li><strong>Refresh the package list and look at your Ubuntu version.</strong></li></ol>
-<p>``<code>bash sudo apt-get update lsb_release -a </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">sudo</span> <span class="t-k">apt-get</span> update
+lsb_release -a</code></pre></figure>
 <p><code>sudo</code> runs a command with administrator rights, and may ask for your password. Nothing shows while you type a password; that is normal. The second command prints the Ubuntu release. This lesson assumes 24.04.</p>
 <ol start="2"><li><strong>Install the .NET SDK from the built-in feed.</strong> The package name pattern is <code>{product}-{type}-{version}</code>, so the SDK is <code>dotnet-sdk-10.0</code>.</li></ol>
-<p>``<code>bash sudo apt-get install -y dotnet-sdk-10.0 </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">sudo</span> <span class="t-k">apt-get</span> install -y dotnet-sdk-10.0</code></pre></figure>
 <p>If your release lacks 10.0 in its built-in feed, Microsoft&#x27;s page explains the backports PPA (<code>sudo add-apt-repository ppa:dotnet/backports</code>). Do not add a PPA you have not read about.</p>
 <ol start="3"><li><strong>Confirm it.</strong></li></ol>
-<p>``<code>bash dotnet --list-sdks dotnet --list-runtimes </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">dotnet</span> --list-sdks
+<span class="t-k">dotnet</span> --list-runtimes</code></pre></figure>
 <p>You should see a version starting <code>10.</code> in the first list.</p>
 <ol start="4"><li><strong>Install Git.</strong></li></ol>
-<p>``<code>bash sudo apt-get install -y git git --version git config --global user.name &quot;Your Name&quot; git config --global user.email &quot;you@example.com&quot; </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">sudo</span> <span class="t-k">apt-get</span> install -y <span class="t-k">git</span>
+<span class="t-k">git</span> --version
+<span class="t-k">git</span> config --global user.name <span class="t-s">&quot;Your Name&quot;</span>
+<span class="t-k">git</span> config --global user.email <span class="t-s">&quot;you@example.com&quot;</span></code></pre></figure>
 <p>The name and email appear in every commit. Use values you are happy to publish.</p>
 <ol start="5"><li><strong>Install a code editor.</strong> Visual Studio Code with the C# Dev Kit is the Academy&#x27;s default, and JetBrains Rider is an alternative. Follow the editor&#x27;s official instructions for Ubuntu (links in Further reading). The C# Dev Kit&#x27;s id is <code>ms-dotnettools.csdevkit</code>; its Marketplace page lists a .NET 10 SDK as a requirement.</li></ol>
 <ol start="6"><li><strong>Create a workspace inside your own home folder.</strong></li></ol>
-<p>``<code>bash mkdir -p ~/dev/rustplugins cd ~/dev/rustplugins </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">mkdir</span> -p ~/dev/rustplugins
+<span class="t-k">cd</span> ~/dev/rustplugins</code></pre></figure>
 <p><code>~</code> means your home folder. Keep your code here, not in <code>/opt/rustserver</code>. The installer&#x27;s server folders belong to the <code>rustserver</code> account, and mixing your files into them causes permission trouble and risks damaging the server.</p>
 <ol start="7"><li><strong>Find the server&#x27;s plugin folder.</strong> On the installer&#x27;s first server the Oxide path is <code>/opt/rustserver/game/oxide/plugins</code> and the Carbon path is <code>/opt/rustserver/game/carbon/plugins</code>. For an additional server it is under <code>/opt/rustserver-instances/NAME</code>. List the folder, which may need <code>sudo</code> because it is owned by <code>rustserver</code>:</li></ol>
-<p>``<code>bash sudo ls -l /opt/rustserver/game/oxide/plugins </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">sudo</span> <span class="t-k">ls</span> -l /opt/rustserver/game/oxide/plugins</code></pre></figure>
 <ol start="8"><li><strong>Copy a file there with the right owner.</strong> The installer&#x27;s guide gives this pattern for plugin files:</li></ol>
-<p>``<code>bash sudo install -o rustserver -g rustserver -m 600 Name.cs /opt/rustserver/game/oxide/plugins/ </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">sudo</span> install -o rustserver -g rustserver -m 600 Name.cs /opt/rustserver/game/oxide/plugins/</code></pre></figure>
 <p><code>install</code> copies the file and sets its owner (<code>-o</code>), group (<code>-g</code>) and <strong>mode</strong> (<code>-m</code>). Mode <code>600</code> means only the owner can read and write it. Replace <code>Name.cs</code> with your real file, and <code>oxide</code> with <code>carbon</code> for Carbon.</p>
 <ol start="9"><li><strong>Remote editing.</strong> If the server is a separate headless machine, edit on your own computer and copy files with <code>scp</code> or a similar secure copy tool. Copy into your home folder on the server, then use the <code>sudo install</code> command above. Do not open the plugin folder to everyone to avoid this step.</li></ol>
 <ol start="10"><li><strong>Run the check script</strong> from the next section.</li></ol>

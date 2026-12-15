@@ -23,14 +23,14 @@
 <h3 id="part-a-save-and-load-the-plugin">Part A: save and load the plugin<a class="ac-anchor" href="#part-a-save-and-load-the-plugin" aria-label="Link to this section">#</a></h3>
 <ol><li>Create a file named exactly <code>PlayerInspector.cs</code>. The file name must equal the class name, including capital letters.</li><li>Copy the code from the &quot;Complete example&quot; section into it and save.</li><li>Copy the file into your server&#x27;s plugin folder.</li></ol>
 <p>On Windows (PowerShell), from the folder that holds the file, for an Oxide server:</p>
-<p>``<code>powershell Copy-Item .\PlayerInspector.cs &quot;C:\rustserver\oxide\plugins\PlayerInspector.cs&quot; </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Copy-Item</span> .\PlayerInspector.cs <span class="t-s">&quot;C:\rustserver\oxide\plugins\PlayerInspector.cs&quot;</span></code></pre></figure>
 <p>On Ubuntu (bash), for an Oxide server:</p>
-<p>``<code>bash cp ./PlayerInspector.cs ~/rustserver/oxide/plugins/PlayerInspector.cs </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">cp ./PlayerInspector.cs ~/rustserver/oxide/plugins/PlayerInspector.cs</code></pre></figure>
 <p>Replace the server path with your own. On a Carbon server use <code>carbon/plugins</code> instead of <code>oxide/plugins</code>.</p>
 <ol start="4"><li>Watch the server console. Oxide compiles the file when it appears and prints a line that names the plugin and its version. A compile error is printed with a line number instead.</li></ol>
 <h3 id="part-b-grant-yourself-the-lookup-permission">Part B: grant yourself the lookup permission<a class="ac-anchor" href="#part-b-grant-yourself-the-lookup-permission" aria-label="Link to this section">#</a></h3>
 <ol start="5"><li>The moderator command <code>/inspect</code> is guarded by the permission <code>playerinspector.lookup</code>. A <strong>permission</strong> is a named switch that an administrator grants to a player or a group. Grant it to yourself by typing in the server console (or in the F1 console as an admin). Replace <code>76561198000000000</code> with your own SteamID64:</li></ol>
-<p>``<code>text oxide.grant user 76561198000000000 playerinspector.lookup </code>``</p>
+<figure class="ac-code" data-lang="text"><figcaption>Text</figcaption><pre tabindex="0"><code class="language-text">oxide.grant user 76561198000000000 playerinspector.lookup</code></pre></figure>
 <p>On Carbon use <code>c.grant user 76561198000000000 playerinspector.lookup</code>.</p>
 <h3 id="part-c-try-it">Part C: try it<a class="ac-anchor" href="#part-c-try-it" aria-label="Link to this section">#</a></h3>
 <ol start="6"><li>Join the server and type <code>/whoami</code> in chat. You should see your name, your id, your health and how long the plugin has seen you online.</li><li>Type <code>/inspect</code> followed by part of your own name, for example <code>/inspect wild</code>. Then try an id: <code>/inspect 76561198000000000</code>.</li><li>Reload after any change to the file with <code>oxide.reload PlayerInspector</code> (Carbon: <code>c.reload PlayerInspector</code>). A save of the file also triggers a reload automatically.</li></ol>

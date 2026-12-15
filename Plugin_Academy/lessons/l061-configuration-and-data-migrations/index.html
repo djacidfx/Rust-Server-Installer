@@ -24,12 +24,19 @@
 <ol><li><strong>Plan the versions.</strong> Write a table of every version of your file layout:</li></ol>
 <div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Version</th><th scope="col">Layout</th><th scope="col">Reason for change</th></tr></thead><tbody><tr><td>1</td><td><code>Visits</code>: table of id to count</td><td>First release</td></tr><tr><td>2</td><td><code>Players</code>: table of id to record with <code>Visits</code> and <code>LastSeenUtc</code></td><td>Wanted the last visit time</td></tr><tr><td>3</td><td>Record also has <code>FirstSeenUtc</code></td><td>Wanted the first visit time</td></tr></tbody></table></div>
 <ol start="2"><li><strong>Keep a class for every old layout.</strong> For each old version keep a small class that describes it exactly, named <code>StoredDataV1</code>, <code>StoredDataV2</code>. The current layout is the normal class <code>StoredData</code>. Old classes never change.</li><li><strong>Write one upgrade function per step</strong>, each taking the old class and returning the next one: <code>UpgradeV1ToV2</code>, <code>UpgradeV2ToV3</code>.</li><li><strong>Write the loader</strong>: check the file exists, read the version with a probe class, refuse a version newer than the code knows, read the matching old class, write a backup, run the chain of upgrades, mark the data as changed.</li><li><strong>Make failure safe.</strong> If anything throws, set a flag that blocks saving, so the original file stays as it was.</li><li><strong>Test with real old files.</strong> Create a version 1 file by hand. Save this as <code>VisitLedger.json</code> in <code>oxide/data</code> (Carbon: <code>carbon/data</code>) before the plugin first loads:</li></ol>
-<p>``<code>json { &quot;Visits&quot;: { &quot;76561198000000001&quot;: 7, &quot;76561198000000002&quot;: 2 } } </code>``</p>
+<figure class="ac-code" data-lang="json"><figcaption>JSON</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Visits&quot;</span>: {
+    <span class="t-p">&quot;76561198000000001&quot;</span>: <span class="t-n">7</span>,
+    <span class="t-p">&quot;76561198000000002&quot;</span>: <span class="t-n">2</span>
+  }
+}</code></pre></figure>
 <p>There is no <code>SchemaVersion</code>, so the probe reads 0, which the plugin treats as version 1.</p>
 <ol start="7"><li>Create <code>VisitLedger.cs</code> in <code>oxide/plugins</code> (Carbon: <code>carbon/plugins</code>) with the complete example below.</li><li>Watch the console. You should see a line saying that the data was migrated and a backup written. On Windows (PowerShell) from the server folder:</li></ol>
-<p>``<code>powershell Get-ChildItem .\oxide\data\VisitLedger* Get-Content .\oxide\data\VisitLedger.json </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Get-ChildItem</span> .\oxide\data\VisitLedger*
+Get-Content .\oxide\data\VisitLedger.json</code></pre></figure>
 <p>On Ubuntu (bash):</p>
-<p>``<code>bash ls oxide/data/VisitLedger* cat oxide/data/VisitLedger.json </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">ls</span> oxide/data/VisitLedger*
+<span class="t-k">cat</span> oxide/data/VisitLedger.json</code></pre></figure>
 <ol start="9"><li>Repeat step 6 with a version 2 file and with a file whose <code>SchemaVersion</code> is 99 to rehearse the other paths.</li></ol>
 <h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>
 <p>Save this as <code>VisitLedger.cs</code>.</p>

@@ -26,16 +26,24 @@
 <p>Every code example here is <strong>source-reviewed only: not compiled, not executed, not runtime-qualified</strong>.</p>
 <h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
 <ol><li>Create <code>LocalizedWelcome.cs</code> in <code>oxide/plugins</code> (Carbon: <code>carbon/plugins</code>) and paste the complete example below. The file name must equal the class name.</li><li>Save the file. The framework compiles it. Watch the console for the load message or for errors.</li><li>Look at the generated English file. On Windows (PowerShell) from the server folder:</li></ol>
-<p>``<code>powershell Get-Content .\oxide\lang\en\LocalizedWelcome.json </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell">Get-Content .\oxide\lang\en\LocalizedWelcome.json</code></pre></figure>
 <p>On Ubuntu (bash):</p>
-<p>``<code>bash cat oxide/lang/en/LocalizedWelcome.json </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">cat</span> oxide/lang/en/LocalizedWelcome.json</code></pre></figure>
 <p>For Carbon replace <code>oxide</code> with <code>carbon</code>. You should see your keys and their English values.</p>
 <ol start="4"><li>Add a French translation. Create the folder <code>oxide/lang/fr</code> and a file <code>LocalizedWelcome.json</code> inside it. On Windows (PowerShell):</li></ol>
-<p>``<code>powershell New-Item -ItemType Directory -Force .\oxide\lang\fr Copy-Item .\oxide\lang\en\LocalizedWelcome.json .\oxide\lang\fr\LocalizedWelcome.json </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">New-Item</span> -ItemType Directory -Force .\oxide\lang\fr
+<span class="t-k">Copy-Item</span> .\oxide\lang\en\LocalizedWelcome.json .\oxide\lang\fr\LocalizedWelcome.json</code></pre></figure>
 <p>On Ubuntu (bash):</p>
-<p>``<code>bash mkdir -p oxide/lang/fr cp oxide/lang/en/LocalizedWelcome.json oxide/lang/fr/LocalizedWelcome.json </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">mkdir</span> -p oxide/lang/fr
+cp oxide/lang/en/LocalizedWelcome.json oxide/lang/fr/LocalizedWelcome.json</code></pre></figure>
 <ol start="5"><li>Open the copy in a text editor and translate only the <strong>values</strong>, never the keys, and keep every placeholder:</li></ol>
-<p>``<code>json { &quot;Welcome&quot;: &quot;Bienvenue sur le serveur, {0} !&quot;, &quot;Hello&quot;: &quot;Bonjour {0}. Il y a {1} joueur(s) en ligne.&quot;, &quot;LanguageSet&quot;: &quot;Votre langue est maintenant : {0}.&quot;, &quot;LanguageUnknown&quot;: &quot;Langue inconnue. Langues disponibles : {0}.&quot;, &quot;LanguageUsage&quot;: &quot;Utilisation : /welcome_lang [code]&quot; } </code>``</p>
+<figure class="ac-code" data-lang="json"><figcaption>JSON</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Welcome&quot;</span>: <span class="t-s">&quot;Bienvenue sur le serveur, {0} !&quot;</span>,
+  <span class="t-p">&quot;Hello&quot;</span>: <span class="t-s">&quot;Bonjour {0}. Il y a {1} joueur(s) en ligne.&quot;</span>,
+  <span class="t-p">&quot;LanguageSet&quot;</span>: <span class="t-s">&quot;Votre langue est maintenant : {0}.&quot;</span>,
+  <span class="t-p">&quot;LanguageUnknown&quot;</span>: <span class="t-s">&quot;Langue inconnue. Langues disponibles : {0}.&quot;</span>,
+  <span class="t-p">&quot;LanguageUsage&quot;</span>: <span class="t-s">&quot;Utilisation : /welcome_lang [code]&quot;</span>
+}</code></pre></figure>
 <ol start="6"><li>Reload the plugin so that it notices the new language. In the server console on Oxide type <code>oxide.reload LocalizedWelcome</code>. On Carbon type <code>c.reload LocalizedWelcome</code>.</li><li>In the game chat type <code>/welcome_lang fr</code>, then <code>/hello</code>. You should receive the French text. Type <code>/welcome_lang en</code> to switch back.</li><li>To change an English default after the file exists, <strong>edit the file</strong>, not the code: registering messages adds only keys that are missing from the file, it does not overwrite existing values. To regenerate the English defaults from your code, delete <code>oxide/lang/en/LocalizedWelcome.json</code> and reload the plugin.</li></ol>
 <h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>
 <p>Save this as <code>LocalizedWelcome.cs</code>.</p>

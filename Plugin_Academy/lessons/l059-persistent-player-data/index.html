@@ -24,12 +24,12 @@
 <h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
 <p>You will create the plugin, understand its file, and then inspect the data it writes.</p>
 <ol><li>Open your server folder. On a server with Oxide, go to <code>oxide/plugins</code>. On Carbon, go to <code>carbon/plugins</code>.</li><li>Create a new text file named exactly <code>PlayerVisits.cs</code>. The file name must equal the class name inside it, including capital letters.</li><li>Copy the complete example from the next section into the file and save it. Both frameworks watch the plugin folder and compile a new or changed file by themselves.</li><li>Watch the server console for a line that says the plugin loaded. If it printed a compile error instead, read the message: it names the line. See <a href="../../lessons/l103-reading-logs-and-the-console-while-developing/index.html">Reading logs and the console while developing</a>.</li><li>Join the server as a player (or have a test player join). The plugin records the visit in memory.</li><li>Make the plugin write the data. The quickest way is to reload it, because <code>Unload</code> saves. On Oxide type this in the server console:</li></ol>
-<p>``<code>text oxide.reload PlayerVisits </code>``</p>
+<figure class="ac-code" data-lang="text"><figcaption>Text</figcaption><pre tabindex="0"><code class="language-text">oxide.reload PlayerVisits</code></pre></figure>
 <p>On Carbon type <code>c.reload PlayerVisits</code>.</p>
 <ol start="7"><li>Open the data file and read it. On Windows (PowerShell), from the server folder:</li></ol>
-<p>``<code>powershell Get-Content .\oxide\data\PlayerVisits.json </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell">Get-Content .\oxide\data\PlayerVisits.json</code></pre></figure>
 <p>On Ubuntu (bash), from the server folder:</p>
-<p>``<code>bash cat oxide/data/PlayerVisits.json </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">cat</span> oxide/data/PlayerVisits.json</code></pre></figure>
 <p>For Carbon replace <code>oxide</code> with <code>carbon</code>.</p>
 <ol start="8"><li>In the game chat type <code>/visits</code>. The plugin answers with your own record. Type <code>/visits_forget</code> to delete your record.</li></ol>
 <h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>

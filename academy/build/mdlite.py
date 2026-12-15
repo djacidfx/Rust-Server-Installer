@@ -115,6 +115,7 @@ def inline(text, resolve=None):
 # ---------------------------------------------------------------- blocks
 
 FENCE = re.compile(r"^```\s*([^\s`]*)\s*(.*)$")
+INDENTED_FENCE = re.compile(r"^( +)```\s*([^\s`]*)\s*(.*)$")
 ITEM = re.compile(r"^(\s*)([-*]|\d+\.)\s+(.*)$")
 CALLOUT = re.compile(r"^\*\*(Note|Tip|Warning|Security|Fragment|Important|Performance|Compatibility|Unverified)[:.]?\*\*[:.]?\s*(.*)$")
 ROW = re.compile(r"^\s*\|.*\|\s*$")
@@ -158,6 +159,17 @@ def parse(text):
                 i += 1
             i += 1
             blocks.append(("code", Code(m.group(1), m.group(2), "\n".join(body))))
+            continue
+        m = INDENTED_FENCE.match(line)
+        if m:
+            # A fenced block written inside a list item: indented fences, with the indent removed from the body.
+            indent = len(m.group(1))
+            body, i = [], i + 1
+            while i < len(lines) and not lines[i].strip().startswith("```"):
+                body.append(lines[i][indent:] if lines[i][:indent].strip() == "" else lines[i].lstrip())
+                i += 1
+            i += 1
+            blocks.append(("code", Code(m.group(2), m.group(3), "\n".join(body))))
             continue
         if line.startswith(":::"):
             head = line[3:].strip()

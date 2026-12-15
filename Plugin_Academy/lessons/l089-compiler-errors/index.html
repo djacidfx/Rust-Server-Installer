@@ -25,9 +25,11 @@
 <ol start="3"><li>Open <code>CompilerDrill.cs</code> and delete the semicolon at the end of the line <code>notes.Add(&quot;Plugin initialised&quot;);</code>. Save the file. The watcher recompiles it.</li></ol>
 <ol start="4"><li>Look at the console. A failure prints one or more error lines. If the console scrolled away, open the log. Oxide&#x27;s owner guide says errors are logged under <code>oxide/logs</code>, and the compiler&#x27;s own log is named <code>oxide.compiler_&lt;date&gt;.log</code>. List the folder first, because the exact date format was not confirmed.</li></ol>
 <p>Windows (PowerShell), run from the server folder:</p>
-<p>``<code>powershell Get-ChildItem .\oxide\logs | Sort-Object LastWriteTime -Descending | Select-Object -First 5 Get-Content .\oxide\logs\&lt;the newest compiler log file&gt; -Tail 40 </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Get-ChildItem</span> .\oxide\logs | Sort-Object LastWriteTime -Descending | Select-Object -First 5
+Get-Content .\oxide\logs\&lt;the newest compiler log file&gt; -Tail 40</code></pre></figure>
 <p>Ubuntu (bash), run from the server folder:</p>
-<p>``<code>bash ls -t oxide/logs | head -5 tail -n 40 oxide/logs/&lt;the newest compiler log file&gt; </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">ls</span> -t oxide/logs | head -5
+tail -n 40 oxide/logs/&lt;the newest compiler log file&gt;</code></pre></figure>
 <p>On Carbon the matching folder is <code>carbon/logs</code>. That folder name is inferred from Carbon&#x27;s source, not confirmed on a server.</p>
 <ol start="5"><li>Read the message using the method in the next subsection. The error should name your file and a line number near the line you changed.</li></ol>
 <ol start="6"><li>Fix the problem, save, and watch the console again. If the plugin loaded before and fails after an edit, the old version is no longer running. Do not assume the plugin is still active after a failed compile. Look for the loading message in the console, and on Carbon the <code>c.plugins</code> command is documented as a way to list plugins.</li></ol>

@@ -19,16 +19,16 @@
 <h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
 <ol><li><strong>Decide the target.</strong> One development server, one framework. Know whether you are using <code>oxide</code> or <code>carbon</code>.</li></ol>
 <ol start="2"><li><strong>Find the plugin folder.</strong> Windows:</li></ol>
-<p>``<code>powershell Get-ChildItem &quot;$env:LOCALAPPDATA\WildCatRustServer\game\oxide&quot; | Select-Object Name </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Get-ChildItem</span> <span class="t-s">&quot;$env:LOCALAPPDATA\WildCatRustServer\game\oxide&quot;</span> | Select-Object Name</code></pre></figure>
 <p>Ubuntu:</p>
-<p>``<code>bash sudo ls /opt/rustserver/game/oxide </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">sudo</span> <span class="t-k">ls</span> /opt/rustserver/game/oxide</code></pre></figure>
 <p>You should see <code>plugins</code>, and usually <code>config</code> or <code>configs</code>, <code>data</code>, <code>lang</code> and <code>logs</code> once plugins have run. Replace <code>oxide</code> with <code>carbon</code> and <code>WildCatRustServer</code> or <code>/opt/rustserver</code> with your own names.</p>
 <ol start="3"><li><strong>Check the source file.</strong> Before you copy, make sure of three things: the file name equals the class name (<code>DeployProbe.cs</code> holds <code>DeployProbe</code>), the class declaration is on one line ending with a base type whose name ends in <code>Plugin</code>, and the namespace is <code>Oxide.Plugins</code>, never <code>uMod.Plugins</code>. The scripts below check these for you.</li></ol>
 <ol start="4"><li><strong>Copy the file.</strong> Use the script from the Complete example, or do it by hand.</li></ol>
 <p>Windows:</p>
-<p>``<code>powershell Copy-Item .\plugins\DeployProbe.cs &quot;$env:LOCALAPPDATA\WildCatRustServer\game\oxide\plugins\&quot; -Force </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Copy-Item</span> .\plugins\DeployProbe.cs &quot;<span class="t-v">$env:LOCALAPPDATA</span>\WildCatRustServer\game\oxide\plugins\&quot; -Force</code></pre></figure>
 <p>Ubuntu, with the owner and mode the installer&#x27;s guide uses:</p>
-<p>``<code>bash sudo install -o rustserver -g rustserver -m 600 plugins/DeployProbe.cs /opt/rustserver/game/oxide/plugins/ </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">sudo</span> install -o rustserver -g rustserver -m 600 plugins/DeployProbe.cs /opt/rustserver/game/oxide/plugins/</code></pre></figure>
 <ol start="5"><li><strong>Watch the console.</strong> If the server is running with its file watcher on, the framework should compile and load the plugin on its own. Lesson <a href="../../lessons/l103-reading-logs-and-the-console-while-developing/index.html">Reading logs and the console while developing</a> shows how to read the result.</li></ol>
 <ol start="6"><li><strong>Reload on purpose.</strong> After each new copy, ask the framework to reload. Oxide: <code>oxide.reload DeployProbe</code>. Carbon: <code>c.reload DeployProbe</code>. Type it in the server console window, in the Rust client&#x27;s <kbd>F1</kbd> console if you are an owner, or through the installer&#x27;s <code>console COMMAND</code> command (Windows <code>./Manage-RustServer.ps1 console COMMAND</code>, Ubuntu <code>sudo rustctl console COMMAND</code>). The installer says that command is reported as sent, not confirmed, and refuses commands that would end the server.</li></ol>
 <ol start="7"><li><strong>Raise the version number each time.</strong> Change the <code>[Info]</code> version and the version printed by the plugin, then redeploy. Seeing the new number in the console proves the new file is the one running.</li></ol>

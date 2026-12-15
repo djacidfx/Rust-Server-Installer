@@ -21,9 +21,9 @@
 <h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
 <ol><li>Create <code>ButtonDemo.cs</code> (file name equals class name).</li><li>Paste in the complete example and save.</li><li>Copy it into the plugin folder.</li></ol>
 <p>Windows (PowerShell):</p>
-<p>``<code>powershell Copy-Item .\ButtonDemo.cs C:\rustserver\oxide\plugins\ </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Copy-Item</span> .\ButtonDemo.cs C:\rustserver\oxide\plugins\</code></pre></figure>
 <p>Ubuntu (bash):</p>
-<p>``<code>bash cp ./ButtonDemo.cs ~/rustserver/oxide/plugins/ </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">cp ./ButtonDemo.cs ~/rustserver/oxide/plugins/</code></pre></figure>
 <p>Carbon: use <code>carbon/plugins</code>.</p>
 <ol start="4"><li>Grant the permission. Oxide: <code>oxide.grant user YourName buttondemo.use</code>. Carbon: <code>c.grant user YourName buttondemo.use</code>.</li><li>In game type <code>/buttondemo</code> and press one of the three buttons. You should receive the pack and a chat message.</li><li>Press the same button again at once. You should be told to wait.</li><li>Open the F1 console and type <code>buttondemo_claim 99</code>. You should receive nothing. Type <code>buttondemo_claim wood 5000</code> and <code>buttondemo_claim</code> with no words. You should receive nothing from either.</li><li>Remove the permission (<code>oxide.revoke user YourName buttondemo.use</code>; Carbon <code>c.revoke ...</code>) and type <code>buttondemo_claim 0</code> in the console while the panel is still open. You should be refused, because the callback checks again.</li></ol>
 <h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>

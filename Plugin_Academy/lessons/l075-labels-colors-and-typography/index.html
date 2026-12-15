@@ -21,9 +21,9 @@
 <h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
 <ol><li>Create <code>LabelStyles.cs</code> (the file name equals the class name <code>LabelStyles</code>).</li><li>Paste in the complete example and save.</li><li>Copy it into the plugin folder.</li></ol>
 <p>Windows (PowerShell):</p>
-<p>``<code>powershell Copy-Item .\LabelStyles.cs C:\rustserver\oxide\plugins\ </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Copy-Item</span> .\LabelStyles.cs C:\rustserver\oxide\plugins\</code></pre></figure>
 <p>Ubuntu (bash):</p>
-<p>``<code>bash cp ./LabelStyles.cs ~/rustserver/oxide/plugins/ </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">cp ./LabelStyles.cs ~/rustserver/oxide/plugins/</code></pre></figure>
 <p>Carbon: use <code>carbon/plugins</code>.</p>
 <ol start="4"><li>Grant yourself the permission. Oxide: <code>oxide.grant user YourName labelstyles.use</code>. Carbon: <code>c.grant user YourName labelstyles.use</code>.</li><li>In game, type <code>/labelstyles</code> and then <code>/labelstyles this is my note</code>. Compare the two panels.</li><li>Edit the color and size numbers, save the file, and type the command again. The file reloads when it is saved.</li><li>Try a very long note and some <code>&lt;b&gt;</code> characters in a note to see what the cleaning helper does.</li></ol>
 <h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>

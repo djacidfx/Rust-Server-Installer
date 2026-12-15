@@ -23,9 +23,9 @@
 <h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
 <ol><li>Create the file <code>FirstPanel.cs</code> (capital F and capital P; the file name equals the class name).</li><li>Paste in the complete example below and save.</li><li>Copy it into the plugin folder.</li></ol>
 <p>Windows (PowerShell):</p>
-<p>``<code>powershell Copy-Item .\FirstPanel.cs C:\rustserver\oxide\plugins\ </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Copy-Item</span> .\FirstPanel.cs C:\rustserver\oxide\plugins\</code></pre></figure>
 <p>Ubuntu (bash):</p>
-<p>``<code>bash cp ./FirstPanel.cs ~/rustserver/oxide/plugins/ </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">cp ./FirstPanel.cs ~/rustserver/oxide/plugins/</code></pre></figure>
 <p>For Carbon, use the <code>carbon/plugins</code> folder.</p>
 <ol start="4"><li>Confirm in the server console that the plugin loaded without errors.</li><li>Give yourself the permission. Oxide: <code>oxide.grant user YourName firstpanel.use</code>. Carbon: <code>c.grant user YourName firstpanel.use</code>.</li><li>Join the server and type <code>/firstpanel</code> in chat. A panel should appear with a pointer.</li><li>Press the close button. The panel should disappear and the pointer should go away.</li><li>Open the panel again, then reload the plugin from the server console. The panel should disappear by itself, because <code>Unload()</code> removes it.</li></ol>
 <h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>

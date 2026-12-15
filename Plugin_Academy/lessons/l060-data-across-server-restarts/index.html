@@ -23,12 +23,12 @@
 <h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
 <p>Begin by classifying your data, because this decides everything else.</p>
 <ol><li>Write down every value your plugin keeps. For a playtime plugin: total seconds per player, when the current session started, a flag meaning &quot;something changed&quot;.</li><li>For each value ask: &quot;If the server restarted right now, would players be upset to lose this?&quot; Total seconds: yes, so it is <strong>persistent</strong>. Session start time: no, it is meaningless after a restart because the player is no longer connected, so it stays <strong>in memory only</strong>. The change flag: no.</li><li>Decide how much loss you accept. Playtime tolerates five minutes. A purchase balance tolerates none and would be saved immediately after every change.</li><li>Create <code>PlaytimeJournal.cs</code> in <code>oxide/plugins</code> (Carbon: <code>carbon/plugins</code>) and paste the complete example from the next section.</li><li>Start the server, join, and play for a minute. Then run <code>/playtime</code> in chat.</li><li>Rehearse a <strong>reload</strong>. In the server console type:</li></ol>
-<p>``<code>text oxide.reload PlaytimeJournal </code>``</p>
+<figure class="ac-code" data-lang="text"><figcaption>Text</figcaption><pre tabindex="0"><code class="language-text">oxide.reload PlaytimeJournal</code></pre></figure>
 <p>On Carbon type <code>c.reload PlaytimeJournal</code>. Run <code>/playtime</code> again. The total should include the time before the reload, and the current session should continue.</p>
 <ol start="7"><li>Rehearse a <strong>clean restart</strong> of the server. Check the saved file afterwards. On Windows (PowerShell), from the server folder:</li></ol>
-<p>``<code>powershell Get-Content .\oxide\data\PlaytimeJournal.json </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell">Get-Content .\oxide\data\PlaytimeJournal.json</code></pre></figure>
 <p>On Ubuntu (bash):</p>
-<p>``<code>bash cat oxide/data/PlaytimeJournal.json </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash"><span class="t-k">cat</span> oxide/data/PlaytimeJournal.json</code></pre></figure>
 <ol start="8"><li>Rehearse a <strong>crash</strong> on a test server only. Join, wait past one autosave interval (five minutes in the example), then stop the server process abruptly with your operating system&#x27;s task manager or <code>kill</code>. On the next start, the total should include everything up to the last checkpoint, and at most five minutes are missing. Never practise this on a live server.</li></ol>
 <h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>
 <p>Save this as <code>PlaytimeJournal.cs</code>.</p>

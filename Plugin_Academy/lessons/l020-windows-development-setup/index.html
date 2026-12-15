@@ -20,29 +20,32 @@
 <h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
 <p>All commands are typed into PowerShell. To open it, press <kbd>Win</kbd>, type <code>PowerShell</code>, and press <kbd>Enter</kbd>. A normal (non-administrator) window is enough for most steps. Installing the .NET SDK system-wide asks Windows for permission, and you will see a prompt.</p>
 <ol><li><strong>Check that winget exists.</strong> Windows 11 normally includes it.</li></ol>
-<p>``<code>powershell winget --version </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">winget</span> --version</code></pre></figure>
 <p>If this prints a version number, continue. If PowerShell says the command is not recognised, install or update &quot;App Installer&quot; from the Microsoft Store, then close and reopen PowerShell.</p>
 <ol start="2"><li><strong>Install the current .NET SDK.</strong> Microsoft&#x27;s installation page gives this command and notes that the winget id follows the pattern <code>Microsoft.DotNet.SDK.&lt;number&gt;</code>.</li></ol>
-<p>``<code>powershell winget install Microsoft.DotNet.SDK.10 </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">winget</span> install Microsoft.DotNet.SDK.10</code></pre></figure>
 <p>Accept the licence prompts if winget shows them. Close PowerShell and open a new window, because an open window does not see programs installed after it started.</p>
 <ol start="3"><li><strong>Confirm the SDK.</strong> <code>dotnet --list-sdks</code> prints one line per installed SDK and <code>dotnet --list-runtimes</code> prints the runtimes.</li></ol>
-<p>``<code>powershell dotnet --list-sdks dotnet --list-runtimes </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">dotnet</span> --list-sdks
+<span class="t-k">dotnet</span> --list-runtimes</code></pre></figure>
 <p>You should see a line starting with <code>10.</code> in the first list.</p>
 <ol start="4"><li><strong>Choose an editor.</strong> The Academy&#x27;s default is Visual Studio Code. Search for it with winget and read the id it prints before installing:</li></ol>
-<p>``<code>powershell winget search &quot;Visual Studio Code&quot; </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">winget</span> search <span class="t-s">&quot;Visual Studio Code&quot;</span></code></pre></figure>
 <p>Install the entry named Microsoft Visual Studio Code with <code>winget install &lt;Id&gt;</code>, replacing <code>&lt;Id&gt;</code> with the id shown. You can also download VS Code from its official page (listed under Further reading). Rider and Visual Studio are covered in lesson <a href="../../lessons/l022-code-editor-configuration/index.html">Code editor configuration</a>.</p>
 <ol start="5"><li><strong>Install the C# Dev Kit extension.</strong> Open VS Code, press <kbd>Ctrl+Shift+X</kbd> to open the Extensions view, type <code>C# Dev Kit</code>, and install the one published by Microsoft (id <code>ms-dotnettools.csdevkit</code>). It installs the base C# extension (<code>ms-dotnettools.csharp</code>) automatically. The Marketplace page says it is free for individuals, academic use and open-source work, under the same terms as Visual Studio Community, and organisations need other licences. Read the licence yourself before using it for a business.</li></ol>
 <ol start="6"><li><strong>Install Git.</strong> Search, then install:</li></ol>
-<p>``<code>powershell winget search Git </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">winget</span> search Git</code></pre></figure>
 <p>Pick the entry named Git whose publisher is the Git project (read the publisher column) and install it with <code>winget install &lt;Id&gt;</code>. Close PowerShell and open a new window. Then check:</p>
-<p>``<code>powershell git --version </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">git</span> --version</code></pre></figure>
 <ol start="7"><li><strong>Create a short workspace folder.</strong> Windows can hit a 256-character path limit, and Carbon&#x27;s own guide warns about it. Use a short path on a local disk, not inside OneDrive and not inside the server&#x27;s folder:</li></ol>
-<p>``<code>powershell New-Item -ItemType Directory -Force -Path C:\Dev\RustPlugins | Out-Null Set-Location C:\Dev\RustPlugins </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">New-Item</span> -ItemType Directory -Force -Path C:\Dev\RustPlugins | Out-Null
+<span class="t-k">Set-Location</span> C:\Dev\RustPlugins</code></pre></figure>
 <ol start="8"><li><strong>Tell Git who you are.</strong> Commits record a name and an email address. Use a name and an address you are happy to see on public repositories. A GitHub private no-reply address is an option.</li></ol>
-<p>``<code>powershell git config --global user.name &quot;Your Name&quot; git config --global user.email &quot;you@example.com&quot; </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">git</span> config --global user.name <span class="t-s">&quot;Your Name&quot;</span>
+<span class="t-k">git</span> config --global user.email <span class="t-s">&quot;you@example.com&quot;</span></code></pre></figure>
 <ol start="9"><li><strong>Run the check script</strong> from the next section and read what it reports.</li></ol>
 <ol start="10"><li><strong>Locate the development server.</strong> If you built one with the installer (lesson <a href="../../lessons/l019-creating-a-development-server-using-rust-server-installer/index.html">Creating a development server using Rust Server Installer</a>), note its folder. It is under your LocalAppData folder, by default <code>WildCatRustServer</code>. Print the real path with:</li></ol>
-<p>``<code>powershell Join-Path $env:LOCALAPPDATA &quot;WildCatRustServer&quot; </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell">Join-Path <span class="t-v">$env:LOCALAPPDATA</span> <span class="t-s">&quot;WildCatRustServer&quot;</span></code></pre></figure>
 <p>Write it in your plan; lesson <a href="../../lessons/l023-assemblies-and-project-references/index.html">Assemblies and project references</a> needs it.</p>
 <h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>
 <p>This lesson is about tools, not plugin code, so the worked example is a PowerShell script. Save it as <code>Check-DevTools.ps1</code> in <code>C:\Dev\RustPlugins</code>. It only reads: it installs nothing and changes nothing.</p>

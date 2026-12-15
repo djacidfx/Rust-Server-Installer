@@ -22,9 +22,9 @@
 <h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
 <ol><li>Create <code>LiveStatus.cs</code> (file name equals class name).</li><li>Paste in the complete example and save.</li><li>Copy it into the plugin folder.</li></ol>
 <p>Windows (PowerShell):</p>
-<p>``<code>powershell Copy-Item .\LiveStatus.cs C:\rustserver\oxide\plugins\ </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Copy-Item</span> .\LiveStatus.cs C:\rustserver\oxide\plugins\</code></pre></figure>
 <p>Ubuntu (bash):</p>
-<p>``<code>bash cp ./LiveStatus.cs ~/rustserver/oxide/plugins/ </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">cp ./LiveStatus.cs ~/rustserver/oxide/plugins/</code></pre></figure>
 <p>Carbon: use <code>carbon/plugins</code>.</p>
 <ol start="4"><li>Grant yourself the permission. Oxide: <code>oxide.grant user YourName livestatus.use</code>. Carbon: <code>c.grant user YourName livestatus.use</code>.</li><li>In game type <code>/livestatus</code>. A small box should appear near the top left showing health and the number of players online.</li><li>Wait a few seconds, then take damage or eat. The health number should follow your health after the next update.</li><li>Type <code>/livestatus</code> again. The box should disappear.</li><li>Show it again and reload the plugin from the server console. The box should disappear by itself.</li><li>Show it again and revoke your permission. Within a couple of seconds the box should disappear. Oxide: <code>oxide.revoke user YourName livestatus.use</code>. Carbon: <code>c.revoke user YourName livestatus.use</code>.</li><li>Ask a friend (or use a second client) to show the box and disconnect. The server console should show no errors.</li></ol>
 <h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>

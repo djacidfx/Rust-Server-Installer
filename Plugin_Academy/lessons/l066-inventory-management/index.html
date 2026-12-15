@@ -23,12 +23,13 @@
 <h3 id="part-a-install-and-grant-permissions">Part A: install and grant permissions<a class="ac-anchor" href="#part-a-install-and-grant-permissions" aria-label="Link to this section">#</a></h3>
 <ol><li>Create <code>InventoryTools.cs</code> (exact capitalisation) and paste in the code from &quot;Complete example&quot;.</li><li>Copy it into the plugin folder.</li></ol>
 <p>Windows (PowerShell), Oxide:</p>
-<p>``<code>powershell Copy-Item .\InventoryTools.cs &quot;C:\rustserver\oxide\plugins\InventoryTools.cs&quot; </code>``</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Copy-Item</span> .\InventoryTools.cs <span class="t-s">&quot;C:\rustserver\oxide\plugins\InventoryTools.cs&quot;</span></code></pre></figure>
 <p>Ubuntu (bash), Oxide:</p>
-<p>``<code>bash cp ./InventoryTools.cs ~/rustserver/oxide/plugins/InventoryTools.cs </code>``</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">cp ./InventoryTools.cs ~/rustserver/oxide/plugins/InventoryTools.cs</code></pre></figure>
 <p>On Carbon use <code>carbon/plugins</code>.</p>
 <ol start="3"><li>Grant the player permission and, for yourself, the administrator permission:</li></ol>
-<p>``<code>text oxide.grant user 76561198000000000 inventorytools.use oxide.grant user 76561198000000000 inventorytools.admin </code>``</p>
+<figure class="ac-code" data-lang="text"><figcaption>Text</figcaption><pre tabindex="0"><code class="language-text">oxide.grant user 76561198000000000 inventorytools.use
+oxide.grant user 76561198000000000 inventorytools.admin</code></pre></figure>
 <p>On Carbon: <code>c.grant ...</code>. Replace the id with your SteamID64.</p>
 <h3 id="part-b-try-the-commands">Part B: try the commands<a class="ac-anchor" href="#part-b-try-the-commands" aria-label="Link to this section">#</a></h3>
 <ol start="4"><li>Collect a few stones, then type <code>/itemcount stones</code>. The reply should show the number you hold across all your containers (the game decides whether the count includes all three; see Expected behavior).</li><li>Type <code>/discard stones 3</code>. You should lose three stones. Type <code>/discard stones 99999</code> and expect a refusal.</li><li>As administrator, type <code>/clearinv &lt;part of a name&gt;</code>. The first time you should be told to repeat the command to confirm. Repeat it within fifteen seconds to run it. Use a test account, not a real player.</li></ol>
