@@ -232,18 +232,20 @@ function Receive-SignedFile([string]$Url,[long]$Limit,[string]$Folder,[string]$F
     $uri = $null
     Assert-Remote ([Uri]::TryCreate($Url,[UriKind]::Absolute,[ref]$uri) -and $uri.Scheme -eq 'https' -and $uri.Host -and -not $uri.UserInfo) 'The panel gave a download address that is not plain https. Nothing was fetched.'
     $null = New-Item -ItemType Directory -Path $Folder -Force
-    $target = Join-Path $Folder ((Get-Date).ToString('yyyyMMdd-HHmmss-',[Globalization.CultureInfo]::InvariantCulture) + $FileName)
+    # A name no other download can share, so cleanup can only ever remove a file this call created.
+    $target = Join-Path $Folder ((Get-Date).ToString('yyyyMMdd-HHmmss-',[Globalization.CultureInfo]::InvariantCulture) + [guid]::NewGuid().ToString('N').Substring(0,6) + '-' + $FileName)
     $request = [Net.HttpWebRequest]::Create($uri)
     $request.AllowAutoRedirect = $false; $request.Timeout = 60000; $request.ReadWriteTimeout = 60000; $request.UserAgent = 'rust-server-installer-remote'
-    $size = [long]0; $sha = [Security.Cryptography.SHA256]::Create(); $stream = $null; $response = $null; $done = $false
+    $size = [long]0; $sha = [Security.Cryptography.SHA256]::Create(); $stream = $null; $response = $null; $done = $false; $created = $false
     try {
         try { $response = $request.GetResponse() } catch { throw "The download failed: $($_.Exception.Message -replace '[^\x20-\x7e]',''). Nothing was kept." }
         Assert-Remote ([int]$response.StatusCode -eq 200) 'The host did not answer with the file. Nothing was kept.'
         Assert-Remote ($response.ContentLength -lt 0 -or $response.ContentLength -le $Limit) 'The file is larger than this client takes. Nothing was saved.'
-        $input = $response.GetResponseStream()
+        $source = $response.GetResponseStream()
         $stream = [IO.File]::Open($target,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        $created = $true
         $buffer = New-Object byte[] 1MB
-        while (($read = $input.Read($buffer,0,$buffer.Length)) -gt 0) {
+        while (($read = $source.Read($buffer,0,$buffer.Length)) -gt 0) {
             $size += $read
             Assert-Remote ($size -le $Limit) 'The file is larger than this client takes. Nothing was saved.'
             $null = $sha.TransformBlock($buffer,0,$read,$null,0)
@@ -255,7 +257,7 @@ function Receive-SignedFile([string]$Url,[long]$Limit,[string]$Folder,[string]$F
     } finally {
         if ($stream) { $stream.Dispose() }
         if ($response) { $response.Dispose() }
-        if (-not $done -and (Test-Path -LiteralPath $target)) { Remove-Item -LiteralPath $target -Force }
+        if ($created -and -not $done -and (Test-Path -LiteralPath $target)) { Remove-Item -LiteralPath $target -Force }
     }
     return [pscustomobject]@{Path=$target; Size=$size; Hash=([BitConverter]::ToString($sha.Hash).Replace('-','').ToLowerInvariant())}
 }

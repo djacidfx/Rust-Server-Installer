@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import ssl
 import stat
 import subprocess
@@ -282,13 +283,15 @@ def fetch_signed(url, limit, folder, filename):
     request = urllib.request.Request(url, headers={'User-Agent': 'rust-server-installer-remote'})
     opener = urllib.request.build_opener(Refuse, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
     private_folder(folder)
-    target = folder / (time.strftime('%Y%m%d-%H%M%S-') + filename)
-    digest, size = hashlib.sha256(), 0
+    # A name no other download can share, so cleanup can only ever remove a file this call created.
+    target = folder / (time.strftime('%Y%m%d-%H%M%S-') + secrets.token_hex(3) + '-' + filename)
+    digest, size, created = hashlib.sha256(), 0, False
     try:
         with opener.open(request, timeout=60) as response:
             declared = response.headers.get('Content-Length')
             require(not declared or int(declared) <= limit, 'The file is larger than this client takes. Nothing was saved.')
             descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            created = True
             with os.fdopen(descriptor, 'wb') as stream:
                 while True:
                     block = response.read(1 << 20)
@@ -301,7 +304,8 @@ def fetch_signed(url, limit, folder, filename):
                 stream.flush()
                 os.fsync(stream.fileno())
     except BaseException as error:
-        target.unlink(missing_ok=True)
+        if created:
+            target.unlink(missing_ok=True)
         if isinstance(error, (urllib.error.URLError, OSError)) and not isinstance(error, FileExistsError):
             raise ConnectionError(f'The download failed: {printable(getattr(error, "reason", error))}. Nothing was kept.') from None
         raise

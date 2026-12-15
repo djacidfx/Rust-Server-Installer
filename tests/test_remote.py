@@ -292,6 +292,14 @@ class Remote(unittest.TestCase):
             self.assertEqual((size, target.read_bytes()), (20, b'a' * 10 + b'b' * 10))
             self.assertEqual(digest, hashlib.sha256(b'a' * 10 + b'b' * 10).hexdigest())
             self.assertIsNone(sent[-1].get_header('Authorization'))
+            # A file that is already there is never touched, even when two fetches would share a second and a name.
+            existing = folder / '20260101-000000-abcdef-f.bin'
+            existing.write_bytes(b'precious')
+            with patch.object(m.time, 'strftime', lambda pattern: '20260101-000000-'), patch.object(m.secrets, 'token_hex', lambda n: 'abcdef'):
+                body[:] = [b'x' * 5]
+                with self.assertRaises(FileExistsError):
+                    m.fetch_signed('https://node.example.com/x', 100, folder, 'f.bin')
+            self.assertEqual(existing.read_bytes(), b'precious')
             body[:] = [b'c' * 60, b'd' * 60]
             before = sorted(p.name for p in folder.iterdir())
             with self.assertRaisesRegex(ValueError, 'larger'):
