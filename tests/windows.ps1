@@ -1375,6 +1375,27 @@ Write-Host 'Management upgrade checks passed.'
 Write-Host 'More game settings checks passed.'
 
 if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+    # The check runner's limits: output and exit codes come back, and a step that never ends is stopped with its children.
+    & {
+        . "$PSScriptRoot/../tools/limited.ps1"
+        $ran = Invoke-Limited 'cmd.exe' @('/c','echo one& echo two 1>&2& exit 3') 60 6>$null
+        Require ($ran.ExitCode -eq 3 -and -not $ran.TimedOut -and (@($ran.Lines | ForEach-Object { $_.Trim() } | Sort-Object) -join ',') -ceq 'one,two') "Runner output or exit code: $($ran.Lines -join '|') $($ran.ExitCode)"
+        $before = @(Get-Process ping -ErrorAction SilentlyContinue).Count
+        $stuck = Invoke-Limited 'cmd.exe' @('/c','ping -n 120 127.0.0.1 >nul') 2 6>$null
+        Require ($stuck.TimedOut -and $stuck.ExitCode -eq -1 -and $stuck.Seconds -lt 30) 'A step that never ends was not stopped.'
+        Start-Sleep -Seconds 1
+        Require (@(Get-Process ping -ErrorAction SilentlyContinue).Count -le $before) 'A child of the stopped step is still running.'
+        # A child that keeps the output pipe open after its parent ended still counts against the limit.
+        $held = Invoke-Limited 'cmd.exe' @('/c','start /b ping -n 9 127.0.0.1 >nul & exit') 2 6>$null
+        Require ($held.TimedOut -and $held.Seconds -lt 8) "The limit did not bound an open pipe: $($held.Seconds) s"
+        $missing = Invoke-Limited 'no-such-program-here' @() 5 6>$null
+        Require ($missing.ExitCode -eq -1 -and -not $missing.TimedOut -and $missing.Lines[0] -like 'The program could not be started*') 'A program that cannot start was not a failure.'
+        Enable-KeepAwake; Disable-KeepAwake
+    }
+    Write-Host 'Check runner limits passed.'
+}
+
+if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     # Compiles the helper and checks that it refuses a process that is not the expected server.
     & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File "$PSScriptRoot/../windows/ConsoleCommand.ps1" -ProcessId $PID -Command 'quit' -ExpectedPath 'C:\not-the-server.exe'
     Require ($LASTEXITCODE -eq 6) 'Console helper accepted the wrong process.'
@@ -2598,6 +2619,43 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         }
         Require ((Run doctor $fresh).Contains('A restore did not finish')) 'Doctor misses the interrupted restore.'
         Remove-Item -LiteralPath "$fresh/restore-pending.json"
+
+        # restore undo puts back what a cut-off restore moved, sets the rest aside and deletes nothing.
+        $cutWork = "$fresh/backups/cut-restore"
+        New-Item -ItemType Directory -Path "$cutWork/previous","$fresh/undo-live","$fresh/undo-made" | Out-Null
+        Set-Content -LiteralPath "$cutWork/previous/world.txt" -Value 'before'
+        Set-Content -LiteralPath "$fresh/undo-live/world.txt" -Value 'half restored'
+        Set-Content -LiteralPath "$fresh/undo-made/new.txt" -Value 'put there by the restore'
+        function Write-CutNote($Moves) {
+            @{Snapshot=$name; Safety='x'; Work=$cutWork; Moves=$Moves} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$fresh/restore-pending.json"
+        }
+        Write-CutNote @(@{Live="$fresh/undo-live"; Old="$cutWork/previous"; Existed=$true},
+            @{Live="$fresh/undo-made"; Old="$cutWork/previous-none"; Existed=$false})
+        Say @('wrong phrase'); $message = ''
+        try { $null = Run restore $fresh @{Words=@('undo')} } catch { $message = $_.Exception.Message }
+        Require ($message -eq 'Cancelled.' -and (Test-Path -LiteralPath "$fresh/restore-pending.json")) "A wrong phrase was accepted: $message"
+        Require ((Get-Content -LiteralPath "$fresh/undo-live/world.txt") -ceq 'half restored') 'The cancelled undo moved files.'
+        Say @('UNDO RESTORE alpha')
+        $said = Run restore $fresh @{Words=@('undo')}
+        Require ($said.Contains('are back')) "Undo said: $said"
+        Require (-not (Test-Path -LiteralPath "$fresh/restore-pending.json")) 'The undo left its note.'
+        Require ((Get-Content -LiteralPath "$fresh/undo-live/world.txt") -ceq 'before') 'The earlier files are not back.'
+        Require (-not (Test-Path -LiteralPath "$fresh/undo-made")) 'What the restore made was left in place.'
+        Require ((@(Get-ChildItem -LiteralPath "$cutWork/undone" -Recurse -File | Where-Object Name -EQ 'world.txt') | Get-Content) -ceq 'half restored') 'The half-restored files were deleted.'
+        # Running it again after an interruption changes nothing more.
+        Write-CutNote @(@{Live="$fresh/undo-live"; Old="$cutWork/previous"; Existed=$true},
+            @{Live="$fresh/undo-made"; Old="$cutWork/previous-none"; Existed=$false})
+        Say @('UNDO RESTORE alpha'); $null = Run restore $fresh @{Words=@('undo')}
+        Require ((Get-Content -LiteralPath "$fresh/undo-live/world.txt") -ceq 'before' -and -not (Test-Path -LiteralPath "$fresh/restore-pending.json")) 'A second undo changed the files.'
+        # A note that points outside the server folder is refused.
+        Write-CutNote @(@{Live="$base/outside"; Old="$cutWork/previous"; Existed=$true})
+        Say @('UNDO RESTORE alpha'); $message = ''
+        try { $null = Run restore $fresh @{Words=@('undo')} } catch { $message = $_.Exception.Message }
+        Require ($message.Contains('cannot be read')) "A note pointing outside was accepted: $message"
+        Remove-Item -LiteralPath "$fresh/restore-pending.json"
+        $message = ''
+        try { $null = Run restore $fresh @{Words=@('undo')} } catch { $message = $_.Exception.Message }
+        Require ($message.Contains('No restore is waiting')) "Undo without a note: $message"
 
         # A power cut between the two moves of an update leaves no game folder. rollback puts it back.
         $cut = New-Server 'Cut' 'cut' 28045

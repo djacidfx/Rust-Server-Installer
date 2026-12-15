@@ -68,7 +68,7 @@ function Get-LeftoverCopies([string]$Root) {
 function Remove-OldVersionCopies([string]$Root,[string]$Identity) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     Require ($null -eq (Get-WipeRecord $Root)) 'A wipe was interrupted. Run wipe to put the world back first. Nothing was deleted.'
-    Require (-not (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json'))) 'A restore did not finish. Run status and finish it first. Nothing was deleted.'
+    Require (-not (Test-Path -LiteralPath (Join-Path $Root 'restore-pending.json'))) 'A restore did not finish. Run restore undo first. Nothing was deleted.'
     $versions = @(Get-OldVersionCopies $Root | ForEach-Object { [pscustomobject]@{FullName=$_.FullName; Kind=''} })
     $copies = @($versions) + @(Get-LeftoverCopies $Root)
     if (-not $copies.Count) { Write-Host 'No old copies to delete.'; return }
