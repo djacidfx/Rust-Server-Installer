@@ -77,7 +77,7 @@ Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. 2.0
 Not yet tried on a real system.
 
 - The settings editor also offers radiation, building stability and decay speed, and finds a setting with `/word`.
-- Switching to a custom map checks its fingerprint against the one you last accepted, and keeps a copy of the three most recently checked maps.
+- Switching to a custom map checks its fingerprint against the one you last accepted, and keeps a copy of the three most recently checked maps when at least 5 GiB of disk space is free.
 - Change history stays in order when the computer's clock changes.
 - `uninstall all` removes the servers one at a time, each with its own typed phrase.
 - `restore undo` finishes undoing a restore that was cut off, on Windows as well as on Ubuntu.

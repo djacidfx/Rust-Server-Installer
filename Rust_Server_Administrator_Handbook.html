@@ -336,7 +336,7 @@ sudo rustctl import /media/you/disk/ID</code></pre>
 <p>With 2.0.0-rc.1, update and rollback were tested with an unchanged game build only. An update that changes the game's network protocol has not been tested.</p></section>
 <section data-group="Recovery" id="upkeep"><h2>Upgrade the manager, free space, uninstall</h2>
 <h3>Upgrade from 2.0.0-rc.1 or an earlier package</h3>
-<p>This replaces the management scripts, not the game. Game files, saves, backups and settings stay, and no optional feature is turned on. To update the game use <a href="#update">update</a>. Back up every server first and extract the 2.0.1-beta.1 package into a new folder. Upgrading from 2.0.0-rc.1 has not been tried on a real system with 2.0.0-rc.2.</p>
+<p>This replaces the management scripts, not the game. Game files, saves, backups and settings stay, and no optional feature is turned on. To update the game use <a href="#update">update</a>. Back up every server first and extract the 2.0.1-beta.1 package into a new folder. Upgrading from 2.0.0-rc.1 to 2.0.1-beta.1 has not been tried on a real system.</p>
 <p><span class="os win">Windows</span> Stop every server. Run the newer package's <b>Start-Installer.bat</b>, choose Manage with your folder name, type <code>a</code> to show all entries, then choose <b>upgrade</b> and type the phrase shown. It updates only that server folder, so repeat this for each server. Close other server management windows first. The old scripts are kept. Until a server is upgraded, the newer package refuses to start or change it.</p>
 <p><span class="os ubu">Ubuntu</span> Stop every server with <code>sudo rustctl stop</code> (add <code>--instance NAME</code> for the others). Run this from the newer folder, compare the versions shown and type <code>UPGRADE</code>. It also installs the service files that the new features need.</p>
 <pre><code>sudo bash ubuntu-install.sh --upgrade</code></pre>
@@ -352,7 +352,7 @@ sudo rustctl import /media/you/disk/ID</code></pre>
 <h3>Added in 2.0.1-beta.1</h3>
 <aside class="warning"><strong>Not yet tried on a real system.</strong> Try these on a throwaway server first.</aside>
 <ul><li><b>More settings.</b> The settings editor (<b>config</b>) also offers radiation, building stability and decay speed. Type <b>/</b> and a word to find a setting.</li>
-<li><b>Custom maps.</b> When you switch to a saved custom map, the file is checked against the fingerprint you last accepted. The three most recently checked maps are kept as copies.</li>
+<li><b>Custom maps.</b> When you switch to a saved custom map, the file is checked against the fingerprint you last accepted. The three most recently checked maps are kept as copies, when at least 5 GiB of disk space is free.</li>
 <li><b>History.</b> The list of changes you can go back to stays in order when the computer's clock changes.</li>
 <li><b>Removing everything.</b> <b>uninstall all</b> goes through your servers one at a time. Each asks for its own typed phrase, and it stops at the first one that is not uninstalled.</li>
 <li><b>A restore that was cut off.</b> <b>restore undo</b> is now available on Windows as well as on Ubuntu.</li></ul>
