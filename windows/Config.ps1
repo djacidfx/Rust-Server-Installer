@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Settings editor, history, presets, saved configurations, saved maps and map rotation.
 # Command names, setting names, preset values and typed phrases match the Ubuntu manager.
 # Only server settings are stored here. The RCON password stays in server.cfg and is never read or copied.

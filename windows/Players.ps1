@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Players, announcements and moderation. A reply that cannot be read back is reported as
 # "sent, not confirmed"; success is claimed only for something observed.
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Plugin list, enable and disable by moving a file aside, and carrying plugin files between Oxide and Carbon.
 # Nothing here deletes a plugin, its settings or its data.
 

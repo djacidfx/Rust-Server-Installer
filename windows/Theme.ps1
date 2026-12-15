@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Presentation only. Nothing here decides what the manager does or claims a result it did not get.
 # The source stays ASCII; box characters are built from their code points.
 

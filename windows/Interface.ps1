@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 . "$PSScriptRoot/Theme.ps1"
 $StudioSite = 'https://wildcatstudio.us/'
 $SupportSite = $StudioSite + 'support/'
@@ -411,7 +411,7 @@ function Get-OldVersionCopies([string]$Root) {
 function Show-About([string]$Source) {
     Show-Screen 'ABOUT'
     Write-Host $Product
-    Write-Host 'Copyright (C) 2026 WildCat Studio'
+    Write-Host 'Copyright (C) 2023-2026 WildCat Studio'
     Write-Host 'Licensed under the GNU General Public License version 3 only (GPL-3.0-only).'
     Write-Host 'There is no warranty. You may use, share and change this software under that licence.'
     foreach ($name in @('LICENSE','THIRD_PARTY.md')) {

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 . "$PSScriptRoot/Theme.ps1"
 function Invoke-Steam([string]$Program,[string[]]$Arguments,[string]$Log) {
     # The waiting indicator is optional; a console that cannot run it must not stop the download.

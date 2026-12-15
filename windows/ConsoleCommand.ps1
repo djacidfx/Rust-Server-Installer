@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Types one command into the console of a server owned by the current user.
 # Runs as its own process because attaching to a console detaches the current one.
 # Delivery is not proof of effect. Callers verify the save separately.
