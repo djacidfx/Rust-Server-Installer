@@ -2,6 +2,25 @@
 
 [Product page](https://wildcatstudio.us/rust-server-installer/) · [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/) · [Downloads](https://github.com/djacidfx/Rust-Server-Installer/releases)
 
+## In development after 2.0.0 (not released and not offered)
+
+This is the work on the `develop/2.0.1` and `develop/2.1.0` branches. None of it is part of 2.0.0, none of it has been tried on a real system, and no download contains it yet.
+
+### Planned for 2.0.1
+
+- More settings in the editor (radiation, building stability, decay speed) and a search with `/word`.
+- Switching to a custom map checks its fingerprint against the one last accepted, and keeps a copy of the three most recently checked maps.
+- A change history that stays in order across clock changes.
+- `uninstall all` on both platforms, one server at a time, each with its own typed phrase.
+- `restore undo` on Windows, as on Ubuntu.
+- Windows automatic updates are postponed within three hours of a scheduled wipe, and can warn players with a countdown (`auto-update cancel` ends it).
+- New guides: [configuration reference](docs/CONFIGURATION.md), [backups and disaster recovery](docs/BACKUP_RECOVERY.md) and [troubleshooting](docs/TROUBLESHOOTING.md).
+
+### Planned for 2.1.0
+
+- Remote maintenance of rented or hosted servers from your own computer, in Python and PowerShell: Linux and Windows servers over SSH (the manager on the server asks its own questions), and Pterodactyl panels over https (status, power, console, backups, and `.cs` plugin files). A guided `setup` asks in plain words. No agent is installed on the server and RCON is never opened. See [remote maintenance](docs/REMOTE.md).
+- Not included: AMP, SFTP-only hosts, other panels, file downloads and restores through a panel.
+
 ## 2.0.0-rc.2 (release candidate)
 
 Everything here is new since 2.0.0-rc.1. It is covered by automated tests; **2.0.0-rc.2 has not yet been qualified on a real system.** Published archives are on the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases).
