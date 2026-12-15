@@ -15,6 +15,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. "$PSScriptRoot/limited.ps1"
 
 $repository = Split-Path $PSScriptRoot
 $sha = (& git -C $repository rev-parse --verify "$Commit^{commit}")
@@ -24,22 +25,24 @@ foreach ($tool in @($Pwsh, $Python, $ShellCheck, 'wsl.exe')) { $null = Get-Comma
 # The tests start batch files by name, which this variable forbids.
 $env:NoDefaultCurrentDirectoryInExePath = $null
 
+# The computer stays awake until the run ends. Windows would otherwise sleep it, with every step frozen.
+Enable-KeepAwake
 $work = Join-Path ([IO.Path]::GetTempPath()) ('checks-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $failed = @{ windows = @(); ubuntu = @() }
 $results = [Collections.Generic.List[string]]::new()
 
-function Invoke-Step([string]$Platform, [string]$Name, [scriptblock]$Run) {
-    Write-Host "=== $Platform`: $Name"
-    # A program that never starts sets no exit code, so it must not inherit a success.
-    $global:LASTEXITCODE = -1
-    $output = @()
-    # A program that writes to stderr is not a failure by itself; the exit code decides.
-    $ErrorActionPreference = 'Continue'
-    & $Run | Tee-Object -Variable output | Out-Host
-    $exit = $LASTEXITCODE
+# Each step is a program with a time limit, so that a step that stops cannot hold the run for ever.
+function Invoke-Step([string]$Platform, [string]$Name, [string]$Program, [string[]]$Arguments, [int]$Minutes = 40) {
+    Write-Host "=== $Platform`: $Name ($(Get-Date -Format 'HH:mm:ss'), limit $Minutes min)"
+    $run = Invoke-Limited $Program $Arguments ($Minutes * 60)
+    $output = $run.Lines
+    $exit = $run.ExitCode
+    Write-Host "=== done in $($run.Seconds) s"
     $counts = @($output | ForEach-Object { "$_" } | Where-Object { $_ -cmatch '\A(Ran [0-9]+ tests? in [0-9.]+s|OK( \([a-z0-9 =,]+\))?|FAILED \([a-z0-9 =,]+\))\z' }) -join '; '
     $outcome = 'passed'
-    if ($exit -ne 0) { $outcome = "FAILED (exit $exit)"; $failed[$Platform] += $Name; Write-Host "--- FAILED: $Name (exit $exit)" }
+    if ($run.TimedOut) { $exit = 'timed out'; $outcome = "FAILED (stopped after the $Minutes minute limit)" }
+    elseif ($exit -ne 0) { $exit = "exit $exit"; $outcome = "FAILED ($exit)" }
+    if ($outcome -ne 'passed') { $failed[$Platform] += $Name; Write-Host "--- FAILED: $Name ($exit)" }
     $results.Add("| $Platform | $Name | $outcome$(if ($counts) { ": $counts" }) |")
 }
 
@@ -62,13 +65,12 @@ try {
         $shells = [ordered]@{ 'Windows PowerShell' = 'powershell'; 'PowerShell 7' = $Pwsh }
         foreach ($label in $shells.Keys) {
             foreach ($test in @('windows', 'legacy')) {
-                Invoke-Step windows "$test.ps1 ($label)" {
-                    & $shells[$label] -NoProfile -ExecutionPolicy Bypass -Command "`$ErrorActionPreference = 'Stop'; & './tests/$test.ps1'; exit `$LASTEXITCODE"
-                }
+                Invoke-Step windows "$test.ps1 ($label)" $shells[$label] @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
+                    "`$ErrorActionPreference = 'Stop'; & './tests/$test.ps1'; exit `$LASTEXITCODE")
             }
         }
-        Invoke-Step windows 'packaging tests' { & $Python -B -m unittest tests.test_package }
-        Invoke-Step ubuntu 'shellcheck' { & $ShellCheck ubuntu-install.sh }
+        Invoke-Step windows 'packaging tests' $Python @('-B', '-m', 'unittest', 'tests.test_package') 20
+        Invoke-Step ubuntu 'shellcheck' $ShellCheck @('ubuntu-install.sh') 5
         # A second clone inside Ubuntu, for Linux line endings and file permissions.
         $source = (& wsl.exe -d $Distribution -- wslpath -a ($work -replace '\\', '/'))
         if ($LASTEXITCODE -ne 0) { throw "WSL distribution $Distribution is not available." }
@@ -88,7 +90,7 @@ exit $status
 '@
         $script = Join-Path $work '.checks.sh'
         [IO.File]::WriteAllText($script, $linux.Replace("`r`n", "`n"))
-        Invoke-Step ubuntu 'bash -n, unit tests, systemd-analyze' { & wsl.exe -d $Distribution -- bash "$source/.checks.sh" $source $sha }
+        Invoke-Step ubuntu 'bash -n, unit tests, systemd-analyze' 'wsl.exe' @('-d', $Distribution, '--', 'bash', "$source/.checks.sh", $source, $sha) 30
     } finally { Pop-Location }
 } finally {
     if (Test-Path -LiteralPath $work) {
@@ -123,5 +125,6 @@ if ($PullRequest) {
     } finally { Remove-Item -LiteralPath $file }
 }
 Pop-Location
+Disable-KeepAwake
 if ($failed.windows.Count -or $failed.ubuntu.Count) { exit 1 }
 exit 0
