@@ -2587,7 +2587,7 @@ class Servers(ServerTree):
         for secret in (self.password('second', 'second'), self.OWNER, 'Private Name', 'Real Person', 'realperson',
                        str(self.base), '/home/', '/opt/', '203.0.113.9', 'Welcome to our', 'rcon.password'):
             self.assertNotIn(secret, text)
-        for words in ('2.0.0-rc.2', 'Map seed: 1337', 'Game port: 28025', 'Owner configured: yes',
+        for words in ('2.0.1-beta.1', 'Map seed: 1337', 'Game port: 28025', 'Owner configured: yes',
                       'PASS Settings', 'Backups: 1'):
             self.assertIn(words, text)
         self.assertNotRegex(text, r'7656\d{13}')

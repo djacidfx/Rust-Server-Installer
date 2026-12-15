@@ -166,7 +166,8 @@ try
 }
 catch (Exception ex)
 {
-    PrintWarning("Could not read data: " + ex.Message);
+    PrintWarning("Could not read data: " + ex.GetType().Name);
+    PrintWarning("Check the data file with a JSON validator and keep a copy of it before changing anything.");
 }
 ```
 

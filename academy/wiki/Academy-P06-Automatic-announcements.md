@@ -238,7 +238,8 @@ namespace Oxide.Plugins
             {
                 // Malformed JSON ends up here. Keep the file untouched so the administrator can fix it.
                 _configReadFailed = true;
-                PrintWarning("The configuration file could not be read (" + ex.Message + "). Using defaults until it is fixed.");
+                PrintWarning("The configuration file could not be read (" + ex.GetType().Name + "). Using defaults until it is fixed.");
+                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
                 _config = null;
             }
 
@@ -376,7 +377,8 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Announcement failed: " + ex.Message);
+                PrintWarning("Announcement failed: " + ex.GetType().Name);
+                PrintWarning("Check that the announcement text and its settings are valid, then reload the plugin.");
             }
         }
 

@@ -75,7 +75,8 @@ touch ConnectionLog.cs</code></pre></figure>
             }
             <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
             {
-                <span class="t-t">PrintWarning</span>(<span class="t-s">$&quot;Could not read {DataName}, starting with an empty log: {ex.Message}&quot;</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">$&quot;Could not read {DataName}, starting with an empty log: {ex.GetType().Name}&quot;</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Check the data file with a JSON validator and keep a copy of it before changing anything.&quot;</span>);
                 data = <span class="t-k">new</span> <span class="t-t">StoredData</span>();
             }
 

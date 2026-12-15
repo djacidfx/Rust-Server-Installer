@@ -168,7 +168,7 @@ namespace Oxide.Plugins
         {
             if (data == null) return;
 
-            Puts("OnNewSave received for '" + strFilename + "'.");
+            Puts("OnNewSave received: a new save was created.");
             StartNewWipe(false);
         }
 

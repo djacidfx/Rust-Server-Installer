@@ -863,7 +863,7 @@ def available(c):
 
 SITE = 'https://wildcatstudio.us/'
 SUPPORT = SITE + 'support/'
-PRODUCT = 'WildCat Studio | Rust Server Installer | 2.0.0-rc.2'
+PRODUCT = 'WildCat Studio | Rust Server Installer | 2.0.1-beta.1'
 
 
 HANDBOOK = 'Rust_Server_Administrator_Handbook.html'

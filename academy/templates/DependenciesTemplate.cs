@@ -106,7 +106,8 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 // The other plugin threw, or the result was not a number.
-                PrintWarning("Economics call failed: " + ex.Message);
+                PrintWarning("Economics call failed: " + ex.GetType().Name);
+                PrintWarning("Check that the Economics plugin is loaded and that its API matches the calls in this plugin.");
                 return false;
             }
         }

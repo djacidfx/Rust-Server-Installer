@@ -158,7 +158,7 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 // Report the problem and keep the plugin running.
-                PrintError("logdemo_fail failed: " + ex.Message);
+                PrintError("logdemo_fail failed: " + ex.GetType().Name);
                 player.ChatMessage("Something went wrong. An administrator has been told in the console.");
             }
         }
@@ -189,7 +189,7 @@ namespace Oxide.Plugins
 
 `Puts("logdemo: number {0} was typed.", number);` logs the successful case with a value.
 
-The `try { ... } catch (Exception ex) { ... }` block runs the risky code inside `try`. If it throws an error, execution jumps to `catch`, which receives the error in `ex`. `ex.Message` is a short description such as "Attempted to divide by zero." We log it with `PrintError`, tell the player in plain words, and carry on. Without the `try`, the error would escape the handler; the framework would report it, but the player would see nothing.
+The `try { ... } catch (Exception ex) { ... }` block runs the risky code inside `try`. If it throws an error, execution jumps to `catch`, which receives the error in `ex`. `ex.GetType().Name` is the kind of error, here `DivideByZeroException`. We log what failed and that type with `PrintError`, tell the player in plain words, and carry on. Without the `try`, the error would escape the handler; the framework would report it, but the player would see nothing.
 
 `Unload` logs the last line when the plugin stops.
 
@@ -205,7 +205,7 @@ After `oxide.reload LogDemo` the stop line should show the count so far, and the
 
 - **Using `Puts` for everything.** Warnings and errors then look like ordinary news. Use the three levels.
 - **Logging inside very frequent code.** A line for every player movement or every tick makes the log grow by thousands of lines a minute.
-- **Catching an error and doing nothing.** An empty `catch { }` hides real problems. Always log the message.
+- **Catching an error and doing nothing.** An empty `catch { }` hides real problems. Always log what failed and `ex.GetType().Name`.
 - **Wrong placeholder numbers.** `{1}` with only one value fails at runtime. Count from 0.
 - **Forgetting `using System;`.** Without it `Exception` is unknown and the file will not compile.
 - **Putting a `+` in the wrong place.** `"count: " + 1 + 2` gives `count: 12`, not `count: 3`. Use parentheses for sums or a format string.
@@ -243,7 +243,7 @@ Puts("Player network address is " + playerAddress);
 
 > **Security:** Treat every log file as public. Anything you would not paste into a public forum thread should not be written to a log.
 
-Also remember that error messages (`ex.Message`) can contain file paths or values. They are fine for the administrator's log, but do not send them to players, as the example does not.
+Also remember that the text of an exception (`ex.Message` or `ex.ToString()`) can contain file paths, addresses or values from your files, and administrators often paste logs into support threads. Log the operation that failed, `ex.GetType().Name` and what to check next. Send players a plain sentence with no technical detail.
 
 ## Performance considerations
 
@@ -303,7 +303,7 @@ Loop over `BasePlayer.activePlayerList` with `foreach (BasePlayer other in BaseP
 <details>
 <summary>Solution 4</summary>
 
-Inside `try`, write `string[] empty = new string[0]; string first = empty[0];`. The error is an index-out-of-range exception; `ex.Message` says the index was outside the bounds of the array. Log it with `PrintError("... " + ex.Message);`.
+Inside `try`, write `string[] empty = new string[0]; string first = empty[0];`. `ex.GetType().Name` is `IndexOutOfRangeException`, which tells you an index was outside the bounds of the array. Log it with `PrintError("Reading the first entry failed (" + ex.GetType().Name + "). Check that the array is not empty.");`.
 
 </details>
 

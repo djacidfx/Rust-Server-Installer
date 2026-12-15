@@ -214,7 +214,8 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 _configReadFailed = true;
-                PrintWarning("The configuration file could not be read (" + ex.Message + "). Using defaults until it is fixed.");
+                PrintWarning("The configuration file could not be read (" + ex.GetType().Name + "). Using defaults until it is fixed.");
+                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
             }
             if (_config == null)
             {

@@ -237,7 +237,7 @@ When the plugin unloads (for example with `oxide.reload ExceptionDrill` or `c.re
 
 More mistakes that make debugging harder:
 
-- **Empty `catch` blocks.** `catch { }` hides the failure and leaves a plugin that silently does nothing. Always log the message.
+- **Empty `catch` blocks.** `catch { }` hides the failure and leaves a plugin that silently does nothing. Always log what failed and `ex.GetType().Name`.
 - **Catching `Exception` around everything.** A giant `try` around a whole method makes it look as though nothing is wrong while the plugin misbehaves. Catch around the one risky call (a file read, a network response), and prevent the others with checks.
 - **Logging a player's private information in the message.** See the security section.
 - **Using `Init()` for work that needs config or other plugins.** An exception in `Init` or `Loaded` rolls back the plugin load. Do risky work in `OnServerInitialized`.
@@ -357,7 +357,7 @@ private void CmdTotal(BasePlayer player, string command, string[] args)
 <details>
 <summary>Solution 5</summary>
 
-`ReadObject<T>` throws on malformed JSON because it has no `try`/`catch` of its own. The `try`/`catch` in `OnServerInitialized` catches it, `PrintError` logs the message, sets `loadFailed`, and `stored` stays null, so the following `if (stored == null)` line creates an empty object and the commands keep working. Because `loadFailed` is true, `Unload` does not write that empty object over the damaged file, so you can repair the original. Without the `loadFailed` flag the plugin would overwrite your file with an empty one on the next unload, which is a common way to lose data. Totals recorded while the file is damaged are not saved.
+`ReadObject<T>` throws on malformed JSON because it has no `try`/`catch` of its own. The `try`/`catch` in `OnServerInitialized` catches it, `PrintError` logs what failed and the exception type, the block sets `loadFailed`, and `stored` stays null, so the following `if (stored == null)` line creates an empty object and the commands keep working. Because `loadFailed` is true, `Unload` does not write that empty object over the damaged file, so you can repair the original. Without the `loadFailed` flag the plugin would overwrite your file with an empty one on the next unload, which is a common way to lose data. Totals recorded while the file is damaged are not saved.
 
 </details>
 
@@ -410,7 +410,7 @@ It shows the chain of calls, so the first frame in your own class tells you wher
 
 **Answer:** It hides the failure, so the plugin silently misbehaves
 
-Without logging the message you cannot find or fix the cause.
+Without logging the failed operation and the exception type you cannot find or fix the cause.
 
 </details>
 

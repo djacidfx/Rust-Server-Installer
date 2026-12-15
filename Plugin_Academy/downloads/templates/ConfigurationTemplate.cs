@@ -79,8 +79,9 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 // A typo in the JSON must not take the plugin down. Fall back to defaults.
-                PrintWarning("Configuration could not be read (" + ex.Message + "). Using defaults. "
+                PrintWarning("Configuration could not be read (" + ex.GetType().Name + "). Using defaults. "
                     + "Fix or delete the file, then reload the plugin.");
+                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
                 LoadDefaultConfig();
             }
         }
