@@ -3,7 +3,7 @@
 # Commands and permissions
 
 
-**Applies to:** Oxide/uMod (verified from source and docs) and Carbon (verified for the shared attributes and permission API; Carbon-only items are marked). Confidence per row is in the tables. Source-reviewed only; nothing here was run on a server.
+**Applies to:** Oxide (verified from source and docs) and Carbon (verified for the shared attributes and permission API; Carbon-only items are marked). Confidence per row is in the tables. Source-reviewed only; nothing here was run on a server.
 
 Lessons: [First chat command](Academy-L028-First-chat-command), [Permission registration](Academy-L045-Permission-registration), [Granting and revoking](Academy-L046-Granting-and-revoking-permissions), [Groups and roles](Academy-L047-Permission-groups-and-roles), [Administrative commands](Academy-L048-Administrative-commands), [Console commands](Academy-L049-Console-commands-and-command-contexts), [Arguments and validation](Academy-L050-Arguments-and-input-validation), [Command design](Academy-L105-Designing-commands-names-help-text-and-conflicts), [Cooldowns](Academy-L051-Cooldowns-and-rate-limiting), [Secure commands](Academy-L092-Secure-commands-and-permissions).
 
@@ -15,7 +15,7 @@ Lessons: [First chat command](Academy-L028-First-chat-command), [Permission regi
 | `[ConsoleCommand("name")]` | `void Cmd(ConsoleSystem.Arg arg)` | F1 console, server console, RCON | Oxide `RustPlugin`, Carbon | verified |
 | `[Command("name")]` | `void Cmd(IPlayer player, string command, string[] args)` | Chat and console (Covalence form) | Oxide `CovalencePlugin` | verified |
 | `[Command("name")]` | `void Cmd(BasePlayer player, string command, string[] args)`; `player` is null from the server console | Chat, F1 console, server console | Carbon docs form | verified (Carbon docs) |
-| `[RConCommand("name")]` | not recorded in the notes | Server console and RCON only | Carbon | verified (existence); signature unverified |
+| `[RConCommand("name")]` | not documented here; confirm in Carbon's docs | Server console and RCON only | Carbon | verified (existence); signature unverified |
 | `[Permission("perm.name")]` | stacks on a `[Command]` method | Checked before the handler runs | Oxide Covalence; Carbon | verified |
 | `[ProtectedCommand]` | meant for CUI buttons; the callable name is randomised through `Community.Protect("...")` | Client console via a CUI button | Carbon only | verified (docs) |
 
@@ -95,7 +95,7 @@ Every C# plugin has a protected `permission` field. Signatures as recorded from 
 | `string[] GetPermissionUsers(string permission)` | |
 | `string[] GetGroups()` / `string[] GetPermissions()` | |
 | `bool SetGroupParent(string groupName, string parentGroupName)` / `string GetGroupParent(string groupName)` | |
-| `GetGroupTitle`, `GetGroupRank`, `GetUsersInGroup` | Names recorded; return types not in the notes. |
+| `GetGroupTitle`, `GetGroupRank`, `GetUsersInGroup` | Names recorded; return types not confirmed. |
 
 Confidence: verified for all rows (Oxide.Core `Permission.cs` and docs). Carbon documents `RegisterPermission`, `UserHasPermission`, `GetGroups`, `CreateGroup`, `RemoveGroup`, `GrantGroupPermission`, `RevokeGroupPermission`, `GetGroupPermissions`, `GetGroupRank`, `GetGroupTitle` and `GetGroupParent` with the same shapes.
 
@@ -120,7 +120,7 @@ Confidence: verified for all rows (Oxide.Core `Permission.cs` and docs). Carbon 
 | Groups | `oxide.group add <group> [title] [rank]`, `remove`, `set <group> <title> [rank]`, `parent <group> <parent>` | `c.group` |
 | Membership | `oxide.usergroup add\|remove <user> <group>` | `c.usergroup` |
 | Inspect | `oxide.show groups`, `group <name>`, `user <name>`, `perm <permission>`, `perms` | `c.show` |
-| Export | `oxide.export` | not in the notes |
+| Export | `oxide.export` | not confirmed |
 | Other Carbon | none | `c.plugins`, `c.plugininfo`, `c.plugincmds`, `c.reloadconfig`, `c.migrate_perms_sql`, `c.migrate_perms_proto`, `c.cleanup` |
 
 `o.` is a prefix shortcut on Oxide. Carbon does not recognise `o.` commands; its `Aliases` config can map them. Whether `carbon.reload` (Facepunch wiki spelling) is valid is unverified; docs and source use `c.reload`. Confidence: verified except as noted.

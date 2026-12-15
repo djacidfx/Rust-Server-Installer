@@ -7,7 +7,7 @@
 | Module | 3 · Development environment |
 | Level | Intermediate |
 | Time | About 40 minutes |
-| Framework | Oxide/uMod and Carbon |
+| Framework | Oxide and Carbon |
 
 **What you will learn**
 
@@ -46,6 +46,8 @@ This lesson targets both frameworks, with one route for each.
 
 > **Unverified:** The exact folder that holds `Oxide.Core.dll` and `Oxide.Rust.dll` on an installer-managed server was not confirmed. Search for them (the steps show how) rather than trusting a path. Likewise whether the installer leaves `Carbon.targets` in the server folder is unconfirmed: it is shipped in the Carbon release archive.
 
+> **Unverified:** Oxide's page lists `Oxide.Core.dll` and `Oxide.Rust.dll`, but `RustPlugin` is built on a base class (`CSharpPlugin`) that may live in another Oxide file, probably `Oxide.CSharp.dll`. If the editor reports that a base type is defined in an assembly that is not referenced, add that file from the list printed in step 2 in the same way. Which Oxide file holds which type was not confirmed.
+
 > **Unverified:** Community advice also lists `Assembly-CSharp-firstpass`, `Facepunch.*`, `Rust.*`, `UnityEngine.CoreModule` and `Newtonsoft.Json` as references that fix missing-namespace errors. That advice is not official documentation and was not checked against a current server.
 
 > **Unverified:** One community report claims Rust's server assemblies changed form so that some DLLs are not readable by an editor. No Facepunch source confirms it, so it is not taught here. If your editor refuses to read a server assembly, ask the framework's community and check the framework's current documentation.
@@ -78,7 +80,7 @@ This lesson targets both frameworks, with one route for each.
    sudo find /opt/rustserver/game -name 'Oxide.*.dll'
    ```
 
-   Expect to see `Oxide.Core.dll` and `Oxide.Rust.dll`. If nothing is printed, the framework is not installed yet.
+   Expect to see `Oxide.Core.dll` and `Oxide.Rust.dll`. If nothing is printed, the framework is not installed yet. Note which folder each printed file is in. If it is the same Managed folder as `Assembly-CSharp.dll`, you need nothing extra. If the Oxide files are in a different folder, also set an environment variable called `OXIDE_DLLS` to that folder in step 3; the project file below uses it when it is set.
 
 3. **Store the folder in an environment variable.** An **environment variable** is a named setting every program you start can read. Putting the path there keeps your personal path out of the project file and out of Git. Set a variable called `RUST_MANAGED` to the Managed folder you found.
 
@@ -90,7 +92,7 @@ This lesson targets both frameworks, with one route for each.
    echo 'export RUST_MANAGED="/opt/rustserver/game/RustDedicated_Data/Managed"' >> ~/.profile
    ```
 
-   Replace the example paths with the real ones. Close and reopen the editor so it reads the new value. On Ubuntu, log out and in, or run `source ~/.profile` before starting the editor from that terminal. On Ubuntu the installer's folders belong to the `rustserver` account. Test whether your own account can read the files with `ls` on the Managed folder. The Academy did not confirm what permissions the installer sets there. If your account cannot read them, do not loosen permissions on the server folder to fix it, and do not copy the files elsewhere (see Security). Build the reference project on a machine where you own the server install, such as a Windows development server, or ask in the installer's issue tracker how to give your account read access.
+   Replace the example paths with the real ones. If step 2 showed the Oxide files in a different folder, set `OXIDE_DLLS` the same way. Close and reopen the editor so it reads the new value. On Ubuntu, log out and in, or run `source ~/.profile` before starting the editor from that terminal. On Ubuntu the installer's folders belong to the `rustserver` account. Test whether your own account can read the files with `ls` on the Managed folder. The Academy did not confirm what permissions the installer sets there. If your account cannot read them, do not loosen permissions on the server folder to fix it, and do not copy the files elsewhere (see Security). Build the reference project on a machine where you own the server install, such as a Windows development server, or ask in the installer's issue tracker how to give your account read access.
 
 ### B. Oxide route
 
@@ -102,7 +104,7 @@ This lesson targets both frameworks, with one route for each.
    dotnet new classlib -n PluginWorkspace -o . -f net10.0
    ```
 
-   The `dotnet new classlib` command creates a class library, and `-f` chooses its target framework. Microsoft's template page does not list `net48` as a value for that option, so you edit the file next.
+   The same three lines work in PowerShell and in bash. Run them in a folder of your own, not inside the server folder. The `dotnet new classlib` command creates a class library, and `-f` chooses its target framework. Microsoft's template page does not list `net48` as a value for that option, so you edit the file next.
 
 5. **Replace the generated `.csproj`** with the Oxide project file in the next section and delete the sample `Class1.cs`. Create a folder called `plugins` for your plugin files.
 
@@ -146,6 +148,8 @@ This lesson targets both frameworks, with one route for each.
     <LangVersion>7.3</LangVersion>
     <AssemblyName>PluginWorkspace</AssemblyName>
     <RustManaged Condition="'$(RustManaged)' == ''">$(RUST_MANAGED)</RustManaged>
+    <OxideDlls Condition="'$(OXIDE_DLLS)' != ''">$(OXIDE_DLLS)</OxideDlls>
+    <OxideDlls Condition="'$(OxideDlls)' == ''">$(RustManaged)</OxideDlls>
   </PropertyGroup>
 
   <Target Name="CheckRustManaged" BeforeTargets="CoreCompile" Condition="'$(RustManaged)' == ''">
@@ -158,11 +162,11 @@ This lesson targets both frameworks, with one route for each.
 
   <ItemGroup>
     <Reference Include="Oxide.Core">
-      <HintPath>$(RustManaged)/Oxide.Core.dll</HintPath>
+      <HintPath>$(OxideDlls)/Oxide.Core.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Oxide.Rust">
-      <HintPath>$(RustManaged)/Oxide.Rust.dll</HintPath>
+      <HintPath>$(OxideDlls)/Oxide.Rust.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Assembly-CSharp">
@@ -228,14 +232,14 @@ This is source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 - `Sdk="Microsoft.NET.Sdk"` selects the modern build system. `TargetFramework` `net48` is the moniker for .NET Framework 4.8, matching the Rust server's runtime.
 - `LangVersion` 7.3 is the default C# version for .NET Framework, per Microsoft. Fixing it stops the editor from suggesting newer syntax that the server's runtime may not support. Microsoft advises against `latest` because it changes between machines. This is Academy guidance, and Oxide's compiler default (C# 14 on its develop branch) and Carbon's `Preview` setting do not follow it.
-- `RustManaged` copies the environment variable into an MSBuild **property** (a named value inside the project). The `Condition` only fills it when it is empty.
+- `RustManaged` copies the environment variable into an MSBuild **property** (a named value inside the project). The `Condition` only fills it when it is empty. `OxideDlls` is the folder for the two Oxide files: it uses `OXIDE_DLLS` when you set that variable and otherwise falls back to the Managed folder.
 - The `CheckRustManaged` **target** is a build step that stops with a clear message when the variable is missing, instead of showing dozens of confusing errors.
 - The `PackageReference` brings in the net48 reference assemblies from NuGet. `PrivateAssets="all"` keeps the package from flowing into anything built from this project. The NuGet page says the main package has no framework assets itself and lists a net48-specific sibling package, so the editor may pull that in transitively.
 - Each `Reference` names an assembly and a `HintPath`, where to find it. `$(RustManaged)` is replaced by your folder. `Private` false means "do not copy this DLL next to my build output", which is how the rule above is kept.
 
 **The Carbon project file.** The first `Import` pulls in Carbon's own build instructions, which add the references. Only the framework target and language version remain here.
 
-**`ReferenceCheck.cs`.** `foreach` repeats its block once for every item in a collection. `BasePlayer.activePlayerList` is the collection of connected players, taken from the research notes. `online++` adds one each time. The string with `+` joins text and a number. If the references are right, the editor shows no red underline under `BasePlayer`, `RustPlugin`, `Info` or `Puts`.
+**`ReferenceCheck.cs`.** `foreach` repeats its block once for every item in a collection. `BasePlayer.activePlayerList` is the game's collection of connected players (a game member, see the callout above). `online++` adds one each time. The string with `+` joins text and a number. If the references are right, the editor shows no red underline under `BasePlayer`, `RustPlugin`, `Info` or `Puts`.
 
 ## Expected behavior
 

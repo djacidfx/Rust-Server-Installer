@@ -1,3 +1,8 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -249,7 +254,7 @@ namespace Oxide.Plugins
 
             string text = config.Announcements[nextIndex];
             nextIndex++;
-            Broadcast(text);
+            BroadcastToAll(text);
         }
 
         [ChatCommand("announce_now")]
@@ -261,12 +266,18 @@ namespace Oxide.Plugins
                 return;
             }
 
+            if (config.Announcements.Count == 0)
+            {
+                player.ChatMessage("There are no announcements to send.");
+                return;
+            }
+
             SendNextAnnouncement();
             Puts("Announcement triggered by " + RemoveTags(player.displayName));
         }
 
         // ---------- helpers ----------
-        private void Broadcast(string message)
+        private void BroadcastToAll(string message)
         {
             foreach (BasePlayer target in BasePlayer.activePlayerList)
             {

@@ -30,7 +30,7 @@ This lesson is the map. You will build a tiny plugin that creates a container an
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod and Carbon. The CUI classes live in the Oxide Rust extension, in a file called `RustCui.cs`, under the namespace `Oxide.Game.Rust.Cui`. Carbon ships its own copy of `CuiHelper` in the same namespace with the same methods for adding, destroying and converting, so a plugin written against these classes is expected to compile on both frameworks.
+This lesson targets Oxide and Carbon. The CUI classes live in the Oxide Rust extension, in a file called `RustCui.cs`, under the namespace `Oxide.Game.Rust.Cui`. Carbon ships its own copy of `CuiHelper` in the same namespace with the same methods for adding, destroying and converting, so a plugin written against these classes is expected to compile on both frameworks.
 
 - **Same on both:** `CuiElementContainer`, `CuiElement`, `CuiPanel`, `CuiLabel`, `CuiButton`, the component classes, `CuiHelper.AddUi`, `CuiHelper.DestroyUi` and `CuiHelper.ToJson`.
 - **Carbon only (labelled where used):** a second, pooled builder called `Carbon.Components.CUI`, a lightweight builder called LUI, and `CuiHelper` extras such as `GetActivePanelList(player)` and `DestroyActivePanelList(player)`. None of these exist on Oxide. Carbon notes appear in a clearly marked callout in each lesson, and the complete examples avoid them.
@@ -38,7 +38,7 @@ This lesson targets Oxide/uMod and Carbon. The CUI classes live in the Oxide Rus
 
 > **Unverified:** Game members such as `BasePlayer`, `player.UserIDString` and `player.ChatMessage` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The research read the CUI source files and the Oxide basic-CUI guide; no server was run for this course. All code here is source-reviewed only: not compiled, not executed, not runtime-qualified. Facepunch changes the client and the game between monthly updates, so a layout that looks right today can need adjusting later.
+> **Unverified:** The CUI source files and the Oxide basic-CUI guide were read for this course; no server was run. All code here is source-reviewed only: not compiled, not executed, not runtime-qualified. Facepunch changes the client and the game between monthly updates, so a layout that looks right today can need adjusting later.
 
 ## Step by step
 
@@ -75,7 +75,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("CuiInspector", "Academy", "1.0.0")]
+    [Info("CuiInspector", "WildCat Studio", "1.0.0")]
     [Description("Builds a small interface description and prints it to the server console")]
     public class CuiInspector : RustPlugin
     {
@@ -153,11 +153,11 @@ namespace Oxide.Plugins
 
 ## Expected behavior
 
-If the plugin loads, then after you grant yourself the permission and type `/cuidump`, you should see a confirmation in chat and, in the server console, a line stating the element count followed by the JSON. You should expect the JSON to contain one entry per element, each with a name and a parent. The panel entry should list its parent as `Overlay`, and the label entry should list the panel's name as its parent. The components should be listed with type names such as `RectTransform` and `UnityEngine.UI.Text` (these type strings are in the research notes), together with your values such as the anchors and the text.
+If the plugin loads, then after you grant yourself the permission and type `/cuidump`, you should see a confirmation in chat and, in the server console, a line stating the element count followed by the JSON. You should expect the JSON to contain one entry per element, each with a name and a parent. The panel entry should list its parent as `Overlay`, and the label entry should list the panel's name as its parent. The components should be listed with type names such as `RectTransform` and `UnityEngine.UI.Text` (these type strings appear in the CUI source), together with your values such as the anchors and the text.
 
 A player without the permission should see the refusal message and nothing should be written to the console. Nothing should appear on any screen: this plugin never calls `AddUi`.
 
-> **Unverified:** The exact spelling and ordering of the JSON keys is not recorded in the research notes. Compare your own output with what you read here instead of expecting a particular layout.
+> **Unverified:** The exact spelling and ordering of the JSON keys was not checked for this course. Compare your own output with what you read here instead of expecting a particular layout.
 
 ## Common mistakes
 
@@ -183,7 +183,7 @@ A player without the permission should see the refusal message and nothing shoul
 
 Everything in an interface is a way for a player to ask the server to do something. Before the safe approach, here is the unsafe mental model.
 
-**Naive thinking:** "Only players with the VIP permission are shown the Give Kit button, so only VIPs can get a kit." This is unsafe because the button is only a text command attached to a rectangle. The command is run by the client as a console command, and a player can type the same command by hand in the F1 console whether the button was shown to them or not. (The research notes this as an inference from how buttons are built; Carbon's documentation states that console commands work from the F1 console.)
+**Naive thinking:** "Only players with the VIP permission are shown the Give Kit button, so only VIPs can get a kit." This is unsafe because the button is only a text command attached to a rectangle. The command is run by the client as a console command, and a player can type the same command by hand in the F1 console whether the button was shown to them or not. (This is an inference from how buttons are built, not a statement in the Oxide documentation; Carbon's documentation states that console commands work from the F1 console.)
 
 **Safe thinking:** the button is a convenience; the permission check lives inside the command handler that runs on the server. Every handler starts the same way: work out who is calling, check permission, validate every argument, check that the request makes sense at this moment, and rate-limit it. [L076](lesson:L076) implements that checklist and [L092](lesson:L092) generalises it.
 
@@ -224,7 +224,7 @@ container.Add(new CuiButton
 }, PanelName);
 ```
 
-The container should now report 4 elements: panel, label, button and the button's text element. The research states that a button with text gets a second child element for the text. Because the structure is version-sensitive, trust the number your own server prints.
+The container should now report 4 elements: panel, label, button and the button's text element. The CUI source gives a button that has text a second, child element for the text. Because the structure is version-sensitive, trust the number your own server prints.
 :::
 
 :::details Solution 3
@@ -274,7 +274,7 @@ Which namespace holds the Oxide CUI classes?
 - [ ] `System.Windows.Forms`
 - [x] `Oxide.Game.Rust.Cui`
 - [ ] `Carbon.Plugins.Cui`
-Why: The research confirms `Oxide.Game.Rust.Cui`, and Carbon's copy of `CuiHelper` declares the same namespace.
+Why: The CUI source file declares `Oxide.Game.Rust.Cui`, and Carbon's copy of `CuiHelper` declares the same namespace.
 :::
 
 ## Further reading

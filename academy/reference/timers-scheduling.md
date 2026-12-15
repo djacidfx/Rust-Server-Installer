@@ -4,7 +4,7 @@ title: Timers and scheduling
 summary: Lookup for the timer API, NextFrame, repeat semantics, cleanup on unload, web request callbacks, coroutines and threading on Oxide and Carbon.
 ---
 
-**Applies to:** Oxide/uMod (verified from source and docs) and Carbon (verified for the API; unload cleanup inferred). Source-reviewed only.
+**Applies to:** Oxide (verified from source and docs) and Carbon (verified for the API; whether Carbon cleans up timers on unload is unverified). Source-reviewed only.
 
 Lessons: [Timed announcements](lesson:L033), [Timers and scheduled tasks](lesson:L083), [Coroutines and asynchronous operations](lesson:L084), [HTTP requests](lesson:L085), [Performance](lesson:L094).
 

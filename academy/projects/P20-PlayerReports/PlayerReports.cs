@@ -1,3 +1,8 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -19,6 +24,7 @@ namespace Oxide.Plugins
 
         private PluginConfig _config;
         private StoredData _data;
+        private bool _dataSafeToSave = true; // false when the data file could not be read: never overwrite it
         private readonly Dictionary<ulong, DateTime> _lastReport = new Dictionary<ulong, DateTime>();
 
         private class PluginConfig
@@ -131,8 +137,9 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Could not read the data file, starting with no reports: " + ex.Message);
+                PrintError("Could not read the data file. Reports are kept in memory only and the file will NOT be overwritten: " + ex.Message);
                 _data = null;
+                _dataSafeToSave = false;
             }
 
             if (_data == null || _data.Reports == null) { _data = new StoredData(); }
@@ -353,7 +360,7 @@ namespace Oxide.Plugins
 
         private void SaveData()
         {
-            if (_data != null) { Interface.Oxide.DataFileSystem.WriteObject(DataName, _data); }
+            if (_data != null && _dataSafeToSave) { Interface.Oxide.DataFileSystem.WriteObject(DataName, _data); }
         }
 
         private static int Clamp(int value, int min, int max)

@@ -73,7 +73,7 @@ You will build a plugin, `PriceBoard`, with a shop list and three commands that 
 
 ## Compatibility and framework notes
 
-This lesson targets both Oxide/uMod and Carbon. Lambdas, delegates and LINQ method syntax are plain C# 3-era features, safe on the .NET Framework 4.x library that Rust plugins run on (per the Academy's C# notes), and identical on both. The example is an Oxide-style source plugin using `timer.Once`, which the Oxide timer notes confirm (`Timer Once(float seconds, Action callback)` and `Timer.Destroy()`). Carbon is expected to load it; the Academy notes mention Carbon also offers `timer.In`, which this lesson does not use.
+This lesson targets both Oxide and Carbon. Lambdas, delegates and LINQ method syntax are plain C# 3-era features, available on the .NET Framework 4.x library that Rust plugins run on, and identical on both. The example is an Oxide-style source plugin using `timer.Once`, which Oxide's timer documentation describes (`Timer Once(float seconds, Action callback)` and `Timer.Destroy()`). Carbon is expected to load it; Carbon also offers `timer.In`, which this lesson does not use.
 
 What differs between frameworks is where files go (`oxide/plugins` versus `carbon/plugins`) and the grant command (`oxide.grant` versus `c.grant`).
 
@@ -81,9 +81,9 @@ What differs between frameworks is where files go (`oxide/plugins` versus `carbo
 
 > **Unverified:** Game members such as `BasePlayer` and `player.IsConnected` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The research notes do not confirm whether pending timers are automatically destroyed when a plugin is unloaded (and for Carbon this is listed as unknown). The example therefore keeps the timer and destroys it in `Unload()`.
+> **Unverified:** The documentation reviewed for this course does not confirm whether pending timers are automatically destroyed when a plugin is unloaded (for Carbon this is unknown). The example therefore keeps the timer and destroys it in `Unload()`.
 
-> **Unverified:** The notes confirm that `timer.Once` returns a `Timer` with a `Destroy()` method, but they do not state which namespace the `Timer` type itself lives in. The example names it as `Timer` with no extra `using` line; if your compiler reports it as unknown or ambiguous, check the type in your IDE.
+> **Unverified:** The documentation reviewed confirms that `timer.Once` returns a `Timer` with a `Destroy()` method, but it does not state which namespace the `Timer` type itself lives in. The example names it as `Timer` with no extra `using` line; if your compiler reports it as unknown or ambiguous, check the type in your IDE.
 
 All code is source-reviewed only: not compiled, not executed, not runtime-qualified.
 

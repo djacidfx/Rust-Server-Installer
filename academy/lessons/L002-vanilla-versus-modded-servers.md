@@ -47,7 +47,7 @@ Players pick servers from a list in the game. Each server can carry **tags** tha
 
 The page does **not** include a tag called "community". It also does not state when the Modded, Oxide or Carbon tag must be set, or what happens if a modded server leaves them off. This lesson therefore does not claim a rule about it. If someone tells you that a modded server "has to" carry a particular tag, ask where the rule is written down, because the pages this course relies on do not say so.
 
-> **Unverified:** the wiki table lists a short code beside each tag name. Whether you type the code or the full name into `server.tags` is not spelled out in the notes. Read the live wiki page, `https://wiki.facepunch.com/rust/Server-Browser-Tags`, before you set it.
+> **Unverified:** the wiki table lists a short code beside each tag name. Whether you type the code or the full name into `server.tags` is not confirmed here. Read the live wiki page, `https://wiki.facepunch.com/rust/Server-Browser-Tags`, before you set it.
 
 ### What Facepunch's guidelines add
 
@@ -76,7 +76,7 @@ This lesson is general, and it names both frameworks.
 | After a Rust update | Install an Oxide build matching the new game version | Carbon self-updates and patches itself; hook updates are fetched at boot |
 | Console command prefix | `o.` or `oxide.` | `c.` |
 
-> **Unverified:** the notes record that the config options named `Modded` and `IsModded` exist, but not what the game or the server list does with them. Do not assume they set the browser tag. Test on your own server and read the framework's documentation.
+> **Unverified:** the config options named `Modded` and `IsModded` exist, but this lesson cannot confirm what the game or the server list does with them. Do not assume they set the browser tag. Test on your own server and read the framework's documentation.
 
 > **Unverified:** the Oxide commands come from the Oxide owner documentation, and the Carbon command `c.version` appears there only as the target of Carbon's default alias named `carbon`. Both are source-reviewed, not run on a live server.
 
@@ -105,7 +105,7 @@ ls -d */
 - A `carbon` folder: Carbon has been installed and has run at least once.
 - Both: a framework was replaced. Carbon's migration moves Oxide's data into Carbon's folders on first start and then leaves the `oxide` folder unused, so a leftover `oxide` folder next to a working `carbon` folder is common. Do not assume which is active from the folders alone.
 
-3. **Ask the running server.** With the server running, open its console (the in-game F1 console as an administrator, or the server's own console window) and type the version commands. Oxide's install guide uses `oxide.version` in the F1 console to check an install.
+3. **Ask the running server.** With the server running, open its console (the in-game F1 console as an administrator, or the server's own console window) and type the version commands. If you cannot open either console yet, skip this step and come back after [L019](lesson:L019), which builds a development server. Oxide's install guide uses `oxide.version` in the F1 console to check an install.
 
 ```text
 oxide.version
@@ -156,7 +156,7 @@ There is no program to walk through, so this section explains each line of the i
 - **Kind** drives everything below it. Vanilla servers have no framework line, and no plugins folder to check.
 - **Rust build and Framework version** matter because the framework must match the game version. Oxide ships a build for each Rust update, and its release notes name the Rust hotfix each one patches. A mismatch is the first suspect when a plugin that compiled last week no longer loads.
 - **Plugins folder** is `oxide/plugins` for Oxide and `carbon/plugins` for Carbon. The card repeats the Carbon name so you do not write the wrong path in a script.
-- **Update order** is the sequence that the notes support: the game updates first, the framework second.
+- **Update order** is the sequence that Facepunch's and Oxide's pages describe: the game updates first, the framework second.
 - **Start script runs SteamCMD automatically?** is a trap question. Answering "yes" on an Oxide server means every start may undo your framework.
 - **Browser tags** are stored as a comma-separated list in `server.tags`. The card records which ones you chose.
 - **Labelled unofficial** and **Facepunch paid items** carry forward the guideline points about not posing as Facepunch and not restricting or granting paid items.
@@ -205,7 +205,7 @@ A vanilla server runs only Facepunch's code. A modded server also runs **every p
 Each loaded plugin adds work to the server's main thread, because hooks run there. A vanilla server has none of that. Concretely:
 
 - The number of plugins that subscribe to frequently fired events (damage, movement, item changes) matters more than the number of plugins that exist.
-- Carbon's documentation claims that it applies only the hooks that plugins actually use, whereas Oxide always has its full hook set in place. That is the authors' own description, and the notes record no independent measurement. Measure on your own server before choosing a framework on those grounds.
+- Carbon's documentation claims that it applies only the hooks that plugins actually use, whereas Oxide always has its full hook set in place. That is the authors' own description, and no independent measurement is cited here. Measure on your own server before choosing a framework on those grounds.
 - Plugins that save data on every event, or that send web requests from hooks, slow the server in ways a vanilla server never does.
 
 ## Practice exercises
@@ -223,7 +223,7 @@ Example: A vanilla server runs Facepunch's server files with no framework, so pl
 :::
 
 :::details Solution 2
-The codes the page lists are `z` for Modded, `o` for Oxide and `y` for Carbon. Things the page does not say: it does not include a "community" tag, and it does not state when a modded server must set the Modded, Oxide or Carbon tags. (It also does not, in the notes, spell out whether the code or the name is typed.)
+The codes the page lists are `z` for Modded, `o` for Oxide and `y` for Carbon. Things the page does not say: it does not include a "community" tag, and it does not state when a modded server must set the Modded, Oxide or Carbon tags. (It is also unclear from the page summary used here whether the code or the name is typed.)
 :::
 
 :::details Solution 3
@@ -268,7 +268,7 @@ Why: Facepunch's wiki says SteamCMD in a start-up script reverts Oxide to vanill
 :::
 
 :::check
-Which statement about Facepunch's server guidelines is supported by the notes?
+Which statement about Facepunch's server guidelines is supported by this lesson?
 - [x] A server must be clearly unofficial and must not pose as Facepunch
 - [ ] Every modded server must carry the Oxide tag
 - [ ] Modded servers may restrict any paid content they like

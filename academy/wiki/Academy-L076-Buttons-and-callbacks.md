@@ -7,7 +7,7 @@
 | Module | 9 · Custom user interfaces |
 | Level | Intermediate |
 | Time | About 45 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -30,7 +30,7 @@ A button in the Rust CUI is a rectangle with a command attached. The command is 
 
 You register the callback with the `[ConsoleCommand("name")]` attribute (an **attribute** is a label in square brackets above a method that tells Oxide how to treat it). The method takes one parameter, `ConsoleSystem.Arg arg`, an object that carries everything about the call: who ran it and which words came after the command name.
 
-Everything about security in this lesson follows from one fact: **the command is only text, and anyone can type text.** The button is a convenience for people who are playing honestly. A player who wants to cheat does not click your button; they type your command into the console, with whatever words they like, whether or not you ever showed them the button. The research notes record this as an inference from how buttons are built, and Carbon's documentation states that a `[ConsoleCommand]` works from the F1 console. So every callback must behave as though it was called by a stranger. That gives a checklist you will use in every interface plugin:
+Everything about security in this lesson follows from one fact: **the command is only text, and anyone can type text.** The button is a convenience for people who are playing honestly. A player who wants to cheat does not click your button; they type your command into the console, with whatever words they like, whether or not you ever showed them the button. This is an inference from how buttons are built (the Oxide documentation does not state it), and Carbon's documentation states that a `[ConsoleCommand]` works from the F1 console. So every callback must behave as though it was called by a stranger. That gives a checklist you will use in every interface plugin:
 
 1. **Who is calling?** Find the player. If there is none (the command came from the server console), stop.
 2. **Are they allowed?** Check the permission again, inside the callback, even though only permitted players were shown the button.
@@ -44,16 +44,16 @@ This lesson builds a small plugin with three buttons that each give a fixed pack
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod and Carbon. `CuiButton`, `CuiButtonComponent` and `[ConsoleCommand]` are common to both, and Carbon's console command attribute works from the player's F1 console and the server console.
+This lesson targets Oxide and Carbon. `CuiButton`, `CuiButtonComponent` and `[ConsoleCommand]` are common to both, and Carbon's console command attribute works from the player's F1 console and the server console.
 
 - **Oxide:** `[ConsoleCommand("name")]` with `void Handler(ConsoleSystem.Arg arg)`.
 - **Carbon:** the same attribute works. Carbon additionally offers `[ProtectedCommand]`, which gives the command a randomised client-callable name for use with CUI buttons, and the `[Cooldown]` attribute (milliseconds). These are Carbon-only and not used in the example.
 
-> **Carbon note:** The research lists `CreateButton` and `CreateProtectedButton` on `Carbon.Components.CUI` with the same parameters and says it does not know what the protected variant protects. Treat a randomised command name as obscurity, not authorisation: a callback must still re-check permission and validate everything, on Carbon as on Oxide.
+> **Carbon note:** `Carbon.Components.CUI` has `CreateButton` and `CreateProtectedButton` with the same parameters, and what the protected variant protects was not checked for this course. Treat a randomised command name as obscurity, not authorisation: a callback must still re-check permission and validate everything, on Carbon as on Oxide.
 
 > **Unverified:** Game members such as `BasePlayer`, `player.UserIDString`, `ItemManager.CreateByName` and `player.GiveItem` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The research records that `arg.Args` (the words after the command name, expected to be `null` or a string array) and `arg.Player()` (the calling player) are expected but not yet confirmed against the game's `ConsoleSystem.Arg`. The example null-checks both. Confirm them in your IDE before using them in production.
+> **Unverified:** `arg.Args` (the words after the command name, expected to be `null` or a string array) and `arg.Player()` (the calling player) are expected to exist but were not confirmed against the game's `ConsoleSystem.Arg`. The example null-checks both. Confirm them in your IDE before using them in production.
 
 ## Step by step
 
@@ -95,7 +95,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("ButtonDemo", "Academy", "1.0.0")]
+    [Info("ButtonDemo", "WildCat Studio", "1.0.0")]
     [Description("Three buttons, each with a safe server-side callback")]
     public class ButtonDemo : RustPlugin
     {
@@ -321,7 +321,7 @@ namespace Oxide.Plugins
 
 If the plugin loads, a permitted player typing `/buttondemo` should see three green buttons and a Close button. Pressing a green button should give the displayed pack and print a confirmation. A second press within five seconds should show the wait message. Typing `buttondemo_claim 99`, `buttondemo_claim -1`, `buttondemo_claim wood`, `buttondemo_claim 1 2` or `buttondemo_claim` in the console should give nothing. After the permission is revoked, pressing a button should show the refusal message instead of giving items.
 
-If the inventory is full, what happens to the item depends on how the game handles `GiveItem`. The research does not cover it, so check it yourself.
+If the inventory is full, what happens to the item depends on how the game handles `GiveItem`. This course did not check it, so test it yourself.
 
 ## Common mistakes
 
@@ -370,7 +370,7 @@ The button would send `buttondemo_give wood 100`. It is unsafe for every item on
 - **No rate limit.** A script bound to a key can call it a hundred times a second.
 - **No audit trail.** Nothing records that an item was given.
 
-**Safer version.** The complete example fixes each of these. It also names what it does not do: because the client may still pick any valid index, an honest or dishonest player can claim each pack as often as the rate limit allows. A real plugin would also limit total claims, for example once per wipe or per hour, using persistent data from [L059](Academy-L059-Persistent-player-data). The state check in step 5 is not a lock: a player who opened the panel once can keep sending the command until the close command arrives. Permission, a closed list of values and the rate limit are the real protections; state is a sanity check. Consider logging claims with `Puts`; if you log player identifiers, read [L093](Academy-L093-Credentials-and-player-privacy) on privacy.
+**Safer version.** The complete example fixes each of these. It also names what it does not do: because the client may still pick any valid index, an honest or dishonest player can claim each pack as often as the rate limit allows. A real plugin would also limit total claims, for example once per wipe or per hour, using persistent data from [L059](Academy-L059-Persistent-player-data). The state check in step 5 is not a lock: a player who opened the panel once can keep sending the command until the close command arrives. Permission, a closed list of values and the rate limit are the real protections; state is a sanity check. Because `OnPlayerDisconnected` forgets the claim time, a player who reconnects can claim again at once; keep the times in persistent data if that matters. Consider logging claims with `Puts`; if you log player identifiers, read [L093](Academy-L093-Credentials-and-player-privacy) on privacy.
 
 ## Performance considerations
 
@@ -400,7 +400,7 @@ Change `MinSecondsBetweenClaims = 2.0` and the `Amount` for Wood to `250` (and t
 <details>
 <summary>Solution 2</summary>
 
-Add `new Pack { Label = "Metal ore x50", Shortname = "metal.ore", Amount = 50 }` to the list. The loop draws four buttons, but the anchors are spaced for three, so the fourth button would run off the panel. Reduce the spacing from `0.2f` to `0.17f` and the button height from `0.15f` to `0.14f`. Confirm the short name in your server's item list.
+Add `new Pack { Label = "Metal ore x50", Shortname = "metal.ore", Amount = 50 }` to the list. The loop draws four buttons, but the spacing is set for three: the fourth button would sit directly against the Close button with no gap. Reduce the spacing from `0.2f` to `0.17f` and the button height from `0.15f` to `0.14f`. Confirm the short name in your server's item list.
 
 </details>
 
@@ -424,7 +424,7 @@ Keep `Dictionary<string, int> claimCount`. Before giving the item, check `claimC
 <details>
 <summary>Solution 5</summary>
 
-No arguments or more than one word: step 3. A non-number such as `wood` or `1.5`, a negative number such as `-1` or a sign: step 4's `TryParse` with `NumberStyles.None`. A number out of range such as `99`: step 4's range check. Called from the server console: step 1. Called without permission: step 2. Called without opening the panel: step 5. Called too quickly: step 6.
+No arguments or more than one word (such as `1 2`): step 3. A non-number such as `wood` or `1.5`, a negative number such as `-1` or a sign: step 4's `TryParse` with `NumberStyles.None`. A number out of range such as `99`: step 4's range check. Called from the server console: step 1. Called without permission: step 2. Called without opening the panel: step 5. Called too quickly: step 6.
 
 </details>
 

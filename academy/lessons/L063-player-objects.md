@@ -26,7 +26,7 @@ When a hook or a chat command runs, Oxide hands your plugin that object. A **hoo
 A player object has two properties that matter all the time:
 
 - It has an **identity** that never changes: the Steam account number. The game stores it as a `ulong` (a very large whole number, written without a minus sign) named `userID`. The same number as text is `UserIDString`. Permission checks and data files use this text form.
-- It has a **lifetime** that is short. The object can disappear when the player disconnects, dies and respawns, or the server restarts. A plugin that keeps an old player object for later may then be holding something that is gone.
+- It has a **lifetime** that is short. The object can stop being usable when the player disconnects (the character may turn into a sleeping body or be removed) or when the server restarts. A plugin that keeps an old player object for later may then be holding something that is gone or no longer valid.
 
 That second point is the main lesson: **keep the id, not the object, whenever you need to remember a player**. Look the object up again when you need it, and check that it still exists and is usable.
 
@@ -36,7 +36,7 @@ This is the first lesson of the module on gameplay changes. Later lessons in the
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod** and uses the Oxide-style dialect (block-scoped `namespace Oxide.Plugins`, a class that inherits from `RustPlugin`). Carbon loads Oxide-style source plugins, so the example is expected to load there too, but that is source-reviewed only: nothing in this lesson was compiled or run. Where Carbon behaves differently the lesson says so.
+This lesson targets **Oxide** and uses the Oxide-style dialect (block-scoped `namespace Oxide.Plugins`, a class that inherits from `RustPlugin`). Carbon loads Oxide-style source plugins, so the example is expected to load there too, but that is source-reviewed only: nothing in this lesson was compiled or run. Where Carbon behaves differently the lesson says so.
 
 - Folders: Oxide uses `oxide/plugins`; Carbon uses `carbon/plugins`.
 - Permission commands: Oxide uses `oxide.grant`; Carbon uses `c.grant`.
@@ -45,7 +45,7 @@ This lesson targets **Oxide/uMod** and uses the Oxide-style dialect (block-scope
 
 > **Unverified:** Game members such as `BasePlayer.activePlayerList`, `UserIDString`, `displayName`, `health`, `MaxHealth()`, `IsConnected`, `IsSleeping()`, `IsAlive()` and `ChatMessage(...)` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Note:** The research behind this course confirmed `userID`, `displayName`, `health`, `MaxHealth()`, `IsConnected`, `IsAlive()`, `IsSpectating()`, `Kick(string)` and `BasePlayer.activePlayerList` from Oxide's own source. `UserIDString`, `IsSleeping()` and `ChatMessage(...)` are used here as standard, widely documented members. `ChatMessage` in particular was not seen in the Oxide source that was read, which is one more reason to confirm it in your IDE.
+> **Note:** Oxide's own source confirms `userID`, `displayName`, `health`, `MaxHealth()`, `IsConnected`, `IsAlive()`, `IsSpectating()`, `Kick(string)` and `BasePlayer.activePlayerList`. `UserIDString`, `IsSleeping()` and `ChatMessage(...)` are used here as standard, widely documented members. `ChatMessage` in particular does not appear in the Oxide source examined, which is one more reason to confirm it in your IDE.
 
 ## Step by step
 
@@ -99,7 +99,7 @@ using System.Text;
 
 namespace Oxide.Plugins
 {
-    [Info("Player Inspector", "WildCat Academy", "1.0.0")]
+    [Info("Player Inspector", "WildCat Studio", "1.0.0")]
     [Description("Teaches BasePlayer: safe player lookup and reading basic state.")]
     public class PlayerInspector : RustPlugin
     {
@@ -263,7 +263,7 @@ The three `using` lines at the top let the file write `Dictionary`, `DateTime` a
 
 ### The remembered ids
 
-`sessionStart` is a **dictionary**: a collection that stores pairs, here an id (`ulong`) and the time that player was first seen online (`DateTime`). We key the dictionary with `ulong` ids on purpose. The values are plain data. Nothing in it keeps a `BasePlayer` alive, so there is nothing to go stale.
+`sessionStart` is a **dictionary**: a collection that stores pairs, here an id (`ulong`) and the time that player was first seen online (`DateTime`). We key the dictionary with `ulong` ids on purpose. The values are plain data. Nothing in it keeps a `BasePlayer` alive, so there is nothing to go stale. The word `readonly` means the field always refers to the same dictionary object; the contents can still change.
 
 ### Lifecycle hooks
 
@@ -283,7 +283,7 @@ The command attribute `[ChatCommand("whoami")]` registers the method below it as
 
 This handler runs the checks in a fixed order: who is asking, whether they have permission, whether they gave an argument, whether the argument has a sensible length, and only then the lookup. Putting the cheap checks first means the expensive part (looking through all players) runs only for allowed, well-formed requests.
 
-`string.Join(" ", args)` joins the words back into one search text so `/inspect Dr Rust` works when the player is called "Dr Rust". The length limit of 2 to 64 characters prevents a one-letter search that matches half the server and a very long text that does nothing useful.
+`string.Join(" ", args)` joins the words back into one search text so `/inspect Dr Rust` works when the player is called "Dr Rust". The length limit of 2 to 64 characters prevents a one-letter search that matches half the server and a very long text that does nothing useful. In the code that lists several matches, `var names = new StringBuilder();` uses `var`, which tells the compiler to work out the variable's type from the right-hand side (here `StringBuilder`, a tool for joining text piece by piece).
 
 ### `FindOnline`
 

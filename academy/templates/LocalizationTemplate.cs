@@ -1,19 +1,27 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // LocalizationTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: player-facing messages stored in a language file instead of the source code,
 // so server owners can reword or translate them without recompiling.
-// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,
+// Framework:    Oxide-style RustPlugin. Carbon also loads Oxide-style source plugins,
 //               but this project has not verified that.
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //
 // Search for "CUSTOMIZE:" to find every place you are expected to change.
 //
 // The English file is written on first load to oxide/lang/en/LocalizationTemplate.json
-// (the Carbon folder is not verified by this project). To translate, copy it to oxide/lang/<code>/LocalizationTemplate.json
-// (for example oxide/lang/fr/) and edit the values. Keep the keys and the {0} markers.
+// (the Carbon folder is not verified by this project). To translate, copy it to
+// oxide/lang/<code>/LocalizationTemplate.json (for example oxide/lang/fr/) and edit the values.
+// Keep the keys and the {0} markers.
 // Players get the server language unless a language was set for them.
 
 using System;

@@ -7,7 +7,7 @@ objectives:
   - Isolate a conflicting or slow plugin by unloading and reloading one plugin at a time
   - Read the hook timing warning and decide what to do about it
   - Add temporary, privacy-safe tracing to a hook and remove it afterwards
-  - State what the notes do and do not say about the Carbon profiler
+  - State what is and is not known about the Carbon profiler
 prerequisites:
   - L044
   - L090
@@ -33,7 +33,7 @@ Two words to fix in your mind:
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod mainly, with Carbon notes where the research says something.
+This lesson targets Oxide mainly, with Carbon notes where the sources say something.
 
 **What Oxide does (from the Oxide.Core source on `develop`):**
 
@@ -41,13 +41,13 @@ This lesson targets Oxide/uMod mainly, with Carbon notes where the research says
 - If two or more plugins returned non-null for the same call and the values differ, Oxide logs a warning with this shape: `Calling hook {hook} resulted in a conflict between the following plugins: {Plugin - value (TypeName), ...}`. The braces here are the placeholders in the source; the real message shows the hook name and each plugin's name, value and type. The losing plugins are listed and the winning (last) plugin comes at the end with its value.
 - Two plugins that both return `false` do **not** conflict, because the values are equal. A conflict is logged only when at least two plugins returned non-null.
 - What a returned value *does* depends on the hook. Some hooks cancel on any non-null value. Some honour only a `bool`. Some replace a value. Never assume "false blocks and true allows"; read the row for your hook in the hook documentation and in the Academy's hook reference.
-- The core also logs a timing warning when a plugin's hook takes noticeable time. The notes record its shape as `Calling 'hook' on 'Name vX' took Nms`, and say it includes averages. The threshold is not recorded.
+- The core also logs a timing warning when a plugin's hook takes noticeable time. Its shape is `Calling 'hook' on 'Name vX' took Nms`, and it includes averages. The threshold was not confirmed.
 
-**Carbon:** Carbon is described as fully compatible with Oxide plugins, but Carbon's own docs and source were not checked for a conflict warning or timing warning in this research. Carbon fires only the hooks plugins use (dynamic patching), can fetch hook updates at boot, and has a built-in profiler (see below).
+**Carbon:** Carbon is described as fully compatible with Oxide plugins, but Carbon's own docs and source were not checked for a conflict warning or timing warning. Carbon fires only the hooks plugins use (dynamic patching), can fetch hook updates at boot, and has a built-in profiler (see below).
 
-> **Unverified:** whether Carbon logs a hook-conflict message like Oxide's, or a hook timing warning, is not recorded in the research notes. Do not assume Carbon prints either. Verify on your build.
+> **Unverified:** whether Carbon logs a hook-conflict message like Oxide's, or a hook timing warning, was not confirmed. Do not assume Carbon prints either. Verify on your build.
 
-> **Unverified:** the hook names in the examples (`OnPlayerConnected`, `OnPlayerDisconnected`, `CanWearItem`) are taken from the hook research notes. Game members such as `BasePlayer`, `Item` and `PlayerInventory` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
+> **Unverified:** the hook names in the examples (`OnPlayerConnected`, `OnPlayerDisconnected`, `CanWearItem`) are taken from the Academy's hook reference. Game members such as `BasePlayer`, `Item` and `PlayerInventory` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
 ## Step by step
 
@@ -76,9 +76,9 @@ This lesson targets Oxide/uMod mainly, with Carbon notes where the research says
 4. **Bisect the plugins.** Take the suspect plugins out one at a time and retest. Unload one plugin:
 
    - Oxide: `oxide.unload PluginName`
-   - Carbon: `c.unload PluginName`
+   - Carbon: the documented Carbon commands include `c.reload` and `c.plugins`, but an unload command was not confirmed. Move the plugin's file out of `carbon/plugins` instead (step 5 shows how); with `ScriptWatchers` on, Carbon notices the file has gone.
 
-   Retest the failing action. If the problem vanishes, that plugin is part of the cause. Load it again with `oxide.load PluginName` or `c.load PluginName` and try another.
+   Retest the failing action. If the problem vanishes, that plugin is part of the cause. Load it again with `oxide.load PluginName` (on Carbon, move the file back) and try another.
 
 5. **If many plugins are involved, halve the list.** Move half of the plugin files out of the plugins folder, restart or let the watcher unload them, test, and then either restore them or move the other half. After four or five rounds you narrow dozens of plugins to one or two.
 
@@ -102,7 +102,7 @@ This lesson targets Oxide/uMod mainly, with Carbon notes where the research says
 
 6. **Reload one plugin at a time after any change.** Use `oxide.reload PluginName` (or `c.reload PluginName`) on just the plugin you edited. Reloading everything at once hides which change helped.
 
-7. **Decide on the fix.** For your own plugin, change what it returns so that it does not vote when it has no opinion. For someone else's plugin, report the conflict to its author with a bug report ([Manual test plans and bug reports](lesson:L106)), or choose which plugin you want to keep. You cannot choose a winner by file name: the winner is the last plugin that returned non-null, and the notes do not promise a stable order.
+7. **Decide on the fix.** For your own plugin, change what it returns so that it does not vote when it has no opinion. For someone else's plugin, report the conflict to its author with a bug report ([Manual test plans and bug reports](lesson:L106)), or choose which plugin you want to keep. You cannot choose a winner by file name: the winner is the last plugin that returned non-null, and no source promises a stable order.
 
 ### B. When a hook is slow
 
@@ -120,7 +120,7 @@ using System.Diagnostics;
 
 namespace Oxide.Plugins
 {
-    [Info("HookTrace", "Academy", "1.0.0")]
+    [Info("HookTrace", "WildCat Studio", "1.0.0")]
     [Description("Temporary tracing for hook debugging. Remove when finished.")]
     public class HookTrace : RustPlugin
     {
@@ -222,7 +222,7 @@ namespace Oxide.Plugins
 }
 ```
 
-The next fragment shows the shape of a conflict. It is not a file to save. Two different plugins subscribe to the same hook that honours a `bool` result (per the hook notes, `CanWearItem` is one of these):
+The next fragment shows the shape of a conflict. It is not a file to save. Two different plugins subscribe to the same hook that honours a `bool` result (the hook reference lists `CanWearItem` as one of these):
 
 ```csharp fragment
 // In plugin A: a plugin that forbids a rule-breaking item.
@@ -262,7 +262,7 @@ If both plugins return non-null for the same call (a VIP wears a restricted item
 
 If the plugin loads, you should see a ready message in the console. After granting the permission, for example with `oxide.grant user <name> hooktrace.use` (Carbon: `c.grant user <name> hooktrace.use`), the player should be able to type `/hooktrace on`, then connect and disconnect with another account, and see counted lines in the console. `/hooktrace status` should show the current switch and the counts. A player without the permission should be refused. With normal use you should not see the slow warning, because the handlers do almost nothing; if you add heavy work inside them, the warning should appear.
 
-If two plugins return different non-null values for a hook, you should see Oxide's conflict warning naming the hook and plugins. If you reproduce a conflict on Carbon and no such message appears, that matches the notes' open question and is worth recording.
+If two plugins return different non-null values for a hook, you should see Oxide's conflict warning naming the hook and plugins. If you reproduce a conflict on Carbon and no such message appears, that is an open question in this lesson and worth recording.
 
 ## Common mistakes
 
@@ -286,13 +286,13 @@ If two plugins return different non-null values for a hook, you should see Oxide
 | Behaviour changed after a boot with no plugin change | On Carbon, hook updates can be fetched at boot; on both, a Rust update may change a hook's patch point | Note the Carbon and Rust build in your bug report; re-read the hook entry |
 | Reloading one plugin fixes the problem temporarily | State inside a plugin or in another plugin is out of date | Use `oxide.reload` on the plugin that holds the stale state; consider whether `Unload` clears its state properly |
 
-Two more helpers from the notes: Oxide's `OnPluginLoaded(Plugin plugin)` hook tells you when any plugin loads, which helps when a conflict starts only when a certain plugin is added. Carbon lists a core command set that includes `c.plugins`, `c.plugininfo` and `c.plugincmds`; run them without arguments to see what they print on your build.
+Two more helpers: Oxide's `OnPluginLoaded(Plugin plugin)` hook tells you when any plugin loads, which helps when a conflict starts only when a certain plugin is added. Carbon lists a core command set that includes `c.plugins`, `c.plugininfo` and `c.plugincmds`; run them without arguments to see what they print on your build.
 
 ### Carbon's profiler
 
-Carbon describes a built-in profiler. What the notes record is limited: Carbon's documentation has a Profiler topic marked "Mono"; its distribution includes a `Carbon.Profiler.dll`; its configuration has a `Profiler` section and a separate `config.profiler.json` file in the `carbon` folder; and the release notes mention a profiler build that works on vanilla and Oxide servers. The Facepunch wiki also lists a Profiler page for Rust modding.
+Carbon describes a built-in profiler. What is known is limited: Carbon's documentation has a Profiler topic marked "Mono"; its distribution includes a `Carbon.Profiler.dll`; its configuration has a `Profiler` section and a separate `config.profiler.json` file in the `carbon` folder; and the release notes mention a profiler build that works on vanilla and Oxide servers. The Facepunch wiki also lists a Profiler page for Rust modding.
 
-> **Unverified:** the notes do not record the profiler's commands, its output, how to start or stop it, or its performance overhead. Read Carbon's Profiler documentation page before relying on it, and do not assume it can measure a single plugin's hook cost until you have confirmed that on your build.
+> **Unverified:** the profiler's commands, its output, how to start or stop it, or its performance overhead were not confirmed. Read Carbon's Profiler documentation page before relying on it, and do not assume it can measure a single plugin's hook cost until you have confirmed that on your build.
 
 ## Security considerations
 
@@ -321,12 +321,12 @@ Further points:
 ## Performance considerations
 
 - **Hooks run on the main thread.** A slow hook delays the whole server tick, so ten milliseconds in a hook that runs every hit or every player tick is a visible stutter.
-- **Know the hot hooks.** The hook research marks some as running per tick, per hit, per entity or per item operation, including `OnPlayerInput`, `OnEntityTakeDamage`, `OnPlayerAttack`, `CanNetworkTo`, `OnEntitySpawned`, `OnItemAddedToContainer` and `OnMaxStackable`. Keep their bodies tiny: return early, avoid allocation, avoid logging and avoid LINQ. Do not trace them with per-call `Puts`.
+- **Know the hot hooks.** The [hook reference](ref:hooks) marks some as running per tick, per hit, per entity or per item operation, including `OnPlayerInput`, `OnEntityTakeDamage`, `OnPlayerAttack`, `CanNetworkTo`, `OnEntitySpawned`, `OnItemAddedToContainer` and `OnMaxStackable`. Keep their bodies tiny: return early, avoid allocation, avoid logging and avoid LINQ. Do not trace them with per-call `Puts`.
 - **Subscribe only to hooks you need.** On Oxide, a plugin is called only for hooks it implements, but implementing a hot hook has a real cost across the whole server.
 - **Measure, then change.** `Stopwatch` costs very little, but taking a time reading in a very hot hook is itself a cost. Use it briefly.
 - **Do not log inside loops.** One line per item can mean thousands of lines in one tick.
 - **Remove tracing afterwards.** Leftover counters and `Puts` calls add up across many plugins.
-- **Carbon's claim of firing only needed hooks** is Carbon's own description with no independent measurement in the notes. Do not rely on it for planning.
+- **Carbon's claim of firing only needed hooks** is Carbon's own description, and no independent measurement was found. Do not rely on it for planning.
 
 ## Practice exercises
 
@@ -397,12 +397,12 @@ Why: Halving reduces the number of rounds sharply and keeps each change attribut
 :::
 
 :::check
-What do the Academy's research notes record about the Carbon profiler?
+What is confirmed about the Carbon profiler?
 - [ ] It has a documented command list
-- [x] Carbon has a built-in profiler, but its commands and output are not recorded, so you should read its page before relying on it
+- [x] Carbon has a built-in profiler, but its commands and output are unconfirmed, so you should read its page before relying on it
 - [ ] It is the same as the Oxide conflict warning
 - [ ] It only works on vanilla servers
-Why: The notes record its existence and files but mark its details as unverified.
+Why: Its existence and files are documented, but its details are unverified.
 :::
 
 ## Further reading

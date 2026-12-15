@@ -25,17 +25,17 @@ The moment one player can send a message to another, we also meet a social probl
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** (`RustPlugin`), expected to load on **Carbon** as well.
+This lesson targets **Oxide-style plugins** (`RustPlugin`), expected to load on **Carbon** as well.
 
-What the research confirms: Oxide's own Rust player library sends a message by running the client console command `chat.add` through `player.SendConsoleCommand` after calling a hook named `OnMessagePlayer`. The notes say they did not see a `ChatMessage` method used in that file, so whether `BasePlayer.ChatMessage` exists in the game assembly is **not confirmed by the research**. The course treats `player.ChatMessage(...)` as a standard, widely used call, but you must confirm it in your IDE (see the callout below). If it were missing in some build, the fall-back is the Oxide player library, which sends through the console command above.
+What the sources confirm: Oxide's own Rust player library sends a message by running the client console command `chat.add` through `player.SendConsoleCommand` after calling a hook named `OnMessagePlayer`. The sources show no `ChatMessage` call in that file, so whether `BasePlayer.ChatMessage` exists in the game assembly is **not confirmed by the sources used for this course**. The course treats `player.ChatMessage(...)` as a standard, widely used call, but you must confirm it in your IDE (see the callout below). If it were missing in some build, the fall-back is the Oxide player library, which sends through the console command above.
 
 `BasePlayer.activePlayerList` is confirmed by Oxide's source (its Rust player library exposes it as the list of connected players). `displayName`, `health` and `UserIDString` are used in Oxide's own source.
 
 On Carbon the same calls and list exist; its docs show `BasePlayer` in the same command shape.
 
-> **Unverified:** Game members such as `BasePlayer`, `player.ChatMessage(...)`, `player.displayName`, `player.health`, `player.IsConnected` and `BasePlayer.activePlayerList` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
+> **Unverified:** Game members such as `BasePlayer`, `player.ChatMessage(...)`, `player.displayName`, `player.health`, `player.userID`, `player.IsConnected` and `BasePlayer.activePlayerList` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** Chat accepts rich text tags such as `<color=#ff8800>text</color>`. The research confirms only that language files may use Rust text tags like `<color>`. How chat renders other tags is the game's behaviour and is not covered by the sources.
+> **Unverified:** Chat accepts rich text tags such as `<color=#ff8800>text</color>`. The sources confirm only that language files may use Rust text tags like `<color>`. How chat renders other tags is the game's behaviour and is not covered by the sources.
 
 ## Step by step
 
@@ -206,7 +206,7 @@ The three `using` lines import ready-made code: `System` for `StringComparison`,
 4. `FindPlayer(search)` returns the player or `null` (no value). We stop if there is none.
 5. `target == player` stops people poking themselves.
 
-Only after all checks pass do we record the time with `lastPoke[player.userID] = now;` and send both messages. Notice that the receiver sees the sender's `displayName`.
+Only after all checks pass do we record the time with `lastPoke[player.userID] = now;` and send both messages. Notice that the receiver sees the sender's `displayName`. That name was chosen by the sender and could contain formatting tags; a stricter plugin would clean it with a method like `CleanName` from [lesson L028](lesson:L028) before sending it on.
 
 `FindPlayer` loops over `BasePlayer.activePlayerList` with `foreach`. `IndexOf(part, StringComparison.OrdinalIgnoreCase)` finds where `part` appears inside the name, ignoring capitals, and returns -1 if it is absent, so `>= 0` means "found". The first match wins. If two players have similar names, the first one in the list is chosen.
 
@@ -236,7 +236,7 @@ If the plugin loads you should see its load line and no errors. In game, `/statu
 
 **A compile error about `Time` being ambiguous.** Another using line may bring a second `Time` into scope. Write `UnityEngine.Time.realtimeSinceStartup` in full.
 
-**An error about `ChatMessage` not found.** Your game build may have changed. Confirm the members in your IDE. The research notes show that Oxide itself sends chat with the console command `chat.add`, which is the fall-back approach.
+**An error about `ChatMessage` not found.** Your game build may have changed. Confirm the members in your IDE. The sources used for this course show that Oxide itself sends chat with the console command `chat.add`, which is the fall-back approach.
 
 ## Security considerations
 
@@ -253,7 +253,7 @@ private void MsgCommand(BasePlayer player, string command, string[] args)
 
 **Why it is unsafe.** `args[0]` crashes when no argument is given; `target` can be `null` when nobody matches, which crashes again. The text is unlimited, so a player can flood someone's chat. There is no waiting time, so it can be repeated hundreds of times. The text is delivered unchanged, including formatting tags, so a player can make a line that looks as if the server sent it. And there is no permission, so brand-new accounts can send it to staff.
 
-**Safer version** (what the example does): check the argument count; check for `null`; limit lengths; apply a waiting time per sender; label every message with who sent it (`player.displayName + " poked you."`); and send fixed text rather than free text. If you do want free text between players, strip angle brackets as in [lesson L028](lesson:L028), cap its length, and require a permission ([lesson L045](lesson:L045)).
+**Safer version** (what the example does): check the argument count; check for `null`; limit lengths; apply a waiting time per sender; label every message with who sent it (`player.displayName + " poked you."`, with the caveat above about names); and send fixed text rather than free text. If you do want free text between players, strip angle brackets as in [lesson L028](lesson:L028), cap its length, and require a permission ([lesson L045](lesson:L045)).
 
 > **Security:** When text from one player is shown to another, always label the sender in your own words, limit its length and rate, and never pass tags through.
 
@@ -261,7 +261,7 @@ private void MsgCommand(BasePlayer player, string command, string[] args)
 
 Sending one chat message is a small network operation. The cost to watch is the loop in `FindPlayer`: it walks the whole online list. With a few hundred players that is still tiny, but do not run it every tick or for every hit. Run it only when a player types the command, as here.
 
-The dictionary holds one small entry per player who poked, and `OnPlayerDisconnected` removes it. Without that cleanup the data would keep growing on a server with many visitors. The hook itself runs once per disconnect, which is cheap.
+The dictionary holds one small entry per player who poked, and `OnPlayerDisconnected` removes it. The trade-off is that a player who leaves and rejoins also loses the wait time; a plugin that needs a strict limit would keep the time until it expires. Without that cleanup the data would keep growing on a server with many visitors. The hook itself runs once per disconnect, which is cheap.
 
 Avoid building the same prefix text again and again: a constant is created once. When you build long sentences from many pieces inside a loop, use a `StringBuilder`.
 
@@ -280,7 +280,7 @@ Edit only the `Prefix` constant, for example `"<color=#44cc44>[Server]</color> "
 :::
 
 :::details Solution 2
-Change the message to `"Hello " + player.displayName + ", your health is " + health + "."`. The name is the game's own value for this player, not typed text, so no cleaning is needed.
+Change the message to `"Hello " + player.displayName + ", your health is " + health + "."`. The name is the game's own value for this player, not text typed into your command, and the reply goes only to that player, so it is acceptable here. Display names are still chosen by players and may contain formatting tags, so clean a name before you show it to other people.
 :::
 
 :::details Solution 3

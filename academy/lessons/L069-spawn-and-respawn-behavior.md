@@ -33,7 +33,7 @@ Respawn protection changes game balance, so it must be short, configurable and o
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod-style plugins (block namespace `Oxide.Plugins`, base class `RustPlugin`). The same source is expected to load on Carbon, which loads Oxide-style plugins. Nothing here has been compiled or run; the example is source-reviewed only.
+This lesson targets Oxide-style plugins (block namespace `Oxide.Plugins`, base class `RustPlugin`). The same source is expected to load on Carbon, which loads Oxide-style plugins. Nothing here has been compiled or run; the example is source-reviewed only.
 
 The same on both: the plugin skeleton, `Config`, and the hook names. Different: the configuration file is `oxide/config/RespawnGrace.json` on Oxide and under `carbon/configs` on Carbon, and the reload command is `oxide.reload RespawnGrace` or `c.reload RespawnGrace`.
 
@@ -41,7 +41,7 @@ The hooks come from Oxide's hook data. That data does not mark any hook as avail
 
 > **Unverified:** Game members such as `BasePlayer.userID`, `BasePlayer.UserIDString`, `BasePlayer.ChatMessage`, `BasePlayer.SpawnPoint`, `SleepingBag` and `HitInfo` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** When exactly `OnPlayerRespawned` fires relative to a player joining the server for the first time, or relative to waking at a sleeping bag, was not confirmed. The research states only that it is injected in the game's respawn routine. Test on a private server before you rely on it for anything other than a notification.
+> **Unverified:** When exactly `OnPlayerRespawned` fires relative to a player joining the server for the first time, or relative to waking at a sleeping bag, was not confirmed. Oxide's hook data says only that it is injected in the game's respawn routine. Test on a private server before you rely on it for anything other than a notification.
 
 ## Step by step
 
@@ -67,7 +67,7 @@ cp ./RespawnGrace.cs ~/rustserver/oxide/plugins/RespawnGrace.cs
 
 ## Complete example
 
-An original example for Oxide/uMod (and in principle Carbon). Source-reviewed only: not compiled, not executed, not runtime-qualified.
+An original example for Oxide (and in principle Carbon). Source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 ```csharp file=RespawnGrace.cs
 using System;
@@ -213,7 +213,7 @@ private object OnPlayerRespawn(BasePlayer player, BasePlayer.SpawnPoint spawnPoi
 
 **`OnPlayerRespawned`.** Runs after the player has appeared. If the player value is missing or the grace length is zero, the method exits at once. Otherwise it stores "now plus N seconds" for that player and optionally sends the chat message. We use `DateTime.UtcNow` (the current clock time in UTC, the world standard) rather than a game timer, so the code needs no extra Unity members.
 
-**`OnEntityTakeDamage`.** Oxide documents this hook with several parameter forms. The form with a `BasePlayer` first is the one used when the target is a player, so the method does not run for barrels, walls or animals. The first line returns `null` immediately when no one is protected, which is the common case and costs almost nothing. If the player has no entry, return `null`. If the entry has expired we remove it ("lazy cleanup": we tidy up when we notice) and return `null`. Only while the entry is still valid do we return `false`, a non-null value, which blocks the damage.
+**`OnEntityTakeDamage`.** Oxide documents this hook with several parameter forms. The form with a `BasePlayer` first is the one used when the target is a player, so the method does not run for barrels, walls or animals. (The Facepunch wiki shows the general signature `OnEntityTakeDamage(BaseCombatEntity hitEntity, HitInfo info)`; the player-specific form comes from Oxide's hook data, so confirm it in the hook index for your Oxide or Carbon version.) The first line returns `null` immediately when no one is protected, which is the common case and costs almost nothing. If the player has no entry, return `null`. If the entry has expired we remove it ("lazy cleanup": we tidy up when we notice) and return `null`. Only while the entry is still valid do we return `false`, a non-null value, which blocks the damage.
 
 **Why `false` and not `true`?** For this hook any non-null return blocks the damage; the Facepunch wiki example uses `false`. `true` would also block it. The important rule is "non-null means block", and `null` means "carry on".
 
@@ -221,11 +221,11 @@ private object OnPlayerRespawn(BasePlayer player, BasePlayer.SpawnPoint spawnPoi
 
 **`Unload`.** Clears the dictionary so nothing stale is left if the plugin is reloaded.
 
-**The fragment.** `OnPlayerRespawn` receives the same player and a `SpawnPoint` describing where they will appear. If a plugin returns a `SpawnPoint` value, the game uses it instead. Any other value is ignored. This example returns `null` because building a valid replacement needs members of `SpawnPoint` that the research did not confirm.
+**The fragment.** `OnPlayerRespawn` receives the same player and a `SpawnPoint` describing where they will appear. If a plugin returns a `SpawnPoint` value, the game uses it instead. Any other value is ignored. This example returns `null` because building a valid replacement needs members of `SpawnPoint` that were not confirmed for this course.
 
 ## Expected behavior
 
-If the plugin loads you should see a loaded message and a configuration file with a grace length of 5 seconds. When a player respawns you should see a short chat message, and for about five seconds you should expect damage to that player to be blocked (they may still see the screen react in some cases; the research says a player target still gets a damage indicator unless a non-null value is returned, and we do return one). After the time passes, damage should be applied normally.
+If the plugin loads you should see a loaded message and a configuration file with a grace length of 5 seconds. When a player respawns you should see a short chat message, and for about five seconds you should expect damage to that player to be blocked (the Oxide hook documentation says a player still gets a damage indicator unless a non-null value is returned, and this plugin does return one). After the time passes, damage should be applied normally.
 
 Setting the grace length to `0` and reloading should switch the protection off. Setting it to a number above 60 should print a warning and use 60. A player who disconnects during the grace period should not leave an entry behind.
 
@@ -287,7 +287,7 @@ Hooks run on the main thread, which is also the game's simulation thread. A slow
 2. **Log respawns.** Add a counter of respawns and print it in `Unload`. Keep `OnPlayerRespawned` cheap. (Beginner.)
 3. **Grace for admins only.** Add a permission `respawngrace.use` and give the grace only to players who hold it. Decide where the check belongs so the damage hook stays cheap. (Intermediate.)
 4. **End on attack.** Describe how you would end a player's grace when they attack someone, which hook you would subscribe, why that hook is expensive, and a cheaper alternative. (Advanced.)
-5. **Observe the spawn hook.** On a private server, add the `OnPlayerRespawn` fragment to a copy of the plugin and watch the console. Write down, for several respawn types, whether the line appears, and keep the result as notes: what you learn is not covered by the research. (Advanced.)
+5. **Observe the spawn hook.** On a private server, add the `OnPlayerRespawn` fragment to a copy of the plugin and watch the console. Write down, for several respawn types, whether the line appears, and keep the result as notes: what you learn is not covered by the course's sources. (Advanced.)
 
 ## Exercise solutions
 

@@ -29,21 +29,21 @@ This lesson is about **design**, not about new game features. It answers six que
 5. **Who gets to see which command?** A help command should show commands the caller can actually run.
 6. **What must help and error text never contain?** Secrets, internal file paths, exception text and raw player input.
 
-Rust and the plugin frameworks give you a few facts to work with. The Oxide plugin guidelines say command names should be **lower case with underscores**, and permission names should be `pluginname.permission`. Rust itself already has built-in console commands such as `ownerid`, `moderatorid` and `users`, and Oxide and Carbon add their own (`oxide.reload`, `c.reload`...). The Carbon documentation can list the commands a plugin has registered (`c.plugincmds`). The research behind this course does **not** say what happens when two plugins register an identical chat command: that is unverified, and a careful author designs so that it never matters.
+Rust and the plugin frameworks give you a few facts to work with. The Oxide plugin guidelines say command names should be **lower case with underscores**, and permission names should be `pluginname.permission`. Rust itself already has built-in console commands such as `ownerid`, `moderatorid` and `users`, and Oxide and Carbon add their own (`oxide.reload`, `c.reload`...). The Carbon documentation can list the commands a plugin has registered (`c.plugincmds`). The documentation reviewed for this course does **not** say what happens when two plugins register an identical chat command: that is unverified, and a careful author designs so that it never matters.
 
-> **Unverified:** What Oxide and Carbon do when two plugins register the same chat or console command name (both run, only one runs, an error is logged) is not documented in the notes behind this course. Test it on a private server before you depend on any behaviour, and design names so the question does not arise.
+> **Unverified:** What Oxide and Carbon do when two plugins register the same chat or console command name (both run, only one runs, an error is logged) is not documented in the sources reviewed for this course. Test it on a private server before you depend on any behaviour, and design names so the question does not arise.
 
 ## Compatibility and framework notes
 
-- **Targets:** Oxide/uMod-style `RustPlugin` source, also loaded by Carbon. The example is source-reviewed only: not compiled, not executed, not runtime-qualified.
+- **Targets:** Oxide-style `RustPlugin` source, also loaded by Carbon. The example is source-reviewed only: not compiled, not executed, not runtime-qualified.
 - **Same on both:** `[ChatCommand]`, the lang API calls `lang.RegisterMessages(dict, this, "en")` and `lang.GetMessage(key, this, userId)`, and `permission.*`.
-- **Language files:** Oxide writes `oxide/lang/<code>/<PluginName>.json`. Carbon keeps its own lang folder under `carbon/`; the Carbon notes infer the folder name `lang` from the source, so confirm it on your server.
+- **Language files:** Oxide writes `oxide/lang/<code>/<PluginName>.json`. Carbon keeps its own lang folder under `carbon/`; the folder name `lang` is inferred from Carbon's source, so confirm it on your server.
 - **Carbon-only:** `[ChatCommand("name", help)]` takes an optional help string in Carbon's attribute definition. Carbon also offers `[Permission]`, `[AuthLevel]` and `[Cooldown]`. None of this exists on Oxide.
 - **Covalence (a different API surface):** `[Command("name", "alias")]` accepts more than one word (`CommandAttribute(params string[] commands)`), which gives you aliases in the cross-game form. Do not copy that into a `RustPlugin`.
 - **Hooks that relate to commands:** `OnPlayerCommand(BasePlayer player, string cmd, string[] args)` lets a plugin see chat commands and block one by returning a non-null value; `OnServerCommand` does the same for console commands. Another plugin can therefore cancel yours. Never assume your command always runs.
 - **Game members:** `BasePlayer` and `player.ChatMessage(...)` come from the game's assemblies.
 
-> **Unverified:** Game members such as `BasePlayer` and `ChatMessage` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies. The research also does not confirm the exact modifiers of `LoadDefaultMessages` (the example uses `protected override`, the usual form); check the member in your IDE.
+> **Unverified:** Game members such as `BasePlayer` and `ChatMessage` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies. The documentation reviewed also does not confirm the exact modifiers of `LoadDefaultMessages` (the example uses `protected override`, the usual form); check the member in your IDE.
 
 ## Step by step
 
@@ -73,7 +73,7 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("StaffHelp", "Academy", "1.0.0")]
+    [Info("StaffHelp", "WildCat Studio", "1.0.0")]
     [Description("Shows how to name commands, keep usage text in the lang file and list only the commands a caller may run.")]
     public class StaffHelp : RustPlugin
     {
@@ -202,9 +202,9 @@ Source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 **Permissions.** `Init()` registers both permissions with the plugin's lower-case name as the prefix.
 
-**`LoadDefaultMessages`.** Oxide calls this method so that your plugin can say what its default messages are. `lang.RegisterMessages(dictionary, this, "en")` writes them to the English language file only for keys that are not already present, so owners can edit or translate them without recompiling. The entries such as `["Pong"] = "pong"` use C# **index-initializer** syntax: a compact way to fill a dictionary of key and value pairs. A **placeholder** like `{0}` marks where a value is inserted when the message is used.
+**`LoadDefaultMessages`.** Oxide calls this method so that your plugin can say what its default messages are. `lang.RegisterMessages(dictionary, this, "en")` registers them as the English messages and Oxide writes them to the English language file, so owners can edit or translate them without recompiling. Whether keys you add in a later version are merged into a file that already exists depends on your framework version, so delete or edit the file when a new message does not appear. The entries such as `["Pong"] = "pong"` use C# **index-initializer** syntax: a compact way to fill a dictionary of key and value pairs. A **placeholder** like `{0}` marks where a value is inserted when the message is used.
 
-**`Msg`.** This helper fetches a message with `lang.GetMessage(key, this, userId)` (passing the player's id lets the framework pick that player's language) and fills the placeholders with `string.Format`. It is wrapped in `try`/`catch`. Because the language files can be edited by owners, a typo such as `{1}` in a message that only has one value would throw a `FormatException` (an error type that means "the text pattern is wrong"). The catch reports a warning in the console and falls back to the raw text, so one bad translation cannot break a command.
+**`Msg`.** This helper fetches a message with `lang.GetMessage(key, this, userId)` (passing the player's id lets the framework pick that player's language) and fills the placeholders with `string.Format`. It is wrapped in `try`/`catch`. Because the language files can be edited by owners, a typo such as `{1}` in a message that only has one value would throw a `FormatException` (an error type that means "the text pattern is wrong"). The catch reports a warning in the console and falls back to the raw text, so one bad translation cannot break a command. Notice that `string.Format` ignores extra values a message does not use, which is why the help loop can pass `MaxEchoLength` to every usage line even though only the echo line contains `{0}`.
 
 **`/staff_help`.** It does not require a permission, because its only job is to show what the caller can do. For each row it asks `permission.UserHasPermission(id, entry[1])`, and skips rows the caller cannot use. If nothing was shown it says so. The usage line for `staff_echo` uses `{0}`, which `Msg` fills with the constant `MaxEchoLength`; this keeps the limit in one place.
 
@@ -315,7 +315,7 @@ Add `PermTime = "staffhelp.time"`, register it in `Init()`, add `new[] { "staff_
 :::
 
 :::details Solution 4
-A player whose language is set to German but whose file lacks a key does not get the key's English text from that file; the framework's behaviour for a missing translated key is not confirmed in the research, so test it. The reliable fix is to keep every key present in every language file you ship. The notes confirm only that users with no language set receive the server language.
+A player whose language is set to German but whose file lacks a key does not get the key's English text from that file; the framework's behaviour for a missing translated key is not confirmed by the documentation reviewed, so test it. The reliable fix is to keep every key present in every language file you ship. The language API does expose a server language, which is what a user with no language of their own is expected to receive, but confirm that on your server.
 :::
 
 :::details Solution 5

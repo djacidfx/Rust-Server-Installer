@@ -1,5 +1,10 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // WelcomeMessages - sends a configurable welcome to each player who connects.
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 //
@@ -48,6 +53,7 @@ namespace Oxide.Plugins
         }
 
         private PluginConfig config;
+        private bool configReadFailed;   // true when the file could not be read; the file is then never overwritten
 
         // Called by the framework when no config file exists yet: build the default one.
         protected override void LoadDefaultConfig()
@@ -59,6 +65,7 @@ namespace Oxide.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            configReadFailed = false;
 
             try
             {
@@ -70,16 +77,26 @@ namespace Oxide.Plugins
             }
             catch (Exception)
             {
-                PrintWarning("The configuration file could not be read. Using the default settings.");
+                configReadFailed = true;
+                PrintWarning("The configuration file could not be read. Using the default settings; the file was NOT overwritten. Fix it and reload.");
                 LoadDefaultConfig();
             }
 
             Validate();
-            SaveConfig();
+            if (!configReadFailed)
+            {
+                SaveConfig();
+            }
         }
 
         protected override void SaveConfig()
         {
+            // Never overwrite a file we could not read: the administrator's edits would be lost.
+            if (config == null || configReadFailed)
+            {
+                return;
+            }
+
             Config.WriteObject(config, true);
         }
 

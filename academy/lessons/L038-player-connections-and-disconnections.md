@@ -28,19 +28,19 @@ Two vocabulary points before the details:
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod** and Rust-specific hooks. Every hook below is listed in the Oxide hook data. The Oxide documentation does not mark Carbon equivalents, so on Carbon check the [Carbon hook reference](https://carbonmod.gg/references/hooks/) before relying on a hook. The data file API (`Interface.Oxide.DataFileSystem`) has the same shape on Carbon, and the file location differs: Oxide uses `oxide/data/`, Carbon uses `carbon/data/`.
+This lesson targets **Oxide** and Rust-specific hooks. Every hook below is listed in the Oxide hook data. The Oxide documentation does not mark Carbon equivalents, so on Carbon check the [Carbon hook reference](https://carbonmod.gg/references/hooks/) before relying on a hook. The data file API (`Interface.Oxide.DataFileSystem`) has the same shape on Carbon, and the file location differs: Oxide uses `oxide/data/`, Carbon uses `carbon/data/`.
 
 What is the same: the hook names and the idea of the order of events. What may differ: details of return rules on Carbon, and which hooks exist. State that you have not confirmed this before you tell a Carbon server owner that the plugin works there.
 
 > **Unverified:** Game members such as `BasePlayer`, `BasePlayer.displayName`, `BasePlayer.UserIDString` and `Connection` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The research notes do not record whether a player is fully loaded when `OnPlayerConnected` fires (the notes say the player "may still be loading" and that sleeper and respawn state varies). Do not hand out items or teleport a player in that hook without checking on your own server.
+> **Unverified:** The sources used for this course do not record whether a player is fully loaded when `OnPlayerConnected` fires (the sources say the player "may still be loading" and that sleeper and respawn state varies). Do not hand out items or teleport a player in that hook without checking on your own server.
 
 ## Step by step
 
 ### Step 1: Learn the order of events
 
-For a normal join the research notes show this order:
+For a normal join the sources used for this course show this order:
 
 1. `CanClientLogin(Connection connection)` and `CanUserLogin(string playerName, string connectionId, string connectionIp)` are asked whether the player may log in. Both hooks are called; a non-null result from the first masks the second.
 2. `OnUserApprove` and `OnUserApproved` run after the login checks.
@@ -90,7 +90,7 @@ using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("Connection Log", "Academy", "1.0.0")]
+    [Info("Connection Log", "YourName", "1.0.0")]
     [Description("Records recent player connections and disconnections in a bounded data file.")]
     public class ConnectionLog : RustPlugin
     {
@@ -242,7 +242,7 @@ namespace Oxide.Plugins
 
 **The two small classes.** `LogEntry` is the shape of one record: a time, an id, a name, an event word and a detail text. `StoredData` is the shape of the whole file: a list of entries. These simple classes with public fields are what the JSON reader and writer use. `private class` means they can only be used inside this plugin.
 
-**`Loaded()`.** Reads the data file. The research notes say `ReadObject` creates and writes a default object if the file is missing, and that it throws if the file holds broken JSON, so the call sits inside `try`/`catch`. A **`try`/`catch`** block runs the code in `try`, and if an error happens it jumps to `catch` instead of crashing. The plugin warns and starts with an empty log, then repairs the other two possibilities: the reader returned null, or the list inside is null.
+**`Loaded()`.** Reads the data file. The sources used for this course say `ReadObject` creates and writes a default object if the file is missing, and that it throws if the file holds broken JSON, so the call sits inside `try`/`catch`. A **`try`/`catch`** block runs the code in `try`, and if an error happens it jumps to `catch` instead of crashing. The plugin warns and starts with an empty log, then repairs the other two possibilities: the reader returned null, or the list inside is null.
 
 **`OnPlayerConnected` and `OnPlayerDisconnected`.** Each guards against a null player, then calls the shared method `Record`. The documented signatures are `void OnPlayerConnected(BasePlayer player)` and `void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)`; the parameter names in your code are free. Neither hook has a return behaviour, so both are `void`.
 
@@ -263,7 +263,7 @@ How long the reason text is, and whether a connection that fails the login check
 - **Logging twice.** Implementing both `OnUserConnected(IPlayer)` and `OnPlayerConnected(BasePlayer)` prints each join twice, because Oxide fires both. Choose one family.
 - **Returning `true` to reject a login.** In `CanUserLogin` only a string or `false` rejects; `true` does not.
 - **Using a player's name to recognise them.** Names change and can be copied. Use `UserIDString`.
-- **Trusting that `OnPlayerConnected` means "ready".** The research notes say the player may still be loading.
+- **Trusting that `OnPlayerConnected` means "ready".** The sources used for this course say the player may still be loading.
 - **Unbounded logs.** A list that is never trimmed grows forever and makes the file larger at every save.
 - **Overwriting a broken file without a backup.** After a read error, the next save replaces the damaged file. Rename the damaged file first if it matters.
 - **Storing IP addresses by default.** It is personal data. If you need it, say so in the plugin description, restrict who can read the file and delete old data.
@@ -295,7 +295,7 @@ private void OnPlayerConnected(BasePlayer player)
 }
 ```
 
-This is unsafe because players choose their names. A very long name inflates your file; names containing line breaks can fake extra log lines; and if another tool or a website later displays the file, the name becomes input to that tool. The research notes record that Oxide itself strips angle-bracket tags from the name at authentication, which helps with rich text, but it does not limit length or remove control characters. The safe version is the `Clean` method above, plus a cap on the number of entries.
+This is unsafe because players choose their names. A very long name inflates your file; names containing line breaks can fake extra log lines; and if another tool or a website later displays the file, the name becomes input to that tool. The sources used for this course record that Oxide itself strips angle-bracket tags from the name at authentication, which helps with rich text, but it does not limit length or remove control characters. The safe version is the `Clean` method above, plus a cap on the number of entries.
 
 Login hooks are a second risk. A plugin that rejects logins is a gate, and a mistake locks players out. Never decide by name:
 
@@ -407,11 +407,11 @@ private void CmdRecent(ConsoleSystem.Arg arg)
     }
 }
 ```
-The research notes do not settle how to read the caller from `arg` beyond the attribute and handler shape, so check the caller before you let ordinary players run it; the Academy's permission lessons cover this.
+The sources used for this course do not settle how to read the caller from `arg` beyond the attribute and handler shape, so check the caller before you let ordinary players run it; the Academy's permission lessons cover this. As written, a console command like this can also be typed by a player in the game's F1 console, and this sketch does nothing to stop that.
 :::
 
 :::details Solution 5
-Returning `false` from `CanClientLogin` rejects every login with the connection-rejected message, so nobody could join, including administrators. Recovery: use the server console (which still works) to run `oxide.unload ConnectionLog` or remove the file from the plugins folder and restart. A `CanClientLogin` result also masks `CanUserLogin`, so another plugin's decision would be hidden. Always return `null` unless a specific rule applies.
+Returning `false` from `CanClientLogin` rejects every login with the connection-rejected message, so nobody could join, including administrators. Recovery: use the server console (which still works) to unload the plugin that returns `false` (`oxide.unload <PluginName>`, Carbon: `c.unload <PluginName>`), or remove its file from the plugins folder and restart. A `CanClientLogin` result also masks `CanUserLogin`, so another plugin's decision would be hidden. Always return `null` unless a specific rule applies.
 :::
 
 ## Knowledge check

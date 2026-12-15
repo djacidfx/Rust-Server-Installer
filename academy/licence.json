@@ -1,0 +1,11 @@
+{
+  "holder": "WildCat Studio",
+  "year": 2026,
+  "url": "https://wildcatstudio.us/",
+  "installer": "GPL-3.0-only",
+  "examples": {
+    "proposed": "MIT",
+    "applied": false,
+    "approvedBy": null
+  }
+}

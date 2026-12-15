@@ -1,22 +1,22 @@
 ---
 id: player-objects
 title: Player objects reference
-summary: Members of BasePlayer and the Oxide player library that the research notes confirm, with a confidence column and how to confirm each in your IDE.
+summary: Members of BasePlayer and the Oxide player library that the Academy's source review confirms, with a confidence column and how to confirm each in your IDE.
 ---
 
-**Applies to:** Oxide/uMod (Oxide.Rust source and docs). Carbon loads Oxide-style plugins but this project has not verified any member here on Carbon. Confidence is stated per row.
+**Applies to:** Oxide (Oxide.Rust source and docs). Carbon loads Oxide-style plugins but this project has not verified any member here on Carbon. Confidence is stated per row.
 
 > **Unverified:** Game members such as those of `BasePlayer` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies. Rust changes monthly and these members can change with it.
 
-This page lists only members that the research notes confirm or that FACTS.md names as standard and widely documented. Anything else is deliberately left out. For teaching, see [Player objects](lesson:L063), [Health, hunger and hydration](lesson:L064) and [Player connections and disconnections](lesson:L038).
+This page lists only members that the Academy's source review confirms, plus a few that are standard and widely documented. Anything else is deliberately left out. For teaching, see [Player objects](lesson:L063), [Health, hunger and hydration](lesson:L064) and [Player connections and disconnections](lesson:L038).
 
 ## Confidence labels
 
 | Label | Meaning |
 | --- | --- |
 | Seen in source | The member appears in Oxide.Rust source (`develop` branch, read 2026-12-15). The name is real; the exact signature may be inferred. |
-| Seen in plugin | The member appears in a published third-party plugin that the research read. Names are real as of that plugin version. |
-| Standard, not seen | Named as standard in the Academy's ground rules but not found in the sources read. Confirm before use. |
+| Seen in plugin | The member appears in a published third-party plugin that the Academy reviewed. Names are real as of that plugin version. |
+| Standard, not seen | Standard and widely documented, but not found in the sources the Academy reviewed. Confirm before use. |
 | Inferred | Reasoned from other evidence. |
 
 ## Identity and lookup
@@ -30,7 +30,7 @@ This page lists only members that the research notes confirm or that FACTS.md na
 | `BasePlayer.sleepingPlayerList` | Static collection of sleeping players | Seen in source | Disconnected players asleep in the world |
 | `BasePlayer.FindByID(id)` | Finds an active player by id | Seen in source (usage); signature inferred | Taken to accept a `ulong`; expect null when absent |
 | `BasePlayer.FindSleeping(id)` | Finds a sleeping player by id | Seen in source (usage) | Oxide uses it to decide whether a player is asleep |
-| `player.net.connection` | The network connection | Seen in source | Null for a player without a connection, such as a sleeper |
+| `player.net.connection` | The network connection | Seen in source | Expect null when a player has no connection, for example a sleeper (inferred); check before use |
 
 ## State checks
 
@@ -48,10 +48,10 @@ This page lists only members that the research notes confirm or that FACTS.md na
 | `player.health` | Current health, readable and settable | Seen in source | A `float` |
 | `player.MaxHealth()` | Maximum health | Seen in source | A method |
 | `player.Heal(float)` | Adds health | Seen in source | Argument is the amount |
-| `player.Hurt(float)` | Removes health | Seen in source | Argument is the amount; may not raise the same events as real damage |
+| `player.Hurt(float)` | Removes health | Seen in source | Argument is the amount; whether it raises the same hooks as real damage is unverified |
 | `player.Die()` | Kills the player | Seen in source | Destructive; permission-gate any command that uses it |
 
-Hunger and hydration are held by the metabolism object. The notes confirm only the hooks `OnRunPlayerMetabolism` and `OnPlayerMetabolize` (both parameters `PlayerMetabolism`, `BaseCombatEntity`, `float`) and no metabolism field names. Look the fields up in your IDE.
+Hunger and hydration are held by the metabolism object. The review confirms only the hooks `OnRunPlayerMetabolism` and `OnPlayerMetabolize` (both parameters `PlayerMetabolism`, `BaseCombatEntity`, `float`) and no metabolism field names. Look the fields up in your IDE.
 
 ## Messaging and console
 

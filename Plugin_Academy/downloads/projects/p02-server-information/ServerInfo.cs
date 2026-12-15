@@ -1,5 +1,10 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // ServerInfo - shows the server name, how many players are online and how long the server has been running.
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 //
@@ -79,7 +84,7 @@ namespace Oxide.Plugins
         // so it loses precision after many days; that is fine for a friendly display.
         private double GetUptimeSeconds()
         {
-            return Time.realtimeSinceStartup;
+            return UnityEngine.Time.realtimeSinceStartup;
         }
 
         // Turns a number of seconds into text such as "2d 3h 15m". Pure arithmetic, nothing game-specific.

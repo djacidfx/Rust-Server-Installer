@@ -26,7 +26,7 @@ There is one more idea to unlearn. Many tutorials say "return false to block an 
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod**, because the hook pages and the source repository named here belong to Oxide. The Oxide documentation does not mark which hooks Carbon also provides. Carbon has its own hook reference, which includes an Oxide/Carbon filter, at [Carbon hook reference](https://carbonmod.gg/references/hooks/). If you write for Carbon, check each hook there and treat parity with Oxide as unconfirmed until you do.
+This lesson targets **Oxide**, because the hook pages and the source repository named here belong to Oxide. The Oxide documentation does not mark which hooks Carbon also provides. Carbon has its own hook reference, which includes an Oxide/Carbon filter, at [Carbon hook reference](https://carbonmod.gg/references/hooks/). If you write for Carbon, check each hook there and treat parity with Oxide as unconfirmed until you do.
 
 What is the same on both frameworks: a plugin method runs only if its name and parameters match the hook, as the Facepunch wiki states. What may differ: the exact set of hooks, their parameters and return rules. Carbon updates itself and can change hook behaviour between boots, so re-read the Carbon reference after updates.
 
@@ -38,7 +38,7 @@ What is the same on both frameworks: a plugin method runs only if its name and p
 
 ### Step 1: Open the hook index
 
-Open the [hook index](https://docs.oxidemod.com/hooks/index). The notes behind this lesson recorded 762 hooks in 38 categories. They are grouped by category such as Player, Entity, Item, Server and Structure, and each page has an address of the form `/hooks/<category>/<HookName>`. For example the player connection hook sits under the Player category, at [OnPlayerConnected](https://docs.oxidemod.com/hooks/player/OnPlayerConnected).
+Open the [hook index](https://docs.oxidemod.com/hooks/index). The hook index recorded 762 hooks in 38 categories. They are grouped by category such as Player, Entity, Item, Server and Structure, and each page has an address of the form `/hooks/<category>/<HookName>`. For example the player connection hook sits under the Player category, at [OnPlayerConnected](https://docs.oxidemod.com/hooks/player/OnPlayerConnected).
 
 ### Step 2: Search by what you want to detect
 
@@ -68,7 +68,7 @@ Copy the name exactly. Keep the parameter types; you may choose your own paramet
 
 ### Step 6: Confirm in the source when it matters
 
-Open the [Oxide.Rust repository](https://github.com/OxideMod/Oxide.Rust). Search the repository for the hook name. Hooks that start with `I` are internal wrappers whose code lives in the `src` folder of the repository (the research notes read them in `src/RustHooks.cs`; file names in a repository can move, so search for the hook name rather than trusting a path). Read what the wrapper passes to `CallHook` and what it does with the returned value.
+Open the [Oxide.Rust repository](https://github.com/OxideMod/Oxide.Rust). Search the repository for the hook name. Hooks that start with `I` are internal wrappers whose code lives in the `src` folder of the repository (the Academy read them in `src/RustHooks.cs`; file names in a repository can move, so search for the hook name rather than trusting a path). Read what the wrapper passes to `CallHook` and what it does with the returned value.
 
 ### Step 7: Try it in a probe plugin
 
@@ -81,7 +81,7 @@ Write a small plugin that only prints a line when the hook fires. The next secti
 ```csharp file=HookProbe.cs
 namespace Oxide.Plugins
 {
-    [Info("Hook Probe", "Academy", "1.0.0")]
+    [Info("Hook Probe", "YourName", "1.0.0")]
     [Description("Prints one line each time a few documented hooks fire, to practise matching hook signatures.")]
     public class HookProbe : RustPlugin
     {
@@ -131,7 +131,7 @@ Every handler in this file follows the same three-step pattern, which is the pat
 2. **A guard against null.** The first lines return early when the player is missing. **Return early** means leave the method as soon as you know there is nothing to do, which keeps the rest of the method simple.
 3. **A harmless action.** `Puts` writes a line to the server console. Printing arguments is the cheapest way to learn what a hook really gives you.
 
-`OnServerInitialized()` appears without parameters. The hook list in the research notes shows a `bool serverInitialized` parameter for this hook, and says both forms are expected to be accepted because Oxide matches arguments by count (that part is inferred, not documented). Many published plugins and the official tutorial use the parameterless form; [Plugin and server lifecycle](lesson:L037) uses the documented bool form.
+`OnServerInitialized()` appears without parameters. The hook list in the sources used for this course shows a `bool serverInitialized` parameter for this hook, and says both forms are expected to be accepted because Oxide matches arguments by count (that part is inferred, not documented). Many published plugins and the official tutorial use the parameterless form; [Plugin and server lifecycle](lesson:L037) uses the documented bool form.
 
 ### Reading signatures: three worked cases
 
@@ -143,7 +143,7 @@ Every handler in this file follows the same three-step pattern, which is the pat
 
 ### Return rules, by pattern
 
-The notes grouped what injected code does into three patterns. They are patterns, not laws: always check the hook.
+The Academy grouped what injected code does into three patterns. They are patterns, not laws: always check the hook.
 
 | Pattern | What your return does | Examples |
 | --- | --- | --- |
@@ -159,7 +159,7 @@ The only naming rule the documentation states is that names starting with `I` ar
 
 ### When the page and the real call disagree
 
-The parameter lists on the pages come from the patch data and sometimes name the patched method's own object as "instance". The research notes found these cases where what a plugin receives differs from the page:
+The parameter lists on the pages come from the patch data and sometimes name the patched method's own object as "instance". The Academy found these cases, by comparing the pages with the injected code, where what a plugin receives differs from the page:
 
 | Hook | The page says | The real call passes |
 | --- | --- | --- |
@@ -176,7 +176,7 @@ Three more caution flags: the hook `OnPlayerWounded` does not exist (use `OnPlay
 
 ## Expected behavior
 
-If `HookProbe` loads, the console should show the "listening" line once. When you connect and disconnect with a client, you should see one line for each event with your display name in quotes. When you die and respawn you should see the `OnPlayerRespawned` line. If you make a deliberate mistake, for example by renaming `OnPlayerRespawned` to `OnPlayerRespawn`, the plugin should still load and the respawn line should stop appearing, because the new name is a different hook with a different parameter list.
+If `HookProbe` loads, the console should show the "listening" line once. When you connect and disconnect with a client, you should see one line for each event with your display name in quotes. When you die and respawn you should see the `OnPlayerRespawned` line. If you make a deliberate mistake, for example by misspelling the method as `OnPlayerRespawnd`, the plugin should still load and the respawn line should stop appearing, because that name is not a hook at all. (Do not test with `OnPlayerRespawn`: that is a real, different hook, and whether a method with fewer parameters than the hook passes is matched is not something these sources settle.)
 
 The documentation does not say whether a player who has just connected is fully loaded at the moment `OnPlayerConnected` fires, so treat the state of the player at that moment as something to observe.
 
@@ -195,7 +195,7 @@ The documentation does not say whether a player who has just connected is fully 
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
 | Handler never runs | Name or parameter types do not match | Paste the signature from the page and compare each type |
-| Handler runs but a parameter has the wrong type | The page's parameter list differs from the real call | Read the call in the Oxide.Rust source, or print `parameter.GetType()` while you debug |
+| Handler never runs although the name looks right | The page's parameter list may differ from the real call | Read the call in the Oxide.Rust source, or compare with a mature plugin that uses the same hook |
 | Hook missing on a Carbon server | Oxide docs do not say whether Carbon provides it | Check the Carbon hook reference |
 | Console shows a "conflict between the following plugins" line | Two plugins returned different non-null values for the same hook call | Return `null` unless you mean to decide; see lesson L044 |
 | Plugin worked last month, silent now | A Rust update renamed or changed the hook | Search the index for the name; read the Oxide release notes |
@@ -220,7 +220,7 @@ Also never use documentation to look for ways around server protections. This co
 
 ## Performance considerations
 
-Reading the page tells you the signature but not the cost. The hook pages carry no performance warnings. The Academy's notes estimate cost from where the hook is injected:
+Reading the page tells you the signature but not the cost. The hook pages carry no performance warnings. The Academy estimates cost from where the hook is injected:
 
 - Very hot: `CanNetworkTo` (checked per entity per player), `OnEntitySaved`.
 - Hot: `OnTick`, `OnFrame`, `OnPlayerTick`, `OnPlayerInput`, `OnEntityTakeDamage`, `OnPlayerAttack`, `OnWeaponFired`, `OnItemAddedToContainer`, `OnItemRemovedFromContainer`, `OnEntitySpawned` (fires for every entity while the world loads).
@@ -259,7 +259,7 @@ private void OnPlayerKicked(BasePlayer instance, string reason, bool reserveSlot
     Puts($"OnPlayerKicked: '{instance.displayName}', reason '{reason}', reserveSlot {reserveSlot}");
 }
 ```
-The notes record a second overload `(Connection connection, string toString)` that fires from an anti-cheat action. This handler matches only the first overload.
+The sources record a second overload `(Connection connection, string toString)` that fires from an anti-cheat action. This handler matches only the first overload.
 :::
 
 :::details Solution 4

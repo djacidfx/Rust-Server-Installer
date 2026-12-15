@@ -3,7 +3,7 @@ id: P06
 title: Automatic announcements
 summary: A beginner plugin that sends a rotating list of chat messages on a timer, with a configurable interval and list.
 level: b
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /announce_next
   - /announce_list

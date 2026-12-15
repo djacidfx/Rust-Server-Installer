@@ -31,11 +31,11 @@ A **class** is a named block that groups a plugin's data and actions. A **namesp
 
 This lesson targets both frameworks, with the Oxide loader rules documented most completely.
 
-- **Oxide/uMod:** the loader behaviours below come from reading the Oxide.CSharp source on its `develop` branch. A release you run may differ.
-- **Carbon:** Carbon compiles `.cs` plugins with its own compilation thread, using `LanguageVersion.Preview`. Carbon's docs list a `Compiler` section in `carbon/config.json` with `UnloadOnFailure` and `ConditionalCompilationSymbols`. A community hook file named `OnCompilationFail` exists in Carbon's hook folder. The notes do not record what `UnloadOnFailure` does, what arguments `OnCompilationFail` receives, or how Carbon words its error lines.
+- **Oxide:** the loader behaviours below come from reading the Oxide.CSharp source on its `develop` branch. A release you run may differ.
+- **Carbon:** Carbon compiles `.cs` plugins with its own compilation thread, using `LanguageVersion.Preview`. Carbon's docs list a `Compiler` section in `carbon/config.json` with `UnloadOnFailure` and `ConditionalCompilationSymbols`. A community hook file named `OnCompilationFail` exists in Carbon's hook folder. What `UnloadOnFailure` does, what arguments `OnCompilationFail` receives and how Carbon words its error lines were not confirmed.
 - **Same on both:** C# language errors, error codes and their meaning are the compiler's, so they read the same on both.
 
-> **Unverified:** the exact layout of the lines Oxide and Carbon print for a failed compile is not recorded in the research notes. The examples below labelled "illustrative" show the general shape of a Roslyn message only. Your console will show the real text for your version.
+> **Unverified:** the exact layout of the lines Oxide and Carbon print for a failed compile was not confirmed in the sources the Academy reviewed. The examples below labelled "illustrative" show the general shape of a Roslyn message only. Your console will show the real text for your version.
 
 > **Unverified:** whether a given newer C# feature compiles and runs on your server depends on the compiler version your Oxide or Carbon build ships and on the Mono runtime, which is the .NET Framework 4.x (`net48`) profile. The Academy teaches conservative C# for that reason. That advice is the Academy's own inference, not a published rule of Oxide or Carbon.
 
@@ -51,7 +51,7 @@ You will make a deliberate mistake in a working plugin, find the message, read i
 
 3. Open `CompilerDrill.cs` and delete the semicolon at the end of the line `notes.Add("Plugin initialised");`. Save the file. The watcher recompiles it.
 
-4. Look at the console. A failure prints one or more error lines. If the console scrolled away, open the log. Oxide's owner guide says errors are logged under `oxide/logs`, and the compiler's own log is named `oxide.compiler_<date>.log`. List the folder first, because the exact date format is not recorded in the notes.
+4. Look at the console. A failure prints one or more error lines. If the console scrolled away, open the log. Oxide's owner guide says errors are logged under `oxide/logs`, and the compiler's own log is named `oxide.compiler_<date>.log`. List the folder first, because the exact date format was not confirmed.
 
    Windows (PowerShell), run from the server folder:
 
@@ -80,11 +80,11 @@ You will make a deliberate mistake in a working plugin, find the message, read i
 A Roslyn message has five parts. This is an illustrative example of the kind of message, not a recorded log line:
 
 ```text
-CompilerDrill.cs(14,48): error CS1002: ; expected
+CompilerDrill.cs(13,44): error CS1002: ; expected
 ```
 
 - **File:** `CompilerDrill.cs` is the source file.
-- **Line and column:** `(14,48)` means line 14, column 48. Columns count characters from the left. The compiler often reports the position where it *noticed* the problem, which for a missing semicolon is the end of the line that lacks it, or the start of the next line. If line 14 looks correct, look at line 13.
+- **Line and column:** `(13,44)` means line 13, column 44. Columns count characters from the left. The compiler often reports the position where it *noticed* the problem, which for a missing semicolon is the end of the line that lacks it, or the start of the next line. If line 13 looks correct, look at line 12.
 - **Severity:** `error` stops the plugin from compiling. A `warning` does not.
 - **Code:** `CS1002` is a stable identifier. Search the code to find Microsoft's page for it. Codes do not change between versions, which makes them better search terms than the wording.
 - **Text:** the human-readable description.
@@ -112,7 +112,7 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("CompilerDrill", "Academy", "1.0.0")]
+    [Info("CompilerDrill", "WildCat Studio", "1.0.0")]
     [Description("A small plugin used to practise reading compiler messages.")]
     public class CompilerDrill : RustPlugin
     {
@@ -170,13 +170,13 @@ public CompilerDrill()
 }
 ```
 
-**Version string not in `x.x.x` form (loader warning).** `[Info("CompilerDrill", "Academy", "1.0")]` is accepted by the attribute but the source warns when the version is not `major.minor.patch`.
+**Version string not in `x.x.x` form (loader warning).** `[Info("CompilerDrill", "WildCat Studio", "1.0")]` is accepted by the attribute but the source warns when the version is not `major.minor.patch`.
 
 ## How the code works
 
 - `using System.Collections.Generic;` brings the `List<T>` type into scope so you can write `List<string>` without its full name. A **using directive** is a line that says "names from this namespace may be used here".
 - `namespace Oxide.Plugins { ... }` wraps the file. Oxide expects `Oxide.Plugins`, and the braces must balance: every `{` has one `}`.
-- `[Info("CompilerDrill", "Academy", "1.0.0")]` gives the loader the title, author and version, in that order. The version is three numbers separated by dots.
+- `[Info("CompilerDrill", "WildCat Studio", "1.0.0")]` gives the loader the title, author and version, in that order. The version is three numbers separated by dots.
 - `[Description(...)]` is optional text for a human reader.
 - `public class CompilerDrill : RustPlugin` is the main class declaration. It sits on one line and ends with a base type whose name ends in `Plugin`, because the loader finds the main class with a pattern that expects exactly that shape. `: RustPlugin` means "this class inherits what `RustPlugin` provides", including `Puts` and `ChatMessage` helpers.
 - `private readonly List<string> notes = ...` creates a list of text values that the class keeps. The assignment is a **field initialiser**, so the class needs no constructor.
@@ -198,7 +198,7 @@ If you introduce one of the catalogue mistakes, you should see the plugin fail t
 - **Adding a constructor.** The loader fails the plugin with "Main plugin class should not have a constructor defined". Put start-up work in `Init()`.
 - **Leaving out `Info`.** The loader fails with "Info attribute missing".
 - **Copying a file and changing only the file name.** The class name inside must change too.
-- **Using the file-scoped form `namespace Oxide.Plugins;`.** The official tutorial page uses it, but the notes do not confirm that the loader's line scan handles it. The block form with braces is the safe choice.
+- **Using the file-scoped form `namespace Oxide.Plugins;`.** The official tutorial page uses it, but it was not confirmed that the loader's line scan handles it. The block form with braces is the safe choice.
 - **Using newer C# syntax.** The next subsection covers it.
 
 ### Newer syntax than the runtime allows
@@ -245,7 +245,7 @@ Compilation happens in a separate process for Oxide, so a compile does not freez
 - Every save of a plugin file triggers a compile. A script that rewrites a plugin file in a tight loop, or an editor that autosaves on every keystroke into the live plugins folder, causes repeated compiles. Edit in a working folder and copy the finished file over.
 - Many large plugins compiled at once, such as after a restart, make server start slower. Remove plugins you do not use.
 - Warnings are cheap, but a plugin that prints a warning on every start teaches administrators to ignore warnings. Fix warnings.
-- Oxide's compiler process shuts down after an idle timeout (`IdleShutdown`, default true, `IdleTimeout` default 60 in the notes) and starts again when needed, so the first compile after a quiet period can be slower.
+- Oxide's compiler process shuts down after an idle timeout (`IdleShutdown`, default true, and `IdleTimeout`, default 60, in Oxide's own configuration file) and starts again when needed, so the first compile after a quiet period can be slower.
 
 ## Practice exercises
 

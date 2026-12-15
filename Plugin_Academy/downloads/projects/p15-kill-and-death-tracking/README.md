@@ -3,7 +3,7 @@ id: P15
 title: Kill and death tracking
 summary: Count player kills and deaths with the OnPlayerDeath hook while ignoring suicides, NPCs and repeat kills, and show them with /kd and /kdtop.
 level: i
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /kd
   - /kdtop
@@ -94,7 +94,7 @@ None.
 
 - Switch the two `Count ...` settings to match your scoreboard rules.
 - Credit a trap owner or an explosive's owner by changing `GetKillerPlayer` (the one method that reads the damage information).
-- Ignore team kills by comparing team membership before step 4 of `OnPlayerDeath` (needs a team API not covered by the notes).
+- Ignore team kills by comparing team membership before step 4 of `OnPlayerDeath` (needs a team API not covered by the sources used for this project).
 - Announce kills by calling `Reply` for the killer.
 - Reset every record at wipe by deleting the data file while the plugin is unloaded (lesson L104).
 
@@ -104,7 +104,7 @@ If the plugin loads you should see no compile errors. When one human player kill
 
 ## Known limitations
 
-- The hook does not fire when a player is wounded instead of dying (hook notes). A player who is downed and then bleeds out may later die with no attacker information and be counted as an environmental death.
+- The hook does not fire when a player is wounded instead of dying (Oxide hook documentation). A player who is downed and then bleeds out may later die with no attacker information and be counted as an environmental death.
 - Another plugin that cancels `OnPlayerDeath` may do so after this plugin has already counted the death; plugin order is not known.
 - Whether sleeping players and players killed by traps, turrets, explosives, vehicles or helicopters are reported with a human initiator is not confirmed.
 - The NPC test is a heuristic on the player id, not a game flag.
@@ -121,4 +121,4 @@ Unverified assumptions that matter here (isolated in the region `Game-member iso
 - `HitInfo.InitiatorPlayer` exists and returns the human attacker or `null`.
 - Human players have `userID` at or above `76561197960265728` and NPC-style players do not.
 - `BasePlayer.userID`, `displayName`, `UserIDString`, `IsConnected` and `ChatMessage` come from the game assemblies, not from Oxide or Carbon documentation.
-- The `OnPlayerDeath` signature and its return behaviour come from the hook notes (verified there for Oxide); Carbon behaviour is not verified.
+- The `OnPlayerDeath` signature and its return behaviour come from the Oxide hook documentation (verified there for Oxide); Carbon behaviour is not verified.

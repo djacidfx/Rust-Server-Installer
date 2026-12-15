@@ -1,12 +1,19 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // IntegrationsTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: calling an outside web service safely. One GET with a timeout and defensive
 // JSON parsing, and one POST to a Discord-style webhook whose URL is a secret kept in the
 // configuration file. While a URL is empty the plugin sends nothing.
-// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,
+// Framework:    Oxide-style RustPlugin. Carbon also loads Oxide-style source plugins,
 //               but this project has not verified that.
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //
@@ -92,21 +99,22 @@ namespace Oxide.Plugins
 
         // ----- POST: send a message to a webhook ---------------------------------------------
 
-        private void SendWebhook(string text)
+        // Returns true only when a request was really queued, so the caller can tell the truth.
+        private bool SendWebhook(string text)
         {
             // Do nothing when unset. Never log the URL itself.
-            if (string.IsNullOrWhiteSpace(config.WebhookUrl)) return;
-            if (string.IsNullOrWhiteSpace(text)) return;
+            if (string.IsNullOrWhiteSpace(config.WebhookUrl)) return false;
+            if (string.IsNullOrWhiteSpace(text)) return false;
 
             // The URL came from a file a person edited. Accept only https.
             if (!config.WebhookUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
                 PrintWarning("Webhook URL must start with https://. Nothing was sent.");
-                return;
+                return false;
             }
 
             // Simple rate limit.
-            if ((DateTime.UtcNow - lastSendUtc).TotalSeconds < config.MinSecondsBetween) return;
+            if ((DateTime.UtcNow - lastSendUtc).TotalSeconds < config.MinSecondsBetween) return false;
             lastSendUtc = DateTime.UtcNow;
 
             if (text.Length > MaxMessageLength) text = text.Substring(0, MaxMessageLength);
@@ -127,6 +135,7 @@ namespace Oxide.Plugins
                 if (code == 429) PrintWarning("Webhook is being rate limited. Increase the minimum seconds between messages.");
                 else PrintWarning("Webhook failed with code " + code + ".");
             }, this, RequestMethod.POST, headers, TimeoutSeconds);
+            return true;
         }
 
         // ----- GET: read a small JSON document ------------------------------------------------
@@ -136,6 +145,12 @@ namespace Oxide.Plugins
             if (string.IsNullOrWhiteSpace(config.StatusUrl))
             {
                 reply("No status URL is configured.");
+                return;
+            }
+            // Same rule as the webhook: the URL came from an edited file, so accept only https.
+            if (!config.StatusUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                reply("The status URL must start with https://.");
                 return;
             }
 
@@ -203,10 +218,12 @@ namespace Oxide.Plugins
             }
 
             // Only send text that came from a trusted admin, and send only the text, not the player's ID.
-            SendWebhook(string.Join(" ", args));
-            player.ChatMessage(string.IsNullOrWhiteSpace(config.WebhookUrl)
-                ? "No webhook is configured, nothing was sent."
-                : "Message queued.");
+            if (string.IsNullOrWhiteSpace(config.WebhookUrl))
+                player.ChatMessage("No webhook is configured, nothing was sent.");
+            else if (SendWebhook(string.Join(" ", args)))
+                player.ChatMessage("Message queued.");
+            else
+                player.ChatMessage("Nothing was sent. Wait a few seconds and check the webhook URL starts with https://.");
         }
     }
 }

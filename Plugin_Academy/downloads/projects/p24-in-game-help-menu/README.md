@@ -3,7 +3,7 @@ id: P24
 title: In-game help menu
 summary: A tabbed help menu drawn with CUI, pages and per-page permissions from the config, permission re-checks in callbacks and full cleanup.
 level: a
-framework: Oxide/uMod RustPlugin (Carbon reuses the Oxide CUI namespace; not verified by this project)
+framework: Oxide RustPlugin (Carbon reuses the Oxide CUI namespace; not verified by this project)
 commands:
   - /helpmenu
 permissions:
@@ -23,7 +23,7 @@ lessons:
 
 ## Overview
 
-HelpMenu shows a centred panel with tabs. Each tab is a page of text taken from the config, so a server owner can describe rules, commands and staff notes without touching code. Pages can require their own permission. The menu uses only the CUI types recorded in the research notes: `CuiElementContainer`, `CuiElement`, `CuiLabel`, `CuiButton`, the image, text, button and rect-transform components, `CuiNeedsCursorComponent`, and `CuiHelper.AddUi` / `DestroyUi`.
+HelpMenu shows a centred panel with tabs. Each tab is a page of text taken from the config, so a server owner can describe rules, commands and staff notes without touching code. Pages can require their own permission. The menu uses only these CUI types from Oxide's published source: `CuiElementContainer`, `CuiElement`, `CuiLabel`, `CuiButton`, the image, text, button and rect-transform components, `CuiNeedsCursorComponent`, and `CuiHelper.AddUi` / `DestroyUi`.
 
 The tab and close buttons run console commands. Because a client can send those commands without seeing a button, the callbacks check everything again.
 
@@ -58,7 +58,7 @@ The file `oxide/config/HelpMenu.json` (Carbon: `carbon/configs/HelpMenu.json`) i
 | Setting | Meaning |
 | --- | --- |
 | `Menu title` | Heading text (up to 40 characters). |
-| `Panel color (r g b a)` | Four numbers from 0 to 1 separated by spaces. Invalid values fall back to the default. |
+| `Panel color (r g b a)` | Four numbers from 0 to 1 separated by spaces. Anything else falls back to the default. |
 | `Tab color (r g b a)` / `Selected tab color (r g b a)` | Tab colors. |
 | `Pages` | List of pages. |
 | `Title` | Tab text (up to 18 characters). |
@@ -124,7 +124,7 @@ None.
 
 - Edit pages, titles and lines in the config; add a page with its own permission such as `helpmenu.vip`.
 - Change the anchors in `AddRoot`, `AddTabs` and `AddBody` to move or resize the panel (see Anchors, offsets and screen scaling (L077)).
-- Change `Parent = "Overlay"` to another layer once you have read the layer notes in the CUI lessons.
+- Change `Parent = "Overlay"` to another layer once you know which CUI layers the game offers (the default Oxide parent is `"Hud"`).
 - Add a second chat command alias by registering another `[ChatCommand("...")]` method that calls `ShowPage`.
 
 ## Expected behavior
@@ -136,7 +136,7 @@ If the plugin loads and `helpmenu.use` is granted, `/helpmenu` should show a dar
 - Menus are rebuilt on every page change (destroy then add); this is simple but sends the whole panel again.
 - Text does not scroll; extra lines beyond 14 are cut, and very long lines can overflow the panel.
 - Changing the config requires a reload; open menus keep their old pages until closed.
-- The notes do not describe client behaviour when two plugins use the same element names; the root name `HelpMenu_Root` is specific to this plugin.
+- Client behaviour when two plugins use the same element names is not documented here; the root name `HelpMenu_Root` is specific to this plugin.
 - Keyboard focus is not used; Escape closing the menu was not verified.
 - CUI member names and behaviour can change with Oxide and Rust updates.
 
@@ -146,11 +146,11 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `ConsoleSystem.Arg.Player()` and `ConsoleSystem.Arg.Args` are isolated in `CallerOf` and `ArgsOf`; F-advanced-apis.md lists both as open questions. Confirm them in your IDE.
-- `player.ChatMessage(...)`, `IsConnected` come from the game assemblies and were not read in the notes.
-- Carbon is said by the notes to ship a copy of `CuiHelper` in the namespace `Oxide.Game.Rust.Cui`; this plugin was not run there.
-- That a button `Command` reaches a `[ConsoleCommand]` handler with the extra words in `Args` is marked inferred in the notes.
-- The explicit element names and the `DestroyUi(player, List<string>)` overload are from the notes (R-F-3, R-F-5); the client's treatment of children when only a parent is destroyed was not read, which is why every element name is destroyed explicitly.
+- `ConsoleSystem.Arg.Player()` and `ConsoleSystem.Arg.Args` are isolated in `CallerOf` and `ArgsOf`; neither is confirmed by the Oxide or Carbon documentation. Confirm them in your IDE.
+- `player.ChatMessage(...)`, `IsConnected` come from the game assemblies and are not confirmed by the Oxide or Carbon documentation.
+- Carbon is described as shipping its own copy of `CuiHelper` in the namespace `Oxide.Game.Rust.Cui`; this plugin was not run there.
+- That a button `Command` reaches a `[ConsoleCommand]` handler with the extra words in `Args` is inferred, not confirmed.
+- The `DestroyUi(player, List<string>)` overload is taken from Oxide's published source. The code collects every element name after building the container and destroys each one, because how the client treats children when only a parent is destroyed is not confirmed.
 - Component initialization of `CuiElement.Components` is created explicitly in the code instead of being assumed.
 
 > **Unverified:** Game members such as `BasePlayer` members come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.

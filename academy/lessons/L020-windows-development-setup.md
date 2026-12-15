@@ -30,14 +30,14 @@ The installs use **winget**, Microsoft's package manager. A package manager down
 
 ## Compatibility and framework notes
 
-This lesson is general: the same editor setup serves Oxide/uMod and Carbon plugins. What differs is the project reference setup in lesson [Assemblies and project references](lesson:L023).
+This lesson is general: the same editor setup serves Oxide and Carbon plugins. What differs is the project reference setup in lesson [Assemblies and project references](lesson:L023).
 
 - **Target framework.** Rust plugins run on the .NET Framework 4.x profile (named `net48`) used by Unity's Mono runtime. Your editor project should therefore target `net48` even though the SDK you install is modern. Oxide's documentation lists Rust as targeting `net48`, and Carbon's guide has you choose .NET Framework 4.8.
 - **SDK version.** Neither Oxide nor Carbon publishes which SDK version to install for plugin editing. The Academy suggests the current long-term-support release. As of 2026-12-15 that is .NET 10: .NET 8 and .NET 9 reached the end of support on 2026-11-10. This is Academy guidance, inferred rather than documented by Oxide or Carbon.
 - **.NET Framework 4.8 itself** is preinstalled on Windows 11 according to Microsoft's framework documentation. Building a `net48` project with the modern SDK needs reference assemblies from a NuGet package (explained in lesson [Assemblies and project references](lesson:L023)).
 - **Visual Studio.** If you choose Visual Studio instead of Visual Studio Code, Microsoft's page pairs .NET 10 with Visual Studio 2026 (18.0 or later), and .NET 9 and .NET 8 with Visual Studio 2022 17.12 and 17.8. Carbon's guide assumes Visual Studio 2022. Visual Studio's own workload called ".NET desktop development" brings in the .NET Framework targeting components.
 
-> **Unverified:** The winget package ids for Visual Studio Code and Git are not in the Academy's research notes. The id for the .NET SDK (`Microsoft.DotNet.SDK.10`) is. For the others, use `winget search` to confirm the id before installing, as shown in the steps.
+> **Unverified:** The winget package ids for Visual Studio Code and Git were not confirmed for this lesson. The id for the .NET SDK (`Microsoft.DotNet.SDK.10`) comes from Microsoft's installation page. For the others, use `winget search` to confirm the id before installing, as shown in the steps.
 
 > **Unverified:** Whether a `net48` class library builds on a given machine with only the reference-assemblies package has not been run by the Academy.
 
@@ -86,7 +86,7 @@ All commands are typed into PowerShell. To open it, press <kbd>Win</kbd>, type `
    winget search Git
    ```
 
-   Pick the entry published as Git (the Git for Windows project) and install it with `winget install <Id>`. Close PowerShell and open a new window. Then check:
+   Pick the entry named Git whose publisher is the Git project (read the publisher column) and install it with `winget install <Id>`. Close PowerShell and open a new window. Then check:
 
    ```powershell
    git --version
@@ -124,22 +124,22 @@ This lesson is about tools, not plugin code, so the worked example is a PowerShe
 # Check-DevTools.ps1 - reports which development tools PowerShell can find.
 # It changes nothing on the computer.
 
-function Show-Tool([string]$Label, [scriptblock]$Probe) {
-    try {
-        $text = (& $Probe 2>$null | Select-Object -First 3) -join '; '
-        if ([string]::IsNullOrWhiteSpace($text)) { $text = 'found, but printed nothing' }
-        Write-Host ('{0,-14} OK      {1}' -f $Label, $text)
-    }
-    catch {
+function Show-Tool([string]$Label, [string]$Command, [string]$Argument) {
+    if (-not (Get-Command $Command -ErrorAction SilentlyContinue)) {
         Write-Host ('{0,-14} MISSING (install it, then open a new PowerShell window)' -f $Label)
+        return
     }
+
+    $text = (& $Command $Argument 2>$null | Select-Object -First 3) -join '; '
+    if ([string]::IsNullOrWhiteSpace($text)) { $text = 'found, but printed nothing' }
+    Write-Host ('{0,-14} OK      {1}' -f $Label, $text)
 }
 
-Show-Tool 'winget'       { winget --version }
-Show-Tool '.NET SDKs'    { dotnet --list-sdks }
-Show-Tool '.NET runtimes' { dotnet --list-runtimes }
-Show-Tool 'git'          { git --version }
-Show-Tool 'VS Code'      { code --version }
+Show-Tool 'winget'        'winget' '--version'
+Show-Tool '.NET SDKs'     'dotnet' '--list-sdks'
+Show-Tool '.NET runtimes' 'dotnet' '--list-runtimes'
+Show-Tool 'git'           'git'    '--version'
+Show-Tool 'VS Code'       'code'   '--version'
 
 $here = (Get-Location).Path
 Write-Host ''
@@ -162,9 +162,9 @@ powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\Check-DevTools.ps1
 
 ## How the code works
 
-- `function Show-Tool` is a **function**: a named, reusable block of instructions. It takes a label to print and a **script block** (code in braces) that is the probe.
-- `try { ... } catch { ... }` runs the probe and, if the program does not exist, prints MISSING instead of an ugly red error.
-- `2>$null` hides error text from the probe. `Select-Object -First 3` keeps the output short, because `dotnet --list-sdks` prints one line per SDK.
+- `function Show-Tool` is a **function**: a named, reusable block of instructions. It takes three **parameters**: a label to print, the name of the program to look for, and one argument to give that program. The last five lines before the workspace check call it once per tool.
+- `Get-Command $Command -ErrorAction SilentlyContinue` asks PowerShell whether a program with that name can be found, without printing an error if it cannot. The `if` block prints MISSING and `return` leaves the function early, so a missing tool never produces an ugly red error.
+- `& $Command $Argument` runs the program (the `&` is PowerShell's call operator, which runs a command held in a variable). `2>$null` hides error text. `Select-Object -First 3` keeps the output short, because `dotnet --list-sdks` prints one line per SDK, and `-join '; '` glues the lines into one.
 - The last block reads the current folder with `Get-Location` and warns if the path is long or looks like a synced folder. These warnings come from the advice in the steps, not from a rule in the tools.
 - The script never calls `winget install` or edits settings, so reading it is enough to know it is safe to run.
 
@@ -203,7 +203,7 @@ If the tools are installed, each line in the script's output should start with t
 
 - Install tools from their publishers' own pages or from winget, and read the package name and publisher that winget prints before you accept.
 - Leave the execution policy at the default. When you need to run one script, read it first and use a single-run option like the command above.
-- Use a normal account for editing. Elevation is only requested by the .NET installer.
+- Use a normal account for editing. Approve an elevation prompt only for an installer you chose on purpose, such as the .NET SDK, and read the publisher name it shows.
 - Keep tokens, passwords and RCON secrets out of the workspace. They do not belong in plugin source files or repositories (lesson [Git and version control](lesson:L024)).
 - Sign in to the C# Dev Kit only with an account you control and only if you accept its licence.
 
@@ -215,7 +215,7 @@ An editor with the C# language service is memory-hungry: allow a few gigabytes w
 
 1. Install the SDK and run `dotnet --list-sdks`. Copy the output into a notes file.
 2. Save `Check-DevTools.ps1` and run it. Which lines are `OK`? Install one missing tool and run it again.
-3. Change the script so it also reports `dotnet --list-runtimes` only when the SDK list is empty.
+3. Change the script so it prints a clear line saying "No SDK found" when `dotnet` exists but `dotnet --list-sdks` prints nothing.
 4. Add a check that prints a warning if the folder `$env:LOCALAPPDATA\WildCatRustServer` does not exist.
 5. Explain in your own words why `dotnet` can be installed but your plugin still runs on the `net48` profile.
 
@@ -233,11 +233,13 @@ A fresh Windows 11 PC usually shows `winget` OK and the others MISSING until ins
 Add before the final block:
 
 ```powershell
-$sdks = dotnet --list-sdks 2>$null
-if (-not $sdks) { Write-Host 'No SDK found. Runtimes:'; dotnet --list-runtimes }
+if (Get-Command dotnet -ErrorAction SilentlyContinue) {
+    $sdks = dotnet --list-sdks 2>$null
+    if (-not $sdks) { Write-Host 'No SDK found: only a runtime is installed.' }
+}
 ```
 
-An empty variable is treated as false in PowerShell, so the extra command only runs when the SDK list is empty.
+The outer `if` skips the check when `dotnet` is missing altogether, because that case already prints MISSING. An empty variable is treated as false in PowerShell, so the message only appears when the SDK list is empty.
 :::
 
 :::details Solution 4

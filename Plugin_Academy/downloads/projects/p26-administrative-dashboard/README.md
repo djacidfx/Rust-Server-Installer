@@ -3,7 +3,7 @@ id: P26
 title: Administrative dashboard
 summary: A permission-gated panel listing online players with notice, heal and kick buttons that re-check permissions and write an audit log.
 level: a
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /admindash
   - admindash_close
@@ -89,6 +89,8 @@ The file is `oxide/config/AdminDashboard.json` (Carbon: `carbon/configs/AdminDas
 | `Notice text` | Fixed message sent by Notice. A fixed text avoids free-text input and its validation. |
 | `Audit entries to keep` | Oldest entries are dropped beyond this number (10 to 1000). |
 
+If the configuration file contains malformed JSON the plugin logs a warning, runs with defaults in memory and does not overwrite the file. If the audit file cannot be read, the three actions are refused (and the file is left untouched) until you fix or move it and reload, so that no action goes unrecorded.
+
 The audit file is `oxide/data/AdminDashboard_Audit.json` (Carbon: `carbon/data/`). It stores administrator and target names and Steam ids, which is personal data: keep it private and delete it when you no longer need it (see lesson L093 (L093)). A sample is in `AdminDashboard.data.example.json`.
 
 ## Dependencies
@@ -129,7 +131,7 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `arg.Player()` and `arg.Args` on `ConsoleSystem.Arg` (F-advanced-apis lists both as open questions), isolated in `GetCaller` and `FirstArg`.
+- `arg.Player()`, `arg.Args` and `arg.ReplyWith(...)` on `ConsoleSystem.Arg` are not confirmed by the Oxide or Carbon documentation; the first two are isolated in `GetCaller` and `FirstArg`.
 - `BasePlayer.Kick(string)`, `health` and `MaxHealth()` exist as used (isolated in `RunAction` and `HealPlayer`).
 - Nested initialisers such as `Image = { Color = ... }` and `CuiPanel.CursorEnabled` behave as in the Oxide guide.
 - Carbon timer and CUI behaviour on unload is not verified; `Unload` destroys the panel explicitly.

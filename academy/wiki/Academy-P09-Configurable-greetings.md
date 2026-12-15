@@ -2,7 +2,7 @@
 
 # P09 Configurable greetings
 
-Level: Intermediate · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Intermediate · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -109,6 +109,7 @@ If the plugin loads, the console shows a loading line and the configuration and 
 
 - Whether a player in the built-in `default` group is reported as a member by the permission library is not verified; do not rely on a `default` group rule until you have checked.
 - Group membership through parent groups is whatever `UserHasGroup` reports; inheritance is not verified.
+- Greeting timers are not tracked by this plugin; it relies on Oxide destroying them on unload (confirmed for Oxide, not verified for Carbon). A late callback does nothing because the configuration is cleared in `Unload`.
 - Permissions removed from the configuration stay registered in memory until the server restarts.
 - Greeting texts are single-language.
 - Rich-text tags written by an administrator in a greeting are sent as written; only player names are cleaned.
@@ -154,8 +155,13 @@ Source-reviewed only; not compiled; not executed on a Rust server. Oxide status:
 ### ConfigurableGreetings.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // ConfigurableGreetings - Academy project P09 (intermediate)
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an independent, unofficial educational resource.
 //
@@ -450,7 +456,8 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
-            // Pending greeting timers are destroyed by Oxide when the plugin unloads (source-confirmed for Oxide).
+            // Oxide destroys a plugin's timers when it unloads (source-confirmed for Oxide, not verified for Carbon).
+            // If a greeting still fires late, SendGreeting does nothing because _config is null.
             _config = null;
             _issues.Clear();
         }

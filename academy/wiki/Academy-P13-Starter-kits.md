@@ -2,7 +2,7 @@
 
 # P13 Starter kits
 
-Level: Intermediate · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Intermediate · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -85,7 +85,7 @@ None.
 
 - Add kits and items in the configuration; permissions appear after the next reload.
 - Change a kit from once-per-wipe to hourly by setting `3600`.
-- Give a kit automatically on first spawn by calling the claim logic from `OnPlayerRespawned` (a hook listed in the hook notes).
+- Give a kit automatically on first spawn: move the claim steps out of `CmdKit` into their own method, then call it from `OnPlayerRespawned` (a hook listed in the Oxide hook documentation). Check the timing of that hook on your build first.
 - Add clothing or weapons by adding their shortnames. Equipping items into wear or belt slots is not implemented.
 - Add a second language through the Lang API.
 
@@ -113,7 +113,7 @@ Unverified assumptions that matter here (isolated in the region `Game-member iso
 - `ItemManager.CreateByName(string, int)` and `BasePlayer.GiveItem(Item)` exist and behave as assumed, including with a full inventory.
 - `ItemContainer.capacity` and `ItemContainer.itemList` exist as used.
 - `BasePlayer.IsAlive()`, `IsSleeping()`, `IsConnected` and `ChatMessage` come from the game assemblies.
-- Timing of `OnNewSave` relative to plugin load after a wipe (hook name and parameter are from the hook notes).
+- Timing of `OnNewSave` relative to plugin load after a wipe (hook name and parameter are from the Oxide hook documentation).
 - Carbon behaviour of all of the above is not verified.
 
 
@@ -145,8 +145,13 @@ Unverified assumptions that matter here (isolated in the region `Game-member iso
 ### StarterKits.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // StarterKits - P13 of the Rust Plugin Academy (WildCat Studio, unofficial).
-// Framework: Oxide/uMod RustPlugin. Carbon runs Oxide-style plugins; this project has not verified that.
+// Framework: Oxide RustPlugin. Carbon runs Oxide-style plugins; this project has not verified that.
 // Status: source-reviewed only. Not compiled, not executed on a Rust server, not runtime-qualified.
 //
 // What it does: server owners define kits in the configuration. Every kit has its own permission
@@ -287,7 +292,15 @@ namespace Oxide.Plugins
         {
             if (data == null || !dataSafeToSave) return false;
             if (!dirty && !force) return true;
-            Interface.Oxide.DataFileSystem.WriteObject(DataName, data);
+            try
+            {
+                Interface.Oxide.DataFileSystem.WriteObject(DataName, data);
+            }
+            catch (Exception ex)
+            {
+                PrintError("Data file could not be written: " + ex.Message);
+                return false;
+            }
             dirty = false;
             return true;
         }
@@ -371,7 +384,7 @@ namespace Oxide.Plugins
             BuildKits();
         }
 
-        // Verified signature (B-hooks): void OnNewSave(string strFilename). Fires when a new save is created (wipe).
+        // Signature as documented for Oxide: void OnNewSave(string strFilename). Fires when a new save is created (wipe).
         // UNVERIFIED: whether the hook can run before this plugin has loaded after a wipe. If it does, use
         // /kitreset all after the wipe instead.
         private void OnNewSave(string filename)
@@ -630,7 +643,7 @@ namespace Oxide.Plugins
         }
 
         // UNVERIFIED: ItemContainer.capacity and ItemContainer.itemList. containerMain and containerBelt are
-        // named in the notes; their members are not. The wear container is ignored on purpose.
+        // named in the sources used for this project; their members are not. The wear container is ignored on purpose.
         private int FreeSlots(BasePlayer player)
         {
             int free = 0;

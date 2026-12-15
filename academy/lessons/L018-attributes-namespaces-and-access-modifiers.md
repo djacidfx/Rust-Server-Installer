@@ -23,7 +23,7 @@ An **attribute** is a label you attach to a piece of code by writing it in squar
 
 Oxide reads the attributes in your file. The three you use every day:
 
-- **`[Info("Title", "Author", "1.0.0")]`** sits above the plugin class. It gives Oxide the plugin's display title, the author's name and the version. It is required: according to the Oxide source notes the loader fails with "Info attribute missing" if it is absent. The version should have three numbers separated by dots (`major.minor.patch`); the source warns when it does not. There is also a form that takes the version as a decimal number, but the three-number text form is the one to use. The attribute can take an optional setting `ResourceId`, which is a number linking the plugin to its page on a plugin site.
+- **`[Info("Title", "Author", "1.0.0")]`** sits above the plugin class. It gives Oxide the plugin's display title, the author's name and the version. It is required: according to Oxide's source code the loader fails with "Info attribute missing" if it is absent. The version should have three numbers separated by dots (`major.minor.patch`); the source warns when it does not. There is also a form that takes the version as a decimal number, but the three-number text form is the one to use. The attribute can take an optional setting `ResourceId`, which is a number linking the plugin to its page on a plugin site.
 - **`[Description("Text")]`** sits above the class as well. It is a short sentence describing what the plugin does. It is optional but a good habit.
 - **`[ChatCommand("name")]`** sits above a method. It tells Oxide: "when a player types `/name` in chat, call this method". The method's parameters must match what Oxide supplies for a Rust chat command: the player (a `BasePlayer`), the command text, and the arguments as a text array.
 
@@ -59,16 +59,16 @@ The guiding rule is to **make things as private as you can**. Everything private
 
 ## Compatibility and framework notes
 
-This lesson targets both Oxide/uMod and Carbon, with these differences.
+This lesson targets both Oxide and Carbon, with these differences.
 
-- `[Info]`, `[Description]` and `[ChatCommand]` are the Oxide `RustPlugin` forms described in the Oxide attributes guide and source notes. Carbon is expected to accept Oxide-style source plugins using them.
-- Carbon also has its own native attributes. According to the Academy's settled facts, `[Permission]`, `[Group]`, `[AuthLevel]`, `[Cooldown]` (in milliseconds) and `[ProtectedCommand]` belong to Carbon's native dialect (`namespace Carbon.Plugins`, `CarbonPlugin`) and are not available on Oxide. They are not used in the example. (Oxide has its own `[Permission]` in the Covalence family, which is a different thing from Carbon's.)
+- `[Info]`, `[Description]` and `[ChatCommand]` are the Oxide `RustPlugin` forms described in the Oxide attributes guide and Oxide's source code. Carbon is expected to accept Oxide-style source plugins using them.
+- Carbon also has its own native attributes. According to Carbon's own documentation and source, `[Permission]`, `[Group]`, `[AuthLevel]`, `[Cooldown]` (in milliseconds) and `[ProtectedCommand]` belong to Carbon's native dialect (`namespace Carbon.Plugins`, `CarbonPlugin`) and are not available on Oxide. They are not used in the example. (Oxide has its own `[Permission]` in the Covalence family, which is a different thing from Carbon's.)
 - Never write `namespace uMod.Plugins` for Oxide. Do not copy code from the uMod framework guides; they describe a different API.
 - Access modifiers, namespaces and `using` are plain C# and identical on both.
 
 > **Unverified:** Game members such as `BasePlayer` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The Oxide guides page on attributes and the source notes list the attributes above, but the notes did not test how each one behaves when misspelt or mis-parameterised on a live server. Check your console after every change.
+> **Unverified:** The Oxide attributes guide and source list the attributes above, but this lesson did not test how each one behaves when misspelt or mis-parameterised on a live server. Check your console after every change.
 
 All code is source-reviewed only: not compiled, not executed, not runtime-qualified.
 
@@ -80,7 +80,7 @@ All code is source-reviewed only: not compiled, not executed, not runtime-qualif
 4. In the console, find the load line. It should show the title and version from your `[Info]` attribute.
 5. Grant yourself the permission: Oxide `oxide.grant user YourName tipbook.use`, Carbon `c.grant user YourName tipbook.use`.
 6. In game type `/tip` several times and watch the tips rotate. Type `/tipcount` too.
-7. Experiment: change the version in `[Info]` to `1.0` and save; the notes say the source warns when the version is not `major.minor.patch`. Change it back afterwards.
+7. Experiment: change the version in `[Info]` to `1.0` and save; Oxide's source warns when the version is not `major.minor.patch`. Change it back afterwards.
 
 On Windows (PowerShell):
 
@@ -94,7 +94,7 @@ On Ubuntu (bash):
 cp ./TipBook.cs /home/rust/server/oxide/plugins/TipBook.cs
 ```
 
-Replace the example server folders with your own.
+`C:\rustserver` and `/home/rust/server` are placeholders: replace them with your own server folder. If you do not have a development server yet, [Creating a development server using Rust Server Installer](lesson:L019) shows where the installer puts the plugin folder.
 
 ## Complete example
 
@@ -215,7 +215,7 @@ namespace Oxide.Plugins
 
 **`Init()`** is a hook. It is `private` and Oxide still calls it, because Oxide finds hook methods by their names; a hook does not need to be public. The same is true of `[ChatCommand]` methods: they are marked `private` here and Oxide still calls them.
 
-**`[ChatCommand("tip")]`** registers `/tip`. The method below it takes `(BasePlayer player, string command, string[] args)`, the shape the notes give for `RustPlugin` chat commands. `tipList.Next()` returns text or `null`, and the `??` operator in `tip ?? "There are no tips yet."` substitutes a fallback when it is null.
+**`[ChatCommand("tip")]`** registers `/tip`. The method below it takes `(BasePlayer player, string command, string[] args)`, the shape Oxide documents for `RustPlugin` chat commands. `tipList.Next()` returns text or `null`, and the `??` operator in `tip ?? "There are no tips yet."` substitutes a fallback when it is null.
 
 **`protected` and `internal`** do not appear in the file because a tiny plugin rarely needs them. `protected` matters when a base class wants to share something with its children (the base class `RustPlugin` has protected fields such as `permission` and `timer` for exactly this reason). `internal` matters across separate projects, which plugin files usually do not have.
 
@@ -269,7 +269,7 @@ Third, avoid `public` fields that hold data other plugins might modify, for exam
 - **Attributes are read when the plugin loads**, not every time a command runs, so they cost nothing during play.
 - **Access modifiers have no runtime cost.** `private` versus `public` makes no difference to speed; choose purely for clarity and safety.
 - **`using` lines cost nothing at runtime.** They are instructions to the compiler. Remove unused ones only to keep the file tidy.
-- **Every `[ChatCommand]` method is a command Oxide must look up when a player types any command.** Hundreds of commands in one plugin are unusual; keep command lists sensible and use arguments (`/tip next`) rather than many near-duplicate commands.
+- **Every `[ChatCommand]` method registers one more command.** Hundreds of commands in one plugin are unusual; keep command lists sensible and use arguments (`/tip next`) rather than many near-duplicate commands.
 - **A property with a trivial `get` is as fast as a field** in practice. Use properties where you want control and fields where you do not.
 - **Hooks run on the main thread.** If a hook handler marked with an attribute does a lot of work, it still delays the whole game; the attribute does not move it elsewhere.
 

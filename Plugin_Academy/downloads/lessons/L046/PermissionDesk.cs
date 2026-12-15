@@ -1,8 +1,13 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 
 namespace Oxide.Plugins
 {
-    [Info("Permission Desk", "Academy", "1.0.0")]
+    [Info("Permission Desk", "WildCat Studio", "1.0.0")]
     [Description("Lets a trusted staff member grant or revoke a short allow-list of permissions.")]
     public class PermissionDesk : RustPlugin
     {
@@ -44,7 +49,7 @@ namespace Oxide.Plugins
             player.ChatMessage($"Revoked {permissionName} from {targetId}.");
         }
 
-        // Audit: Oxide calls these hooks after a grant or revoke, whoever or whatever caused it.
+        // Audit: Oxide documents these hooks as notifications about permission changes.
         private void OnUserPermissionGranted(string playerId, string permissionName)
         {
             Puts($"AUDIT grant: {permissionName} -> {playerId}");
@@ -73,8 +78,10 @@ namespace Oxide.Plugins
                 return false;
             }
 
+            // Digits only: parsing and printing the number again must give back the same 17 characters.
+            // (ulong.TryParse alone would also accept a leading plus sign or spaces.)
             ulong parsedId;
-            if (args[0].Length != 17 || !ulong.TryParse(args[0], out parsedId))
+            if (args[0].Length != 17 || !ulong.TryParse(args[0], out parsedId) || parsedId.ToString() != args[0])
             {
                 player.ChatMessage("The Steam ID must be exactly 17 digits.");
                 return false;

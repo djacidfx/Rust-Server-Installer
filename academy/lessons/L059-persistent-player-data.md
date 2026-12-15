@@ -45,9 +45,9 @@ What is the same: the file name you pass is relative to the data folder and you 
 
 What is not confirmed for Carbon:
 
-> **Unverified:** The research behind this course confirmed that Carbon's `DataFileSystem` exposes the same methods as Oxide's, but it did not confirm that the `OnServerSave` hook fires on Carbon in the same way. Treat saving on `OnServerSave` as an Oxide convention and also save after important changes and in `Unload`, which keeps your data safe either way.
+> **Unverified:** Carbon's source shows that its `DataFileSystem` exposes the same methods as Oxide's, but it is not confirmed that the `OnServerSave` hook fires on Carbon in the same way. Treat saving on `OnServerSave` as an Oxide convention and also save after important changes and in `Unload`, which keeps your data safe either way.
 
-> **Unverified:** Saving plugin data on `OnServerSave` and `Unload` is a community convention. The Oxide documentation read for this course does not state it as a rule. The hook `OnServerSave` itself is a documented Oxide hook, described in the research as firing at the start of the server's automatic save.
+> **Unverified:** Saving plugin data on `OnServerSave` and `Unload` is a community convention. Oxide's documentation does not state it as a rule. The hook `OnServerSave` itself is a documented Oxide hook that fires at the start of the server's automatic save.
 
 > **Unverified:** Game members such as `BasePlayer`, `player.UserIDString` and `player.ChatMessage(...)` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -95,7 +95,7 @@ using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("Player Visits", "Academy", "1.0.0")]
+    [Info("Player Visits", "WildCat Studio", "1.0.0")]
     public class PlayerVisits : RustPlugin
     {
         private const string DataName = "PlayerVisits";
@@ -209,6 +209,15 @@ namespace Oxide.Plugins
             saveName = DataName + "_recovered";
             PrintError("The data file '" + DataName + "' is damaged. It will not be overwritten. New data goes to '" + saveName + "'.");
 
+            // Data saved by an earlier run after the same failure comes first,
+            // then the snapshot taken at the last good start-up.
+            data = TryRead(saveName);
+            if (data != null)
+            {
+                PrintWarning("Continuing with the data in '" + saveName + "'.");
+                return;
+            }
+
             data = TryRead(BackupName);
             if (data != null)
             {
@@ -270,7 +279,7 @@ The data system creates an empty `StoredData` itself when it needs a default, wh
 
 After a successful read, the plugin writes a second file, `PlayerVisits_backup`, holding exactly what it read. That copy is a known-good snapshot taken at start-up. If the main file is damaged on a later start, the backup is the fallback.
 
-If the main file exists but is unreadable, the plugin does two careful things. It switches `saveName` to `PlayerVisits_recovered` so the damaged file is left untouched for an administrator to repair, and it tries the backup. Only when both fail does it start empty, and it says so loudly in the console.
+If the main file exists but is unreadable, the plugin does two careful things. It switches `saveName` to `PlayerVisits_recovered` so the damaged file is left untouched for an administrator to repair, and it looks for data to continue with: first `PlayerVisits_recovered` (written by an earlier run after the same failure, so that run's changes are not lost at the next restart), then the backup. Only when both are missing or unreadable does it start empty, and it says so loudly in the console.
 
 **`TryRead`.** It returns `null` (the value meaning "nothing") when the file is missing or unreadable. The extra check on `Players` guards against a file that contains `"Players": null`.
 
@@ -317,7 +326,7 @@ In chat, `/visits` should answer with the count and the last-seen time, and `/vi
 | Console says the data file is damaged | Invalid JSON (missing comma, brace or quote) | Open the file in an editor that checks JSON, repair it, copy it over `PlayerVisits.json` while the plugin is unloaded, then load the plugin |
 | Visits always show 1 | The file is being replaced each start, or each load fails and starts empty | Read the console for the error line on load; confirm the backup exists |
 | `/visits` does nothing | The plugin did not compile, or another plugin uses the same command | Look for compile errors; see [Designing commands](lesson:L105) |
-| Data appears in `PlayerVisits_recovered.json` | The main file was damaged at load time | This is intentional: repair the main file, merge the two by hand, and reload |
+| Data appears in `PlayerVisits_recovered.json` | The main file was damaged at load time | This is intentional, and the plugin reads this file again at the next start, so nothing is lost. Repair the main file, merge the two by hand, and reload |
 
 Always read the console first. Oxide reports compile errors with the file and line, and `PrintError` lines from your own code appear there too.
 
@@ -355,7 +364,7 @@ Practical habits that follow from the principle of *data minimisation* (collect 
 
 - `WriteObject` turns the entire object into text and writes it. With thousands of players that is real work done on the main thread (the single thread that also runs the game), so do not call it on hot hooks that fire many times per second. This plugin sets a flag in `OnPlayerConnected` and writes later.
 - The dirty flag keeps `OnServerSave` cheap on a quiet server: no change, no write.
-- `OnServerSave` fires at each automatic world save. The research rates the cost of this hook as low, but your own work inside it is your responsibility.
+- `OnServerSave` fires at each automatic world save. The hook itself is cheap (it fires once per automatic save), but your own work inside it is your responsibility.
 - A dictionary lookup by key is fast. Searching through a list for a player on every event is not; prefer dictionaries.
 - Large files take longer to load at start-up. Prune old records.
 - The backup write at load time doubles the start-up write once per load, not per save.

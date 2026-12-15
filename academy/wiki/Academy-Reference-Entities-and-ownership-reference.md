@@ -3,13 +3,13 @@
 # Entities and ownership reference
 
 
-**Applies to:** Oxide/uMod (hook data from the Oxide docs source). Carbon hook parity is not verified here. Confidence is stated per row.
+**Applies to:** Oxide (hook data from the Oxide docs source). Carbon hook parity is not verified here. Confidence is stated per row.
 
 > **Unverified:** Game members such as those of `BaseEntity`, `BaseNetworkable` and `BuildingPrivlidge` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-## What the research confirms about ownership
+## What the source review confirms about ownership
 
-The research notes confirm **hook names and the types in their signatures**. They do **not** confirm any field, property or method that stores or returns the owner of an entity. The Facepunch pages on entities and items were listed but not read. Treat the owner of a placed entity as something you must look up yourself in your IDE; this page does not name a member for it. For teaching, see [Entity ownership and building restrictions](Academy-L070-Entity-ownership-and-building-restrictions) and [Building and entity events](Academy-L042-Building-and-entity-events).
+The review confirms **hook names and the types in their signatures**. They do **not** confirm any field, property or method that stores or returns the owner of an entity. The Facepunch pages on entities and items were listed but not read. Treat the owner of a placed entity as something you must look up yourself in your IDE; this page does not name a member for it. For teaching, see [Entity ownership and building restrictions](Academy-L070-Entity-ownership-and-building-restrictions) and [Building and entity events](Academy-L042-Building-and-entity-events).
 
 What can be said safely:
 
@@ -18,11 +18,11 @@ What can be said safely:
 | A player is identified by `userID` (`ulong`) and `UserIDString` (`string`) | Seen in Oxide source |
 | Building authorization is tied to the tool cupboard class, which game code spells `BuildingPrivlidge` | Seen in hook signatures |
 | Oxide offers hooks to veto authorization, assignment, placement, looting, pickup, lock use and damage | Seen in hook data |
-| How the game remembers who placed an entity | Not confirmed in the notes |
+| How the game remembers who placed an entity | Not confirmed |
 
 ## Entity types seen in hook signatures
 
-The class hierarchy is **not** documented in the notes; the table records only where each type appears.
+The class hierarchy is **not** documented here; the table records only where each type appears.
 
 | Type | Seen in | Confidence |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ The class hierarchy is **not** documented in the notes; the table records only w
 | `ResourceDispenser`, `CollectibleEntity`, `GrowableEntity` | Gathering hooks | Verified (hook data) |
 | `RelationshipManager.PlayerTeam` | Team hooks | Verified (hook data) |
 
-`CanLootEntity` is the example of a wrinkle: the second parameter type differs between patches. A signature that declares the base type binds to all of them, so declare `BaseEntity`. The notes record this as verified for the patches read.
+`CanLootEntity` is the example of a wrinkle: the second parameter type differs between patches. A signature that declares the base type binds to all of them, so declare `BaseEntity`. This was verified for the patches reviewed.
 
 ## Hooks about entities and building
 
@@ -50,7 +50,7 @@ The class hierarchy is **not** documented in the notes; the table records only w
 | `OnEntitySpawned` | `void OnEntitySpawned(BaseNetworkable instance)` | None. Fires once per entity at world load too | Hot at load | Verified |
 | `OnEntityKill` | `object OnEntityKill(BaseNetworkable instance)` | Non-null cancels removal | Hot | Verified |
 | `OnEntityDeath` | `void OnEntityDeath(BaseCombatEntity instance, HitInfo info)` | None; cannot cancel | Medium | Verified |
-| `OnEntityTakeDamage` | `object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hitInfo)` | Non-null blocks damage; you may instead edit the `HitInfo` | Hot | Verified |
+| `OnEntityTakeDamage` | `object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hitInfo)` | Non-null blocks damage; you may instead edit the `HitInfo`. This form is not called for players; player damage reaches plugins through a separate overload (confirm its parameters in your IDE) | Hot | Verified |
 | `OnEntityBuilt` | `void OnEntityBuilt(Planner instance, UnityEngine.GameObject gameObject)` | None. Use the `ToBaseEntity()` extension on the game object | - | Verified |
 | `CanBuild` | `object CanBuild(Planner planner, Construction construction, Construction.Target target)` | Non-null cancels placement silently, with no client message | Medium | Verified |
 | `OnStructureUpgrade` | `object OnStructureUpgrade(BuildingBlock instance, BasePlayer player, BuildingGrade.Enum type, ulong skin)` | Non-null cancels | - | Verified |

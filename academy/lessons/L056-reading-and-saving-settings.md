@@ -32,17 +32,17 @@ Oxide helps with the first problem. Its file watcher (a feature that notices cha
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins**, which Carbon also loads.
+This lesson targets **Oxide-style plugins**, which Carbon also loads.
 
-Confirmed for Oxide: `Config` is a `DynamicConfigFile` with `ReadObject<T>(string filename = null)` and `WriteObject<T>(T config, bool sync = false, string filename = null)`. `SaveConfig()` is a `protected virtual` method; Oxide catches and reports errors raised while saving. The lifecycle page states that a file watcher monitors the plugins and config directories and reloads automatically when files change, and that a plugin may handle a hook called `OnConfigChanged` to take over that handling. `oxide.reload PluginName` unloads and loads a plugin, and is the documented way to apply config changes. Carbon uses `c.reload PluginName`, and its `Watchers` setting `ScriptWatchers` (default true) recompiles edited scripts; with it off you must use `c.reload`.
+Confirmed for Oxide: `Config` is a `DynamicConfigFile` with `ReadObject<T>(string filename = null)` and `WriteObject<T>(T config, bool sync = false, string filename = null)`. `SaveConfig()` is a `protected virtual` method; Oxide catches and reports errors raised while saving. The lifecycle page states that a file watcher monitors the plugins and config directories and reloads automatically when files change, and mentions a hook called `OnConfigChanged` that a plugin may handle to take over that handling (that hook is not listed in Oxide's hook index; see the Unverified note below). `oxide.reload PluginName` unloads and loads a plugin, and is the documented way to apply config changes. Carbon uses `c.reload PluginName`, and its `Watchers` setting `ScriptWatchers` (default true) recompiles edited scripts; with it off you must use `c.reload`.
 
 Command attribute and permission calls used here (`[ChatCommand]`, `permission.RegisterPermission`, `permission.UserHasPermission`) are the same on Carbon, whose docs show the `permission` object mirroring Oxide's.
 
-> **Unverified:** Whether editing a plugin's *config file* (as opposed to the plugin source file) reloads the plugin on Carbon was not confirmed. The Carbon notes document script watchers for plugin source files. After editing a config file on Carbon, run `c.reload PluginName` rather than relying on automatic reload.
+> **Unverified:** Whether editing a plugin's *config file* (as opposed to the plugin source file) reloads the plugin on Carbon was not confirmed. Carbon's documentation describes script watchers for plugin source files. After editing a config file on Carbon, run `c.reload PluginName` rather than relying on automatic reload.
 
-> **Unverified:** The signature and behaviour of `OnConfigChanged` are mentioned in the notes only in one sentence. This lesson does not use it.
+> **Unverified:** The signature and behaviour of `OnConfigChanged` appear only in one sentence of Oxide's lifecycle guide, and the hook is missing from Oxide's hook index. This lesson does not use it.
 
-> **Unverified:** What the `sync` argument of `WriteObject` changes (blocking versus background writing) is not described in the notes. The example uses the default.
+> **Unverified:** What the `sync` argument of `WriteObject` changes (blocking versus background writing) is not described in the sources used for this course. The example uses the default.
 
 > **Unverified:** Game members such as `BasePlayer`, `player.displayName`, `player.UserIDString` and `player.ChatMessage(...)` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -321,7 +321,7 @@ Store the old value in a local variable before the change, for example `float be
 :::
 
 :::details Solution 4
-When the command runs, compare the file's last write time with the time the plugin loaded it, and refuse if the file is newer. That needs file access (`System.IO.File.GetLastWriteTimeUtc(path)`), the path of the config file, and a stored load time. A simpler alternative is a rule written in the plugin's description: "after editing the file, always reload before using /greetset". Whether `System.IO` calls are permitted in plugins on your server is not confirmed in the research notes, so test it.
+When the command runs, compare the file's last write time with the time the plugin loaded it, and refuse if the file is newer. That needs file access (`System.IO.File.GetLastWriteTimeUtc(path)`), the path of the config file, and a stored load time. A simpler alternative is a rule written in the plugin's description: "after editing the file, always reload before using /greetset". Whether `System.IO` calls are permitted in plugins on your server is not confirmed by the sources used for this course, so test it.
 :::
 
 :::details Solution 5

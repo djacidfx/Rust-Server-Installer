@@ -4,7 +4,7 @@ title: Plugin interoperability
 summary: Lookup for PluginReference, Requires, plugins.Find, Call, CallHook, load order, API design and version checks between plugins on Oxide and Carbon.
 ---
 
-**Applies to:** Oxide/uMod (verified from source and docs). Carbon has the same attribute and a `Requires` member (verified); comment parsing and some semantics are unverified. Source-reviewed only.
+**Applies to:** Oxide (verified from source and docs). Carbon has the same attribute and a `Requires` member (verified); comment parsing and some semantics are unverified. Source-reviewed only.
 
 Lessons: [Plugin dependencies](lesson:L080), [Inter-plugin communication](lesson:L081), [Reusable plugin APIs](lesson:L082), [Hook return values and conflicts](lesson:L044), [Hook debugging](lesson:L091).
 
@@ -36,12 +36,13 @@ private bool TryDeposit(string userId, double amount)
 {
     if (Economics == null) return false;              // dependency not loaded
     // UNVERIFIED: confirm the method name and parameter types in the other plugin's source.
+    // The return value of Call is not checked here; the other plugin's source says what it returns.
     Economics.Call("Deposit", userId, amount);
-    return true;
+    return true;   // only means "the call was made", not "the deposit succeeded"
 }
 ```
 
-Economics is documented on its uMod page as exposing `Balance`, `Deposit`, `SetBalance`, `Transfer` and `Withdraw`; parameter types are not in the notes.
+Economics is documented on its uMod page as exposing `Balance`, `Deposit`, `SetBalance`, `Transfer` and `Withdraw`; parameter types were not confirmed.
 
 ## Plugin and Call signatures
 
@@ -65,8 +66,8 @@ Economics is documented on its uMod page as exposing `Balance`, `Deposit`, `SetB
 | `//Requires: PluginName` must be on its own line (`^//\s*Requires:\s*(\S+?)(\.cs)?\s*$`) | Oxide.CSharp `Constants.cs` | verified |
 | Check dependencies in `OnServerInitialized()` or later, not `Init()`, because the reference is set when the dependency has loaded | uMod dependency guideline | verified |
 | Oxide.CSharp recompiles dependents after a required plugin compiles | plugin lifecycle docs | verified |
-| `OnPluginLoaded(Plugin)` and `OnPluginUnloaded(Plugin)` are subscribed privately by `CSharpPlugin`; as public hooks they are unconfirmed on Oxide | F notes | unverified |
-| Carbon exposes `Plugin[] Requires` and applies references (`InternalApplyPluginReferences`); a `// Requires:` comment parser was not located | F and C notes | unverified |
+| `OnPluginLoaded(Plugin)` and `OnPluginUnloaded(Plugin)` are subscribed privately by `CSharpPlugin`; as public hooks they are unconfirmed on Oxide | Oxide.CSharp source (private subscription only) | unverified |
+| Carbon exposes `Plugin[] Requires` and applies references (`InternalApplyPluginReferences`); a `// Requires:` comment parser was not located | Carbon source and docs | unverified |
 | `// Reference: AssemblyName` adds a DLL; references to `Oxide.*`, `Newtonsoft.Json` and `protobuf-net` are ignored or warned | Oxide.CSharp | verified |
 
 Carbon community hooks `OnPluginLoaded` and `OnPluginUnloaded` exist as hook files in `Carbon.Hooks.Community` (verified, signatures not read).
@@ -84,8 +85,8 @@ Carbon community hooks `OnPluginLoaded` and `OnPluginUnloaded` exist as hook fil
 
 Every subscribed plugin's method runs; the last non-null return wins, and Oxide logs "Calling hook X resulted in a conflict between the following plugins" when two or more return different non-null values. Returning null means "no opinion". See the per-hook rows in [Hook reference](ref:hooks). Carbon's dynamic patching can change which hooks fire between boots (see [Oxide and Carbon compatibility](ref:oxide-carbon-compatibility)).
 
-## Known third-party plugins named in the research
+## Known third-party plugins
 
-Economics, Image Library, Server Rewards, Friends and Clans each have a uMod page (MIT with varying distribution notes). The notes record only what their pages say; read the plugin's own documentation for its API before calling it. Do not copy their code.
+Economics, Image Library, Server Rewards, Friends and Clans each have a uMod page (MIT with varying distribution notes). Only what their uMod pages say was recorded; read the plugin's own documentation for its API before calling it. Do not copy their code.
 
 Sources: https://docs.oxidemod.com/guides/developers/attributes, https://github.com/OxideMod/Oxide.CSharp/blob/develop/src/CSharpPlugin.cs, https://github.com/OxideMod/Oxide.Core/blob/develop/src/Libraries/Plugins.cs, https://github.com/OxideMod/Oxide.Core/blob/develop/src/Plugins/Plugin.cs, https://github.com/OxideMod/Oxide.Core/blob/develop/src/Interface.cs, https://github.com/OxideMod/Oxide.Docs/tree/main/docs/guides/developers/../reviewers/guidelines/dependencies.md, https://github.com/CarbonCommunity/Carbon/tree/main/src/Carbon.Components/Carbon.Common/src/Oxide/Plugin.cs, https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.SDK/src/Plugins/Attribute.cs, https://umod.org/plugins/economics.

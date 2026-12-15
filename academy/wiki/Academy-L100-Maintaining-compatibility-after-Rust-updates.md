@@ -7,7 +7,7 @@
 | Module | 12 · Publishing and maintenance |
 | Level | Advanced |
 | Time | About 45 minutes |
-| Framework | Oxide/uMod and Carbon |
+| Framework | Oxide and Carbon |
 
 **What you will learn**
 
@@ -28,7 +28,7 @@
 
 Rust is updated roughly every month, and on the monthly **forced wipe** day the game's server software changes. A plugin is written against the game as it was on the day you wrote it, so each update is a chance that something your plugin relies on has moved.
 
-The research notes describe a recurring pattern: the monthly update changes game types or the places where hooks are attached, the framework (Oxide or Carbon) is patched within hours to days, and plugins that rely on changed members or removed hooks fail to compile or stop reacting until their authors update them. No official page states this as a rule. It is the pattern visible in the framework release history, so treat it as experience-based guidance.
+The Academy's reading of the framework release history shows a recurring pattern: the monthly update changes game types or the places where hooks are attached, the framework (Oxide or Carbon) is patched within hours to days, and plugins that rely on changed members or removed hooks fail to compile or stop reacting until their authors update them. No official page states this as a rule. It is the pattern visible in the framework release history, so treat it as experience-based guidance.
 
 Some terms:
 
@@ -47,10 +47,10 @@ This lesson targets **both** Oxide and Carbon, and the details differ between th
 **Oxide**
 
 - Oxide must be reapplied after every Rust server update, according to Facepunch's own page. Running SteamCMD (the tool that downloads the server) in a start script restores the vanilla files and removes Oxide, so owners update the game first, then install the matching Oxide build.
-- Oxide releases for Rust updates appear on the Oxide.Rust GitHub releases page with short notes, for example a patch for a named Rust hotfix. Around the December 2026 update the research notes record four builds between 3 and 9 December 2026 (2.0.7974, 2.0.7994, 2.0.8011 and 2.0.8024), so frequent patches are normal.
+- Oxide releases for Rust updates appear on the Oxide.Rust GitHub releases page with short notes, for example a patch for a named Rust hotfix. Around the December 2026 update the Oxide.Rust releases page shows four builds between 3 and 9 December 2026 (2.0.7974, 2.0.7994, 2.0.8011 and 2.0.8024), so frequent patches are normal.
 - The compiler defines `OXIDE` and `OXIDEMOD` for every plugin. `OXIDE_PUBLICIZED` indicates that the publicizer is on. Extra symbols can be added with the "Preprocessor directives" option in the Oxide config.
 
-> **Unverified:** For Rust, Oxide also defines further symbols (the notes expect `RUST`, a branch form such as `RUST_PUBLIC` and versioned forms), but the exact spellings were inferred from source code and not checked on a server. Read your own server's compiler log before you depend on any symbol other than `OXIDE`.
+> **Unverified:** For Rust, Oxide also defines further symbols (`RUST` is expected, as is a branch form such as `RUST_PUBLIC` and versioned forms), but the exact spellings were inferred from source code and not checked on a server. Read your own server's compiler log before you depend on any symbol other than `OXIDE`.
 
 **Carbon**
 
@@ -66,7 +66,7 @@ This lesson targets **both** Oxide and Carbon, and the details differ between th
 
 **What differs:** command names for owners (`oxide.reload` and `oxide.version` against `c.reload` and `c.version`), Carbon applies hooks dynamically only when a plugin implements them, and some Carbon "community" hooks exist only there.
 
-**News to check (as of the research date, 2026-12-15).** On 3 December 2026 Facepunch published a devblog saying Rust is moving to an in-house engine, with the server available on a Steam beta branch called `new-engine`, nearly everything in .NET 11 with NativeAOT where sensible. The post says nothing about modding or plugins. The research notes also record a Carbon "Ferrite" build for the new-engine server dated 12 December with hooks pinned off, and a third-party report that Oxide had no build for that branch on 9 December and that plugins may need rebuilding for .NET 11. Those last two items are not Facepunch statements and may be out of date by the time you read this. This course teaches plugins for the current server; **check the Facepunch devblog, the Oxide releases page and the Carbon releases page for the present state** before you plan any work for the new branch.
+**News to check (as of 2026-12-15, when this lesson's sources were read).** On 3 December 2026 Facepunch published a devblog saying Rust is moving to an in-house engine, with the server available on a Steam beta branch called `new-engine`, nearly everything in .NET 11 with NativeAOT where sensible. The post says nothing about modding or plugins. The Carbon releases page also shows a Carbon "Ferrite" build for the new-engine server dated 12 December with hooks pinned off, and a third-party report that Oxide had no build for that branch on 9 December and that plugins may need rebuilding for .NET 11. Those last two items are not Facepunch statements and may be out of date by the time you read this. This course teaches plugins for the current server; **check the Facepunch devblog, the Oxide releases page and the Carbon releases page for the present state** before you plan any work for the new branch.
 
 ## Step by step
 
@@ -77,7 +77,7 @@ This is the routine. Follow it every month, and again whenever a framework relea
 3. **Set up a staging server before you need it.** A staging server is a second, private copy of the server you can break. The Facepunch wiki documents installing a beta branch with SteamCMD, for example `app_update 258550 -beta staging`, and returning to the default with the branch name `public`. The commands are below the list. Install the matching framework build on staging. Carbon documents a staging build; whether Oxide publishes a staging build was not found, so on Oxide you may have to wait for the public build.
 4. **Test your plugins on staging before the wipe.** Copy your plugin files to staging (`oxide/plugins` or `carbon/plugins`), start it, and read the console. A compile error appears in the console and in the log under `oxide/logs` on Oxide. Then exercise every command and every hook-driven feature once. A short written checklist, one line per feature, saves hours.
 5. **On wipe day, update in the right order.** Update the game first, then the framework build that matches it, then start and check. Confirm the framework version with `oxide.version` on Oxide or `c.version` on Carbon. Do not let a start script run SteamCMD against an Oxide server, or the files revert to vanilla.
-6. **Triage failures by category.** The research notes infer three typical breakages, so look for these first: hook signature changes (the hook still exists but its parameters changed), renamed or moved game types and fields (code that referenced a member of a game class no longer compiles), and removed deprecated APIs (something you used was marked obsolete and is gone). A note about a third-party report follows the list.
+6. **Triage failures by category.** The Academy infers three typical breakages (no official page lists them), so look for these first: hook signature changes (the hook still exists but its parameters changed), renamed or moved game types and fields (code that referenced a member of a game class no longer compiles), and removed deprecated APIs (something you used was marked obsolete and is gone). A note about a third-party report follows the list.
 7. **Check hook names and parameters against the current references.** Oxide's hook pages live under `docs.oxidemod.com/hooks` and Carbon's reference is the hooks page on carbonmod.gg (it loads its data in the browser, so open it in a browser). If the parameter list changed, change your method to match.
 8. **Fix, then bump the version.** A compatibility-only fix is a PATCH release (see [Semantic versioning and changelogs](Academy-L096-Semantic-versioning-and-changelogs)). Write the changelog entry, including which Rust and framework builds you tested.
 9. **Release and tell people.** Update the marketplace page and the README "Compatibility" line, as described in [Publishing free and commercial plugins](Academy-L099-Publishing-free-and-commercial-plugins). Answer reports calmly (see [Support, issue tracking and community etiquette](Academy-L107-Support-issue-tracking-and-community-etiquette)).
@@ -124,7 +124,7 @@ using System;
 
 namespace Oxide.Plugins
 {
-    [Info("CompatGuard", "Example Author", "1.0.0")]
+    [Info("CompatGuard", "WildCat Studio", "1.0.0")]
     [Description("Reports the framework it runs on and whether a key hook has fired, to help check plugins after a Rust update.")]
     public class CompatGuard : RustPlugin
     {
@@ -309,7 +309,7 @@ private void OnServerSave()
     saveCount++;
 }
 ```
-Then add `player.ChatMessage("OnServerSave calls since load: " + saveCount);` to `/compat_status`. On Carbon, the research notes mark `OnServerSave` as unverified, so a count of zero there may mean Carbon does not fire it, not that something broke. Verify on a real server before trusting it.
+Then add `player.ChatMessage("OnServerSave calls since load: " + saveCount);` to `/compat_status`. On Carbon, whether `OnServerSave` fires was not confirmed, so a count of zero there may mean Carbon does not fire it, not that something broke. Verify on a real server before trusting it.
 
 </details>
 

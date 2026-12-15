@@ -7,7 +7,7 @@
 | Module | 7 · Configuration and data storage |
 | Level | Intermediate |
 | Time | About 40 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -39,24 +39,24 @@ Two terms: an **exception** is the error object that C# raises when something go
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins**, which Carbon also loads.
+This lesson targets **Oxide-style plugins**, which Carbon also loads.
 
-Confirmed from the research for Oxide:
+Confirmed from Oxide's source:
 
 - `DynamicConfigFile.ReadObject<T>` calls `JsonConvert.DeserializeObject` with **no** try/catch, so malformed JSON throws to the caller. Oxide's own documentation example wraps `ReadObject` in try/catch and falls back to a new object.
 - `LoadConfig()` calls `Config.Load()`, and an exception during load is caught and reported through Oxide's error mechanism as a failed config load ("is the file corrupt"). `SaveConfig()` also catches and reports its own errors.
 - `ReadObject<T>` of a **data file** (not the plugin config) creates and writes a default object when the file does not exist or deserialises to null; it requires `T` to have a parameterless constructor.
 - Config files are in `oxide/config/<PluginName>.json`; on Carbon in `carbon/configs`. Carbon defines the compile symbol `CARBON`, which the example uses with `#if CARBON`.
 
-The backup uses `System.IO.File` (part of ordinary .NET), because the notes document no config-backup method.
+The backup uses `System.IO.File` (part of ordinary .NET), because Oxide's sources show no config-backup method.
 
-> **Unverified:** What Oxide does with the plugin after it reports a failed config load from `base.LoadConfig()` (continue loading, or mark the plugin failed) is not confirmed in the notes. The example is written so it works either way, but test it by corrupting a file on a development server.
+> **Unverified:** What Oxide does with the plugin after it reports a failed config load from `base.LoadConfig()` (continue loading, or mark the plugin failed) is not confirmed by the sources used for this course. The example is written so it works either way, but test it by corrupting a file on a development server.
 
-> **Unverified:** Whether Oxide or Carbon restrict plugins from using `System.IO` is an open question in the notes. If your server blocks it, the compile step will tell you, and the plugin will have to leave the broken file untouched.
+> **Unverified:** Whether Oxide or Carbon restrict plugins from using `System.IO` is an open question. If your server blocks it, the compile step will tell you, and the plugin will have to leave the broken file untouched.
 
 > **Unverified:** The example builds the backup path from the relative folder `oxide/config` (or `carbon/configs`), which assumes the server's working directory is the server root. Confirm on your install, or the backup will report that it could not be made, and the file will be left alone.
 
-> **Unverified:** `JsonReaderException.LineNumber` and `LinePosition` are standard Newtonsoft.Json members but were not part of the research notes. Check them in your IDE.
+> **Unverified:** `JsonReaderException.LineNumber` and `LinePosition` are standard Newtonsoft.Json members but are not covered by the sources used for this course. Check them in your IDE.
 
 > **Unverified:** Game members such as `BasePlayer`, `player.displayName`, `player.UserIDString`, `player.IsConnected` and `player.ChatMessage(...)` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -280,7 +280,7 @@ namespace Oxide.Plugins
 - **Imports.** `System` gives `Exception` and `DateTime`; `System.IO` gives `File`, `Path` and `InvalidDataException`; `Newtonsoft.Json` gives the attributes and `JsonReaderException`.
 - **`#if CARBON ... #else ... #endif`** chooses the config folder at compile time. The server defines `CARBON` when it compiles for Carbon, so the same file works in both.
 - **Fields.** `config` is the live settings. `recoveryNotice` is `null` normally and holds the message to show administrators when recovery happened.
-- **`LoadConfig()`** calls `base.LoadConfig()` first. If the file is malformed, Oxide reports its own load error at that point (as the notes describe). Then the `try` block asks for the typed object. A `null` result (an empty file, or the text `null`) is converted into an exception on purpose, so one `catch` handles every kind of failure.
+- **`LoadConfig()`** calls `base.LoadConfig()` first. If the file is malformed, Oxide reports its own load error at that point (as Oxide's source shows). Then the `try` block asks for the typed object. A `null` result (an empty file, or the text `null`) is converted into an exception on purpose, so one `catch` handles every kind of failure.
 - **`RecoverFromBadConfig(ex)`** builds a short description of the error, tries the backup, starts defaults and decides what to do next.
   - *Backup succeeded*: `SaveConfig()` writes defaults over the bad file. This is safe because the original is kept in the `.bad` copy.
   - *No backup*: the file is **not** written. The plugin runs on in-memory defaults and says so loudly.
@@ -383,7 +383,7 @@ Expected sequence: Oxide's failed-load error; the plugin's `unreadable` error wi
 <details>
 <summary>Solution 2</summary>
 
-The text is valid JSON but a string cannot become a `float`, so reading is expected to throw a serialization exception (for example `JsonSerializationException`), not a `JsonReaderException`. The `catch` still runs, the backup is made, and `Describe` prints the exception type name only, without line information unless your Newtonsoft version attaches it. The behaviour of exception types differs by library version, so note what you see.
+The text is valid JSON but a string cannot become a `float`, so reading is expected to throw an exception. Which type it is (`JsonReaderException` or `JsonSerializationException`) depends on the Newtonsoft version, so note what you see. The `catch` still runs and the backup is made. `Describe` prints the type name, plus the line and position only when the exception is a `JsonReaderException`.
 
 </details>
 
@@ -426,7 +426,7 @@ Keep a counter of existing backups before copying. With only `System.IO.File` av
 
 **Answer:** Throws an exception to the caller
 
-The notes record that it calls the JSON deserialiser with no try/catch, so the caller must handle the exception.
+Oxide's source shows that it calls the JSON deserialiser with no try/catch, so the caller must handle the exception.
 
 </details>
 

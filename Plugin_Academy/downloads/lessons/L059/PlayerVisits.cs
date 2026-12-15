@@ -1,10 +1,15 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
 using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("Player Visits", "Academy", "1.0.0")]
+    [Info("Player Visits", "WildCat Studio", "1.0.0")]
     public class PlayerVisits : RustPlugin
     {
         private const string DataName = "PlayerVisits";
@@ -117,6 +122,15 @@ namespace Oxide.Plugins
             // keep it for the administrator and save to a different name.
             saveName = DataName + "_recovered";
             PrintError("The data file '" + DataName + "' is damaged. It will not be overwritten. New data goes to '" + saveName + "'.");
+
+            // Data saved by an earlier run after the same failure comes first,
+            // then the snapshot taken at the last good start-up.
+            data = TryRead(saveName);
+            if (data != null)
+            {
+                PrintWarning("Continuing with the data in '" + saveName + "'.");
+                return;
+            }
 
             data = TryRead(BackupName);
             if (data != null)

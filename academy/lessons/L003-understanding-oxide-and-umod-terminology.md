@@ -58,7 +58,7 @@ What happened next is less clearly documented. A staff post on a uMod forum thre
 
 ### The two base classes
 
-The Oxide glossary defines `RustPlugin` as the Rust-specific base class that exposes Rust hooks, and `CovalencePlugin` as the game-agnostic base class. Both are built on a shared class called `CSharpPlugin`. For a plugin that only ever runs on Rust, the Academy uses `RustPlugin`, because it gives direct access to `BasePlayer` (the game's own player object) and to Rust hooks. This choice is the Academy's recommendation, not an official rule. `CovalencePlugin` is the right choice only when the same plugin must also run on other games.
+A **base class** is an existing class that a new class builds on, inheriting everything the base class provides. The Oxide glossary defines `RustPlugin` as the Rust-specific base class that exposes Rust hooks, and `CovalencePlugin` as the game-agnostic base class. Both are built on a shared class called `CSharpPlugin`. For a plugin that only ever runs on Rust, the Academy uses `RustPlugin`, because it gives direct access to `BasePlayer` (the game's own player object) and to Rust hooks. This choice is the Academy's recommendation, not an official rule. `CovalencePlugin` is the right choice only when the same plugin must also run on other games.
 
 ## Compatibility and framework notes
 
@@ -70,7 +70,7 @@ This lesson targets **Oxide** and explains uMod. Carbon appears only as a compar
 | Base class | `RustPlugin` (or `CovalencePlugin`) | `Plugin` | `CarbonPlugin` |
 | Log a line | `Puts("...")` | `Logger.Info("...")` | `Puts("...")` |
 | Accepted by Oxide? | Yes | No: rejected | No (not an Oxide class) |
-| Accepted by Carbon? | Yes, described by Carbon as the common case | Not covered in the notes | Yes |
+| Accepted by Carbon? | Yes, described by Carbon as the common case | Not confirmed | Yes |
 | Folder | `oxide/plugins` | a `umod` directory | `carbon/plugins` |
 
 > **Compatibility:** The Oxide docs mention that plugins may sit in `umod/plugins` "on some installations". That is a folder name on an Oxide server, not a different namespace. Do not read it as meaning that uMod-framework plugins load on Oxide.
@@ -78,7 +78,7 @@ This lesson targets **Oxide** and explains uMod. Carbon appears only as a compar
 Two details about the namespace line itself:
 
 - The official Oxide tutorial writes `namespace Oxide.Plugins;` with a semicolon (a "file-scoped" namespace), while the loader reads the file line by line looking for particular text. Whether the semicolon form passes every loader check is unconfirmed. The Academy therefore always writes the older **block form**, `namespace Oxide.Plugins` followed by braces around the whole file.
-- The notes read the `develop` branch of the Oxide source on GitHub. A release you run may be older or newer.
+- The loader facts in this lesson come from the `develop` branch of the Oxide source on GitHub. A release you run may be older or newer.
 
 > **Unverified:** The facts about the loader come from reading Oxide.CSharp's source on its `develop` branch, not from running a server. The error text below is quoted from that source and may differ in your version.
 
@@ -128,7 +128,7 @@ This is a conceptual lesson, so the worked example is a **dialect reading exerci
 --- Header A ---
 namespace Oxide.Plugins
 {
-    [Info("StarterKit", "Example Author", "1.0.0")]
+    [Info("StarterKit", "WildCat Studio", "1.0.0")]
     public class StarterKit : RustPlugin
     {
         // ...
@@ -147,7 +147,7 @@ namespace uMod.Plugins
 --- Header C ---
 namespace Carbon.Plugins
 {
-    [Info("StarterKit", "Example Author", "1.0.0")]
+    [Info("StarterKit", "WildCat Studio", "1.0.0")]
     public class StarterKit : CarbonPlugin
     {
         // ...
@@ -157,7 +157,7 @@ namespace Carbon.Plugins
 --- Header D ---
 namespace Oxide.Plugins;
 
-[Info("StarterKit", "Example Author", "1.0.0")]
+[Info("StarterKit", "WildCat Studio", "1.0.0")]
 public class StarterKit : RustPlugin
 {
     // ...
@@ -169,7 +169,7 @@ Classify each one. The table below is the answer key; try to fill in your own fi
 | Header | Dialect | Loads on Oxide? | Loads on Carbon? |
 | --- | --- | --- | --- |
 | A | Oxide-style, block namespace | Yes (the course form) | Yes, according to Carbon's own claim |
-| B | uMod framework | No: rejected with "is a uMod plugin, not an Oxide plugin" | Not covered by the notes |
+| B | uMod framework | No: rejected with "is a uMod plugin, not an Oxide plugin" | Not confirmed |
 | C | Carbon-native | No | Yes |
 | D | Oxide-style, file-scoped namespace | Unconfirmed: the official tutorial uses it, but whether the line scan accepts it is not verified | Carbon's own docs use this form for Oxide-style plugins |
 
@@ -183,9 +183,9 @@ Nothing here runs as a program, so this section explains the reasoning behind th
 
 **Header C** is not wrong in itself. `CarbonPlugin` and the `Carbon.Plugins` namespace belong to Carbon. In Carbon's source, `CarbonPlugin` is a class that extends `RustPlugin` and adds a few helpers. Oxide has no such class, so on Oxide the file cannot compile.
 
-**Header D** is the interesting one. Newer C# allows a "file-scoped" namespace that ends in a semicolon and covers the whole file without braces. The official Oxide tutorial uses it. Because the loader scans for text, and the notes did not confirm that scan against this form, the Academy treats the block form as the safe choice. On a server of your own you can find out whether D loads, but until then do not teach or publish it as certain.
+**Header D** is the interesting one. Newer C# allows a "file-scoped" namespace that ends in a semicolon and covers the whole file without braces. The official Oxide tutorial uses it. Because the loader scans for text, and that scan has not been confirmed against this form, the Academy treats the block form as the safe choice. On a server of your own you can find out whether D loads, but until then do not teach or publish it as certain.
 
-The `[Info("StarterKit", "Example Author", "1.0.0")]` line deserves a word. An **attribute** is a label in square brackets placed above a class or method. `Info` carries three pieces of text: the title, the author and the version. Oxide's source warns when the version is not three numbers separated by dots, and fails to load the plugin with "Info attribute missing" when the line is absent.
+The `[Info("StarterKit", "WildCat Studio", "1.0.0")]` line deserves a word. An **attribute** is a label in square brackets placed above a class or method. `Info` carries three pieces of text: the title, the author and the version. Oxide's source warns when the version is not three numbers separated by dots, and fails to load the plugin with "Info attribute missing" when the line is absent.
 
 ## Expected behavior
 
@@ -220,7 +220,7 @@ These are expectations from source reading. Nothing was run to produce them.
 Terminology mistakes become security mistakes in three ways.
 
 - **Downloading from an unofficial source.** Use the official places: `docs.oxidemod.com` and the Oxide.Rust releases on GitHub for the framework, and `umod.org` for plugin pages. The Oxide install guide tells owners to download from the Oxide.Rust releases. A look-alike site or a "cracked" bundle can hide anything in a file you then run with full server trust.
-- **Trusting a plugin because of the label.** A page that says "uMod approved" is saying something about a review process, not guaranteeing safety. The uMod approval guide needs two passing reviews from two different reviewers, a permissible open-source licence, and it rules out `System.Reflection`, but the notes do not say whether those rules are applied to Oxide plugins on the site. Read the code yourself.
+- **Trusting a plugin because of the label.** A page that says "uMod approved" is saying something about a review process, not guaranteeing safety. The uMod approval guide needs two passing reviews from two different reviewers, a permissible open-source licence, and it rules out `System.Reflection`, but it is not confirmed whether those rules are applied to Oxide plugins on the site. Read the code yourself.
 - **Compiler references.** Oxide's source shows that a plugin can declare extra assemblies to reference with a comment line. A file that pulls in unexpected references is a signal to read it more carefully.
 
 The naive approach is "copy whatever compiles". The safer approach is to read the header, the references and any web requests before the file ever reaches your plugins folder, and to keep a record of where each plugin came from.

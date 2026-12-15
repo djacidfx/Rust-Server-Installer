@@ -7,7 +7,7 @@
 | Module | 5 · Hooks and game events |
 | Level | Intermediate |
 | Time | About 40 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -32,16 +32,16 @@ There are two families of hook, and the difference matters a great deal:
 - A **notification hook** runs after something has happened. Your plugin can look, log or react, but it cannot undo what already happened. `OnItemAddedToContainer` and `OnItemRemovedFromContainer` are of this kind.
 - A **cancellable hook** runs before the game finishes the action. Your method can return a value, and for most such hooks any non-null return stops the action. `CanMoveItem` and `OnItemPickup` are of this kind. **Null** is the C# word for "no value at all"; returning null (or returning nothing from a `void` method) means "I have no opinion, carry on".
 
-This lesson covers the item hooks that the Academy's research notes confirm: `OnItemAddedToContainer`, `OnItemRemovedFromContainer`, `CanMoveItem`, `CanAcceptItem`, `OnItemAction`, `OnItemUse`, `OnItemPickup`, `OnItemDropped`, `OnMaxStackable`, `OnLoseCondition`, `OnActiveItemChange` and `OnActiveItemChanged`. You will not use all of them; the goal is to know that they exist, which ones are cheap and which ones are expensive, and how to write one safely. At the end you will build a small plugin that logs when watched items enter an inventory and refuses to let players pick up a banned item from the ground. The same ideas appear again in [the item blacklist project](Academy-P19-Item-blacklists).
+This lesson covers the item hooks that the sources used for this course confirm: `OnItemAddedToContainer`, `OnItemRemovedFromContainer`, `CanMoveItem`, `CanAcceptItem`, `OnItemAction`, `OnItemUse`, `OnItemPickup`, `OnItemDropped`, `OnMaxStackable`, `OnLoseCondition`, `OnActiveItemChange` and `OnActiveItemChanged`. You will not use all of them; the goal is to know that they exist, which ones are cheap and which ones are expensive, and how to write one safely. At the end you will build a small plugin that logs when watched items enter an inventory and refuses to let players pick up a banned item from the ground. The same ideas appear again in [the item blacklist project](Academy-P19-Item-blacklists).
 
 One more idea before the details: items have a **short name**, a lower-case identifier such as `rifle.ak` or `wood`. Plugins compare short names rather than display names because short names do not change with the player's language.
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** (the `namespace Oxide.Plugins` dialect) and is expected to load on Carbon too, because Carbon runs Oxide-style source plugins. The hook names, parameter lists and return rules below come from the Oxide hook documentation as analysed in the Academy research notes.
+This lesson targets **Oxide-style plugins** (the `namespace Oxide.Plugins` dialect) and is expected to load on Carbon too, because Carbon runs Oxide-style source plugins. The hook names, parameter lists and return rules below come from the Oxide hook documentation as analysed in the Academy the sources used for this course.
 
-- **Same on both:** the plugin source, the hook method names and the Oxide-style registration of hooks. Carbon applies its hooks dynamically, firing only the hooks your plugins actually implement.
-- **Different or unknown:** the Oxide documentation does not mark any hook as having a Carbon equivalent, and the research did not check each of these hooks against Carbon's own hook reference. Before you rely on a hook on Carbon, look it up in Carbon's hook reference (linked in Further reading).
+- **Same on both:** the plugin source, the hook method names and the Oxide-style registration of hooks. Carbon describes itself as applying hooks dynamically, so that only the hooks your plugins implement fire (a self-description, not independently measured).
+- **Different or unknown:** the Oxide documentation does not mark any hook as having a Carbon equivalent, and the sources used for this course did not check each of these hooks against Carbon's own hook reference. Before you rely on a hook on Carbon, look it up in Carbon's hook reference (linked in Further reading).
 
 > **Unverified:** Whether every hook in this lesson exists with an identical signature in Carbon was not checked. Treat Carbon support as "expected, confirm before shipping".
 
@@ -96,7 +96,7 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Item Watch", "Academy", "1.0.0")]
+    [Info("Item Watch", "WildCat Studio", "1.0.0")]
     [Description("Logs watched items entering containers and blocks pickup of banned items.")]
     public class ItemWatch : RustPlugin
     {
@@ -160,15 +160,15 @@ This file is source-reviewed only: it has not been compiled, executed or runtime
 
 **`namespace Oxide.Plugins { ... }`** wraps the plugin. Oxide expects Oxide-style plugins to live in this block-style namespace. Never write `namespace uMod.Plugins` for a Rust server; the Oxide compiler rejects it.
 
-**`[Info("Item Watch", "Academy", "1.0.0")]`** is an **attribute**: a label in square brackets that gives information to the loader. The three values are the plugin's title, its author and its version. `[Description(...)]` adds a one-line description.
+**`[Info("Item Watch", "WildCat Studio", "1.0.0")]`** is an **attribute**: a label in square brackets that gives information to the loader. The three values are the plugin's title, its author and its version. `[Description(...)]` adds a one-line description.
 
 **`public class ItemWatch : RustPlugin`** declares the plugin. The whole declaration sits on one line and ends in a base type whose name ends in `Plugin`, which is what the Oxide loader looks for. The class name equals the file name. There is no constructor (a **constructor** is a special method that runs when an object is created; Oxide plugins use `Init()` instead).
 
 **The two `HashSet<string>` fields** are the plugin's rules. The words `private readonly` mean "only this class can see it, and the field can never be pointed at a different set after creation". The comparison `watched.Contains(item.info.shortname)` is fast no matter how many names the set holds.
 
-**`OnItemAddedToContainer`** is a notification hook, so it returns `void` (nothing). The table in the research notes gives `ItemContainer container, Item item, BasePlayer sourcePlayer` and states that `sourcePlayer` may be null, which is why the code tests `sourcePlayer != null` before reading `displayName`. The first lines check for null again: a hook that runs this often must never throw an error on an unexpected value. The `$"..."` text is **string interpolation**: the parts inside braces are replaced by values.
+**`OnItemAddedToContainer`** is a notification hook, so it returns `void` (nothing). The table in the sources used for this course gives `ItemContainer container, Item item, BasePlayer sourcePlayer` and states that `sourcePlayer` may be null, which is why the code tests `sourcePlayer != null` before reading `displayName`. The first lines check for null again: a hook that runs this often must never throw an error on an unexpected value. The `$"..."` text is **string interpolation**: the parts inside braces are replaced by values.
 
-**`OnItemPickup`** is a cancellable hook, so its return type is `object`, a type that can hold anything, including nothing. Returning `null` means "no objection". Returning `false` is a non-null value, so the pickup is cancelled. The research notes are explicit that for this hook "any non-null" cancels: returning `true` would cancel too, which surprises beginners who read `true` as "allow".
+**`OnItemPickup`** is a cancellable hook, so its return type is `object`, a type that can hold anything, including nothing. Returning `null` means "no objection". Returning `false` is a non-null value, so the pickup is cancelled. the sources used for this course are explicit that for this hook "any non-null" cancels: returning `true` would cancel too, which surprises beginners who read `true` as "allow".
 
 ### The hooks you did not use
 
@@ -185,7 +185,7 @@ This file is source-reviewed only: it has not been compiled, executed or runtime
 | `OnActiveItemChange` | `object (BasePlayer player, Item oldItem, ItemId newItemId)` | Non-null cancels. |
 | `OnActiveItemChanged` | `void (BasePlayer player, Item oldItem, Item newItem)` | Nothing; after. |
 
-Notice the pattern from the research notes: present tense (`OnActiveItemChange`) runs before and can cancel; past tense (`OnActiveItemChanged`) runs after and only notifies. That is a reading of the data rather than a published rule, so check each hook page. Note too that three different return rules appear in this one table: "non-null cancels", "return a typed value to replace something" and "return a specific result type". [Hook return values and plugin conflicts](Academy-L044-Hook-return-values-and-plugin-conflicts) explains why this matters.
+Notice the pattern from the sources used for this course: present tense (`OnActiveItemChange`) runs before and can cancel; past tense (`OnActiveItemChanged`) runs after and only notifies. That is a reading of the data rather than a published rule, so check each hook page. Note too that three different return rules appear in this one table: "non-null cancels", "return a typed value to replace something" and "return a specific result type". [Hook return values and plugin conflicts](Academy-L044-Hook-return-values-and-plugin-conflicts) explains why this matters.
 
 ## Expected behavior
 
@@ -224,7 +224,7 @@ Anything a player does with an inventory is player-controlled input as far as yo
 *Fragment, not a complete file:*
 
 ```csharp
-// NAIVE: only blocks moving to the belt; the item can still go elsewhere.
+// NAIVE: refuses every move of this item for everyone, and still misses other routes.
 private object CanMoveItem(Item item, PlayerInventory playerLoot, ItemContainerId targetContainer, int targetSlot, int amount, ItemMoveModifier modifier)
 {
     if (item.info.shortname == "explosive.timed")
@@ -243,7 +243,7 @@ Also treat logs as data you must protect: item events include player names and, 
 
 ## Performance considerations
 
-The research notes classify these item hooks as **hot** (run very often): `OnItemAddedToContainer`, `OnItemRemovedFromContainer`, `CanMoveItem`, `CanAcceptItem`, `OnMaxStackable` and `OnLoseCondition`. This ranking is inferred from where the hooks are placed in the game code, not measured, but the consequence is practical.
+the sources used for this course classify these item hooks as **hot** (run very often): `OnItemAddedToContainer`, `OnItemRemovedFromContainer`, `CanMoveItem`, `CanAcceptItem`, `OnMaxStackable` and `OnLoseCondition`. This ranking is inferred from where the hooks are placed in the game code, not measured, but the consequence is practical.
 
 - **Subscribe only to what you need.** Oxide calls only hooks that a plugin implements, so leaving out an unused hook method costs nothing.
 - **Return early.** Do the cheapest test first, as the example does with `Contains`.
@@ -395,7 +395,7 @@ Frequent hooks multiply any slowness. Hooks run on the main thread, so a slow ho
 
 **Answer:** Handle it, because the server itself can insert items with no player involved.
 
-The research notes state that `sourcePlayer` may be null. Dereferencing it would raise an error.
+the sources used for this course state that `sourcePlayer` may be null. Dereferencing it would raise an error.
 
 </details>
 

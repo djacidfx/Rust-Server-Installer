@@ -27,7 +27,7 @@ A good name says what the thing **is** or **does**, so you do not have to look i
 - Use whole words. `player`, not `p`; `maxStackSize`, not `mss`. Short names such as `i` are fine only for a tiny loop counter.
 - Name a **method** after what it does, starting with a verb: `GiveStarterKit`, `HasUsePermission`, `TryReadAmount`.
 - Name a **true/false** variable or method like a question: `isConnected`, `HasPermission`, `ShouldGreet`.
-- Name collections in the plural: `players`, `kits`, `optedOut`.
+- Name collections in the plural: `players`, `kits`, `optedOutIds`.
 - Avoid names that lie. A method called `Check` that also changes data is a trap.
 
 C# has widely used conventions, and following them means every C# programmer can read your code at once:
@@ -38,7 +38,7 @@ C# has widely used conventions, and following them means every C# programmer can
 | Local variable, parameter | camelCase (first word lower case) | `maxPrice`, `player` |
 | Private field | camelCase | `optedOut` |
 
-The Oxide guidelines add rules of their own, which the research notes confirm: the **file name and the main class name match, in PascalCase**; **chat command names are lower case with underscores** (`greeting_off`, not `GreetingOff`); **permissions look like `pluginname.permission`** with the plugin name in lower case (`joingreeter.use`). These are not just taste. The first is a loader requirement, and the permission prefix triggers a warning when it is missing.
+The Oxide plugin guidelines add rules of their own: the **file name and the main class name match, in PascalCase**; **chat command names are lower case with underscores** (`greeting_off`, not `GreetingOff`); **permissions look like `pluginname.permission`** with the plugin name in lower case (`joingreeter.use`). These are not just taste. The first is a loader requirement, and the permission prefix triggers a warning when it is missing.
 
 ### 2. Comments
 
@@ -70,7 +70,7 @@ Structure is how the file is cut up and ordered.
 
 ## Compatibility and framework notes
 
-This lesson targets both Oxide/uMod and Carbon. Naming, comments and structure are plain C# practice and apply to both. The example is an Oxide-style source plugin (block `namespace Oxide.Plugins`, `RustPlugin`, one-line class, no constructor); Carbon is expected to load it. The Oxide naming rules cited here (file and class PascalCase and matching, lower case command names with underscores, `pluginname.permission`) come from the Oxide plugin guidelines in the research notes. Carbon's own conventions were not separately researched for this lesson, so Carbon-native plugins may add their own.
+This lesson targets both Oxide and Carbon. Naming, comments and structure are plain C# practice and apply to both. The example is an Oxide-style source plugin (block `namespace Oxide.Plugins`, `RustPlugin`, one-line class, no constructor); Carbon is expected to load it. The Oxide naming rules cited here (file and class PascalCase and matching, lower case command names with underscores, `pluginname.permission`) come from the Oxide plugin guidelines. Carbon's own conventions were not reviewed for this lesson, so Carbon-native plugins may add their own.
 
 Grant commands differ: Oxide `oxide.grant`, Carbon `c.grant`. Plugin folders: `oxide/plugins` and `carbon/plugins`.
 
@@ -202,7 +202,7 @@ namespace Oxide.Plugins
 
 ## How the code works
 
-**Names.** The file, the class and the `[Info]` title are all `JoinGreeter`. The constants are PascalCase. The field `optedOut` is camelCase and plural in spirit (a set of players). The commands are lower case with an underscore: `greeting_off`. The permission is `joingreeter.use`. Every method begins with a verb or a question: `ShouldGreet`, `HasUsePermission`, `GreetingOffCommand`.
+**Names.** The file, the class and the `[Info]` title are all `JoinGreeter`. The constants are PascalCase. The field `optedOut` is camelCase and names a set of players; a plural such as `optedOutIds` would be equally good. The commands are lower case with an underscore: `greeting_off`. The permission is `joingreeter.use`. Every method begins with a verb or a question: `ShouldGreet`, `HasUsePermission`, `GreetingOffCommand`.
 
 **Order.** The file reads top to bottom as constants, fields, hooks, commands, helpers. The short comment lines with dashes are a light way to mark the sections without the `#region` feature, which some editors hide and some teams dislike.
 

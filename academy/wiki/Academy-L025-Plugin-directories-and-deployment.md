@@ -7,7 +7,7 @@
 | Module | 3 · Development environment |
 | Level | Beginner |
 | Time | About 30 minutes |
-| Framework | Oxide/uMod and Carbon |
+| Framework | Oxide and Carbon |
 
 **What you will learn**
 
@@ -34,19 +34,19 @@ A **hot reload** is when the framework reloads a plugin without restarting the s
 
 ## Compatibility and framework notes
 
-This lesson targets both Oxide/uMod and Carbon. The routes are the same; the folder names differ.
+This lesson targets both Oxide and Carbon. The routes are the same; the folder names differ.
 
 | Purpose | Oxide | Carbon |
 | --- | --- | --- |
 | Plugin source | `oxide/plugins` (on some installations `umod/plugins`) | `carbon/plugins` |
 | Plugin settings (JSON) | `oxide/config` | `carbon/configs` (note the extra s) |
 | Saved data (JSON) | `oxide/data` | `carbon/data` |
-| Translations | `oxide/lang/<code>/<Plugin>.json` | `carbon/lang` (name inferred from the source) |
-| Logs | `oxide/logs` | `carbon/logs` (name inferred from the source) |
+| Translations | `oxide/lang/<code>/<Plugin>.json` | `carbon/lang` (name taken from Carbon's source) |
+| Logs | `oxide/logs` | `carbon/logs` (name taken from Carbon's source) |
 | Extensions (compiled DLLs) | in the Oxide extension directory (name not confirmed) | `carbon/extensions` |
 | Reload one plugin | `oxide.reload Name` | `c.reload Name` |
 | Load, unload | `oxide.load`, `oxide.unload` | `c.load`, `c.unload` |
-| Plugin list | not in the Academy's notes | `c.plugins` |
+| Plugin list | not confirmed here (use the installer's `plugins` command) | `c.plugins` |
 | Version | `oxide.version` | `c.version` |
 
 - **Oxide hot reload.** A file watcher reloads a plugin when its file changes, controlled by the `PluginWatchers` option (default on). Dropping a `.cs` file in the folder compiles and loads it.
@@ -56,7 +56,7 @@ This lesson targets both Oxide/uMod and Carbon. The routes are the same; the fol
 - **The installer.** Its Windows folders are `game\oxide\plugins` and `game\carbon\plugins` inside your installation folder. On Ubuntu they are `/opt/rustserver/game/oxide/plugins` and `/opt/rustserver/game/carbon/plugins`. The installer's `plugins` command lists, disables and enables plugins. On Windows a disabled plugin is moved to `disabled-plugins` beside the plugin folder; on Ubuntu it is moved to `plugins-disabled`.
 - **Honest status.** The installer's framework and plugin features were only limitedly tested in 2.0.0-rc.1 (Windows only, one small test plugin) and are not qualified in rc.2 (`docs/EXTENSIONS.md`). Expect rough edges and keep a verified backup.
 
-> **Unverified:** The Academy's notes do not confirm the on-disk names of Oxide's extension and log folders beyond `oxide/logs` for errors, nor Carbon's `lang` and `logs` folder names. Look at your own server's folders to see what exists.
+> **Unverified:** This lesson could not confirm the on-disk name of Oxide's extension folder, or that every log line is written to `oxide/logs` (the documentation names it for errors). Carbon's folder names come from its source code, not from a documentation page. Look at your own server's folders to see what exists.
 
 > **Unverified:** Whether a file watcher reacts safely to a file that is only partly copied has not been confirmed. The deploy scripts below copy in one step and the lesson advises that you save only complete files.
 
@@ -180,6 +180,8 @@ root="${RUST_SERVER_ROOT:-/opt/rustserver}"
 case "$framework" in oxide|carbon) ;; *) echo "Framework must be oxide or carbon." >&2; exit 1 ;; esac
 [ "${plugin##*.}" = "cs" ] || { echo "A plugin must be a .cs file." >&2; exit 1; }
 
+[ -f "$plugin" ] || { echo "File not found: $plugin" >&2; exit 1; }
+
 name="$(basename "$plugin" .cs)"
 [[ "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { echo "File name '$name' is not a valid class name." >&2; exit 1; }
 
@@ -222,7 +224,7 @@ If the file name and class do not match, or the class has a constructor, or the 
 
 ## Common mistakes
 
-- **Wrong folder.** `oxide/plugins` on a Carbon server (or the reverse) is silently ignored because the framework is not reading it.
+- **Wrong folder.** A plugin in `oxide/plugins` on a Carbon server (or the reverse) is not read by the framework that is running. Carbon copies Oxide's folders only once, on its first start after install, so a file you add later is not picked up.
 - **Wrong file name.** `deployprobe.cs` or `DeployProbe (1).cs` (a browser's duplicate naming) does not match the class. The loader logs that the file name must match the main class.
 - **Class declaration over two lines**, or a constructor, or `namespace uMod.Plugins`.
 - **Copying a half-saved file.** An editor with autosave can trigger a reload on every few characters.
@@ -299,7 +301,7 @@ The `is running` line should change from `1.0.0` to `1.0.1`. If the old number s
 <details>
 <summary>Solution 4</summary>
 
-Disabling (with the server stopped) moves the `.cs` file to the installer's disabled folder (`disabled-plugins` on Windows, `plugins-disabled` on Ubuntu). Nothing is deleted, and settings and data stay. Enabling moves the file back.
+Disabling (with the server stopped, as the installer requires) moves the `.cs` file to the installer's disabled folder (`disabled-plugins` on Windows, `plugins-disabled` on Ubuntu). Nothing is deleted, and settings and data stay. Enabling moves the file back.
 
 </details>
 

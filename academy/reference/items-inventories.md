@@ -1,10 +1,10 @@
 ---
 id: items-inventories
 title: Items and inventories reference
-summary: Item and inventory members and hooks that the research notes confirm, with a confidence column and how to confirm each in your IDE.
+summary: Item and inventory members and hooks that the Academy's source review confirms, with a confidence column and how to confirm each in your IDE.
 ---
 
-**Applies to:** Oxide/uMod (member usage read from one published plugin and from hook data). Carbon is not verified here. Confidence is stated per row.
+**Applies to:** Oxide (member usage read from one published plugin and from hook data). Carbon is not verified here. Confidence is stated per row.
 
 > **Unverified:** Game members such as `ItemManager`, `Item`, `ItemContainer` and `PlayerInventory` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -16,8 +16,8 @@ The member list below comes from expressions seen in one published plugin (Kits 
 | --- | --- |
 | Seen in plugin | The expression appears in the plugin read. The name exists as of that plugin version. |
 | Seen in hook data | The type or member appears in a hook signature or injected code. |
-| Standard, not seen | Named as standard in the Academy's ground rules but not found in the sources read. |
-| Not confirmed | Commonly used elsewhere but not in the notes. Confirm before use. |
+| Standard, not seen | Standard and widely documented, but not found in the sources the Academy reviewed. |
+| Not confirmed | Commonly used elsewhere but not in the sources reviewed. Confirm before use. |
 
 ## Creating and finding items
 
@@ -45,7 +45,7 @@ The member list below comes from expressions seen in one published plugin (Kits 
 | `player.GetDropPosition()` | A position in front of the player | Seen in plugin | |
 | `player.GetDropVelocity()` | A drop velocity | Seen in plugin | |
 
-Common members such as an item's amount, its definition's shortname and a container's capacity or item list are **not** in the research notes. Do not assume their names; find them in your IDE.
+Common members such as an item's amount, its definition's shortname and a container's capacity or item list are **not** confirmed by the sources reviewed. Do not assume their names; find them in your IDE.
 
 ## Types that appear in hook signatures
 

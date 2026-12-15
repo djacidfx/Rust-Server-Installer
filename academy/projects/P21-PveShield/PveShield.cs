@@ -1,7 +1,12 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // PveShield - configurable protection from player-versus-player damage.
-// Framework: Oxide/uMod RustPlugin style (Carbon loads Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin style (Carbon loads Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
-// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide/uMod or Carbon.
+// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide or Carbon.
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
@@ -139,7 +144,7 @@ namespace Oxide.Plugins
 
         #region Hooks
 
-        // Verified signature (B-hooks.md): object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hitInfo)
+        // Hook signature (documented for Oxide): object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hitInfo)
         // Returning non-null blocks the damage (the Facepunch wiki example returns false).
         // Returning null lets other plugins and the game continue as normal.
         // This hook runs for EVERY hit in the world, so the checks are ordered cheapest first and
@@ -188,7 +193,7 @@ namespace Oxide.Plugins
         #region Game-member helpers (confirm these in your IDE)
 
         // UNVERIFIED: HitInfo.InitiatorPlayer is a commonly used member that gives the player who
-        // caused the damage (or null). It is not listed in the research notes. Confirm the name in
+        // caused the damage (or null). It is not confirmed by the Oxide or Carbon documentation. Confirm the name in
         // your IDE. If it differs, only this method needs to change.
         private BasePlayer AttackerOf(HitInfo info)
         {

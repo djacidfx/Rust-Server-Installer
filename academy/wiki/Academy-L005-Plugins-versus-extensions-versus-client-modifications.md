@@ -42,15 +42,15 @@ A plugin is what you have met since [L001](Academy-L001-What-is-a-Rust-server-pl
 
 The Oxide glossary describes an **extension** as a larger framework-level addition, with the Discord extension and the RustEdit extension as examples. The word "larger" matters. A plugin is a program that uses the framework. An extension is a program that **extends the framework itself**, so that plugins can then use new abilities (talking to Discord, say).
 
-A few facts from the notes:
+A few facts:
 
 - **Oxide extensions** are compiled library files. Oxide extension files are recognisable by names of the form `Oxide.Ext.*.dll`. Carbon's migration documentation says they sit in the game's `RustDedicated_Data/Managed` folder on an Oxide server. The Oxide source also refers to an extension directory and a separate directory for user-placed DLLs, but the on-disk folder names were not confirmed on a server.
 - **Carbon extensions** are compiled DLLs placed in `carbon/extensions`. The class inside must implement an interface (a list of methods a class promises to have) called `ICarbonExtension`, which offers `OnLoaded`, `Awake` and `OnUnloaded`. The documentation's template wraps its code in `#if CARBON` and subscribes to Carbon events through `Community.Runtime.Events.Subscribe(...)`. When a server is migrated from Oxide to Carbon, the first start moves Oxide extension files into `carbon/extensions`, and a Carbon component called Carbon.Compat rewrites the Oxide references in such compiled files so that they bind to Carbon. Whether any given extension survives that rewrite is not promised by the documentation.
-- Carbon has configuration switches called watchers for scripts, zipped scripts, modules and extensions, all on by default. This tells you that Carbon can watch the extensions folder. The notes do not say what Oxide does when an extension file changes, so assume you need a restart on Oxide until you have checked.
+- Carbon has configuration switches called watchers for scripts, zipped scripts, modules and extensions, all on by default. This tells you that Carbon can watch the extensions folder. This lesson cannot say what Oxide does when an extension file changes, so assume you need a restart on Oxide until you have checked.
 
 ### Modules (Carbon)
 
-A **module** is a plugin-like feature that is compiled into Carbon. You do not write a module as a `.cs` file; you turn it on or off. The documentation lists core modules (Admin, Color Picker, Date Picker, File Picker, Image Database, Modal) and optional ones (AutoWipe, Gather Manager, Selective EAC, Stack Manager, Vanish, Whitelist). Developers can integrate with some of them, but the integration page in the notes was a stub, so the course does not teach it.
+A **module** is a plugin-like feature that is compiled into Carbon. You do not write a module as a `.cs` file; you turn it on or off. The documentation lists core modules (Admin, Color Picker, Date Picker, File Picker, Image Database, Modal) and optional ones (AutoWipe, Gather Manager, Selective EAC, Stack Manager, Vanish, Whitelist). Developers can integrate with some of them, but the integration page was a stub when this lesson was written, so the course does not teach it.
 
 ### Client modifications and cheating: the line
 
@@ -58,7 +58,7 @@ A **client modification** changes the game on a player's own computer. It might 
 
 This course does **not** teach client modifications, and it will never teach anything that cheats. There are four separate reasons.
 
-1. **They are a different technical subject.** The Facepunch wiki lists its own modding pages for Unity-side tools, such as Modding Tools and Item Mods. The notes record the titles but did not read them. Nothing in this course depends on them.
+1. **They are a different technical subject.** The Facepunch wiki lists its own modding pages for Unity-side tools, such as Modding Tools and Item Mods. This lesson names the titles only and does not rely on their content. Nothing in this course depends on them.
 2. **A server plugin cannot and should not reach into a player's computer.** A plugin sends the player's game ordinary messages the game already understands (chat text, a custom user interface description, and so on). It does not install anything on the player's machine, and a lesson that taught otherwise would be teaching intrusion.
 3. **Facepunch's rules prohibit it.** The Modding Guidelines (last updated 28 August 2019) say that mods must not be illegal, must not harm players or the game, and must not infringe others' rights, and that cheating, griefing and hacking are prohibited. They also say Facepunch may withdraw permission at its discretion. The Community Server and Hosting Guidelines say servers must be free of malware, and breaches can lead to delisting from the server browser and, if serious or repeated, to a game ban.
 4. **The harm falls on other players.** A plugin that quietly gives its author an advantage on a public server is cheating even though it is "only a plugin".
@@ -84,7 +84,7 @@ The line is not "never touch gameplay". Gameplay changes made by a server, annou
 
 This lesson applies to both frameworks. The ideas are the same; the file names and folders differ.
 
-| Topic | Oxide/uMod | Carbon |
+| Topic | Oxide | Carbon |
 | --- | --- | --- |
 | Plugins folder | `oxide/plugins` | `carbon/plugins` |
 | Extension file names | `Oxide.Ext.*.dll` | any DLL placed in `carbon/extensions` that implements `ICarbonExtension` |
@@ -183,7 +183,7 @@ There is no code, so this section explains the reasoning of the scope test.
 - **Question 4** is where most ideas stop. Most server features can be written with commands, hooks, permissions, configuration files, data files and timers.
 - **Question 5** is rare for a beginner. A new framework-level ability usually means someone else's extension, and then the questions in the Security section apply to it.
 
-The Discord row is "maybe" because the notes cover two routes. One is an extension that gives plugins a Discord ability. The other is a plugin that sends a web request to a Discord webhook, which a later lesson covers. A plugin with web requests needs no extension.
+The Discord row is "maybe" because there are two routes. One is an extension that gives plugins a Discord ability. The other is a plugin that sends a web request to a Discord webhook, which a later lesson covers. A plugin with web requests needs no extension.
 
 ## Expected behavior
 

@@ -1,3 +1,8 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System.Text;
 using UnityEngine;
 
@@ -21,7 +26,7 @@ namespace Oxide.Plugins
         }
 
         // Sends one line to every connected player.
-        private void Broadcast(string message)
+        private void BroadcastToAll(string message)
         {
             foreach (BasePlayer target in BasePlayer.activePlayerList)
             {
@@ -66,7 +71,7 @@ namespace Oxide.Plugins
             }
 
             lastAnnouncement = now;
-            Broadcast(text);
+            BroadcastToAll(text);
 
             // Leave a record for administrators.
             Puts("Announcement by {0}: {1}", player.displayName, text);

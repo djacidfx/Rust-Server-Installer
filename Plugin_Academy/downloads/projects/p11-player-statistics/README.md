@@ -3,7 +3,7 @@ id: P11
 title: Player statistics
 summary: Keep per-player counters for joins, chat messages and respawns in a data file and show them with a permission-gated /stats command.
 level: i
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /stats
   - /statsreset
@@ -114,7 +114,7 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- The `ConVar.Chat.ChatChannel` type name in the `OnPlayerChat` signature (hook name and parameters come from the hook notes; the namespace is an assumption).
+- The `ConVar.Chat.ChatChannel` type name in the `OnPlayerChat` signature (hook name and parameters come from the Oxide hook documentation; the namespace is an assumption).
 - `BasePlayer.displayName`, `UserIDString`, `IsConnected` and `ChatMessage` come from the game assemblies, not from Oxide or Carbon documentation.
 - `OnPlayerChat` counts messages from every channel, including team chat; this has not been checked.
 - `OnPlayerRespawned` also fires for the first spawn after a wipe; not confirmed.

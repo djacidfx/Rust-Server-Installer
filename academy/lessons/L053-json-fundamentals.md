@@ -20,7 +20,7 @@ project: P03
 
 When you run a Rust server with plugins, the plugins need somewhere to keep their settings: how long to wait before greeting a player, which message to show, how many items a reward contains. They also need somewhere to keep information that should survive a restart, such as which players have already claimed a gift. Both kinds of information are written into ordinary text files, and the format of nearly all of those files is **JSON**.
 
-JSON stands for JavaScript Object Notation, but you do not need to know JavaScript to use it. It is simply a set of rules for writing structured information as plain text, so that both a person and a program can read it. Oxide and Carbon store plugin settings and data as JSON files, and the Oxide documentation says they are produced with a library called **Newtonsoft.Json** (a ready-made piece of code, also called a *library*, that converts between C# objects and JSON text). The same rules apply on every server, so learning them once pays off in every lesson that follows.
+JSON stands for JavaScript Object Notation, but you do not need to know JavaScript to use it. It is simply a set of rules for writing structured information as plain text, so that both a person and a program can read it. Oxide and Carbon store plugin settings and data as JSON files, and Oxide's documentation says they are produced with **Newtonsoft.Json**, a *library* (a ready-made piece of code that your own code can call) that converts between C# objects and JSON text. The same rules apply on every server, so learning them once pays off in every lesson that follows.
 
 This lesson has no big plugin to build. Instead you learn the grammar, practise reading and writing it by hand, and then run a tiny plugin that shows a C# object turning into JSON text and back again. By the end you should be able to open any configuration file in `oxide/config` (or `carbon/configs` on Carbon) and understand what it says, and, just as important, tell why a file that looks fine to a human is rejected by the computer.
 
@@ -32,7 +32,7 @@ Some words you will meet:
 
 ## Compatibility and framework notes
 
-This lesson is about the JSON format itself, so everything here applies to **both Oxide/uMod and Carbon**. JSON is defined once, independent of any game or framework. The grammar below comes from the JSON specification page listed under Further reading.
+This lesson is about the JSON format itself, so everything here applies to **both Oxide and Carbon**. JSON is defined once, independent of any game or framework. The grammar below comes from the JSON specification page listed under Further reading.
 
 What differs between the frameworks is only where the files live:
 
@@ -43,7 +43,7 @@ What differs between the frameworks is only where the files live:
 
 Oxide's documentation describes its configs and data as JSON serialised with Newtonsoft.Json. Carbon's repository contains its own copies of the classes that read and write these files (`DataFileSystem`, `DynamicConfigFile`) using the same names as Oxide. The complete example below uses only Newtonsoft.Json calls (`JsonConvert.SerializeObject` and `JsonConvert.DeserializeObject`), so it should behave the same on both.
 
-> **Unverified:** The research notes confirm `JsonConvert.SerializeObject(obj, Formatting.Indented)` from the Newtonsoft documentation. `DeserializeObject<T>` is its documented reverse, but that page was not opened during research. The notes also do not say which Newtonsoft.Json version Oxide or Carbon bundle, so very new or very old Newtonsoft features may be missing. The example uses only long-established calls.
+> **Unverified:** The Newtonsoft documentation listed under Further reading confirms `JsonConvert.SerializeObject(obj, Formatting.Indented)`. `DeserializeObject<T>` is its documented reverse, but its documentation page is not among the sources used for this course. None of those sources say which Newtonsoft.Json version Oxide or Carbon bundle, so very new or very old Newtonsoft features may be missing. The example uses only long-established calls.
 
 > **Note:** The example is source-reviewed only: it has not been compiled, executed or runtime-qualified.
 
@@ -203,7 +203,7 @@ namespace Oxide.Plugins
 
 Take it from the top.
 
-- `using System;`, `using System.Collections.Generic;` and `using Newtonsoft.Json;` import namespaces (named groups of code) so the file can write `Exception`, `List<string>` and `JsonConvert` without long names. Oxide's loader already references Newtonsoft.Json for plugins, so no extra setup is required (the notes record that references to `Newtonsoft.Json` are ignored as already present).
+- `using System;`, `using System.Collections.Generic;` and `using Newtonsoft.Json;` import namespaces (named groups of code) so the file can write `Exception`, `List<string>` and `JsonConvert` without long names. Oxide's loader already references Newtonsoft.Json for plugins, so no extra setup is required (Oxide's loader ignores a `// Reference:` line for `Newtonsoft.Json` because that library is already referenced).
 - `namespace Oxide.Plugins { ... }` is the required wrapper, and `public class JsonPlayground : RustPlugin` sits on one line, as the loader demands. The class has no constructor.
 - `[Info(...)]` and `[Description(...)]` are *attributes*: labels in square brackets that give the server the plugin's name, author, version and a short description.
 - `DemoSettings` is a small class nested inside the plugin class. It lists four settings, each with a starting value. Think of it as a form with four boxes already filled in. `new DemoSettings()` creates one copy of that form.

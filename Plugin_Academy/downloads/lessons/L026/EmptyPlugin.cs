@@ -1,3 +1,8 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 namespace Oxide.Plugins
 {
     [Info("EmptyPlugin", "YourName", "1.0.0")]
@@ -10,7 +15,7 @@ namespace Oxide.Plugins
             Puts("EmptyPlugin: Init was called.");
         }
 
-        // Runs after Init, just before the plugin is registered as loaded.
+        // Runs after Init; a good place to read configuration and language data.
         private void Loaded()
         {
             Puts("EmptyPlugin: Loaded was called.");

@@ -1,5 +1,10 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // CommandCooldowns - Academy project P10 (intermediate)
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an independent, unofficial educational resource.
 //
@@ -7,7 +12,7 @@
 // demo commands use: /tip and /callstaff. Copy CooldownTracker into your own plugins to limit
 // how often a player may run a command.
 // It shows: a monotonic clock, per-player and per-command cooldown records, a bypass permission,
-// cleanup when a player disconnects and when the plugin unloads, and the rule
+// cleanup when a player disconnects (running cooldowns are kept) and when the plugin unloads, and the rule
 // "validate first, then spend the cooldown".
 
 using System;
@@ -67,6 +72,34 @@ namespace Oxide.Plugins
             public void Clear(string playerId)
             {
                 if (playerId != null)
+                {
+                    _until.Remove(playerId);
+                }
+            }
+
+            // Forgets a player's finished cooldowns but keeps the ones still running, so leaving and
+            // rejoining cannot be used to skip a wait. Call it when a player disconnects.
+            public void Release(string playerId, double now)
+            {
+                Dictionary<string, double> keys;
+                if (playerId == null || !_until.TryGetValue(playerId, out keys))
+                {
+                    return;
+                }
+
+                List<string> done = new List<string>();
+                foreach (KeyValuePair<string, double> entry in keys)
+                {
+                    if (entry.Value <= now)
+                    {
+                        done.Add(entry.Key);
+                    }
+                }
+                foreach (string key in done)
+                {
+                    keys.Remove(key);
+                }
+                if (keys.Count == 0)
                 {
                     _until.Remove(playerId);
                 }
@@ -310,12 +343,13 @@ namespace Oxide.Plugins
 
         #region Hooks
 
-        // Forget a player's cooldowns when they leave so records never pile up.
+        // Drop a leaving player's finished cooldowns. Running ones are kept (the five-minute prune removes
+        // them later), so reconnecting does not reset a wait.
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player != null)
             {
-                _cooldowns.Clear(player.UserIDString);
+                _cooldowns.Release(player.UserIDString, Now);
             }
         }
 

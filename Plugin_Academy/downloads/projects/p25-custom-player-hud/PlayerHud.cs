@@ -1,7 +1,12 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // PlayerHud - a small CUI heads-up display that refreshes on a timer.
-// Framework: Oxide/uMod RustPlugin style (Carbon reuses the Oxide CUI namespace; not verified by this project).
+// Framework: Oxide RustPlugin style (Carbon reuses the Oxide CUI namespace; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
-// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide/uMod or Carbon.
+// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide or Carbon.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -22,7 +27,7 @@ namespace Oxide.Plugins
         private const string LabelName = "PlayerHud_Label";
 
         // CUSTOMIZE: the CUI layer the HUD is attached to. "Hud" is the default parent in the Oxide
-        // source (R-F-5); the Oxide docs also show "Overlay", which draws in front of most UI.
+        // source; the Oxide docs also show "Overlay", which draws in front of most UI.
         private const string Layer = "Hud";
 
         private ConfigData _config;
@@ -141,6 +146,7 @@ namespace Oxide.Plugins
             {
                 float number;
                 if (!float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out number)) return fallback;
+                if (number < 0f || number > 1f) return fallback; // anchors and colour channels are fractions from 0 to 1
             }
             return value.Trim();
         }
@@ -206,7 +212,7 @@ namespace Oxide.Plugins
             _hidden.Clear();
         }
 
-        // Verified hook (B-hooks.md): void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)
+        // Documented Oxide hook: void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player == null) return;
@@ -214,7 +220,7 @@ namespace Oxide.Plugins
             _hidden.Remove(player.userID);
         }
 
-        // Verified hook (B-hooks.md): void OnPlayerSleepEnded(BasePlayer instance)
+        // Documented Oxide hook: void OnPlayerSleepEnded(BasePlayer instance)
         // Shows the HUD as soon as a player wakes up instead of waiting for the next timer tick.
         private void OnPlayerSleepEnded(BasePlayer player)
         {
@@ -288,6 +294,11 @@ namespace Oxide.Plugins
             }
 
             string text = BuildText(player, online);
+            if (text.Length == 0) // every item is switched off in the config: show nothing, not an empty box
+            {
+                RemoveHud(player);
+                return;
+            }
             string current;
             if (_shown.TryGetValue(player.userID, out current) && current == text) return; // nothing changed
 
@@ -298,8 +309,8 @@ namespace Oxide.Plugins
         // A player sees the HUD when connected, awake, alive, allowed, and not opted out.
         // The permission is looked up on every refresh, so a revoked permission takes effect
         // at the next tick without any extra code.
-        // UNVERIFIED: IsSleeping() and IsAlive() come from the game assembly; IsAlive() is
-        // confirmed in D-facepunch-rust-unity.md (R-D-48), IsSleeping() is not.
+        // UNVERIFIED: IsSleeping() and IsAlive() come from the game assembly; IsAlive() appears in
+        // Oxide's own source, IsSleeping() is not confirmed. Confirm both in your IDE.
         private bool ShouldShow(BasePlayer player)
         {
             return player.IsConnected
@@ -362,8 +373,8 @@ namespace Oxide.Plugins
             return count;
         }
 
-        // UNVERIFIED: BasePlayer.ChatMessage(string) is widely used but was not read in the
-        // research notes (D-facepunch-rust-unity.md, R-D-49). Confirm in your IDE.
+        // UNVERIFIED: BasePlayer.ChatMessage(string) is widely used but is not confirmed by the
+        // Oxide or Carbon documentation. Confirm in your IDE.
         private void Say(BasePlayer player, string text)
         {
             if (player == null || !player.IsConnected) return;

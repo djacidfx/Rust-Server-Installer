@@ -39,7 +39,7 @@ The examples continue the fictional `PointsProvider` and `PerkBoard` from lesson
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod. Carbon includes an Oxide-compatible plugin layer, so the same code is expected to compile there too.
+This lesson targets Oxide. Carbon includes an Oxide-compatible plugin layer, so the same code is expected to compile there too.
 
 - Confirmed for Oxide: on a plugin object, `Call(string hook, params object[] args)` and `Call<T>(string hook, params object[] args)` exist; `plugins.Find`, `plugins.Exists`, `plugins.GetAll` and `plugins.CallHook` exist; Oxide's own source uses the static `Interface.CallHook(name, args)`, and the static `Interface` class has fixed-argument-count overloads of it. The `Plugin` type converts to a bool, so `if (plugin)` is null-safe, but this lesson uses `!= null` to be clear.
 - Confirmed for Carbon: the Oxide compatibility layer provides `Plugin`, `PluginReference` and the Oxide-style libraries. Carbon dispatches its own game hooks internally in a different way (numeric hook ids), but plugin authors still declare a method named after the hook.
@@ -49,7 +49,7 @@ This lesson targets Oxide/uMod. Carbon includes an Oxide-compatible plugin layer
 
 > **Unverified:** Whether Carbon delivers a custom hook fired through `Interface.CallHook` to every plugin exactly as Oxide does was not confirmed in the Carbon source read. Test custom hooks on both frameworks if you ship to both.
 
-> **Unverified:** The research noted a spelling question (`Interface.CallHook` versus `Interface.Oxide.CallHook`). Use `Interface.CallHook` as Oxide's own source does, and let your IDE confirm the overload you use.
+> **Unverified:** The source review noted a spelling question (`Interface.CallHook` versus `Interface.Oxide.CallHook`). Use `Interface.CallHook` as Oxide's own source does, and let your IDE confirm the overload you use.
 
 > **Unverified:** Game members such as `BasePlayer.activePlayerList` and `player.UserIDString` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -103,7 +103,8 @@ namespace Oxide.Plugins
         {
             if (plugin != null && plugin.Name == "PointsProvider")
             {
-                CheckApiVersion();
+                // Wait one frame so the provider has finished loading before we ask it questions.
+                NextFrame(CheckApiVersion);
             }
         }
 
@@ -187,7 +188,7 @@ namespace Oxide.Plugins
 
 **Constants** `PerkCost` and `SupportedApiVersion` keep two numbers that the rest of the code relies on in one place. A *constant* is a value that cannot change while the program runs.
 
-**`OnServerInitialized` and `OnPluginLoaded`** both call `CheckApiVersion()`. The first covers the normal startup case; the second covers a provider that arrives later or is reloaded. Matching the name before acting is the pattern from lesson L080.
+**`OnServerInitialized` and `OnPluginLoaded`** both call `CheckApiVersion()`. The first covers the normal startup case; the second covers a provider that arrives later or is reloaded. Matching the name before acting is the pattern from lesson L080. In the second case the call goes through `NextFrame`, a method every Oxide C# plugin has that runs the given method one server frame later (a *frame* is one pass of the server's main loop). The delay gives the provider time to finish loading, because the source review did not confirm whether the provider is ready to answer inside its own `OnPluginLoaded` announcement. `NextFrame(CheckApiVersion)` passes the method itself, without brackets, so it is not run immediately.
 
 **`CheckApiVersion`** asks the provider, with a direct call, which version of its API it speaks: `provider.Call("PointsApiVersion")`. A call with no extra values is fine. The answer is an `object`, so the code tests `version is int` and then compares the converted number to the version this plugin supports. If the provider is missing, it prints one warning and returns. Asking for a version is how two plugins written at different times avoid silently misunderstanding each other.
 

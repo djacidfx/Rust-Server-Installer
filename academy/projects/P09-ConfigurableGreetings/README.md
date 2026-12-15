@@ -3,7 +3,7 @@ id: P09
 title: Configurable greetings
 summary: Intermediate plugin that greets players with text chosen by permission or group, with config validation and malformed-JSON recovery.
 level: i
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /greeting
   - /greeting_status
@@ -128,6 +128,7 @@ If the plugin loads, the console shows a loading line and the configuration and 
 
 - Whether a player in the built-in `default` group is reported as a member by the permission library is not verified; do not rely on a `default` group rule until you have checked.
 - Group membership through parent groups is whatever `UserHasGroup` reports; inheritance is not verified.
+- Greeting timers are not tracked by this plugin; it relies on Oxide destroying them on unload (confirmed for Oxide, not verified for Carbon). A late callback does nothing because the configuration is cleared in `Unload`.
 - Permissions removed from the configuration stay registered in memory until the server restarts.
 - Greeting texts are single-language.
 - Rich-text tags written by an administrator in a greeting are sent as written; only player names are cleaned.

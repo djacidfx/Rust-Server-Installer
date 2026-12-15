@@ -4,7 +4,7 @@ title: Persistent data
 summary: Lookup for data files, the DataFileSystem API, folders, save and unload patterns, error handling, wipe lifetime and when to use a database on Oxide and Carbon.
 ---
 
-**Applies to:** Oxide/uMod (verified from source) and Carbon (verified that the same classes exist under `Oxide/Configuration`; usage inferred equivalent). Source-reviewed only.
+**Applies to:** Oxide (verified from source) and Carbon (verified that the same classes exist under `Oxide/Configuration`; usage inferred equivalent). Source-reviewed only.
 
 Lessons: [Persistent player data](lesson:L059), [Data across restarts](lesson:L060), [Wipes and data lifetime](lesson:L104), [Migrations](lesson:L061), [Database integration](lesson:L087), [Backups and rollback](lesson:L095).
 
@@ -15,7 +15,7 @@ Lessons: [Persistent player data](lesson:L059), [Data across restarts](lesson:L0
 | Plugin data (JSON, subfolders allowed) | `oxide/data/` | `carbon/data/` | verified |
 | Plugin config | `oxide/config/` | `carbon/configs/` | verified |
 | Lang | `oxide/lang/<code>/` | `carbon/lang` (inferred) | verified / inferred |
-| SQLite databases from the plugin library | `oxide/data/` (docs) | not in the notes | verified (Oxide) |
+| SQLite databases from the plugin library | `oxide/data/` (docs) | not confirmed | verified (Oxide) |
 | Permissions | `oxide.users`, `oxide.groups` | protobuf or `carbon.perms.db` | verified |
 
 ## DataFileSystem (Oxide, `Interface.Oxide.DataFileSystem`)
@@ -28,7 +28,7 @@ Lessons: [Persistent player data](lesson:L059), [Data across restarts](lesson:L0
 | `WriteObject<T>` | `void WriteObject<T>(string name, T Object, bool sync = false)` | verified |
 | `DeleteDataFile` | `void DeleteDataFile(string name)` | verified |
 | `GetFiles` | `string[] GetFiles(string path = "", string searchPattern = "*")` | verified |
-| `GetDatafile`, `SaveDatafile`, `ForEachObject<T>` | names recorded in the F notes | verified (names) |
+| `GetDatafile`, `SaveDatafile`, `ForEachObject<T>` | names confirmed from source | verified (names) |
 
 Names are sanitised; a name may include subfolders (for example `MyPlugin/players`). Carbon's `DataFileSystem` is rooted at `carbon/data` and has `GetFile`, `ExistsDatafile`, `GetDatafile`, `GetFiles`, `SaveDatafile`, `DeleteDataFile`, `ReadObject<T>`, `WriteObject<T>(name, obj, bool sync = false)` and `ForEachObject<T>`.
 
@@ -54,7 +54,11 @@ private void LoadData()
     }
 }
 
-private void SaveData() => Interface.Oxide.DataFileSystem.WriteObject(DataName, _data);
+private void SaveData()
+{
+    if (_data == null) return;   // nothing loaded yet, so nothing to save
+    Interface.Oxide.DataFileSystem.WriteObject(DataName, _data);
+}
 
 private void OnServerInitialized() => LoadData();
 private void Unload() => SaveData();
@@ -68,7 +72,7 @@ The `try`/`catch` follows the docs example. `Interface` needs `using Oxide.Core;
 | --- | --- |
 | `Unload()` | Standard and safe; hook exists in the lifecycle |
 | After a change that must not be lost | Fine, but writing on every hook can stall the main thread; batch it |
-| `OnServerSave` | Convention; hook listed in B-hooks, but the F notes mark it unverified for Carbon and unconfirmed in the docs read |
+| `OnServerSave` | Convention only. The hook is in Oxide's hook list, but this use is unconfirmed in the docs reviewed and unverified on Carbon |
 | Timer (`timer.Every`) | Fine; destroy it in `Unload` (see [Timers](ref:timers-scheduling)) |
 
 ## Errors and keys
@@ -79,7 +83,7 @@ The `try`/`catch` follows the docs example. `Interface` needs `using Oxide.Core;
 | Missing file | Default `T` created and written | verified |
 | Keys | Use `player.UserIDString` as a dictionary key; JSON object keys are strings | inferred |
 | Non-parameterless data class | Fails `Activator.CreateInstance` | verified |
-| Wipe | Data files persist across a wipe unless the plugin clears them; use `OnNewSave` (listed in B-hooks) to detect a map wipe | verified (hook name); the clearing policy is yours |
+| Wipe | Data files persist across a wipe unless the plugin clears them; use `OnNewSave` (in Oxide's hook list) to detect a map wipe | verified (hook name); the clearing policy is yours |
 
 ## Choosing storage
 

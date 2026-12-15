@@ -44,7 +44,7 @@ You will build a plugin with a stack calculator command, three helper methods an
 
 ## Compatibility and framework notes
 
-This lesson targets both Oxide/uMod and Carbon. Methods, parameters and return values are plain C# and identical everywhere. The example plugin uses the Oxide-style form (`namespace Oxide.Plugins`, class inheriting `RustPlugin` on one line, no constructor), which Carbon is expected to load as well.
+This lesson targets both Oxide and Carbon. Methods, parameters and return values are plain C# and identical everywhere. The example plugin uses the Oxide-style form (`namespace Oxide.Plugins`, class inheriting `RustPlugin` on one line, no constructor), which Carbon is expected to load as well.
 
 The differences are only in the console commands and folders: `oxide/plugins` and `oxide.grant` on Oxide, `carbon/plugins` and `c.grant` on Carbon.
 
@@ -75,7 +75,7 @@ On Ubuntu (bash):
 cp ./StackMath.cs /home/rust/server/oxide/plugins/StackMath.cs
 ```
 
-Replace the example server folders with your own.
+`C:\rustserver` and `/home/rust/server` are placeholders: replace them with your own server folder. If you do not have a development server yet, [Creating a development server using Rust Server Installer](lesson:L019) shows where the installer puts the plugin folder.
 
 ## Complete example
 
@@ -230,7 +230,7 @@ A player without the permission sees only the permission refusal.
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
 | "Not all code paths return a value" | A branch of a non-void method ends without `return` | Add the missing `return` |
-| "Use of unassigned out parameter" | An `out` parameter not set on some path | Assign it before every `return` |
+| "The out parameter must be assigned before control leaves the current method" | An `out` parameter not set on some path | Assign it before every `return` |
 | "No overload for method takes N arguments" | Wrong number of arguments at the call | Compare the call with the method's parameter list |
 | Plugin not loaded | File name is not `StackMath.cs` or class line was split | Rename the file; keep the class declaration on one line |
 | Command does nothing | Permission not granted or the plugin did not compile | Run the grant command and check the console for compile errors |

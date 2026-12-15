@@ -3,7 +3,7 @@
 # C# cheat sheet for Rust plugins
 
 
-**Applies to:** Oxide/uMod and Carbon (plain C# is the same on both). Confidence: the syntax is standard C#. Which newer features compile and run on the server is **inferred** guidance; Oxide and Carbon publish no allowed-feature list.
+**Applies to:** Oxide and Carbon (plain C# is the same on both). Confidence: the syntax is standard C#. Which newer features compile and run on the server is **inferred** guidance; Oxide and Carbon publish no allowed-feature list.
 
 > **Compatibility:** Rust plugins run on Unity's Mono with the .NET Framework 4.x library surface (`net48`). A compiler may accept newer syntax while the runtime lacks the library types it needs. The Academy therefore teaches conservative C#. This is Academy guidance (inferred), not a rule published by Oxide or Carbon. Test any newer feature on your own server before you rely on it.
 
@@ -212,7 +212,7 @@ These items are **inferred** guidance. Each depends on the language version the 
 
 Acceptable and used throughout the Academy: plain classes, `List<T>`, `Dictionary<K,V>`, lambdas, `$""` interpolation, `?.`, `??`, `out var`, expression-bodied members and `nameof`.
 
-> **Unverified:** The effective C# language version that your Oxide or Carbon build applies to plugins is not recorded in the research notes for your release. Use `#error version` in a throwaway plugin or read the compiler log on your server to see it, and test each newer feature before depending on it.
+> **Unverified:** The effective C# language version that your Oxide or Carbon build applies to plugins is not documented by Oxide or Carbon for your release. Use `#error version` in a throwaway plugin or read the compiler log on your server to see it, and test each newer feature before depending on it.
 
 ## Where the facts come from
 

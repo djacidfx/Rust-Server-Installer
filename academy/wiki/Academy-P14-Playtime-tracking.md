@@ -2,7 +2,7 @@
 
 # P14 Playtime tracking
 
-Level: Intermediate · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Intermediate · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -92,9 +92,9 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `BasePlayer.activePlayerList` (named in the notes) contains exactly the connected players when the plugin loads.
-- `OnPlayerConnected` and `OnPlayerDisconnected` signatures are from the hook notes; a player who disconnects while the plugin is reloading is covered only by the checkpoint logic.
-- `OnServerSave` runs on Oxide per the hook notes; whether Carbon calls it is not verified, so the timer is the fallback.
+- `BasePlayer.activePlayerList` (named in the sources used for this project) contains exactly the connected players when the plugin loads.
+- `OnPlayerConnected` and `OnPlayerDisconnected` signatures are from the Oxide hook documentation; a player who disconnects while the plugin is reloading is covered only by the checkpoint logic.
+- `OnServerSave` runs on Oxide per the Oxide hook documentation; whether Carbon calls it is not verified, so the timer is the fallback.
 - `BasePlayer.displayName`, `UserIDString`, `IsConnected` and `ChatMessage` come from the game assemblies.
 - Carbon behaviour of timers across unload is not verified.
 
@@ -114,8 +114,13 @@ Unverified assumptions that matter here:
 ### PlaytimeTracker.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // PlaytimeTracker - P14 of the Rust Plugin Academy (WildCat Studio, unofficial).
-// Framework: Oxide/uMod RustPlugin. Carbon runs Oxide-style plugins; this project has not verified that.
+// Framework: Oxide RustPlugin. Carbon runs Oxide-style plugins; this project has not verified that.
 // Status: source-reviewed only. Not compiled, not executed on a Rust server, not runtime-qualified.
 //
 // What it does: adds up how long each player has been connected. Each record holds a running total in
@@ -353,13 +358,13 @@ namespace Oxide.Plugins
 
         #region Hooks
 
-        // Verified signature (B-hooks): void OnPlayerConnected(BasePlayer player)
+        // Signature as documented for Oxide: void OnPlayerConnected(BasePlayer player)
         private void OnPlayerConnected(BasePlayer player)
         {
             StartTiming(player);
         }
 
-        // Verified signature (B-hooks): void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)
+        // Signature as documented for Oxide: void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player == null || data == null) return;

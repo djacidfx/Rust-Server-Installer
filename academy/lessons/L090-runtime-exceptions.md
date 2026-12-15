@@ -33,13 +33,13 @@ Key words you will meet:
 
 ## Compatibility and framework notes
 
-This lesson targets both Oxide/uMod and Carbon. The four exception types are part of the .NET class library and behave the same on both. What differs is the surrounding framework.
+This lesson targets both Oxide and Carbon. The four exception types are part of the .NET class library and behave the same on both. What differs is the surrounding framework.
 
 - **Oxide:** the plugin lifecycle page says an exception thrown in `Init` or `Loaded` rolls back the load and emits an error, so the plugin does not start. Oxide's config loading catches a failed config load and reports it. Reading a data file with `DataFileSystem.ReadObject<T>` throws when the JSON is malformed, so you must catch it yourself. Oxide's own guidelines recommend `try`/`catch` with `Puts` logging and null-checking API returns.
-- **Carbon:** the notes do not describe how Carbon logs an exception thrown by a hook. Carbon has a built-in profiler and logging settings (`Logging` and `Debugging` sections in `carbon/config.json`), but their output format is not recorded.
+- **Carbon:** how Carbon logs an exception thrown by a hook was not confirmed. Carbon has a built-in profiler and logging settings (`Logging` and `Debugging` sections in `carbon/config.json`), but their output format was not confirmed.
 - **Same:** how to avoid each exception is plain C# and does not depend on the framework.
 
-> **Unverified:** the exact layout of an exception entry in the Oxide console and log, and whether line numbers appear in stack traces, are not recorded in the research notes. Oxide's compiler builds in Debug or Release mode depending on whether a debugger is attached, which may affect line information. The examples below show the shape of a .NET exception only and are labelled illustrative.
+> **Unverified:** the exact layout of an exception entry in the Oxide console and log, and whether line numbers appear in stack traces, were not confirmed in the sources the Academy reviewed. Oxide's compiler builds in Debug or Release mode depending on whether a debugger is attached, which may affect line information. The examples below show the shape of a .NET exception only and are labelled illustrative.
 
 > **Unverified:** Game members such as `BasePlayer` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -51,7 +51,7 @@ This lesson targets both Oxide/uMod and Carbon. The four exception types are par
 
 3. **Trigger the safe paths first.** In game, as a player allowed to use chat commands, type `/drillgive 3`, then `/drillgive`, then `/drillgive abc`, then `/drillgive 500`. Watch the replies. Each wrong input should produce a polite message, not a silence.
 
-4. **Break it on purpose in a copy.** Make a second copy named `ExceptionDrill.cs` in a working folder (not the live one). Replace the safe lines with the naive fragments shown under "Security considerations", copy the broken file into the plugins folder, and type the same four commands. Note which produce errors in the console.
+4. **Break it on purpose in a copy.** Copy `ExceptionDrill.cs` to a working folder (not the live one) and edit that copy. Replace the safe lines with the naive fragments shown under "Security considerations", copy the broken file into the plugins folder, and type the same four commands. Note which produce errors in the console.
 
 5. **Read the output** using the method in the next subsection. Write down the exception type, the message and the first stack trace line that names your plugin.
 
@@ -87,7 +87,7 @@ using Oxide.Core.Plugins;
 
 namespace Oxide.Plugins
 {
-    [Info("ExceptionDrill", "Academy", "1.0.0")]
+    [Info("ExceptionDrill", "WildCat Studio", "1.0.0")]
     [Description("Shows safe handling of common runtime exceptions.")]
     public class ExceptionDrill : RustPlugin
     {
@@ -95,6 +95,7 @@ namespace Oxide.Plugins
         private const string DataName = "ExceptionDrill";
 
         private StoredData stored;
+        private bool loadFailed;
 
         private class StoredData
         {
@@ -109,7 +110,8 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintError("Could not read data file " + DataName + ": " + ex.Message);
+                loadFailed = true;
+                PrintError("Could not read data file " + DataName + ": " + ex.Message + ". Saving is disabled until it is fixed.");
             }
 
             if (stored == null)
@@ -125,7 +127,7 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
-            if (stored != null)
+            if (stored != null && !loadFailed)
             {
                 Interface.Oxide.DataFileSystem.WriteObject(DataName, stored);
             }
@@ -194,8 +196,8 @@ namespace Oxide.Plugins
 
 - **`using` lines:** `System` provides `Exception`; `System.Collections.Generic` provides `Dictionary`; `Oxide.Core` provides `Interface`; `Oxide.Core.Plugins` provides the `Plugin` type used for the lookup.
 - **`StoredData`:** a small class holding a dictionary from a player's id text to a number. The data file stores this as JSON. A class used with `ReadObject<T>` needs a parameterless constructor, which a class with no declared constructor has automatically. (The "no constructor" rule applies to the *main plugin class*, not to this nested data class.)
-- **`OnServerInitialized`:** the hook that runs once the server is up (and on a runtime reload if it is already running). Config and data are safe to read here. The `try` block reads the data file. `ReadObject<T>` calls the JSON library with no `try`/`catch` of its own, so malformed JSON throws to the caller; the `catch` logs it with `PrintError` and the code carries on with an empty object. The two `if` checks afterwards cover the case where the read returned null or a dictionary that is null.
-- **`Unload`:** writes the data back when the plugin unloads, guarded by a null check, because `stored` is null if `OnServerInitialized` never ran.
+- **`OnServerInitialized`:** the hook that runs once the server is up (and on a runtime reload if it is already running). Config and data are safe to read here. The `try` block reads the data file. `ReadObject<T>` calls the JSON library with no `try`/`catch` of its own, so malformed JSON throws to the caller; the `catch` logs it with `PrintError`, sets `loadFailed` and the code carries on with an empty object so the commands still work. The two `if` checks afterwards cover the case where the read returned null or a dictionary that is null.
+- **`Unload`:** writes the data back when the plugin unloads, but only when `stored` is not null (it is null if `OnServerInitialized` never ran) and `loadFailed` is false. The second check stops the plugin from overwriting a damaged file with an empty one, so an administrator can still repair the original by hand.
 - **`CmdGive`:** the chat command handler. It returns early if `player` or `stored` is null (the guard against `NullReferenceException`). It checks the argument array before reading `args[0]`, so an empty command does not throw an index error. `int.TryParse` returns `false` for text that is not a whole number, instead of throwing `FormatException`. The range check bounds the value. `TryGetValue` reads the dictionary without throwing `KeyNotFoundException`; if the key is absent it sets `total` to zero. The indexer assignment `Counts[key] = total` is safe for a missing key because assigning adds it.
 - **`CmdPartner`:** `plugins.Find(...)` returns null when no plugin has that name, so the code tests for null before using the result.
 
@@ -228,7 +230,7 @@ More mistakes that make debugging harder:
 - **Catching `Exception` around everything.** A giant `try` around a whole method makes it look as though nothing is wrong while the plugin misbehaves. Catch around the one risky call (a file read, a network response), and prevent the others with checks.
 - **Logging a player's private information in the message.** See the security section.
 - **Using `Init()` for work that needs config or other plugins.** An exception in `Init` or `Loaded` rolls back the plugin load. Do risky work in `OnServerInitialized`.
-- **Assuming the player still exists in a delayed callback.** A timer that runs ten seconds later may find the `BasePlayer` has disconnected and its reference is no longer valid; test before use. Which properties are safe after disconnect is a game-member detail not covered by the notes.
+- **Assuming the player still exists in a delayed callback.** A timer that runs ten seconds later may find the `BasePlayer` has disconnected and its reference is no longer valid; test before use. Which properties are safe after disconnect is a game-member detail that you must confirm in your IDE.
 
 ## Troubleshooting
 
@@ -268,7 +270,7 @@ Other points:
 ## Performance considerations
 
 - **Throwing is expensive; checking is cheap.** In .NET, creating and throwing an exception costs far more than a null check or `TryParse`. A hook that runs many times a second and throws each time will slow the server and flood the log. Prefer checks.
-- **Hot hooks magnify mistakes.** A null reference in a hook such as `OnEntityTakeDamage`, which runs on every hit, can repeat hundreds of times a minute. Hot hooks are listed in the hooks research (for example `OnPlayerInput`, `OnEntityTakeDamage`, `OnPlayerAttack`, `CanNetworkTo`). Keep their bodies small and guarded by early returns.
+- **Hot hooks magnify mistakes.** A null reference in a hook such as `OnEntityTakeDamage`, which runs on every hit, can repeat hundreds of times a minute. Hot hooks (hooks that fire very often) include `OnPlayerInput`, `OnEntityTakeDamage`, `OnPlayerAttack` and `CanNetworkTo`; the [hooks reference](ref:hooks) marks them. Keep their bodies small and guarded by early returns.
 - **Logging is work too.** Writing a stack trace per failure is slower than writing nothing. Log a failure once, set a flag, and stop repeating it.
 - **try/catch around a loop.** Put the `try` inside the loop body if one bad item should not stop the rest; put it outside if one failure should end the whole loop.
 - **Do not catch to retry forever.** A loop that catches and retries on every failure can run without end and freeze the main thread, which also runs hooks and timers.
@@ -322,7 +324,7 @@ private void CmdTotal(BasePlayer player, string command, string[] args)
 :::
 
 :::details Solution 5
-`ReadObject<T>` throws on malformed JSON because it has no `try`/`catch` of its own. The `try`/`catch` in `OnServerInitialized` catches it, `PrintError` logs the message, and `stored` stays null, so the following `if (stored == null)` line creates an empty object. Be careful: when the plugin unloads it writes that empty object back, overwriting the damaged file. Copy the damaged file elsewhere before reloading if you need to repair it by hand.
+`ReadObject<T>` throws on malformed JSON because it has no `try`/`catch` of its own. The `try`/`catch` in `OnServerInitialized` catches it, `PrintError` logs the message, sets `loadFailed`, and `stored` stays null, so the following `if (stored == null)` line creates an empty object and the commands keep working. Because `loadFailed` is true, `Unload` does not write that empty object over the damaged file, so you can repair the original. Without the `loadFailed` flag the plugin would overwrite your file with an empty one on the next unload, which is a common way to lose data. Totals recorded while the file is damaged are not saved.
 :::
 
 ## Knowledge check

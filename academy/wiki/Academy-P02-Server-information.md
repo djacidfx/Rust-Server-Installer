@@ -2,14 +2,14 @@
 
 # P02 Server information
 
-Level: Beginner · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Beginner · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
 
 ServerInfo answers one question for players: "what is this server and how busy is it?" A player types `/info` and sees the server name, how many players are online and how long the server has been running.
 
-The project also teaches an honest habit. Some game members are not confirmed by the research behind this course, so the plugin keeps them in two tiny methods marked `UNVERIFIED:`. If one of them fails to compile on your server, you change one line and the rest keeps working.
+The project also teaches an honest habit. Some game members are not confirmed by the sources used for this course, so the plugin keeps them in two tiny methods marked `UNVERIFIED:`. If one of them fails to compile on your server, you change one line and the rest keeps working.
 
 ## Features
 
@@ -47,7 +47,7 @@ None.
 
 ## Installation
 
-1. Install Oxide/uMod or Carbon on your Rust server (never both).
+1. Install Oxide or Carbon on your Rust server (never both).
 2. Copy `ServerInfo.cs` into the plugins folder, keeping the exact file name.
    - Oxide: `oxide/plugins`
    - Carbon: `carbon/plugins`
@@ -111,8 +111,13 @@ Without a known maximum the players line shows only the count. Uptime counts fro
 ### ServerInfo.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // ServerInfo - shows the server name, how many players are online and how long the server has been running.
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 //
@@ -192,7 +197,7 @@ namespace Oxide.Plugins
         // so it loses precision after many days; that is fine for a friendly display.
         private double GetUptimeSeconds()
         {
-            return Time.realtimeSinceStartup;
+            return UnityEngine.Time.realtimeSinceStartup;
         }
 
         // Turns a number of seconds into text such as "2d 3h 15m". Pure arithmetic, nothing game-specific.

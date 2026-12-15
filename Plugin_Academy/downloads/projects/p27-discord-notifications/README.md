@@ -3,7 +3,7 @@ id: P27
 title: Discord notifications
 summary: Sends chosen server events to a Discord webhook through a bounded, rate-limit-aware queue; idle while the secret URL is empty.
 level: a
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - discordnotifier_test
 permissions:
@@ -76,6 +76,8 @@ The file is `oxide/config/DiscordNotifier.json` (Carbon: `carbon/configs/Discord
 | `Seconds between messages` | 1 to 60. Spacing between requests. |
 | `Request timeout seconds` | 3 to 30. Passed to the web request. |
 
+If the configuration file contains malformed JSON the plugin logs a warning, stays idle and does not overwrite the file, so the URL you saved is not lost.
+
 ## Dependencies
 
 A Discord webhook. In Discord, the channel owner opens the channel settings, Integrations, Webhooks, and creates one. Copy the URL into the configuration file only. No other plugin is needed.
@@ -104,9 +106,9 @@ If the plugin loads with an empty URL, you should see one console line saying it
 
 - Messages are not saved. Anything queued when the plugin unloads or the server stops is lost, and the plugin does not try to send a shutdown message.
 - A failed message is dropped rather than retried (except that 429 pauses sending).
-- Oxide's web request library accepts any TLS certificate (F-advanced-apis, develop branch), so a network attacker could in theory read the URL. Do not use a webhook whose abuse would be harmful, and rotate it if it leaks.
+- Oxide's web request library accepts any TLS certificate (according to its published develop-branch source), so a network attacker could in theory read the URL. Do not use a webhook whose abuse would be harmful, and rotate it if it leaks.
 - Only the https prefix is checked; the host is not validated, and the URL is not confirmed to be a Discord one.
-- The Content-Type requirement and the success code are taken from Discord's documentation as recorded in the research notes; the `Content-Type` header requirement is itself an open question there.
+- The Content-Type requirement and the success code are taken from Discord's documentation; whether the `Content-Type` header is strictly required is not confirmed here, so the plugin sends it.
 - Join and leave messages do not say who joined, by design.
 
 ## Qualification status
@@ -115,8 +117,8 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `webrequest.Enqueue` with the signature recorded in F-advanced-apis, and that the callback is not called after unload.
+- `webrequest.Enqueue` with the signature published in Oxide's source, and that the callback is not called after unload.
 - The `OnServerInitialized(bool)` parameter meaning (true on first boot, false on a runtime load).
-- `arg.Player()` being null for the server console (isolated in `CcTest`).
-- Discord behaviour: 204 on success, 429 body with `retry_after`, 404 for deleted webhooks, as documented in the sources recorded in F-advanced-apis; not exercised.
+- `arg.Player()` being null for the server console, and `arg.ReplyWith(...)` (both used in `CcTest`).
+- Discord behaviour: 204 on success, 429 body with `retry_after`, 404 for deleted webhooks, as described in Discord's documentation; not exercised.
 - Carbon: whether timers and pending web requests are cleaned up on unload.

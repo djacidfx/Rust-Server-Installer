@@ -3,7 +3,7 @@ id: P03
 title: Welcome messages
 summary: Sends a configurable welcome message to each player a few seconds after they connect, using the OnPlayerConnected hook.
 level: b
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands: []
 permissions: []
 dependencies:
@@ -29,7 +29,7 @@ WelcomeMessages greets players when they join. It uses the `OnPlayerConnected` h
 - `{player}` in a line is replaced with the player's name, with angle brackets removed.
 - A delay (default 5 seconds) so the message is not lost while the player is loading.
 - Checks again that the player is still connected before sending.
-- An `Enabled` switch, limits on delay and line count, and recovery from a damaged config file.
+- An `Enabled` switch, limits on delay and line count, and recovery from a damaged config file (the file is left untouched).
 - Pending timers are stopped in `Unload`.
 
 ## Commands
@@ -61,7 +61,7 @@ The first time the plugin loads it creates `oxide/config/WelcomeMessages.json` (
 | `Delay seconds` | `5.0` | Seconds to wait after connecting. Negative values become 0; values over 60 become 60. |
 | `Welcome lines` | two lines | Each entry is one chat message. `{player}` becomes the player's name. Only the first 10 lines are used. Empty lines are skipped. |
 
-After editing the file, reload the plugin (see Installation). If the JSON is damaged, the plugin prints a warning and falls back to the defaults for that run; it then saves a valid file, replacing your damaged one, so keep a copy before experimenting.
+After editing the file, reload the plugin (see Installation). If the JSON is damaged, the plugin prints a warning and uses the defaults in memory for that run. It does not overwrite the damaged file, so you can fix it (a JSON checker helps) and reload.
 
 ## Dependencies
 
@@ -69,7 +69,7 @@ None.
 
 ## Installation
 
-1. Install Oxide/uMod or Carbon (never both).
+1. Install Oxide or Carbon (never both).
 2. Copy `WelcomeMessages.cs` into the plugins folder with the exact file name.
    - Oxide: `oxide/plugins`
    - Carbon: `carbon/plugins`

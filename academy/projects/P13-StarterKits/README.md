@@ -3,7 +3,7 @@ id: P13
 title: Starter kits
 summary: Define item kits in the configuration, gate each with its own permission and let players claim them once per wipe or per cooldown.
 level: i
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /kit
   - /kitreset
@@ -105,7 +105,7 @@ None.
 
 - Add kits and items in the configuration; permissions appear after the next reload.
 - Change a kit from once-per-wipe to hourly by setting `3600`.
-- Give a kit automatically on first spawn by calling the claim logic from `OnPlayerRespawned` (a hook listed in the hook notes).
+- Give a kit automatically on first spawn: move the claim steps out of `CmdKit` into their own method, then call it from `OnPlayerRespawned` (a hook listed in the Oxide hook documentation). Check the timing of that hook on your build first.
 - Add clothing or weapons by adding their shortnames. Equipping items into wear or belt slots is not implemented.
 - Add a second language through the Lang API.
 
@@ -133,5 +133,5 @@ Unverified assumptions that matter here (isolated in the region `Game-member iso
 - `ItemManager.CreateByName(string, int)` and `BasePlayer.GiveItem(Item)` exist and behave as assumed, including with a full inventory.
 - `ItemContainer.capacity` and `ItemContainer.itemList` exist as used.
 - `BasePlayer.IsAlive()`, `IsSleeping()`, `IsConnected` and `ChatMessage` come from the game assemblies.
-- Timing of `OnNewSave` relative to plugin load after a wipe (hook name and parameter are from the hook notes).
+- Timing of `OnNewSave` relative to plugin load after a wipe (hook name and parameter are from the Oxide hook documentation).
 - Carbon behaviour of all of the above is not verified.

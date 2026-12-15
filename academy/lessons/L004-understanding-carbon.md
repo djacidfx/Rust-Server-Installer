@@ -4,7 +4,7 @@ title: Understanding Carbon
 summary: What Carbon is, its GPL-3.0 licence, how far its Oxide-compatibility claims go, what differs from Oxide, and why the two cannot share a server.
 objectives:
   - Describe what Carbon is and how it relates to Oxide
-  - State Carbon's licence and what the notes can and cannot say about its effect on plugins
+  - State Carbon's licence and what can and cannot be said about its effect on plugins
   - Separate Carbon's compatibility claims from what is documented, and list the known areas of difference
   - Explain why Oxide and Carbon cannot be installed on the same server
   - Recognise a Carbon-native plugin header and the Carbon-only features it can use
@@ -37,16 +37,16 @@ The course teaches **Oxide-style plugins** first, because Carbon runs those too.
 | Base class | `RustPlugin` | `CarbonPlugin` |
 | Extra abilities | None beyond Oxide's | `[Permission]`, `[Group]`, `[AuthLevel]`, `[Cooldown]` on commands, `CreateCUI()`, `.cszip` packaging |
 
-In Carbon's source, `CarbonPlugin` is a class that extends `RustPlugin`. What it adds, in the file the notes read, is a handler for Carbon's UI builder, a method named `CreateCUI()` and a helper for the `[Cooldown]` attribute. So a Carbon-native plugin is a Rust plugin with a few extras, not a different kind of program.
+In Carbon's source, `CarbonPlugin` is a class that extends `RustPlugin`. What it adds, in the source file that was reviewed, is a handler for Carbon's UI builder, a method named `CreateCUI()` and a helper for the `[Cooldown]` attribute. So a Carbon-native plugin is a Rust plugin with a few extras, not a different kind of program.
 
 ### The licence: GPL-3.0
 
 The Carbon code repository is licensed under the **GNU General Public License version 3**, written GPL-3.0. A licence is the legal permission that says what you may do with someone's code. The GPL is a "copyleft" licence: if you distribute a program that is a derivative of GPL code, you must make that program's source available under the GPL too. The licence allows commercial use, and it requires disclosing source, keeping notices, using the same licence and stating changes.
 
-Two further facts from the notes:
+Two further facts:
 
 - Carbon's **documentation** repository is under the MIT licence, which is a different and more permissive licence. Licences apply per repository.
-- The question people most want answered is **whether the GPL reaches plugins** that run inside Carbon. The notes found no published position from Carbon Community on it. The GNU project's own FAQ says that whether a plugin and its host count as one program depends on how they communicate, and that borderline cases exist. The FAQ does not address plugins that are compiled at run time by the host, which is what Carbon does. So the answer is **unresolved**.
+- The question people most want answered is **whether the GPL reaches plugins** that run inside Carbon. No published position from Carbon Community on it has been found. The GNU project's own FAQ says that whether a plugin and its host count as one program depends on how they communicate, and that borderline cases exist. The FAQ does not address plugins that are compiled at run time by the host, which is what Carbon does. So the answer is **unresolved**.
 
 > **Warning:** This is general information, not legal advice. If you intend to sell plugins or run them commercially, get advice from a person qualified to give it. Until you have that, a sensible default for your own plugins is a permissive licence such as MIT or Apache-2.0, and a habit of never copying someone else's plugin code into yours without a licence that allows it.
 
@@ -56,7 +56,7 @@ Carbon's materials make a series of claims about Oxide compatibility. Read the e
 
 - The Carbon documentation says that plugins written the Oxide way use "the same syntax, naming and formatting". The project is designed so that "most" Oxide plugins work.
 - A documentation page on conditional compilation says Carbon is "for the most part compatible with over 95%" of Oxide plugins. No method for the 95% figure is given. Treat it as the authors' estimate, not a measurement.
-- The Facepunch wiki page about Carbon repeats the compatibility and performance claims. The notes call that page a marketing summary: cite it as a claim, not as a specification.
+- The Facepunch wiki page about Carbon repeats the compatibility and performance claims. That page reads as a marketing summary: cite it as a claim, not as a specification.
 
 The code and documentation do show **how** compatibility is achieved, which helps you judge it:
 
@@ -64,7 +64,7 @@ The code and documentation do show **how** compatibility is achieved, which help
 - Carbon's hooks are generated from an Oxide hook definition file, which is why the hook names match.
 - A separate component converts **pre-compiled** Oxide extension files and Harmony mods so that they bind to Carbon. Ordinary `.cs` plugins do not need it, because Carbon compiles them against its own Oxide-named classes.
 
-Nobody has published a complete list of what does not work. The notes collect the known differences from the porting page and from the source:
+Nobody has published a complete list of what does not work. The table below collects the known differences from the porting page and from the source:
 
 | Area | Oxide | Carbon |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ This lesson's practical steps are about **deciding and planning**, because switc
 
 2. **List your plugins' dialects.** Using the reading habit from L003, note for each plugin whether it is Oxide-style, Carbon-native or unusable. If one of them is a closed, pre-compiled file you cannot read, mark it as a risk (see Security considerations).
 
-3. **Check the Carbon-specific items.** For each plugin, search for the Oxide console commands your administrators use (`oxide.reload`, `oxide.grant`) in scripts and notes. Each one has to become its `c.` equivalent.
+3. **Check the Carbon-specific items.** For each plugin, search for the Oxide console commands your administrators use (`oxide.reload`, `oxide.grant`) in scripts and notes. Each one has to become its `c.` equivalent. If you have no scripts folder, search wherever you keep your server notes.
 
 On Windows (PowerShell), search your administration notes and scripts folder:
 
@@ -166,7 +166,7 @@ KitGiver          Oxide-style      yes (oxide.grant)    no                   cha
 OldStats.dll      closed binary    unknown              unknown              do not move
 ```
 
-Second, a short **Carbon-native plugin**, clearly labelled as Carbon-only. It shows which features need Carbon. Every item in it, the namespace, base class, `[Permission]` and `[Cooldown]` attributes, comes from the Carbon documentation in the notes. It has not been compiled or run.
+Second, a short **Carbon-native plugin**, clearly labelled as Carbon-only. It shows which features need Carbon. Every item in it, the namespace, base class, `[Permission]` and `[Cooldown]` attributes, comes from the Carbon documentation. It has not been compiled or run.
 
 ```csharp file=CarbonGreeter.cs
 namespace Carbon.Plugins
@@ -193,7 +193,7 @@ namespace Carbon.Plugins
 
 > **Unverified:** Game members such as `BasePlayer`, `player.displayName` and `player.ChatMessage` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** the Carbon notes record the three attributes and the command handler shape, but not whether the `[Permission]` attribute registers the permission by itself. Registering it in `Init()` is the documented way to create a permission, so the file does that.
+> **Unverified:** the Carbon documentation shows the three attributes and the command handler shape, but does not say whether the `[Permission]` attribute registers the permission by itself. Registering it in `Init()` is the documented way to create a permission, so the file does that.
 
 ## How the code works
 
@@ -213,7 +213,7 @@ namespace Carbon.Plugins
 
 If the plugin loads on a Carbon server, you should expect:
 
-- A line in the console reporting the plugin's load (the exact wording is not documented in the notes).
+- A line in the console reporting the plugin's load (the exact wording is not documented).
 - Players without the `carbongreeter.use` permission to be refused when they type `/greet`.
 - After an administrator runs `c.grant user <name> carbongreeter.use`, that player to receive a greeting, and a second `/greet` within ten seconds to be refused.
 - On an Oxide server, the same file to fail to compile, because `Carbon.Plugins` and `CarbonPlugin` are unknown there.
@@ -239,7 +239,7 @@ These are expectations from documentation, not observations.
 | Permissions look empty after the switch | Permissions are stored differently, or the migration has not run | Check Carbon's permission commands (`c.show`) and the porting page |
 | Plugin compiles on Oxide, not on Carbon (or the reverse) | Framework-only API, or Carbon-only attribute | Look for `CarbonPlugin`, `[Permission]`, `[Cooldown]`, `c.` commands |
 | Carbon does not start after a Rust update | Carbon build is behind the game | Check Carbon's releases; Carbon patches itself when the server is updated |
-| A hook "disappeared" | Hook set changed, or a Carbon variant | Check Carbon's hooks reference page; the notes could not read it as plain text |
+| A hook "disappeared" | Hook set changed, or a Carbon variant | Check Carbon's hooks reference page; that page could not be read as plain text when this lesson was written |
 
 ## Security considerations
 
@@ -252,7 +252,7 @@ These are expectations from documentation, not observations.
 
 ## Performance considerations
 
-- **Hook set.** Carbon states that it installs only the hooks that loaded plugins use. The notes record no matching statement from Oxide. Carbon's own comparison says Oxide has "roughly 800+" hooks always in place. These are self-descriptions with no independent measurement in the notes. In practice, the hook you subscribe to is what costs time, on both frameworks.
+- **Hook set.** Carbon states that it installs only the hooks that loaded plugins use. No matching statement from Oxide was found. Carbon's own comparison says Oxide has "roughly 800+" hooks always in place. These are self-descriptions with no independent measurement is cited here. In practice, the hook you subscribe to is what costs time, on both frameworks.
 - **Cooldowns are cheap protection.** A `[Cooldown]` on an expensive command limits how often one player can trigger it.
 - **Compilation.** Carbon compiles `.cs` files on a separate compilation thread. Its configuration lists script processing rates; leave them at the defaults until you have a measured reason.
 - **Profiler.** Carbon includes a built-in profiler. On a busy server, measure before you remove plugins by guesswork.
@@ -314,7 +314,7 @@ What is the status of the claim that Carbon is "over 95%" compatible with Oxide 
 - [ ] It was measured by Facepunch
 - [x] It is the authors' own estimate with no method given
 - [ ] It applies only to Carbon-native plugins
-Why: The notes say the figure is the authors' claim; test your own plugins.
+Why: The figure is the authors' own claim, with no method given; test your own plugins.
 :::
 
 :::check

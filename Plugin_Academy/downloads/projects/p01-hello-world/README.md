@@ -3,7 +3,7 @@ id: P01
 title: Hello World
 summary: A first plugin: /hello greets a player by name, but only if they have been granted a permission.
 level: b
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /hello
 permissions:
@@ -54,11 +54,11 @@ No `HelloWorld.config.example.json` is provided because the plugin writes no con
 
 ## Dependencies
 
-None. The plugin needs only Oxide/uMod, or a Carbon server that loads Oxide-style plugins.
+None. The plugin needs only Oxide, or a Carbon server that loads Oxide-style plugins.
 
 ## Installation
 
-1. Install a framework on your Rust server: Oxide/uMod or Carbon (never both on one server). See Creating an empty plugin (L026) for how to check which one you have.
+1. Install a framework on your Rust server: Oxide or Carbon (never both on one server). See Creating an empty plugin (L026) for how to check which one you have.
 2. Copy `HelloWorld.cs` into the plugins folder. The file name must stay exactly `HelloWorld.cs`.
    - Oxide: `oxide/plugins`
    - Carbon: `carbon/plugins`

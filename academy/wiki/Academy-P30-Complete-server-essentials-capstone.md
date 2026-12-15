@@ -2,7 +2,7 @@
 
 # P30 Complete server essentials capstone
 
-Level: Advanced · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Advanced · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -17,7 +17,7 @@ ServerEssentials is the capstone of the Academy. It does nothing new on its own:
 - Statistics per player: visits, minutes played, first seen, last seen.
 - Reports: a player reports an online player with a reason; staff read and clear them. Cooldown, length limits, bounded storage, and staff are alerted when a report arrives.
 - `/serverhelp` that lists the commands, showing staff commands only to staff.
-- All player-facing text through the Lang API; configuration validated and clamped; corrupted configuration or data files recover with defaults.
+- All player-facing text through the Lang API; configuration validated and clamped; a corrupted configuration or data file makes the plugin run with defaults in memory and leaves the file untouched so you can repair it.
 
 ## Commands
 
@@ -101,6 +101,9 @@ If the plugin loads, joining players should receive the welcome after the config
 - Statistics are never reset on wipe; delete the data file or add a wipe hook (see [lesson L104](Academy-L104-Wipes-and-data-lifetime)) if you want that.
 - Staff are alerted only if online when the report arrives.
 - The help list is written by hand and must be updated when commands change.
+- The chat commands `/rules`, `/stats`, `/report` and `/reports` are also registered by the projects [P04](Academy-P04-Server-rules), [P11](Academy-P11-Player-statistics) and [P20](Academy-P20-Player-reports). Do not install those alongside this plugin.
+- If the data file is damaged, new statistics and reports are not saved (the damaged file is never overwritten); fix or move the file and reload.
+- `/reports clear` deletes every report at once, without a confirmation step.
 - Chat commands are available to everyone; the plugin does not limit `/stats` beyond what chat itself allows.
 
 ## Qualification status
@@ -109,10 +112,10 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `OnServerSave` as a plugin hook is documented in the hook notes for Oxide but unconfirmed for Carbon (FACTS), so the plugin also saves on unload and when a report is filed.
+- `OnServerSave` as a plugin hook is documented for Oxide but unconfirmed for Carbon, so the plugin also saves on unload and when a report is filed.
 - `BasePlayer.activePlayerList`, `userID`, `UserIDString`, `displayName`, `IsConnected` and `ChatMessage` come from the game's assemblies.
 - `OnPlayerConnected` can fire before a player has fully loaded; the welcome delay is a guess that has not been measured.
-- Timer cleanup for `timer.Once` on unload is confirmed for Oxide (F-advanced-apis R-F-29) but not for Carbon.
+- Timer cleanup for `timer.Once` on unload is described for Oxide in its published source (timers owned by a plugin are destroyed when it unloads) but not confirmed for Carbon.
 - Rust updates can change game members; recheck after each monthly update.
 
 
@@ -142,13 +145,18 @@ Unverified assumptions that matter here:
 ### ServerEssentials.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // ServerEssentials - Rust Plugin Academy capstone project P30 (advanced).
 // One well-structured plugin that combines: a welcome message, /rules, rotating announcements,
 // per-player statistics (/stats), player reports (/report, /reports) and a help command (/serverhelp).
 // It follows the structure of the professional template: constants, permissions, configuration,
 // data, localization, lifecycle, hooks, commands, helpers, cleanup.
 //
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 
@@ -175,6 +183,7 @@ namespace Oxide.Plugins
         private Timer announceTimer;
         private int nextAnnouncement;
         private bool dataDirty;
+        private bool dataReadable = true; // false when the data file could not be read: then nothing is written
 
         // In-memory only: when each connected player's session began, and report cooldowns.
         private readonly Dictionary<ulong, float> sessionStart = new Dictionary<ulong, float>();
@@ -222,16 +231,22 @@ namespace Oxide.Plugins
 
         private void LoadConfiguration()
         {
+            bool readable = true;
             try { config = Config.ReadObject<Configuration>(); }
-            catch (Exception ex) { PrintWarning($"Configuration unreadable, using defaults: {ex.Message}"); }
-            if (config == null) config = new Configuration();
+            catch (Exception ex)
+            {
+                readable = false;
+                config = null;
+                PrintWarning($"Configuration unreadable, using defaults in memory and leaving the file as it is: {ex.Message}");
+            }
+            if (config == null) { config = new Configuration(); readable = false; }
             if (config.Rules == null) config.Rules = new List<string>();
             if (config.Announcements == null) config.Announcements = new List<string>();
             config.WelcomeDelay = Mathf.Clamp(config.WelcomeDelay, 0f, 60f);
             config.AnnouncementMinutes = Mathf.Clamp(config.AnnouncementMinutes, 1f, 1440f);
             config.ReportCooldown = Mathf.Clamp(config.ReportCooldown, 5f, 3600f);
             config.MaxReports = Mathf.Clamp(config.MaxReports, 10, 1000);
-            SaveConfig();
+            if (readable) SaveConfig(); // never overwrite a file we could not read
         }
 
         protected override void SaveConfig() => Config.WriteObject(config, true);
@@ -266,7 +281,12 @@ namespace Oxide.Plugins
         private void LoadData()
         {
             try { data = Interface.Oxide.DataFileSystem.ReadObject<StoredData>(DataName); }
-            catch (Exception ex) { PrintWarning($"Data file unreadable, starting empty: {ex.Message}"); }
+            catch (Exception ex)
+            {
+                dataReadable = false;
+                data = null;
+                PrintError($"Data file unreadable. Statistics and reports are kept in memory only and the file is left untouched; fix or move it, then reload: {ex.Message}");
+            }
             if (data == null) data = new StoredData();
             if (data.Players == null) data.Players = new Dictionary<string, PlayerStats>();
             if (data.Reports == null) data.Reports = new List<Report>();
@@ -274,6 +294,7 @@ namespace Oxide.Plugins
 
         private void SaveData()
         {
+            if (!dataReadable) return; // never replace a damaged file with an empty one
             Interface.Oxide.DataFileSystem.WriteObject(DataName, data);
             dataDirty = false;
         }

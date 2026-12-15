@@ -34,11 +34,13 @@ So every administrative command follows the same shape:
 
 Rust also has its own notion of staff: the server console commands `ownerid` and `moderatorid` give a Steam account owner or moderator rights, and the `users` command lists connected players and their SteamIDs. Those are Facepunch's built-in controls. Plugin permissions are a separate layer that you control, and they are the layer this course teaches, because they let an owner give a trusted helper exactly one power (kick, but not give items) instead of all or nothing.
 
-> **Unverified:** Some tutorials check a property such as `player.IsAdmin` to decide who is staff. The research behind this course did not confirm that member, so the lessons do not use it. If you want to read it, look it up in your IDE after referencing your server's assemblies, and treat it as a convenience, not a replacement for a named plugin permission.
+> **Unverified:** The console commands `ownerid`, `moderatorid` and `users`, and the Oxide command `oxide.plugins`, are not recorded in the sources used for this course (Carbon's `c.plugins` is). They are widely used, but check each one on your own server (type the command without arguments, or consult Facepunch's and Oxide's documentation) before relying on its exact syntax or output.
+
+> **Unverified:** Some tutorials check a property such as `player.IsAdmin` to decide who is staff. the sources used for this course behind this course did not confirm that member, so the lessons do not use it. If you want to read it, look it up in your IDE after referencing your server's assemblies, and treat it as a convenience, not a replacement for a named plugin permission.
 
 ## Compatibility and framework notes
 
-- **Targets:** Oxide/uMod-style plugins (`namespace Oxide.Plugins`, `RustPlugin`). The complete example is written to load on Oxide and, because Carbon loads Oxide-style source plugins, in principle on Carbon too. It has not been compiled or run by the authors: it is source-reviewed only.
+- **Targets:** Oxide-style plugins (`namespace Oxide.Plugins`, `RustPlugin`). The complete example is written to load on Oxide and, because Carbon loads Oxide-style source plugins, in principle on Carbon too. It has not been compiled or run by the authors: it is source-reviewed only.
 - **Same on both:** `[ChatCommand("name")]` with the handler `(BasePlayer player, string command, string[] args)`, and `permission.RegisterPermission`, `permission.UserHasPermission(player.UserIDString, perm)`.
 - **Different on Oxide:** Oxide warns "Missing plugin name prefix" if a permission does not start with the lower-case plugin name and a dot. Carbon lowercases names and does not warn. Follow the prefix rule on both.
 - **Covalence form (a different API surface):** Oxide also has a cross-game base class, `CovalencePlugin`, where commands use `[Command("name")]` and `[Permission("perm.name")]` and the handler receives an `IPlayer` instead of a `BasePlayer`. This lesson mentions it but does not mix it into the Rust examples.
@@ -54,7 +56,7 @@ This fragment is **Carbon-native** (`namespace Carbon.Plugins`, `CarbonPlugin`).
 ```csharp fragment
 namespace Carbon.Plugins
 {
-    [Info("AdminBasicsCarbon", "Academy", "1.0.0")]
+    [Info("AdminBasicsCarbon", "WildCat Studio", "1.0.0")]
     public class AdminBasicsCarbon : CarbonPlugin
     {
         private void Init()
@@ -103,7 +105,7 @@ oxide.grant user 76561198000000000 adminbasics.heal
 oxide.grant user 76561198000000000 adminbasics.kick
 ```
 
-On Carbon the same two lines start with `c.grant` instead of `oxide.grant`. Replace the long number with your own SteamID (the `users` console command lists it).
+On Carbon the same two lines start with `c.grant` instead of `oxide.grant`. Replace the long number with your own SteamID (the game's `users` console command is commonly used to list connected players with their SteamIDs; see the Unverified note above, or read the ID from your server panel or Steam profile).
 
 6. Join the server and type `/admin_heal` in chat. Then try `/admin_kick` with the SteamID of a second test account.
 7. Remove the permission with `oxide.revoke user <id> adminbasics.kick` (Carbon: `c.revoke`) and try again. The command should now refuse you. That refusal is the whole point of this lesson.
@@ -115,7 +117,7 @@ This is an original Oxide-style plugin. It has two commands and one "protected" 
 ```csharp file=AdminBasics.cs
 namespace Oxide.Plugins
 {
-    [Info("AdminBasics", "Academy", "1.0.0")]
+    [Info("AdminBasics", "WildCat Studio", "1.0.0")]
     [Description("Two permission-protected admin chat commands.")]
     public class AdminBasics : RustPlugin
     {

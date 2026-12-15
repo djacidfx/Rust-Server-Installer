@@ -1,11 +1,18 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // CuiTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: a small custom user interface (CUI) panel with a title, text and two buttons,
 // opened by a command and removed on close, disconnect and unload.
-// Framework:    Oxide/uMod-style RustPlugin using Oxide.Game.Rust.Cui. Carbon ships the same
+// Framework:    Oxide-style RustPlugin using Oxide.Game.Rust.Cui. Carbon ships the same
 //               CuiHelper namespace, but this project has not verified this template on Carbon.
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //

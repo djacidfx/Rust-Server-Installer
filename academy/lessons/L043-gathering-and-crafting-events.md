@@ -31,7 +31,7 @@ The game exposes these systems through **hooks**, named methods in your plugin t
 | A craft finished | `OnItemCraftFinished` | After; notification |
 | A craft was cancelled | `OnItemCraftCancelled` | After; notification |
 
-A **resource dispenser** is the game's name for the part of a tree or rock that hands out resources. Each hit makes the dispenser create an **item** (a stack of wood, say) and give it to the player. The hook `OnDispenserGather` runs after the item has been created and before the player receives it, which is the place to change how much arrives. The research notes record that if your method returns a non-null value, the game does *not* hand the item over itself and you are responsible for giving it out; if you return `null` after changing `item.amount`, the game carries on and gives the modified item. That second behaviour is how a simple multiplier is written. It is inferred from the injected code the notes describe, so confirm it on a test server before you trust it.
+A **resource dispenser** is the game's name for the part of a tree or rock that hands out resources. Each hit makes the dispenser create an **item** (a stack of wood, say) and give it to the player. The hook `OnDispenserGather` runs after the item has been created and before the player receives it, which is the place to change how much arrives. the sources used for this course record that if your method returns a non-null value, the game does *not* hand the item over itself and you are responsible for giving it out; if you return `null` after changing `item.amount`, the game carries on and gives the modified item. That second behaviour is how a simple multiplier is written. It is inferred from the injected code the sources used for this course describe, so confirm it on a test server before you trust it.
 
 Two names that appear in guesses online do not exist: `OnCropGather` (use `OnGrowableGather`) and `OnPlayerWounded` (a different topic). Use only names found in the hook index.
 
@@ -39,17 +39,17 @@ This lesson ends with a plugin that multiplies wood, stone and ore yields by a f
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins**, expected to load on Carbon too since Carbon runs Oxide-style source plugins.
+This lesson targets **Oxide-style plugins**, expected to load on Carbon too since Carbon runs Oxide-style source plugins.
 
 - **Same (expected):** hook names, signatures and the `null`-means-continue convention for the hooks below.
-- **Carbon differences:** Carbon applies hooks at runtime, only for hooks that loaded plugins use, and has its own hook reference. The Oxide documentation marks no hook as Carbon-compatible.
-- **Server rates:** many servers also have built-in gather and craft settings in the game's own server variables. Those are separate from plugins and are not covered by the research notes, so this lesson says nothing about their names. If you also run a rate plugin, the two multiply each other.
+- **Carbon differences:** Carbon describes itself as applying hooks at runtime, only for hooks that loaded plugins use (a self-description), and has its own hook reference. The Oxide documentation marks no hook as Carbon-compatible.
+- **Server rates:** many servers also have built-in gather and craft settings in the game's own server variables. Those are separate from plugins and are not covered by the sources used for this course, so this lesson says nothing about their names. If you also run a rate plugin, the two multiply each other.
 
-> **Unverified:** Whether each hook in this lesson exists on Carbon with the same signature was not verified in the research.
+> **Unverified:** Whether each hook in this lesson exists on Carbon with the same signature was not verified in the sources used for this course.
 
 > **Unverified:** Game members such as `ResourceDispenser`, `Item.amount`, `Item.info.shortname`, `ItemCraftTask`, `ItemCrafter`, `ItemBlueprint` and `CollectibleEntity` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The research notes could not confirm the exact effect of returning `true` versus `false` from `OnItemCraft` for a player craft: the injected code checks whether the return is a bool, but which value allows is not recorded. This lesson therefore does not use a return from `OnItemCraft`.
+> **Unverified:** the sources used for this course could not confirm the exact effect of returning `true` versus `false` from `OnItemCraft` for a player craft: the injected code checks whether the return is a bool, but which value allows is not recorded. This lesson therefore does not use a return from `OnItemCraft`.
 
 ## Step by step
 
@@ -63,7 +63,7 @@ A yield change belongs in `OnDispenserGather`. A log of finished crafts belongs 
 
 #### Step 3: Create `ResourceBoost.cs`
 
-The file name must equal the class name. Copy it into the plugin folder. On Windows (PowerShell):
+Create the file in your editor and paste in the code from the next section. The file name must equal the class name. Copy it into the plugin folder. On Windows (PowerShell):
 
 ```powershell
 Copy-Item .\ResourceBoost.cs C:\rustserver\oxide\plugins\ResourceBoost.cs
@@ -92,7 +92,7 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Resource Boost", "Academy", "1.0.0")]
+    [Info("Resource Boost", "WildCat Studio", "1.0.0")]
     [Description("Multiplies selected gathered resources with a hard cap and logs finished crafts.")]
     public class ResourceBoost : RustPlugin
     {
@@ -160,7 +160,7 @@ This file is source-reviewed only: it has not been compiled, executed or runtime
 
 **The `boosted` set.** A `HashSet<string>` answers "is this short name in the list?" quickly. `wood`, `stones` and `metal.ore` are item short names; confirm them in your game version because a short name is part of the game's data.
 
-**`OnDispenserGather`.** The signature `object OnDispenserGather(ResourceDispenser dispenser, BasePlayer player, Item item)` is the one in the research notes. It returns `object` so it can return `null` (continue) or another value (stop the default giving). Line by line: the first `if` protects against missing values; the second skips items that are not in the boosted set. The multiplication is done in `long` (a larger whole-number type) because `int.MaxValue` is about 2.1 billion and a careless multiplier could wrap around into a negative number. Then the code caps the result at `MaxPerHit`, writes it back into `item.amount`, and returns `null`. Because the notes say a non-null return stops the game's default ownership and giving, returning `null` leaves the default in place, now with the larger amount.
+**`OnDispenserGather`.** The signature `object OnDispenserGather(ResourceDispenser dispenser, BasePlayer player, Item item)` is the one in the sources used for this course. It returns `object` so it can return `null` (continue) or another value (stop the default giving). Line by line: the first `if` protects against missing values; the second skips items that are not in the boosted set. The multiplication is done in `long` (a larger whole-number type) because `int.MaxValue` is about 2.1 billion and a careless multiplier could wrap around into a negative number. Then the code caps the result at `MaxPerHit`, writes it back into `item.amount`, and returns `null`. Because the sources used for this course say a non-null return stops the game's default ownership and giving, returning `null` leaves the default in place, now with the larger amount.
 
 **`OnItemCraftFinished`.** The signature `void OnItemCraftFinished(ItemCraftTask task, Item item, ItemCrafter crafter)` returns nothing. It is a notification hook: by the time it runs the item exists. The example logs one line per finished craft.
 
@@ -192,7 +192,7 @@ private object CanCraft(ItemCrafter crafter, ItemBlueprint bp, int amount, bool 
 }
 ```
 
-Each of these returns `null` to take no part. In the research notes `CanCraft` and `CanWearItem` are of the "bool is honoured, other types ignored" kind, `OnCollectiblePickup` and `OnGrowableGather` are "non-null cancels", and `OnDispenserBonus` is "return an `Item` to replace". Three hooks, three different rules; [Hook return values and plugin conflicts](lesson:L044) is devoted to that.
+Each of these returns `null` to take no part. In the sources used for this course `CanCraft` and `CanWearItem` are of the "bool is honoured, other types ignored" kind, `OnCollectiblePickup` and `OnGrowableGather` are "non-null cancels", and `OnDispenserBonus` is "return an `Item` to replace". Three hooks, three different rules; [Hook return values and plugin conflicts](lesson:L044) is devoted to that.
 
 ## Expected behavior
 
@@ -204,7 +204,7 @@ The exact amounts depend on the game's base rates, the tool and any other plugin
 
 - **Returning a non-null value by accident.** Writing `return true;` at the end of `OnDispenserGather` tells Oxide to stop the default giving, so the player receives nothing. Return `null` when you only changed the amount.
 - **Multiplying `int` values without a cap.** An uncapped multiplier from a config typo (`Multiplier = 100000`) can create absurd stacks or integer overflow.
-- **Boosting every item.** Without the `boosted` filter the multiplier also touches bonus items and any other item that passes through the hook.
+- **Boosting every item.** Without the `boosted` filter the multiplier would also touch every other resource that passes through the hook (for example sulfur ore or high-quality metal ore), not only the ones you chose.
 - **Using a hook name that does not exist.** `OnCropGather` is not a hook; use `OnGrowableGather`. A misspelled hook compiles and never runs.
 - **Trying to cancel crafting from `OnItemCraftFinished`.** It runs after the craft; use a before or question hook such as `CanCraft`.
 - **Stacking two multiplier plugins.** Each multiplies the result of the other. Install one.
@@ -241,7 +241,7 @@ Another abuse to consider is **duplication**: giving an item inside `OnItemAdded
 
 ## Performance considerations
 
-- `OnDispenserGather` is rated by the notes as "hot-ish": once per hit. Keep it to a set lookup and arithmetic. No logging.
+- `OnDispenserGather` is rated by the sources used for this course as "hot-ish": once per hit. Keep it to a set lookup and arithmetic. No logging.
 - `OnItemCraftFinished` runs once per finished craft; a `Puts` there is acceptable on a test server, but on a busy server logging each craft creates a large log.
 - `CanCraft` is a question hook; keep it cheap and return `null` as soon as the answer is "no opinion".
 - Hooks run on the main thread, so no web requests or file writes inside them.
@@ -288,7 +288,7 @@ In `ResourceBoost`, why does `OnDispenserGather` return `null` after changing `i
 - [x] Because a non-null return stops the game giving the item itself, and the plugin only wanted to change the amount.
 - [ ] Because null deletes the item.
 - [ ] Because hooks must always return null.
-Why: The research notes say a non-null result stops the default giving; returning null keeps the default with the changed amount.
+Why: the sources used for this course say a non-null result stops the default giving; returning null keeps the default with the changed amount.
 :::
 
 :::check

@@ -257,6 +257,53 @@ def attribution_scan(root=None):
     return hits
 
 
+# ---------------------------------------------------------------- notices and licence boundaries
+
+NOTICE_BEGIN = "// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----"
+NOTICE_END = "// ---- end notice ----"
+
+
+def licence_cfg():
+    return json.loads((ACA / "licence.json").read_text(encoding="utf-8"))
+
+
+def notice_lines(cfg=None):
+    """Header for example code. Says GPL-3.0-only (the repository's licence) until the owner approves a separate licence."""
+    cfg = cfg or licence_cfg()
+    ex = cfg["examples"]
+    head = "// Copyright (c) %s %s - %s" % (cfg["year"], cfg["holder"], cfg["url"])
+    what = "// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server."
+    if ex.get("applied") and ex.get("approvedBy"):
+        lic = "// SPDX-License-Identifier: %s" % ex["proposed"]
+    else:
+        lic = "// Licence: %s as part of the Rust Server Installer repository. See the Academy licence register for any separate licence." % cfg["installer"]
+    return [NOTICE_BEGIN, head, what, lic, NOTICE_END]
+
+
+def with_notice(text, cfg=None):
+    """Return the C# text with exactly one managed notice block at the top."""
+    text = text.replace("\r\n", "\n")
+    if text.startswith(NOTICE_BEGIN):
+        end = text.find(NOTICE_END)
+        if end != -1:
+            text = text[end + len(NOTICE_END):].lstrip("\n")
+    return "\n".join(notice_lines(cfg)) + "\n" + text
+
+
+def stamp_headers(check_only=False):
+    """Apply the managed notice to every example plugin and template source file."""
+    changed = []
+    files = sorted(ACA.glob("projects/*/*.cs")) + sorted(ACA.glob("templates/*.cs"))
+    for f in files:
+        old = f.read_text(encoding="utf-8")
+        new = with_notice(old)
+        if new != old:
+            changed.append(f.relative_to(ACA).as_posix())
+            if not check_only:
+                f.write_text(new, encoding="utf-8", newline="\n")
+    return len(files), changed
+
+
 def compile_assumptions():
     """Collect every Unverified callout and project qualification note into registers/runtime-assumptions.md."""
     data = load()
@@ -394,7 +441,7 @@ def nav_html(data, paths, frm, current_id):
            '<input type="search" id="ac-search" placeholder="Try hook, permission or JSON" autocomplete="off" hidden>'
            '<div class="ac-filters" hidden><label>Level <select id="ac-f-diff"><option value="">All</option><option value="b">Beginner</option>'
            '<option value="i">Intermediate</option><option value="a">Advanced</option></select></label>'
-           '<label>Framework <select id="ac-f-fw"><option value="">All</option><option value="o">Oxide/uMod</option>'
+           '<label>Framework <select id="ac-f-fw"><option value="">All</option><option value="o">Oxide</option>'
            '<option value="c">Carbon</option><option value="b">Both</option><option value="g">General</option></select></label></div>'
            '<p class="ac-progress-line" role="status" hidden></p>'
            '<div id="ac-results" class="ac-results" hidden></div></div>']
@@ -498,7 +545,7 @@ class Shell:
                 "<script>try{if(localStorage.getItem('ac-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>\n"
                 "</head><body class=\"ac-page ac-offline\"><a class=\"ac-skip\" href=\"#main\">Skip to content</a>\n"
                 "<header class=\"ac-topbar\"><a class=\"ac-brand\" href=\"%s\">WildCat Studio <span>Plugin Development Academy</span></a>"
-                "<nav aria-label=\"Handbook\"><a href=\"%s#plugin-academy\">Back to the handbook</a> "
+                "<nav aria-label=\"Handbook\"><a href=\"%s\">Back to the handbook</a> "
                 "<button type=\"button\" id=\"ac-theme\" class=\"ac-btn\" hidden>Dark mode</button></nav></header>\n"
                 "<main id=\"main\">%s</main>\n<footer class=\"ac-footer\"><p>%s</p><p>Content version %s. %s</p></footer>\n%s</body></html>\n" % (
                     esc(title), esc(description), "\n".join(css), self.paths.page(frm, ""), home, body,
@@ -607,7 +654,7 @@ def landing_page(data, shell):
             '<nav id="ac-nav" class="ac-navbox" aria-label="Course navigation">%s</nav></div><article class="ac-article">%s</article></div>' % (
                 nav_html(data, p, frm, None), content))
     return frm, shell.render(frm, "Rust Plugin Development Academy",
-                             "A free, beginner-friendly course on writing Rust server plugins in C# for Oxide/uMod and Carbon, with projects, templates and a reference library.",
+                             "A free, beginner-friendly course on writing Rust server plugins in C# for Oxide and Carbon, with projects, templates and a reference library.",
                              page, kind="CollectionPage")
 
 
@@ -739,7 +786,7 @@ def reference_pages(data, shell):
 
 def hooks_html(data, shell, frm):
     out = ['<div class="ac-hook-tools"><label for="hook-filter">Filter hooks</label><input type="search" id="hook-filter" placeholder="Name, category or word" hidden>'
-           '<label>Framework <select id="hook-fw" hidden><option value="">All</option><option value="oxide">Oxide/uMod</option><option value="carbon">Carbon</option></select></label>'
+           '<label>Framework <select id="hook-fw" hidden><option value="">All</option><option value="oxide">Oxide</option><option value="carbon">Carbon</option></select></label>'
            '<p role="status" id="hook-count"></p></div>']
     cats = {}
     for h in data["hooks"]:
@@ -771,7 +818,7 @@ def generator_page(data, shell):
     src = (src.replace("{{STATUS}}", esc(STATUS)).replace("{{TEMPLATES_URL}}", shell.paths.page(frm, "templates"))
            .replace("{{HOME_URL}}", shell.paths.page(frm, "")))
     src += '\n<script src="%s"></script>' % shell.paths.asset(frm, "assets/academy-generator.js")
-    return frm, shell.render(frm, "Plugin template generator", "A free browser-based generator that writes structured, commented C# starter source for Oxide/uMod and Carbon plugins. Nothing leaves your browser.",
+    return frm, shell.render(frm, "Plugin template generator", "A free browser-based generator that writes structured, commented C# starter source for Oxide and Carbon plugins. Nothing leaves your browser.",
                              layout(data, shell, frm, None, src, "", [("Generator", "generator")]), crumbs=[("Generator", "generator")])
 
 
@@ -827,12 +874,13 @@ def extract_downloads(data, out, keep_readmes=True):
             if b[0] == "code" and b[1].filename:
                 d = dl / "lessons" / l.id
                 d.mkdir(parents=True, exist_ok=True)
-                (d / b[1].filename).write_text(b[1].text + "\n", encoding="utf-8", newline="\n")
+                body = b[1].text + "\n"
+                (d / b[1].filename).write_text(with_notice(body) if b[1].filename.endswith(".cs") else body, encoding="utf-8", newline="\n")
     for p in data["projects"]:
         d = dl / "projects" / p.slug
         d.mkdir(parents=True, exist_ok=True)
         for f in p.files:
-            (d / f.name).write_bytes(f.read_bytes())
+            copy_lf(f, d / f.name)
         (d / "README.md").write_bytes(download_bytes(p.dir / "README.md")) if (p.dir and keep_readmes) else None
         write_zip(dl / "projects" / ("%s.zip" % p.slug), [(("%s/%s" % (p.slug, f.name)), f) for f in ([p.dir / "README.md"] if p.dir else []) + p.files])
     td = dl / "templates"
@@ -840,7 +888,7 @@ def extract_downloads(data, out, keep_readmes=True):
     tfiles = []
     for t in data["templates"]:
         src = ACA / "templates" / t["file"]
-        shutil.copyfile(src, td / t["file"])
+        copy_lf(src, td / t["file"])
         tfiles.append(("templates/" + t["file"], src))
     write_zip(dl / "bundles" / "templates.zip", tfiles)
     for name, levels in (("all", "bia"), ("beginner", "b"), ("intermediate", "i"), ("advanced", "a")):
@@ -864,13 +912,27 @@ def apply_site_link_policy(out, shell_path):
             f.write_text(fixed, encoding="utf-8", newline="\n")
 
 
+TEXT_SUFFIXES = {".cs", ".json", ".md", ".css", ".js", ".html", ".txt", ".xml", ".svg"}
+
+
+def lf_bytes(path):
+    """File bytes with Windows line endings turned into LF for text files, so output is identical on every OS."""
+    path = Path(path)
+    raw = path.read_bytes()
+    return raw.replace(b"\r\n", b"\n") if path.suffix.lower() in TEXT_SUFFIXES else raw
+
+
+def copy_lf(src, dst):
+    Path(dst).write_bytes(lf_bytes(src))
+
+
 _INTERNAL_LINK = re.compile(r"\[([^\]]+)\]\((?:lesson|project|ref|template|page|generator):([^)#]*)(?:#[^)]*)?\)")
 
 
 def download_bytes(src):
     """Bytes of a file for download; internal course links in READMEs become plain text."""
     src = Path(src)
-    raw = src.read_bytes()
+    raw = lf_bytes(src)
     if src.name == "README.md":
         text = raw.decode("utf-8")
         text = _INTERNAL_LINK.sub(lambda m: "%s (%s)" % (m.group(1), m.group(2) or "Academy"), text)
@@ -909,7 +971,7 @@ def build_html_edition(data, mode, out, shell_path=None):
     for f in ("academy.css", "academy.js", "academy-generator.js", "theme-%s.css" % ("site" if mode == "site" else "offline")):
         src = ACA / "assets" / f
         if src.exists():
-            shutil.copyfile(src, assets / f)
+            copy_lf(src, assets / f)
     (assets / "search-index.js").write_text(search_index(data, shell), encoding="utf-8", newline="\n")
     extract_downloads(data, out, keep_readmes=(mode != "site"))
     if mode == "site":
@@ -1144,7 +1206,7 @@ def merge_wiki(wiki_out, clone):
 # ---------------------------------------------------------------- source register
 
 def compile_register(research=None):
-    """Compile the register from private research notes (default: academy/research, which is git-ignored)."""
+    """Compile the register from a local research folder (default: academy/research, which is git-ignored)."""
     entries = []
     for f in sorted(Path(research or ACA / "research").glob("[A-Z]-*.md")):
         text = f.read_text(encoding="utf-8")
@@ -1192,18 +1254,26 @@ def cmd_check(data, strict=True):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("command", choices=["check", "register", "assumptions", "handbook", "wiki", "site", "all", "verify", "merge-wiki"])
+    ap.add_argument("command", choices=["check", "register", "assumptions", "headers", "handbook", "wiki", "site", "all", "verify", "merge-wiki"])
     ap.add_argument("--shell", help="existing website page used for the site shell")
     ap.add_argument("--out", help="output directory for 'site'")
     ap.add_argument("--site-out", help="output directory for the site edition with 'all'")
     ap.add_argument("--clone", help="Wiki clone for merge-wiki")
-    ap.add_argument("--research", help="directory holding the private research notes for 'register'")
+    ap.add_argument("--research", help="directory holding local research files for 'register'")
     ap.add_argument("--lenient", action="store_true", help="build even when validation finds problems")
     a = ap.parse_args()
+    if a.command == "headers":
+        total, changed = stamp_headers()
+        print("%d example files, %d updated" % (total, len(changed)))
+        return 0
     if a.command == "assumptions":
         print("%d assumptions listed" % compile_assumptions())
         return 0
     if a.command == "register":
+        folder = Path(a.research or ACA / "research")
+        if not any(folder.glob("[A-Z]-*.md")):
+            print("No research files in %s; the committed register was left unchanged." % folder)
+            return 1
         print("%d register entries" % compile_register(a.research))
         return 0
     data = load()
@@ -1237,7 +1307,7 @@ def tree_differences(fresh, committed):
     out = []
     for n in sorted(names):
         a, b = fresh / n, committed / n
-        if not (a.exists() and b.exists()) or a.read_bytes() != b.read_bytes():
+        if not (a.exists() and b.exists()) or lf_bytes(a) != lf_bytes(b):
             out.append(n)
     return out
 

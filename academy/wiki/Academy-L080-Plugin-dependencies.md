@@ -7,7 +7,7 @@
 | Module | 10 · Advanced development |
 | Level | Advanced |
 | Time | About 40 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -42,7 +42,7 @@ All examples use a made-up provider called `PointsProvider`, a plugin that keeps
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod. Carbon loads Oxide-style source plugins, so the same code is expected to compile there, but only parts of the Carbon behaviour are confirmed.
+This lesson targets Oxide plugins (the dialect that uMod, the community plugin site, also hosts). Carbon loads Oxide-style source plugins, so the same code is expected to compile there, but only parts of the Carbon behaviour are confirmed.
 
 - Confirmed for Oxide: a `[PluginReference]` field is matched to a loaded plugin by name, set when that plugin is added and set to null when it is removed. `plugins.Find(name)` returns the plugin or null. A `// Requires: Name` comment on its own line is read by the Oxide loader.
 - Confirmed for Carbon: the `Plugin` base class has a `Requires` list and logs an error when a `PluginReference` field cannot be assigned, and the `PluginReference` attribute accepts an optional minimum version and an "is required" flag.
@@ -51,7 +51,7 @@ This lesson targets Oxide/uMod. Carbon loads Oxide-style source plugins, so the 
 
 > **Unverified:** Whether Carbon reads the `// Requires:` comment was not found in the Carbon source. Carbon's `Plugin` class has a `Requires` member, but no parser for the comment was located. On Carbon, do not rely on the comment alone; keep your own null checks.
 
-> **Unverified:** Oxide's own code subscribes to plugin-loaded and plugin-unloaded events to set and clear references, and the hook documentation lists `OnPluginLoaded(Plugin)` and `OnPluginUnloaded(Plugin)`. The research did not confirm in what order a plugin's own handler runs relative to the reference update. This lesson therefore never assumes the field is already set inside those handlers.
+> **Unverified:** Oxide's own code subscribes to plugin-loaded and plugin-unloaded events to set and clear references, and the hook documentation lists `OnPluginLoaded(Plugin)` and `OnPluginUnloaded(Plugin)`. The source review did not confirm in what order a plugin's own handler runs relative to the reference update. This lesson therefore never assumes the field is already set inside those handlers.
 
 > **Unverified:** Game members such as `BasePlayer` and `player.UserIDString` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -77,8 +77,8 @@ You will write a small consumer plugin named `PerkBoard` that asks `PointsProvid
    ```
 
 5. Watch the server console. You should see a line that the plugin loaded, followed by the message the plugin prints when it finds no provider.
-6. In the game (or in an RCON session, where supported) type `/perks`. With no provider installed you should get the "not available" chat message and no error.
-7. Later, after you build `PointsProvider` in [Reusable plugin APIs](Academy-L082-Reusable-plugin-APIs), copy it into the same folder and watch the console. Then use the Oxide console commands `oxide.unload PointsProvider` and `oxide.load PointsProvider` (Carbon: `c.unload`, `c.load`) to test how `PerkBoard` reacts.
+6. In the game, open the chat and type `/perks`. (Chat commands are typed by a connected player; the server console does not run them.) With no provider installed you should get the "not available" chat message and no error.
+7. Later, after you build `PointsProvider` in [Reusable plugin APIs](Academy-L082-Reusable-plugin-APIs), copy it into the same folder and watch the console. Then use the Oxide console commands `oxide.unload PointsProvider` and `oxide.load PointsProvider` to test how `PerkBoard` reacts. On Carbon the documented reload command is `c.reload PointsProvider`; the source review did not confirm `c.load` or `c.unload`, so check `c.help` on your build.
 8. To turn this into a hard dependency, add the line `// Requires: PointsProvider` near the top of the file, on its own line. The next sections explain the effect.
 
 ## Complete example
@@ -178,7 +178,7 @@ namespace Oxide.Plugins
 
 **The `[PluginReference]` field.** An *attribute* is a label in square brackets that gives the server extra instructions. `[PluginReference]` tells Oxide: "fill this variable with the loaded plugin whose name matches the variable name". The field is named `PointsProvider`, exactly like the provider's class name, so the match works. (A name can also be given in brackets, `[PluginReference("PointsProvider")]`, if you want a different field name.) When the provider is removed, Oxide sets the field back to null. The field is never filled in by your own code.
 
-**`OnServerInitialized`** is the earliest safe place to look at the provider. In `Init()` the dependency may not be available yet (the lifecycle notes say `Init` runs before dependencies are available), and the uMod review guidelines say to do dependency checks in `OnServerInitialized()` or later. The method calls `GetProvider()` and prints a warning with `PrintWarning` if nothing was found. It does not stop or unload the plugin, because this is a soft dependency.
+**`OnServerInitialized`** is the earliest safe place to look at the provider. In `Init()` the dependency may not be available yet (the Oxide lifecycle guide says `Init` runs before dependencies are available), and the uMod review guidelines say to do dependency checks in `OnServerInitialized()` or later. The method calls `GetProvider()` and prints a warning with `PrintWarning` if nothing was found. It does not stop or unload the plugin, because this is a soft dependency.
 
 **`OnPluginLoaded` and `OnPluginUnloaded`** are hooks the server calls whenever any plugin loads or unloads. The `plugin` parameter is that plugin. The first line of each handler ignores everything except the provider. Comparing names is deliberate: it is unaffected by whether Oxide has updated the field yet.
 
@@ -199,7 +199,7 @@ A hard dependency is declared by a comment on its own line near the top of the f
 using Oxide.Core.Plugins;
 ```
 
-The Oxide loader scans the source for a line of the form `// Requires: Name`, with the name followed by nothing else on the line. Oxide's documentation says the plugin then refuses to start when the named plugin is not in the plugin folder, and the loader recompiles dependents after a required plugin compiles. Use a hard dependency only when your plugin has no sensible behaviour without the provider. The uMod review guidelines also ask you to list dependencies on the plugin page.
+The Oxide loader scans the source for a line of the form `// Requires: Name` that starts at the very beginning of the line (no leading spaces is the safe choice), with the name followed by nothing else on the line (a trailing `.cs` is tolerated). Oxide's documentation says the plugin then refuses to start when the named plugin is not in the plugin folder, and the loader recompiles dependents after a required plugin compiles. Use a hard dependency only when your plugin has no sensible behaviour without the provider. The uMod review guidelines also ask you to list dependencies on the plugin page.
 
 ## Expected behavior
 

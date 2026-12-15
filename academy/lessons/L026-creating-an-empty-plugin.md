@@ -32,7 +32,7 @@ The file you write is a *Rust* plugin because its class is built on `RustPlugin`
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** and the file also loads on **Carbon**, which accepts Oxide-style source plugins. The course default is the classic block form of the namespace with curly braces, never the single-line form `namespace Oxide.Plugins;`, because the official Oxide tutorial uses the single-line form but nothing in the research confirms that the loader's line scan accepts it.
+This lesson targets **Oxide-style plugins** and the file also loads on **Carbon**, which accepts Oxide-style source plugins. The course default is the classic block form of the namespace with curly braces, never the single-line form `namespace Oxide.Plugins;`, because the official Oxide tutorial uses the single-line form but nothing in the sources used for this course confirms that the loader's line scan accepts it.
 
 What is the same on both frameworks: the file name rule, the `[Info]` attribute, the hook names `Init`, `Loaded`, `OnServerInitialized` and `Unload`, and the `Puts` logging helper. What differs is where files live and which console commands you type.
 
@@ -46,7 +46,7 @@ Oxide and Carbon cannot be installed on the same server, so you only ever use on
 
 > **Compatibility:** Carbon also has its own dialect (`namespace Carbon.Plugins` and `CarbonPlugin`). It is not used in this lesson. The file here is the Oxide dialect, which both frameworks read.
 
-> **Unverified:** Everything on this page is source-reviewed only: not compiled, not executed, not runtime-qualified. The loader details come from the Oxide and Carbon documentation and source as recorded in the research notes. Whether Carbon prints exactly the same log lines as Oxide is not confirmed.
+> **Unverified:** Everything on this page is source-reviewed only: not compiled, not executed, not runtime-qualified. The loader details come from the Oxide and Carbon documentation and source as recorded in the sources used for this course. Whether Carbon prints exactly the same log lines as Oxide is not confirmed.
 
 ## Step by step
 
@@ -111,7 +111,7 @@ namespace Oxide.Plugins
             Puts("EmptyPlugin: Init was called.");
         }
 
-        // Runs after Init, just before the plugin is registered as loaded.
+        // Runs after Init; a good place to read configuration and language data.
         private void Loaded()
         {
             Puts("EmptyPlugin: Loaded was called.");
@@ -152,7 +152,7 @@ The `//` lines are **comments**: notes for humans that the compiler ignores.
 
 ## Expected behavior
 
-If the plugin loads, you should see the framework announce the plugin and its version (the Oxide docs show a line like `Loading plugin "EmptyPlugin" v1.0.0`), then these four lines in this order after a fresh load on a running server:
+If the plugin loads, you should see the framework announce the plugin and its version (the Oxide docs show a line like `Loading plugin "EmptyPlugin" v1.0.0`), then these three lines in this order after a fresh load on a running server:
 
 ```text
 EmptyPlugin: Init was called.
@@ -182,7 +182,7 @@ Nothing happens in the game itself. No chat message, no command. That is correct
 
 **The plugin loads but no `Init` line shows.** The log may be scrolled away, or you edited a different copy of the file than the one on the server. Compare the two files.
 
-**The old text still shows after you edit.** Reload by hand with `oxide.reload EmptyPlugin`. If you are on Carbon and the watcher is switched off in its configuration, `c.reload EmptyPlugin` is the way.
+**The old text still shows after you edit.** Reload by hand with `oxide.reload EmptyPlugin`. If nothing reloads by itself (the file watcher can be switched off in the framework's configuration), `oxide.reload EmptyPlugin` or, on Carbon, `c.reload EmptyPlugin` is the way.
 
 **Errors about the server version.** Rust updates monthly, and a framework must be updated to match. If every plugin fails after a game update, the cause is the framework build, not your file.
 

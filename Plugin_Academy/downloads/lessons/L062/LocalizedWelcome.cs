@@ -1,9 +1,14 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Localized Welcome", "Academy", "1.0.0")]
+    [Info("Localized Welcome", "WildCat Studio", "1.0.0")]
     public class LocalizedWelcome : RustPlugin
     {
         protected override void LoadDefaultMessages()
@@ -14,7 +19,7 @@ namespace Oxide.Plugins
                 { "Hello", "Hello {0}. There are {1} player(s) online." },
                 { "LanguageSet", "Your language is now: {0}." },
                 { "LanguageUnknown", "Unknown language. Available languages: {0}." },
-                { "LanguageUsage", "Usage: /welcome_lang <code>" }
+                { "LanguageUsage", "Usage: /welcome_lang [code]" }
             }, this, "en");
         }
 

@@ -24,13 +24,13 @@ Using a permission has two halves:
 1. **Registration.** The plugin tells the permission system "this permission exists and I own it." In Oxide you do this with `permission.RegisterPermission("name", this)`. Registering has two jobs: it lets administrators see and grant the right (the console command `oxide.show perms` lists them), and it ties the name to the plugin that declared it. `this` means "the plugin that is running this line".
 2. **Checking.** When a player uses a command, the plugin asks `permission.UserHasPermission(playerId, "name")`. The answer is `true` or `false`. The plugin then either carries on or refuses.
 
-The `permission` word in your code is a **field** (a named piece of data) that every Oxide plugin receives from its base class. You never create it; you only use it. The research notes record that every C# plugin gets protected fields named `covalence`, `lang`, `plugins`, `permission`, `webrequest` and `timer`.
+The `permission` word in your code is a **field** (a named piece of data) that every Oxide plugin receives from its base class. You never create it; you only use it. the sources used for this course record that every C# plugin gets protected fields named `covalence`, `lang`, `plugins`, `permission`, `webrequest` and `timer`.
 
 Why bother? Because **a command that anyone can run is a command anyone can abuse**. A command that gives items, teleports a player or changes the server must be restricted. Permissions let an administrator decide who may run it without editing code. This lesson teaches registration and checking; [Granting and revoking permissions](lesson:L046) and [Permission groups and roles](lesson:L047) teach how the rights are handed out. The hands-on version of everything is [the permission-controlled commands project](project:P08).
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** and is also expected to run on **Carbon**, because Carbon re-implements the same `permission` API. Settled facts from the research notes:
+This lesson targets **Oxide-style plugins** and is also expected to run on **Carbon**, because Carbon re-implements the same `permission` API. Settled facts from the sources used for this course:
 
 | Topic | Oxide | Carbon |
 |---|---|---|
@@ -39,7 +39,7 @@ This lesson targets **Oxide/uMod-style plugins** and is also expected to run on 
 | Repeat registration | Logged as a warning and ignored | Ignored if from the same plugin; warns if another plugin owns it |
 | Check | `bool UserHasPermission(string playerId, string permission)` | same shape |
 | Case | Permission names are case-insensitive | The name is lower-cased on registration |
-| `server_console` | `UserHasPermission` always returns true for the id `server_console` | not recorded in the notes |
+| `server_console` | `UserHasPermission` always returns true for the id `server_console` | not recorded in the sources used for this course |
 | Where to register | `Init()` (Oxide docs example) | `Init()` or `OnServerInitialized()` (Carbon docs) |
 
 Teach the prefix convention on both frameworks: the lower-case plugin name, a dot, then the action (the docs example is `epicstuff.use`). Following it keeps names unique and avoids the Oxide warning.
@@ -48,7 +48,7 @@ Teach the prefix convention on both frameworks: the lower-case plugin name, a do
 
 > **Unverified:** Game members such as `BasePlayer.UserIDString` and `BasePlayer.ChatMessage` are standard and widely documented but come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The research did not record whether `[Permission]` can be used in an `Oxide.Plugins` namespace plugin loaded by Carbon; the Carbon docs examples do not say.
+> **Unverified:** the sources used for this course did not record whether `[Permission]` can be used in an `Oxide.Plugins` namespace plugin loaded by Carbon; the Carbon docs examples do not say.
 
 ## Step by step
 
@@ -89,7 +89,7 @@ In the server console type `oxide.show perms` (Carbon has `c.show`; the exact su
 ```csharp file=PermissionBasics.cs
 namespace Oxide.Plugins
 {
-    [Info("Permission Basics", "Academy", "1.0.0")]
+    [Info("Permission Basics", "WildCat Studio", "1.0.0")]
     [Description("Registers two permissions and gates two chat commands behind them.")]
     public class PermissionBasics : RustPlugin
     {
@@ -152,7 +152,7 @@ This file is source-reviewed only: it has not been compiled, executed or runtime
 
 ### Carbon-only section: the `[Permission]` attribute
 
-This fragment is **Carbon-only**. An **attribute** is a label in square brackets above a method. The research notes record that Carbon adds `[Permission("plugin.use")]` (repeatable), `[Group("admin")]`, `[AuthLevel(2)]` and `[Cooldown(5_000)]` (milliseconds) as stackable attributes on command methods; these do not exist on Oxide. Use a Carbon-style plugin like this only on Carbon:
+This fragment is **Carbon-only**. An **attribute** is a label in square brackets above a method. the sources used for this course record that Carbon adds `[Permission("plugin.use")]` (repeatable), `[Group("admin")]`, `[AuthLevel(2)]` and `[Cooldown(5_000)]` (milliseconds) as stackable attributes on command methods; these do not exist on Oxide. Use a Carbon-style plugin like this only on Carbon:
 
 ```csharp fragment
 // CARBON ONLY. Carbon-native dialect: namespace Carbon.Plugins, base type CarbonPlugin.
@@ -163,15 +163,15 @@ private void CmdPerks(BasePlayer player, string command, string[] args)
 }
 ```
 
-With the attribute Carbon performs the permission check before it calls your method, so the body needs no manual test. For a plugin meant to run on both frameworks use the manual `UserHasPermission` check shown in the complete example, which is the form that is the same on both.
+With the attribute Carbon performs the permission check before it calls your method, so the body needs no manual test. The permission still has to be registered (with `permission.RegisterPermission` in `Init()`, as in the complete example) and granted to someone; the attribute only does the checking. For a plugin meant to run on both frameworks use the manual `UserHasPermission` check shown in the complete example, which is the form that is the same on both.
 
 ## How the code works
 
 **Constants.** The two permission names are declared once as `const string` values. Using a constant everywhere avoids the commonest bug: registering `permissionbasics.use` but checking `permissionsbasics.use` (an extra `s`), which always fails.
 
-**`Init()`** registers the permissions. The second argument, `this`, is the owning plugin. The research notes state that Oxide ignores an empty name, logs a warning on a duplicate registration and logs "Missing plugin name prefix" when the name does not begin with the plugin's name and a dot. The names here begin with `permissionbasics.`, matching the class name in lower case.
+**`Init()`** registers the permissions. The second argument, `this`, is the owning plugin. the sources used for this course state that Oxide ignores an empty name, logs a warning on a duplicate registration and logs "Missing plugin name prefix" when the name does not begin with the plugin's name and a dot. The names here begin with `permissionbasics.`, matching the class name in lower case.
 
-**`OnServerInitialized()`** runs after the server has finished starting (and also runs when you reload a plugin on a running server). `permission.PermissionExists(UsePermission, this)` is listed in the notes as `bool PermissionExists(string permission, Plugin owner = null)`. The two `Puts` lines print `True` if registration succeeded, which is a handy first diagnostic.
+**`OnServerInitialized()`** runs after the server has finished starting (and also runs when you reload a plugin on a running server). `permission.PermissionExists(UsePermission, this)` is listed in the sources used for this course as `bool PermissionExists(string permission, Plugin owner = null)`. The two `Puts` lines print `True` if registration succeeded, which is a handy first diagnostic.
 
 **The chat commands.** `[ChatCommand("perks")]` registers a chat command called `/perks`, handled by a method with the exact parameter list `(BasePlayer player, string command, string[] args)`. The method begins with the permission check and ends with `return` when it fails: this pattern is called a **guard clause**, a check at the top that leaves early so the rest of the method can assume the check passed.
 
@@ -193,7 +193,7 @@ If the permission names are mistyped, you should expect a console warning "Missi
 - **Typos between registration and check.** Use constants.
 - **Using the display name instead of the Steam ID.** `UserHasPermission` takes the player id as text (`player.UserIDString`), not the nickname.
 - **Forgetting to return after refusing.** If the guard clause does not `return`, the rest of the command still runs.
-- **Assuming the attribute form works on Oxide.** `[Permission]` on a `[ChatCommand]` method is Carbon-only; on Oxide the same file simply gives no protection.
+- **Assuming the attribute form works on Oxide.** `[Permission]` on a `[ChatCommand]` method is Carbon-only; on Oxide the attribute either fails to compile or is ignored (the sources used for this course infer this and did not test it), so the command would be unprotected. Always keep the manual check if the plugin might run on Oxide.
 - **Splitting the class declaration over lines or naming the file differently.** The loader needs `PermissionBasics.cs` and the one-line declaration.
 
 ## Troubleshooting
@@ -201,7 +201,7 @@ If the permission names are mistyped, you should expect a console warning "Missi
 - **Console says "Missing plugin name prefix".** The permission name does not start with the lower-case plugin name and a dot. Rename it.
 - **Console warns about a duplicate registration.** You registered the same name twice, or another plugin uses it. Register each name once.
 - **`oxide.show perms` does not list the permission.** The plugin failed to load or `Init()` threw an error. Read the earlier console lines for a compile or runtime error.
-- **Everyone is refused, even the administrator.** Nobody has been granted the permission yet. Do not assume that being a server owner or administrator automatically holds a plugin's permissions (the research notes do not say so); grant them explicitly. (The exception recorded in the notes is the special id `server_console`, which always passes, so commands typed in the server console are never blocked by a check.)
+- **Everyone is refused, even the administrator.** Nobody has been granted the permission yet. Do not assume that being a server owner or administrator automatically holds a plugin's permissions (the sources used for this course do not say so); grant them explicitly. (The exception recorded in the sources used for this course is the special id `server_console`, which always passes, so commands typed in the server console are never blocked by a check.)
 - **On Carbon, a check with capital letters fails.** Carbon lower-cases names; write permissions in lower case.
 - **Edited file is ignored.** Make sure you saved it in the correct plugin folder (`oxide/plugins` or `carbon/plugins`), not a copy elsewhere.
 

@@ -33,17 +33,17 @@ This lesson builds [project P06, Automatic announcements](project:P06). It reuse
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** (`RustPlugin`), expected to load on **Carbon**.
+This lesson targets **Oxide-style plugins** (`RustPlugin`), expected to load on **Carbon**.
 
-What the research confirms for Oxide: the plugin's `timer` field is a per-plugin wrapper with `Once`, `In` (an alias of `Once`), `Every`, `Repeat` and `Destroy(ref Timer)`. A `Timer` object has `Destroy()` and `Reset(...)`. `Every` is implemented as a repeat with no end. Every timer created through the plugin's field passes the plugin as its owner, and the core library destroys an owner's timers when the owner is unloaded. Callbacks run on the main thread (inferred for timers; confirmed for coroutines and web request callbacks).
+What the sources confirm for Oxide: the plugin's `timer` field is a per-plugin wrapper with `Once`, `In` (an alias of `Once`), `Every`, `Repeat` and `Destroy(ref Timer)`. A `Timer` object has `Destroy()` and `Reset(...)`. `Every` is implemented as a repeat with no end. Every timer created through the plugin's field passes the plugin as its owner, and the core library destroys an owner's timers when the owner is unloaded. Callbacks run on the main thread (inferred for timers; confirmed for coroutines and web request callbacks).
 
-Carbon documents `timer.Every(60f, ...)`, `timer.Repeat(10f, 5, ...)` and `Destroy()` in its timers page. Where Carbon differs: its `Once` and `In` can return `null` when the timer is invalid, and the research **did not locate** the code that destroys a plugin's timers when it unloads. So on Carbon, do your own cleanup, as this lesson does on both frameworks.
+Carbon documents `timer.Every(60f, ...)`, `timer.Repeat(10f, 5, ...)` and `Destroy()` in its timers page. Where Carbon differs: its `Once` and `In` can return `null` when the timer is invalid, and no source used for this course locates the code that destroys a plugin's timers when it unloads. So on Carbon, do your own cleanup, as this lesson does on both frameworks.
 
-> **Compatibility:** Write `announceTimer?.Destroy();` rather than `announceTimer.Destroy();`. The `?.` means "only if it exists", which also protects you if a timer call returned nothing.
+> **Compatibility:** Always test that the stored timer exists before you call `Destroy()` on it, as `StopAnnouncements` does with `if (announceTimer != null)`. The short form `announceTimer?.Destroy();` does the same: `?.` means "only if it exists". This also protects you if a timer call returned nothing.
 
 > **Unverified:** Everything here is source-reviewed only: not compiled, not executed, not runtime-qualified. Game members such as `BasePlayer`, `BasePlayer.activePlayerList` and `player.ChatMessage(...)` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** Whether Carbon destroys a plugin's timers when the plugin unloads is not confirmed by the notes. The explicit `Destroy` in this lesson makes the plugin safe either way.
+> **Unverified:** Whether Carbon destroys a plugin's timers when the plugin unloads is not confirmed by the sources used for this course. The explicit `Destroy` in this lesson makes the plugin safe either way.
 
 ## Step by step
 
@@ -279,7 +279,7 @@ The `Configuration` class has three settings. The `Messages` list has `ObjectCre
 
 `SendNextAnnouncement` is what runs every interval. It re-checks that the list still has items, wraps `nextIndex` back to 0 when it reaches the end (this is the rotation), reads the message, adds 1 to the index, and uses the same loop as [lesson L031](lesson:L031) to send it to every connected player.
 
-`Unload` calls `StopAnnouncements`. This is the third place the timer is stopped, and the one that people forget. The research says Oxide itself destroys timers owned by an unloaded plugin, but explicit cleanup is clearer, works for Carbon too, and is required for timers you replace while the plugin is running.
+`Unload` calls `StopAnnouncements`. This is the third place the timer is stopped, and the one that people forget. The sources say Oxide itself destroys timers owned by an unloaded plugin, but explicit cleanup is clearer, works for Carbon too, and is required for timers you replace while the plugin is running.
 
 ## Expected behavior
 

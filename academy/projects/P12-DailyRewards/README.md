@@ -3,7 +3,7 @@ id: P12
 title: Daily rewards
 summary: Let permitted players claim configured items once per interval, saving the claim time before the items are granted.
 level: i
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /daily
   - /dailyreset
@@ -33,7 +33,7 @@ The key lesson is ordering: the plugin writes the new claim time to disk first a
 ## Features
 
 - Rewards read from the configuration; item shortnames and amounts are validated at start-up and invalid entries are skipped with a warning.
-- Claim interval in hours, with a one-minute lower limit.
+- Claim interval in hours, limited to between one minute and one year.
 - Inventory-space check before the claim is consumed.
 - `/daily status` shows the remaining time without claiming.
 - If the data file cannot be read the plugin pauses claims instead of risking duplicates.
@@ -70,7 +70,7 @@ File: `oxide/config/DailyRewards.json` (Carbon: `carbon/configs/DailyRewards.jso
 
 | Setting | Meaning |
 | --- | --- |
-| `Claim interval (hours)` | Time between claims. Decimals are allowed (`0.5` is 30 minutes). Values below one minute are raised. |
+| `Claim interval (hours)` | Time between claims. Decimals are allowed (`0.5` is 30 minutes). Values below one minute are raised to one minute and values above 8760 (one year) are lowered to 8760. |
 | `Rewards` | List of items. Each needs `Item shortname` (for example `scrap`) and `Amount` (1 to 100000). Shortnames are lower-cased and checked against the game's item list when the plugin starts. |
 
 Data file: `oxide/data/DailyRewards.json` (Carbon: `carbon/data/`). See `DailyRewards.data.example.json`.

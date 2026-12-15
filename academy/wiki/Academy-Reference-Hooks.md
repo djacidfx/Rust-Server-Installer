@@ -36,14 +36,14 @@ object OnContainerDropItems(ItemContainer container)
 ### OnCupboardAssign
 
 ```csharp
-OnCupboardAssign(BuildingPrivlidge, ulong userID, BasePlayer player)
+object OnCupboardAssign(BuildingPrivlidge, ulong userID, BasePlayer player)
 ```
 
 - **Returns:** Non-null cancels the assignment.
-- **When it runs:** Called when someone else is assigned to a cupboard. B records the call arguments, not a full declaration.
+- **When it runs:** Called when someone else is assigned to a cupboard. Only the call arguments were recorded, not the full declaration, so the exact parameter names and return type are inferred.
 - **Frameworks:** oxide
 - **Performance:** not noted
-- **Source:** https://docs.oxidemod.com/hooks/ (verified)
+- **Source:** https://docs.oxidemod.com/hooks/ (inferred)
 
 ### OnEntityDeath
 
@@ -432,7 +432,7 @@ object CanDismountEntity(BasePlayer player, BaseMountable entity)
 ### CanLootEntity
 
 ```csharp
-object CanLootEntity(BasePlayer player, <type> entity)
+object CanLootEntity(BasePlayer player, BaseEntity entity)
 ```
 
 - **Returns:** Non-null denies in every patch read. The second parameter type varies by patch (LootableCorpse, ResourceContainer, DroppedItemContainer, RidableHorse, StorageContainer, ContainerIOEntity, IndustrialCrafter, WorldItem); the base or concrete type both bind.
@@ -480,7 +480,7 @@ object CanPickupEntity(BasePlayer player, BaseCombatEntity entity)
 ### CanUnlock
 
 ```csharp
-object CanUnlock(BasePlayer player, CodeLock/KeyLock instance); ModularCarCodeLock overload (player, lock, string codeEntered)
+object CanUnlock(BasePlayer player, CodeLock instance); object CanUnlock(BasePlayer player, KeyLock instance); ModularCarCodeLock overload (player, lock, string codeEntered)
 ```
 
 - **Returns:** CodeLock and KeyLock: non-null cancels the unlock RPC. ModularCarCodeLock: a bool result is used.
@@ -648,7 +648,7 @@ object OnPlayerCorpseSpawn(BasePlayer instance)
 ### OnPlayerCorpseSpawned
 
 ```csharp
-void OnPlayerCorpseSpawned(...)
+void OnPlayerCorpseSpawned(...)  [signature not read; check the hook page]
 ```
 
 - **Returns:** Not read.
@@ -900,10 +900,10 @@ object OnUserChat(IPlayer iplayer, string message)
 ### OnUserCommand
 
 ```csharp
-OnUserCommand(IPlayer, string, string[])
+object OnUserCommand(IPlayer, string, string[])
 ```
 
-- **Returns:** Covalence twin of OnPlayerCommand; return type and effect not recorded (inferred to match).
+- **Returns:** Covalence twin of OnPlayerCommand. The return type is inferred to match (non-null blocks); this was not read directly. Parameter names were not recorded.
 - **When it runs:** Covalence chat command hook.
 - **Frameworks:** oxide
 - **Performance:** not noted

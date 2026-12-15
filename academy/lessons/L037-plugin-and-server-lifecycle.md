@@ -25,7 +25,7 @@ There are also **server lifecycle hooks**, which are not about your plugin but a
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod**. The lifecycle guide and the hook list it relies on are Oxide documentation.
+This lesson targets **Oxide**. The lifecycle guide and the hook list it relies on are Oxide documentation.
 
 - **Same on Carbon (expected):** `Init`, `Loaded`, `Unload`, `OnServerInitialized` are the common names Oxide-style plugins use, and Carbon loads Oxide-style source plugins. Carbon's own documentation was not compared line by line.
 - **Unverified for Carbon:** whether `OnServerSave` is called, whether Carbon destroys a plugin's timers on unload (this lesson destroys the timer explicitly so it does not matter), and the exact order relative to config loading.
@@ -34,7 +34,7 @@ This lesson targets **Oxide/uMod**. The lifecycle guide and the hook list it rel
 
 > **Unverified:** Game members such as `BasePlayer.activePlayerList` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Note:** It is documented that config and language files load in the background, so read them in `Loaded()` or `OnServerInitialized()`, not in `Init()`. The Oxide source also loads config while the plugin is being set up. The precise ordering relative to `Init` is not settled in the research notes, which is one more reason to follow the documented advice.
+> **Note:** It is documented that config and language files load in the background, so read them in `Loaded()` or `OnServerInitialized()`, not in `Init()`. The Oxide source also loads config while the plugin is being set up. The precise ordering relative to `Init` is not settled in the sources used for this course, which is one more reason to follow the documented advice.
 
 ## Step by step
 
@@ -77,11 +77,11 @@ The server compiles the file when it appears. Watch the console. Then run `oxide
 
 ### Step 4: Trigger a save
 
-If you want to see `OnServerSave`, run the server's save command in the console while testing, or wait for the automatic save. The research notes say the hook fires at the start of an automated save, so an admin save command may not trigger it; observe rather than assume.
+If you want to see `OnServerSave`, run the server's save command in the console while testing, or wait for the automatic save. The sources used for this course say the hook fires at the start of an automated save, so an admin save command may not trigger it; observe rather than assume.
 
 ### Step 5: Unload
 
-Run `oxide.unload LifecycleLog` and read the `Unload` line. Then load it again with `oxide.load LifecycleLog`. On Carbon, the Academy's research notes record `c.reload` but not an unload command, so look up Carbon's own console command list before trying this step there.
+Run `oxide.unload LifecycleLog` and read the `Unload` line. Then load it again with `oxide.load LifecycleLog`. On Carbon, use `c.unload LifecycleLog` and `c.load LifecycleLog`; check the exact spelling with Carbon's own command list on your server.
 
 ## Complete example
 
@@ -90,7 +90,7 @@ Run `oxide.unload LifecycleLog` and read the `Unload` line. Then load it again w
 ```csharp file=LifecycleLog.cs
 namespace Oxide.Plugins
 {
-    [Info("Lifecycle Log", "Academy", "1.0.0")]
+    [Info("Lifecycle Log", "YourName", "1.0.0")]
     [Description("Prints a line at each stage of the plugin and server lifecycle.")]
     public class LifecycleLog : RustPlugin
     {
@@ -157,11 +157,11 @@ namespace Oxide.Plugins
 
 **`Loaded()`.** Called right after `Init` and just before the plugin is registered, with no parameters. This is the recommended place to read configuration, language and data files. If this method throws an exception, the plugin load is rolled back and an error appears.
 
-**`OnServerInitialized(bool serverInitialized)`.** The documented signature has the `bool`. The research notes explain that for a plugin loaded after the server has booted, Oxide calls the hook with `false`, so the value tells you whether this is a fresh server start or a late load. A parameterless `OnServerInitialized()` is also expected to be accepted, because Oxide matches arguments by count; that point is inferred. The method prints the number of players using `BasePlayer.activePlayerList`, the list of connected players. It then starts a timer.
+**`OnServerInitialized(bool serverInitialized)`.** The documented signature has the `bool`. The sources used for this course explain that for a plugin loaded after the server has booted, Oxide calls the hook with `false`, so the value tells you whether this is a fresh server start or a late load. A parameterless `OnServerInitialized()` is also expected to be accepted, because Oxide matches arguments by count; that point is inferred. The method prints the number of players using `BasePlayer.activePlayerList`, the list of connected players. It then starts a timer.
 
-**`timer.Every(HeartbeatSeconds, () => { ... })`.** `timer` is a ready-made field your plugin has. `Every` calls the code in the **lambda** (a small unnamed method written as `() => { ... }`) every 60 seconds until the timer is destroyed. It returns a `Timer` object that you keep in `heartbeat`. Timers created through a plugin's `timer` field are tied to the plugin, and the research notes say Oxide destroys such a timer when the plugin unloads. This example still destroys it itself, which is a good habit and also works on frameworks where that behaviour is not confirmed.
+**`timer.Every(HeartbeatSeconds, () => { ... })`.** `timer` is a ready-made field your plugin has. `Every` calls the code in the **lambda** (a small unnamed method written as `() => { ... }`) every 60 seconds until the timer is destroyed. It returns a `Timer` object that you keep in `heartbeat`. Timers created through a plugin's `timer` field are tied to the plugin, and the sources used for this course say Oxide destroys such a timer when the plugin unloads. This example still destroys it itself, which is a good habit and also works on frameworks where that behaviour is not confirmed.
 
-**`OnServerSave()`.** Called at the start of an automated save. It takes no parameters and its return is ignored. This is a convention for saving your own data; the research notes could not confirm that the Oxide documentation mentions this convention, so treat it as practice, not rule.
+**`OnServerSave()`.** Called at the start of an automated save. It takes no parameters and its return is ignored. This is a convention for saving your own data; the Oxide documentation was not confirmed to mention this convention, so treat it as practice, not rule.
 
 **`OnNewSave(string strFilename)`.** Called when the save file does not exist, which is what happens on a wipe or a new map. Use it for data that must reset on wipe.
 
@@ -192,7 +192,7 @@ The value passed to `OnServerInitialized` on a late load, and the exact moment o
 | --- | --- | --- |
 | Config values are empty in `Init` | Config is still loading | Read them in `Loaded()` or `OnServerInitialized()` |
 | `NullReferenceException` for a plugin reference | You used it in `Init` | Move that code to `OnServerInitialized` |
-| Heartbeat continues after unload | The timer was created from the core library without an owner, or your plugin did not stop it | Use `timer` from the plugin and destroy it in `Unload` |
+| Heartbeat continues after unload | Your plugin did not stop the timer, or the timer was not created through the plugin's own `timer` field | Create timers with `timer` and destroy them in `Unload` |
 | `OnServerSave` never prints | Save command used instead of the automatic save, or the name is wrong | Wait for an automatic save and re-check the spelling |
 | Two heartbeat lines per minute after reload | The old copy's timer was not destroyed | Destroy and null the timer in `Unload` |
 | The plugin loads then disappears | An exception in `Init` or `Loaded` rolled the load back | Read the error in the console and the log files |
@@ -211,7 +211,7 @@ private void Loaded()
 }
 ```
 
-This is unsafe because the research notes record that `ReadObject` throws on malformed JSON, and an exception in `Loaded` rolls the whole load back. Anyone who can write the file (a careless administrator or a bug in another tool) can stop your plugin from starting. The safer pattern wraps the read in `try`/`catch`, warns with `PrintWarning`, and falls back to an empty object:
+This is unsafe because the sources used for this course record that `ReadObject` throws on malformed JSON, and an exception in `Loaded` rolls the whole load back. Anyone who can write the file (a careless administrator or a bug in another tool) can stop your plugin from starting. The safer pattern wraps the read in `try`/`catch`, warns with `PrintWarning`, and falls back to an empty object. (Both fragments assume a `StoredData` class that you define yourself, and `using Oxide.Core;` at the top of the file for `Interface`; confirm the namespace in your IDE. [Lesson L059](lesson:L059) teaches saved data files properly.)
 
 ```csharp fragment
 private void Loaded()
@@ -282,7 +282,7 @@ Subtracting two dates gives a `TimeSpan`; `TotalMinutes` is a number and `:F0` f
 :::
 
 :::details Solution 3
-The research notes say that a plugin loaded after boot receives `false`; a normal start passes the value the server provides. The hook list does not promise that `true` means a fresh start, so print the raw value and compare it against what you see: restart the server and note the value, then reload the plugin and note the value. Base your text on what you observe. Example:
+The sources used for this course say that a plugin loaded after boot receives `false`; a normal start passes the value the server provides. The hook list does not promise that `true` means a fresh start, so print the raw value and compare it against what you see: restart the server and note the value, then reload the plugin and note the value. Base your text on what you observe. Example:
 
 ```csharp fragment
 private void OnServerInitialized(bool serverInitialized)

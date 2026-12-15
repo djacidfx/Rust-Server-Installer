@@ -48,9 +48,9 @@ A **changelog** is the human-readable list of what changed in each version. It a
 
 ## Compatibility and framework notes
 
-This lesson targets **both** Oxide/uMod and Carbon. The `[Info]` attribute and the chat command example use the Oxide-style dialect (`namespace Oxide.Plugins`, `RustPlugin`), which Carbon documents as running with the same syntax.
+This lesson targets **both** Oxide and Carbon. The `[Info]` attribute and the chat command example use the Oxide-style dialect (`namespace Oxide.Plugins`, `RustPlugin`), which Carbon documents as running with the same syntax.
 
-What the research notes confirm about version strings:
+What the sources the Academy read confirm about version strings:
 
 - Oxide's plugin loader reads the third argument of `[Info("Title", "Author", "1.0.0")]` and logs a warning if it is not in `major.minor.patch` form (read from the `develop` branch source). Oxide's own plugin guidelines ask for semantic versioning, an `[Info]` version updated on every change, and a `CHANGELOG.md`.
 - uMod's style guide says the version must be `x.x` or `x.x.x` and must be updated with every release. It recommends Semantic Versioning but says it is **not fully supported**. Dates and beta labels such as "2017-02-01 Beta 1" are not acceptable.
@@ -58,7 +58,7 @@ What the research notes confirm about version strings:
 
 SemVer itself allows a hyphen suffix for a pre-release, such as `1.0.0-beta.1`. Because uMod rejects beta labels, and because we have not confirmed how Oxide's version warning treats a suffix, the safe choice for a plugin you will publish is plain `x.y.z`. Test builds can be shared under a plain version that is clearly marked as a test in your changelog.
 
-> **Unverified:** The exact uMod and Oxide behaviour for a version with a hyphen suffix (for example `1.0.0-beta.1`) was not tested. The uMod style-guide statement about beta labels and the Oxide source warning for non-`major.minor.patch` versions are what the research notes record.
+> **Unverified:** The exact uMod and Oxide behaviour for a version with a hyphen suffix (for example `1.0.0-beta.1`) was not tested. The uMod style-guide statement about beta labels and the Oxide source warning for non-`major.minor.patch` versions are what those sources record.
 
 > **Unverified:** Game members such as `BasePlayer` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -103,7 +103,7 @@ Keep a Changelog 1.1.0 and the project follows Semantic Versioning 2.0.0.
 ## [1.1.1] - 2026-11-20
 
 ### Fixed
-- The permission was checked before it was registered, which logged a warning.
+- A spelling mistake in the chat reply was corrected.
 
 ## [1.1.0] - 2026-11-02
 
@@ -124,7 +124,7 @@ Save it as `VersionNotes.cs` in `oxide/plugins` (Oxide) or `carbon/plugins` (Car
 ```csharp
 namespace Oxide.Plugins
 {
-    [Info("VersionNotes", "Example Author", "1.2.0")]
+    [Info("VersionNotes", "WildCat Studio", "1.2.0")]
     [Description("Shows this plugin's version and its most recent changes in chat.")]
     public class VersionNotes : RustPlugin
     {
@@ -136,7 +136,7 @@ namespace Oxide.Plugins
         private static readonly string[] RecentChanges = new string[]
         {
             "1.2.0 (2026-12-10) Added: /versionnotes lists the last three releases.",
-            "1.1.1 (2026-11-20) Fixed: the permission was checked before it was registered.",
+            "1.1.1 (2026-11-20) Fixed: a spelling mistake in the chat reply.",
             "1.1.0 (2026-11-02) Added: first public chat command."
         };
 
@@ -172,7 +172,7 @@ namespace Oxide.Plugins
 ## How the code works
 
 - **`namespace Oxide.Plugins { ... }`** is the block that holds the plugin. A *namespace* is a named folder for code so names do not clash. We use the block form with braces, never the form that ends in a semicolon, and never `uMod.Plugins`, which Oxide rejects.
-- **`[Info("VersionNotes", "Example Author", "1.2.0")]`** is an *attribute*: a label attached to the class below it. It gives the loader the title, the author and the version text. The title matches the class name, which is also what uMod's style guide asks.
+- **`[Info("VersionNotes", "WildCat Studio", "1.2.0")]`** is an *attribute*: a label attached to the class below it. It gives the loader the title, the author and the version text. The title matches the class name, which is also what uMod's style guide asks.
 - **`[Description("...")]`** is an optional second label with one short sentence about what the plugin does.
 - **`public class VersionNotes : RustPlugin`** declares the main class on one line. The name after `class` must match the file name, the class must have no constructor, and `: RustPlugin` means "this is a Rust plugin" and gives us `permission`, `Puts` and the hooks.
 - **`private const string PermissionUse`** is a *constant*: a named value that cannot change. The permission name starts with the lower-case plugin name and a dot, which is the convention Oxide checks (it logs a warning if the prefix is missing).
@@ -249,7 +249,7 @@ Version handling is cheap, but a few habits keep it that way.
 ## Practice exercises
 
 1. **Pick the bump.** For each change, name the bump: (a) you fix a typo in a chat message; (b) you add an optional config key `Cooldown seconds` with a default that keeps the old behaviour; (c) you rename the permission `versionnotes.use` to `versionnotes.view`.
-2. **Fix the version string.** The attribute says `[Info("VersionNotes", "Example Author", "v1.2")]`. Explain what is wrong with it for uMod and for Oxide, and write a correct version for a patch release after `1.2.0`.
+2. **Fix the version string.** The attribute says `[Info("VersionNotes", "WildCat Studio", "v1.2")]`. Explain what is wrong with it for uMod and for Oxide, and write a correct version for a patch release after `1.2.0`.
 3. **Write an entry.** Add a `1.2.1` entry to the changelog excerpt for a fix where the plugin printed the changes in the wrong order. Use the right heading and a date.
 4. **Remove the duplicate.** Change the example so that `CurrentVersion` is the only place the number is written in code, while `[Info]` still carries it. Explain why you cannot fully remove the duplication, and what you would do instead to avoid mistakes.
 5. **Rewrite a security note.** Rewrite this changelog line so it does not help an attacker: "Fixed: /give accepted negative amounts, which let players delete items from other inventories."

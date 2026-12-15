@@ -7,7 +7,7 @@
 | Module | 3 · Development environment |
 | Level | Beginner |
 | Time | About 30 minutes |
-| Framework | Oxide/uMod and Carbon |
+| Framework | Oxide and Carbon |
 
 **What you will learn**
 
@@ -18,6 +18,7 @@
 
 **Before you start**
 
+- [L017 Null values and exception handling](Academy-L017-Null-values-and-exception-handling)
 - [L019 Creating a development server using Rust Server Installer](Academy-L019-Creating-a-development-server-using-Rust-Server-Installer)
 - [L025 Plugin directories and deployment](Academy-L025-Plugin-directories-and-deployment)
 
@@ -42,7 +43,7 @@ Both frameworks print to the server console and keep log files. The messages dif
 
 - **Oxide.** Oxide's owner documentation says errors are logged under `oxide/logs`. Oxide's compiler writes its own file named like `oxide.compiler_<date>.log` in the log directory. The loader prints the reasons a plugin was rejected. Core hook-timing warnings look like "Calling 'hook' on 'Name vX' took Nms".
 - **Carbon.** Carbon's source defines a logs folder (`carbon/logs`, name inferred from the source), a profiler and a `Logging` section in its `config.json`. It has a community hook `OnCompilationFail`, and the `Compiler` config section has an `UnloadOnFailure` option. `c.plugins` lists loaded plugins and `c.plugininfo` shows information about one. Carbon does not recognise `o.` commands.
-- **Different words, same job.** Where Oxide says "plugin filename must match the main class", Carbon's compiler thread reports its own text for the same mistake. The exact text depends on the version; this lesson shows the Oxide wording the research confirmed and tells you what to look for in Carbon.
+- **Different words, same job.** Where Oxide says "plugin filename must match the main class", Carbon's compiler thread reports its own text for the same mistake. The exact text depends on the version; this lesson shows the Oxide wording from Oxide's documentation and source and tells you what to look for in Carbon.
 - **Installer log views.** The Windows manager's `logs` shows the last 100 lines of the game's log, optionally filtered by a word, and `./Manage-RustServer.ps1 logs` follows the log until <kbd>Ctrl+C</kbd>. The last five earlier logs are kept as `server-DATE-TIME.log`. On Ubuntu the menu's logs entry shows the last 100 lines of the server's systemd journal, and `sudo rustctl logs` follows filtered output; lines the installer considers private are left out.
 - **Honest status.** The installer's guides call parts of this unqualified: its console helpers (`console COMMAND`) report "sent, not confirmed" and the guide says it has not confirmed whether a real Rust server writes the replies to the log it reads. The framework features were limitedly tested in 2.0.0-rc.1 and are not qualified in rc.2 (`docs/EXTENSIONS.md`).
 
@@ -154,7 +155,7 @@ This is source-reviewed only: not compiled, not executed, not runtime-qualified.
 ## How the code works
 
 - `private Timer reminder;` is a **field**: a variable that belongs to the plugin and lives as long as the plugin does. It stores a timer so `Unload` can stop it.
-- `Init`, `Loaded`, `OnServerInitialized` and `Unload` are the lifecycle methods named in the research: the plugin passes through them in that order, and `Unload` runs when the plugin is removed or reloaded. Each prints one `Puts` line so you can see the order.
+- `Init`, `Loaded`, `OnServerInitialized` and `Unload` are the lifecycle methods described in Oxide's plugin lifecycle documentation: the plugin passes through them in that order, and `Unload` runs when the plugin is removed or reloaded. Each prints one `Puts` line so you can see the order.
 - `PrintWarning` and `PrintError` write at the warning and error levels, so the framework can show them differently. Use them for what they mean, not to get attention.
 - `try { ... } catch (...) { ... }` runs code that might fail. Dividing by zero makes C# throw a `DivideByZeroException`; the `catch` block receives it as `ex` and logs `ex.Message`, which is a short description of the problem. This is the safe way to turn a crash into a useful log line. Oxide's guidelines recommend try/catch with `Puts` logging.
 - `timer.Once(5f, ...)` runs the lambda (an inline mini-method written `() => ...`) once, five seconds later. The timer is kept in `reminder`, and `Unload` calls `reminder.Destroy()` so a reload does not leave a timer calling into the old copy.
@@ -174,7 +175,7 @@ LogDemo: five seconds after start.
 
 The warning and error lines should be shown in a different colour or with a level marker in a normal console. Reloading the plugin should print `LogDemo: Unload.` and then the start-up lines again. The framework's own line for loading the plugin (something like `Loading plugin LogDemo v1.0.0` in Oxide) appears near the first line.
 
-Common loader messages and what they mean, from the research notes:
+Common loader messages and what they mean (taken from Oxide's documentation and source; wording varies by version):
 
 | Message (Oxide wording, approximate) | Meaning |
 | --- | --- |
@@ -282,13 +283,15 @@ The compiler prints an error with your file name, the line and column, and a cod
 <details>
 <summary>Solution 3</summary>
 
-Oxide logs that the plugin filename must match the main class. Fix the file name to `LogDemo.cs`. The case must match too.
+Oxide should log that the plugin filename must match the main class (the exact wording varies by version). Fix the file name to `LogDemo.cs`, with the same capital letters as the class name, because that is the rule to follow whatever your file system does with case.
 
 </details>
 
 
 <details>
 <summary>Solution 4</summary>
+
+*Fragment, not a complete file:*
 
 ```csharp
 private bool debug = false;

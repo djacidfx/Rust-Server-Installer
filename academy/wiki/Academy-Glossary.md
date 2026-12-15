@@ -78,7 +78,7 @@
 : The framework call that runs a named hook on every plugin that implements it. Plugins can use it to publish their own events.
 
 **Carbon**
-: An alternative Rust modding framework that loads Oxide-style plugins and also has its own native dialect (`namespace Carbon.Plugins`, `CarbonPlugin`). It is licensed GPL-3.0 and cannot be installed on the same server as Oxide. See [Understanding Carbon](Academy-L004-Understanding-Carbon).
+: An alternative Rust modding framework that, according to its documentation, loads Oxide-style plugins and also has its own native dialect (`namespace Carbon.Plugins`, `CarbonPlugin`). It is licensed GPL-3.0 and cannot be installed on the same server as Oxide. See [Understanding Carbon](Academy-L004-Understanding-Carbon).
 
 **Carbon-native plugin**
 : A plugin written for Carbon's own API, using `namespace Carbon.Plugins` and a `CarbonPlugin` base class. It can use Carbon-only features such as the `[Permission]` attribute but will not load on Oxide.
@@ -96,7 +96,7 @@
 : A command a player types in the chat box starting with a slash. In an Oxide Rust plugin it is a method marked `[ChatCommand("name")]` that takes a `BasePlayer`, the command text and an argument array. See [First chat command](Academy-L028-First-chat-command).
 
 **Chat message**
-: Text shown to a player in the chat window. Oxide's own code sends it with a console command; confirm the exact helper you use in your IDE.
+: Text shown to a player in the chat window. Plugins usually send it with `player.ChatMessage(...)`, a game member whose exact signature you should confirm in your IDE.
 
 **Class**
 : A blueprint that groups data and behaviour. A plugin is a class, and so is its configuration. See [Classes, objects and inheritance](Academy-L016-Classes-objects-and-inheritance).
@@ -137,6 +137,9 @@
 **Console command**
 : A command run from the server console, RCON or a player's F1 console. In an Oxide Rust plugin it is a method marked `[ConsoleCommand("name")]` that takes a `ConsoleSystem.Arg`. See [Console commands and command contexts](Academy-L049-Console-commands-and-command-contexts).
 
+**ConsoleSystem.Arg**
+: The game object passed to a `[ConsoleCommand]` handler. It describes who ran the command and what they typed. It comes from the game's assemblies, so confirm its members in your IDE. See [Console commands and command contexts](Academy-L049-Console-commands-and-command-contexts).
+
 **Constant**
 : A value declared with `const` that never changes, useful for permission names and file names. See [Enums, constants and static members](Academy-L101-Enums-constants-and-static-members).
 
@@ -144,7 +147,7 @@
 : A special method that creates an object. The main plugin class must not define one; use `Init()` instead.
 
 **Cooldown**
-: A minimum delay before a player may repeat an action. A plugin usually stores the last-use time per player. See [Cooldowns and rate limiting](Academy-L051-Cooldowns-and-rate-limiting).
+: A minimum delay before a player may repeat an action. A plugin usually stores the last-use time per player. Carbon also has a `[Cooldown]` attribute (in milliseconds); it is Carbon-only and does not exist on Oxide. See [Cooldowns and rate limiting](Academy-L051-Cooldowns-and-rate-limiting).
 
 **Coroutine**
 : A Unity method that returns `IEnumerator` and pauses at `yield return`, letting work spread over several frames on the main thread. See [Coroutines and asynchronous operations](Academy-L084-Coroutines-and-asynchronous-operations).
@@ -175,6 +178,9 @@
 
 **DataFileSystem**
 : The Oxide service reached through `Interface.Oxide.DataFileSystem` that reads and writes data files with `ReadObject<T>`, `WriteObject` and `ExistsDatafile`.
+
+**DateTime**
+: A .NET type that holds a date and time. `DateTime.UtcNow` gives the current time in UTC, which is the safe choice for stored times such as the last use of a command.
 
 **Decompiler**
 : A tool that turns a compiled DLL back into readable code. Because Oxide documents only its own API, authors read game types by decompiling the server's assemblies.
@@ -221,6 +227,9 @@
 **Framework**
 : The program that hosts plugins inside a server: it compiles them, calls their hooks and supplies libraries such as permissions, timers and web requests. Oxide and Carbon are frameworks.
 
+**Garbage collector**
+: The part of the runtime that automatically frees memory your code no longer uses. When code creates many short-lived objects, collections can pause the server briefly. See [Performance and memory management](Academy-L094-Performance-and-memory-management).
+
 **Generic**
 : A type or method written to work with any type you choose, as in `List<string>` or `Dictionary<ulong, long>`.
 
@@ -237,7 +246,10 @@
 : A named collection of players that can hold permissions and can have a parent group. Oxide ships with groups called `default` and `admin`. See [Permission groups and roles](Academy-L047-Permission-groups-and-roles).
 
 **Harmony**
-: A .NET library for patching methods at runtime. Facepunch's wiki says Carbon uses it.
+: A .NET library for patching methods at runtime. Carbon's own documentation says Carbon is built on it, and it is not part of what a beginner plugin needs.
+
+**HashSet**
+: A collection, written `HashSet<T>`, that holds each value at most once and can check quickly whether a value is present, for example a set of player ids.
 
 **HitInfo**
 : The game object that describes one hit or damage event and is passed to damage and death hooks.
@@ -255,7 +267,7 @@
 : A hook that runs very often, such as `OnTick`, `OnPlayerInput` or `CanNetworkTo`. This label is the Academy's inference from where the hook is injected, not an Oxide rule.
 
 **Hot reload**
-: Oxide's file watcher recompiling and reloading a plugin automatically when its `.cs` file or configuration changes.
+: The framework's file watcher recompiling and reloading a plugin automatically when its `.cs` file or configuration changes. Oxide controls it with the `PluginWatchers` option and Carbon with `ScriptWatchers`; both default to on.
 
 **HTTP status code**
 : A number in a web response that says how the request went, such as 200 for success or 404 for not found.
@@ -285,7 +297,7 @@
 : Plugins talking to each other by calling methods or custom hooks. See [Inter-plugin communication](Academy-L081-Inter-plugin-communication).
 
 **Internal hook**
-: A hook whose name starts with a capital I followed by On or Can, such as `IOnUserApprove`. It belongs to the framework's own code and is not meant to be implemented in plugins.
+: A hook whose name starts with a capital I, such as `IOnServerShutdown`. Oxide's documentation says these belong to the framework's own code and are not called in plugins; they usually have a public counterpart without the I.
 
 **IPlayer**
 : The game-agnostic player interface used by Covalence code and by hooks such as `OnUserConnected`. A Rust-specific plugin usually works with `BasePlayer` instead.
@@ -417,10 +429,10 @@
 : A modding framework that adds plugin support to game servers, including Rust. Plugins are C# files in the `oxide/plugins` folder that Oxide compiles when they are loaded. See [Understanding Oxide and uMod terminology](Academy-L003-Understanding-Oxide-and-uMod-terminology).
 
 **Oxide-style plugin**
-: A plugin written with `namespace Oxide.Plugins` and a `RustPlugin` base class. This is the dialect the Academy teaches because Carbon loads it as well; Carbon compatibility is not verified by this project.
+: A plugin written with `namespace Oxide.Plugins` and a `RustPlugin` base class. This is the dialect the Academy teaches because Carbon's documentation says it loads Oxide plugins as well; this project has not verified that on a running server.
 
 **oxide.reload**
-: The console command `oxide.reload PluginName` that unloads and loads a plugin again, used to apply a configuration change. Carbon uses `c.reload`.
+: The console command `oxide.reload PluginName` that unloads and then loads a plugin again, for example to apply a configuration change. Carbon uses `c.reload`.
 
 **Packaging**
 : Preparing a plugin for others: the source file, a README, a changelog, a licence and example configuration. See [Packaging and documentation](Academy-L098-Packaging-and-documentation).
@@ -527,6 +539,9 @@
 **Serialization**
 : Turning an object into text such as JSON so it can be saved. Reading it back is deserialization.
 
+**Server console**
+: The text window or log of the running server where console commands are typed and plugin messages appear. RCON gives remote access to the same commands.
+
 **Server identity**
 : The name of the folder under `server/` that holds one server's saves, configuration and data, set with `+server.identity`.
 
@@ -543,7 +558,7 @@
 : A disconnected player whose character remains asleep in the world. Sleepers are not in the active player list.
 
 **Source-reviewed**
-: The Academy's status for example code: read and checked against the research notes but not compiled and not run on a server.
+: The Academy's status for example code: read and checked against the sources used for this course but not compiled and not run on a server.
 
 **Stack trace**
 : The list of methods that were running when an exception occurred, read from the bottom up to find where the problem began.
@@ -606,7 +621,7 @@
 : The label Facepunch requires for mods and community servers so they are not presented as official. See [Publishing free and commercial plugins](Academy-L099-Publishing-free-and-commercial-plugins).
 
 **Unverified**
-: A claim the research notes could not confirm. The Academy marks these with a callout and tells you how to check them.
+: A claim the sources used for this course could not confirm. The Academy marks these with a callout and tells you how to check them.
 
 **UserHasPermission**
 : The call `permission.UserHasPermission(player.UserIDString, "plugin.name")` that answers whether a player has a permission, directly or through a group. The id `server_console` always passes.
@@ -616,6 +631,9 @@
 
 **UserIDString**
 : A player's SteamID as text. It is the id to pass to permission, language and data-file calls.
+
+**Using directive**
+: A line such as `using System;` at the top of a file that lets you write a type name without its full namespace.
 
 **Vanilla server**
 : A Rust server with no modding framework installed. It runs only the behaviour Facepunch ships. See [Vanilla versus modded servers](Academy-L002-Vanilla-versus-modded-servers).

@@ -3,7 +3,7 @@ id: P28
 title: Custom event scheduling
 summary: Announces configured events by time of day or interval, with warnings, cleaned-up timers and no catch-up flood after a reload.
 level: a
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /schedule
 permissions:
@@ -90,6 +90,8 @@ The file is `oxide/config/EventScheduler.json` (Carbon: `carbon/configs/EventSch
 | `Interval minutes` | 1 to 1440; used by `interval` entries only. |
 | `Warning minutes before` | 0 to 120 for `time` entries. A warning that would fall before midnight is not sent. |
 | `Announcement text` / `Warning text` | Chat text. `{0}` in the warning becomes the minutes. |
+
+If the file contains malformed JSON the plugin logs a warning, runs with the built-in defaults in memory and does not overwrite your file, so you can fix it.
 
 ## Dependencies
 

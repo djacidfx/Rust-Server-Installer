@@ -35,7 +35,7 @@ This lesson teaches you to use it carefully: check every answer, set time limits
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod and Carbon**. Plugins use the `Oxide.Plugins` namespace and derive from `RustPlugin`, as in the rest of the Academy.
+This lesson targets **Oxide and Carbon**. Plugins use the `Oxide.Plugins` namespace and derive from `RustPlugin`, as in the rest of the Academy.
 
 - Signature on Oxide: `webrequest.Enqueue(string url, string body, Action<int, string> callback, Plugin owner, RequestMethod method = RequestMethod.GET, Dictionary<string, string> headers = null, float timeout = 0f, DecompressionMethods decompressionMethod = DecompressionMethods.None)`. The helpers `EnqueueGet`, `EnqueuePost` and `EnqueuePut` exist but are marked obsolete, so prefer `Enqueue`.
 - `RequestMethod` has the values `DELETE`, `GET`, `PATCH`, `POST` and `PUT` and lives in the namespace `Oxide.Core.Libraries`, so a plugin that names it needs `using Oxide.Core.Libraries;`.
@@ -44,7 +44,7 @@ This lesson targets **Oxide/uMod and Carbon**. Plugins use the `Oxide.Plugins` n
 
 > **Unverified:** Game members such as `BasePlayer` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The research covers the Oxide `develop` branch. Whether released builds behave exactly the same (in particular the certificate behaviour described under Security considerations) was not checked. The Carbon `EnqueueAsync` signature was not read.
+> **Unverified:** The source review covers the Oxide `develop` branch. Whether released builds behave exactly the same (in particular the certificate behaviour described under Security considerations) was not checked. The Carbon `EnqueueAsync` signature was not read, and neither was Carbon's certificate handling, nor on which thread Carbon runs `Enqueue` callbacks. Treat the main-thread and certificate statements below as Oxide facts and check them on Carbon before relying on them.
 
 > **Compatibility:** The example below has been reviewed against the Oxide and Carbon source notes only. It has not been compiled or run on either framework.
 
@@ -100,7 +100,7 @@ using Oxide.Core.Libraries;
 
 namespace Oxide.Plugins
 {
-    [Info("ApiProbe", "Academy", "1.0.0")]
+    [Info("ApiProbe", "WildCat Studio", "1.0.0")]
     [Description("Asks one configured web address for its status and reports the outcome.")]
     public class ApiProbe : RustPlugin
     {
@@ -321,7 +321,7 @@ If the plugin loads, the console should show no error. With an empty `StatusUrl`
 | Code 429 | You are asking too often | Raise `MinSecondsBetweenChecks`; see the retry advice in [Discord webhook integrations](lesson:L086) |
 | "answer could not be read" | The reply is not the JSON shape the plugin expects | Open the address in a browser and compare the reply with the `status` field the class expects |
 | Callback never arrives | The plugin was unloaded or reloaded first (Oxide aborts the request and skips the callback) | Run the command again after the reload finishes |
-| Compile error mentioning `Configuration` | A second class with the same name in another plugin file | Rename the nested class; it is private to your plugin, so only a duplicate inside the same file matters |
+| The settings are back to their defaults after a reload | The configuration file contains malformed JSON, so the `catch` in `LoadConfig` used the defaults and `SaveConfig` overwrote the file | Read the "Configuration could not be read" warning, then restore `StatusUrl` from a backup copy of the file |
 
 For reading logs while you debug, see [Reading logs and the console while developing](lesson:L103).
 

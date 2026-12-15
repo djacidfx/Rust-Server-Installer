@@ -2,12 +2,12 @@
 
 # P17 Crafting speed control
 
-Level: Intermediate · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Intermediate · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
 
-CraftSpeedControl was planned as a crafting-time plugin. The research behind this course confirms the crafting hooks but no game member that holds how long an order takes, so changing crafting time cannot be done safely from verified hooks. This project therefore implements the closest verified behaviour: it decides which items may be crafted and how many per order, with permission tiers. It is honest about the gap rather than guessing at members.
+CraftSpeedControl was planned as a crafting-time plugin. The sources used for this course confirm the crafting hooks but no game member that holds how long an order takes, so changing crafting time cannot be done safely from verified hooks. This project therefore implements the closest verified behaviour: it decides which items may be crafted and how many per order, with permission tiers. It is honest about the gap rather than guessing at members.
 
 ## Features
 
@@ -89,9 +89,10 @@ If the plugin loads you should see a configuration file. Crafting a blocked item
 ## Known limitations
 
 - It does not change crafting time. This is the main limitation and is deliberate.
-- The player behind the crafter is found with `crafter.owner`, a guess not confirmed by the research. If that member is wrong the plugin will not compile; fix `ResolvePlayer`. If it returned null, rules still apply but bypass, VIP and messages would not work.
+- The player behind the crafter is found with `crafter.owner`, a guess not confirmed by the sources used for this project. If that member is wrong the plugin will not compile; fix `ResolvePlayer`. If it returned null, rules still apply but bypass, VIP and messages would not work.
 - Only the first documented `CanCraft` form is handled. The second form (`PlayerBlueprints, ItemDefinition, int`) is not, because it carries no crafter, so a blocked item reached through that path may not be refused.
 - Other plugins that return a bool from `CanCraft` can override this one; last non-null wins.
+- How Oxide delivers the three-argument `CanCraft` call to a four-parameter method like this one is not confirmed. Check the console for hook errors after crafting on a test server.
 - `ItemBlueprint.targetItem.shortname` is unconfirmed.
 
 ## Qualification status
@@ -122,6 +123,11 @@ If the plugin loads you should see a configuration file. Crafting a blocked item
 ### CraftSpeedControl.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
@@ -131,8 +137,8 @@ namespace Oxide.Plugins
     // CraftSpeedControl by WildCat Studio (unofficial; not made by or endorsed by Facepunch).
     // Source-reviewed only: not compiled, not executed on a Rust server.
     //
-    // IMPORTANT LIMITATION: this plugin does NOT change how long crafting takes. The research
-    // behind this project confirms no member of ItemCraftTask or ItemBlueprint that holds a
+    // IMPORTANT LIMITATION: this plugin does NOT change how long crafting takes. The sources used
+    // for this project confirm no member of ItemCraftTask or ItemBlueprint that holds a
     // crafting duration, so changing time cannot be done safely from verified hooks.
     // The closest verified behaviour is implemented instead: it decides WHAT may be queued
     // and HOW MUCH per order, per permission tier, using the CanCraft hook.
@@ -253,7 +259,7 @@ namespace Oxide.Plugins
 
         // ---------------------------------------------------------------- hook
 
-        // Verified signature (B-hooks): object CanCraft(ItemCrafter, ItemBlueprint, int, bool).
+        // Signature as documented for Oxide: object CanCraft(ItemCrafter, ItemBlueprint, int, bool).
         // For CanCraft a bool return OVERRIDES the game: false denies, true forces allow.
         // So we only ever return false (deny) or null (no opinion). Never return true.
         private object CanCraft(ItemCrafter crafter, ItemBlueprint bp, int amount, bool free)
@@ -323,7 +329,7 @@ namespace Oxide.Plugins
         }
 
         // UNVERIFIED: how to get the BasePlayer from an ItemCrafter. The member name "owner" is
-        // a guess based on common plugins; the research does not confirm it. Open ItemCrafter in
+        // a guess based on common plugins; the sources used for this project do not confirm it. Open ItemCrafter in
         // your IDE (F12) and fix this one method. Returning null is safe: the rules still apply,
         // but bypass and VIP checks and player messages are skipped.
         private static BasePlayer ResolvePlayer(ItemCrafter crafter)
@@ -339,7 +345,7 @@ namespace Oxide.Plugins
             return bp.targetItem.shortname;
         }
 
-        // UNVERIFIED: ItemManager.FindItemDefinition(string) (research D-50). Confirm in your IDE.
+        // UNVERIFIED: ItemManager.FindItemDefinition(string) Confirm in your IDE.
         private static bool IsKnownItem(string shortname)
         {
             return ItemManager.FindItemDefinition(shortname) != null;

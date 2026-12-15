@@ -29,13 +29,13 @@ The *action* is a piece of code you hand over, usually a *lambda* (a small unnam
 
 Every one of these calls returns a **timer handle**, an object that stands for the scheduled job. If you keep the handle in a variable you can cancel the job later with `handle.Destroy()`. If you throw the handle away you can no longer cancel that job by hand.
 
-The server runs timer callbacks on its **main thread**, the single thread that also runs the game's hooks. Nothing else runs while your callback runs, so a slow callback delays everything: shots, movement and chat. The research documents that web request callbacks and coroutines run on the main thread; that timer callbacks do too is an inference from how the library is used, so treat the rule "keep callbacks short" as the safe assumption.
+The server runs timer callbacks on its **main thread**, the single thread that also runs the game's hooks. Nothing else runs while your callback runs, so a slow callback delays everything: shots, movement and chat. The source review documents that web request callbacks and coroutines run on the main thread; that timer callbacks do too is an inference from how the library is used, so treat the rule "keep callbacks short" as the safe assumption.
 
 There is also a tiny cousin of the timer: **`NextFrame(action)`** and **`NextTick(action)`**. They run the action as soon as the server next gets to it, with no delay you can choose. You use them to say "after the current event finishes, do this". Lesson [Coroutines and asynchronous operations](lesson:L084) uses them to split large jobs.
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod and notes where Carbon is different.
+This lesson targets Oxide and notes where Carbon is different.
 
 - Confirmed for Oxide: inside a plugin, `timer` offers `Once(float seconds, Action)`, `In(float, Action)` (an alias of `Once`), `Every(float interval, Action)`, `Repeat(float interval, int repeats, Action)` and `Destroy(ref Timer timer)`. The handle type is `Oxide.Plugins.Timer` with `Destroy()`, `DestroyToPool()`, `Destroyed`, `Reset(...)`, `Repetitions`, `Delay`, `Callback` and `Owner`. A timer that has an owner (every timer made through the plugin's `timer` field does) is destroyed when that plugin unloads. The documentation says `Every` runs "until destroyed or the plugin unloads" and that `NextFrame` and `NextTick` both call the same method.
 - Confirmed for Carbon: its `Timer` library offers `In`, `Once`, `Every`, `Repeat`, `Destroy(ref TimerInstance)`, `DestroyAll()` and `Clear()`; its documentation shows `timer.Every`, `timer.Repeat` and `Destroy()`, and says `NextFrame` and `NextTick` are the same thing, kept for Oxide compatibility. Carbon adds `timer.In` as a primary name (Oxide has it as an alias).
@@ -281,7 +281,7 @@ namespace Oxide.Plugins
 
 **`OnServerInitialized()`** starts `timer.Every(600f, LogStatus)`, a job that repeats every ten minutes until the plugin unloads. The handle is stored so `Unload()` can destroy it. The method `LogStatus` is passed by name (a *method group*); it must take no parameters and return nothing.
 
-**`Unload()`** destroys every timer by hand. For Oxide, timers owned by the plugin are destroyed on unload anyway, but the research could not confirm that for Carbon, and the habit costs almost nothing. `DestroyTimer(ref Timer handle)` takes the field *by reference* (the keyword `ref` means the method can change the caller's variable) so it can set the field to `null` after destroying the timer. Oxide's `timer.Destroy(ref t)` does the same for you; the helper here is written out so you can see what happens.
+**`Unload()`** destroys every timer by hand. For Oxide, timers owned by the plugin are destroyed on unload anyway, but the source review could not confirm that for Carbon, and the habit costs almost nothing. `DestroyTimer(ref Timer handle)` takes the field *by reference* (the keyword `ref` means the method can change the caller's variable) so it can set the field to `null` after destroying the timer. Oxide's `timer.Destroy(ref t)` does the same for you; the helper here is written out so you can see what happens.
 
 **`OnPlayerDisconnected`** is the hook for a player leaving. It cancels that player's reminder, so no reminder is left waiting for someone who is gone.
 

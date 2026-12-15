@@ -41,7 +41,7 @@ You need a beginner's grasp of variables ([Variables and data types](Academy-L00
 
 ## Compatibility and framework notes
 
-This lesson targets both Oxide/uMod and Carbon. The example is an Oxide-style source plugin: a block-scoped `namespace Oxide.Plugins`, an `[Info]` attribute, and a class that inherits `RustPlugin` declared on a single line. Carbon loads Oxide-style source plugins, so the same file is expected to load there too. Carbon's own native dialect (`namespace Carbon.Plugins` and `CarbonPlugin`) is not used here.
+This lesson targets both Oxide and Carbon. The example is an Oxide-style source plugin: a block-scoped `namespace Oxide.Plugins`, an `[Info]` attribute, and a class that inherits `RustPlugin` declared on a single line. Carbon loads Oxide-style source plugins, so the same file is expected to load there too. Carbon's own native dialect (`namespace Carbon.Plugins` and `CarbonPlugin`) is not used here.
 
 What is the same on both: `List<T>`, arrays and `foreach` are plain C# and belong to the .NET class library that Rust plugins run on, not to Oxide or Carbon. What differs is only where you put the file (`oxide/plugins` on Oxide, `carbon/plugins` on Carbon) and the console commands you use to reload and grant permissions.
 
@@ -55,7 +55,7 @@ Everything in this lesson is source-reviewed only: not compiled, not executed, n
 
 1. Create a new text file named exactly `PlayerLists.cs`. The file name must match the class name inside it, letter for letter, including capitals. If they differ, Oxide refuses to load the plugin.
 2. Open it in your code editor and paste the complete file from the next section.
-3. Copy the file into your server's plugin folder. On Oxide that is `oxide/plugins`; on Carbon it is `carbon/plugins`. Replace `C:\rustserver` or `/home/rust/server` with the real location of your server. The command for your system is shown just below this list.
+3. Copy the file into your server's plugin folder. On Oxide that is `oxide/plugins`; on Carbon it is `carbon/plugins`. The paths in the commands below, `C:\rustserver` and `/home/rust/server`, are only placeholders: replace them with the real location of your server. If you do not have a development server yet, read this lesson now and come back to the copy step after [Creating a development server using Rust Server Installer](Academy-L019-Creating-a-development-server-using-Rust-Server-Installer), which shows where the installer puts the plugin folder. The command for your system is shown just below this list.
 
 On Windows (PowerShell):
 
@@ -374,7 +374,7 @@ Start at the last index, repeat while `i` is zero or more, and subtract one each
 <details>
 <summary>Solution 5</summary>
 
-Use a field `private int nextAnnouncement;` and a list field. In the command, read `announcements[nextAnnouncement]`, then `nextAnnouncement++`, and if `nextAnnouncement >= announcements.Count` set it back to 0. The wrap-around check is the same kind of bounds check as in `/step`. Check that the list is not empty first, so you never divide by or index into nothing.
+Use a field `private int nextAnnouncement;` and a list field. In the command, read `announcements[nextAnnouncement]`, then `nextAnnouncement++`, and if `nextAnnouncement >= announcements.Count` set it back to 0. The wrap-around check is the same kind of bounds check as in `/step`. Check that the list is not empty first, so you never read from a list that has no items.
 
 </details>
 

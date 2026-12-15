@@ -7,7 +7,7 @@
 | Module | 7 · Configuration and data storage |
 | Level | Intermediate |
 | Time | About 40 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -40,17 +40,17 @@ In this lesson you build the class only, plus the smallest amount of loading cod
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** (`namespace Oxide.Plugins`, `RustPlugin`), which Carbon also loads.
+This lesson targets **Oxide-style plugins** (`namespace Oxide.Plugins`, `RustPlugin`), which Carbon also loads.
 
-What the research confirms for Oxide: `Plugin` has a property `public DynamicConfigFile Config`, and the virtual methods `LoadConfig()`, `LoadDefaultConfig()` and `SaveConfig()` that a plugin can override. The Oxide tutorial reads a typed class with `Config.ReadObject<Configuration>()` and writes it with `Config.WriteObject(...)`. Config files live at `oxide/config/<PluginName>.json`. Oxide's documentation recommends the Newtonsoft attributes `[JsonProperty(PropertyName = "...")]` for readable keys, `[JsonIgnore]` for fields that should not be saved, and `ObjectCreationHandling.Replace` on list defaults.
+What Oxide's source and documentation confirm: `Plugin` has a property `public DynamicConfigFile Config`, and the virtual methods `LoadConfig()`, `LoadDefaultConfig()` and `SaveConfig()` that a plugin can override. The Oxide tutorial reads a typed class with `Config.ReadObject<Configuration>()` and writes it with `Config.WriteObject(...)`. Config files live at `oxide/config/<PluginName>.json`. Oxide's documentation recommends the Newtonsoft attributes `[JsonProperty(PropertyName = "...")]` for readable keys, `[JsonIgnore]` for fields that should not be saved, and `ObjectCreationHandling.Replace` on list defaults.
 
 Carbon: the config folder is named `carbon/configs` (Oxide calls it `config`). Carbon's repository contains its own `DynamicConfigFile` and `DataFileSystem` classes with the Oxide names, and a community hook file called `LoadDefaultConfig`.
 
-> **Unverified:** Carbon's documentation pages for plugin configuration were not found during research, so that an Oxide-style config class behaves identically on Carbon is an expectation based on the matching class names, not a confirmed statement. Test on a Carbon development server before relying on it.
+> **Unverified:** Carbon's documentation pages for plugin configuration were not found among the sources used for this course, so that an Oxide-style config class behaves identically on Carbon is an expectation based on the matching class names, not a confirmed statement. Test on a Carbon development server before relying on it.
 
 > **Unverified:** Game members such as `BasePlayer`, `player.displayName`, `player.IsConnected` and `player.ChatMessage(...)` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** Config loading in the source happens during plugin load before `Init()`, while Oxide's lifecycle page recommends reading config in `Loaded()`. The notes flag this ordering as an open question. The example avoids the problem by reading `config` only inside a hook that runs after the server is up.
+> **Unverified:** Config loading in the source happens during plugin load before `Init()`, while Oxide's lifecycle page recommends reading config in `Loaded()`. This ordering is an open question. The example avoids the problem by reading `config` only inside a hook that runs after the server is up.
 
 > **Note:** Every example is source-reviewed only: not compiled, not executed, not runtime-qualified.
 
@@ -214,7 +214,7 @@ When a player connects, after about three seconds they should receive the welcom
 - **Putting the class outside the namespace or splitting the class declaration over two lines.** The loader needs `public class GreetingConfigDemo : RustPlugin` on one line.
 - **A constructor in the plugin class.** The Oxide loader requires the main class to have no constructor. Defaults go into field initialisers, as shown.
 - **Different file and class name.** `GreetingConfigDemo.cs` must hold `class GreetingConfigDemo`.
-- **Reading `config` in `Init()`.** The notes leave the exact timing uncertain. Prefer hooks that fire later, such as `OnServerInitialized()`, when you need settings at startup.
+- **Reading `config` in `Init()`.** The exact timing is not confirmed. Prefer hooks that fire later, such as `OnServerInitialized()`, when you need settings at startup.
 - **Using uMod-framework code.** `namespace uMod.Plugins` is rejected by Oxide. Do not copy examples from the uMod framework guides, which are for a different framework.
 
 ## Troubleshooting
@@ -265,7 +265,7 @@ Reading a field from the already-loaded `config` object is as cheap as reading a
 
 - Do **not** call `Config.ReadObject` inside a hook. Reading and parsing a file is slow compared with a variable read, and hooks run on the server's main thread, so every player would feel the delay. Load once at start and again only when you reload.
 - `OnPlayerConnected` fires once per join, so a timer there is cheap. A hook that fires many times per second (such as damage hooks) should do only a quick check on a setting and return early.
-- The example creates one timer per join. Timers that belong to a plugin are cleaned up when the plugin unloads (the notes confirm this for Oxide plugin timers), but keep delays modest so many queued callbacks do not pile up.
+- The example creates one timer per join. Timers that belong to a plugin are cleaned up when the plugin unloads (Oxide's timer source shows this for timers created from the plugin's own `timer` field), but keep delays modest so many queued callbacks do not pile up.
 - Case conversion with `ToLower()` allocates new strings. For a short list of ignored names run once per join it is acceptable; in a frequently called hook, prepare lower-case lists once.
 - Keep the config class small and flat. A settings file with thousands of entries belongs in a data file or database (see [Persistent player data](Academy-L059-Persistent-player-data)).
 

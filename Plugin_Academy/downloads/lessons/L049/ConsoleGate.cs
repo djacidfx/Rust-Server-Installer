@@ -1,6 +1,11 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 namespace Oxide.Plugins
 {
-    [Info("ConsoleGate", "Academy", "1.0.0")]
+    [Info("ConsoleGate", "WildCat Studio", "1.0.0")]
     [Description("Console commands that work from the server console, RCON and the F1 console, behind permissions.")]
     public class ConsoleGate : RustPlugin
     {
@@ -74,6 +79,8 @@ namespace Oxide.Plugins
             BasePlayer caller = arg.Player();
             if (caller == null)
             {
+                // FAIL-OPEN POINT: "no player" is treated as the trusted server console.
+                // Confirm this rule for your build before using the plugin on a live server.
                 return ServerConsoleId;
             }
             return caller.UserIDString;

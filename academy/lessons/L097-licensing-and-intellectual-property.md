@@ -35,7 +35,7 @@ Open-source licences are licences that let anyone use the source code under cond
 
 ## Compatibility and framework notes
 
-This lesson applies to Oxide/uMod and Carbon equally. What differs is the licence of the **framework** itself, and the rules of each place you might publish.
+This lesson applies to Oxide and Carbon equally. What differs is the licence of the **framework** itself, and the rules of each place you might publish.
 
 | Item | Licence or rule | Source |
 | --- | --- | --- |
@@ -47,13 +47,13 @@ This lesson applies to Oxide/uMod and Carbon equally. What differs is the licenc
 
 The uMod approval guide does not list which licences count as permissible. If you plan to submit to uMod, pick a well-known permissive licence such as MIT, and ask uMod through its support channels if you need certainty.
 
-> **Unverified:** uMod's terms of service, as read for this research, state no licence grant from authors to uMod and say nothing about ownership of submissions. The page text may be incomplete. A search snippet of older uMod documentation says authors must submit their own work or have the original authors' express permission, but that line was not on the page we could read. Read the current uMod terms and approval guide before you submit.
+> **Unverified:** uMod's terms of service, as the Academy read them, state no licence grant from authors to uMod and say nothing about ownership of submissions. The page text may be incomplete. A search snippet of older uMod documentation says authors must submit their own work or have the original authors' express permission, but that line was not on the page we could read. Read the current uMod terms and approval guide before you submit.
 
 > **Unverified:** Game members such as `BasePlayer` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
 **The unresolved question.** Carbon is licensed GPL-3.0. A plugin is compiled and loaded by Carbon at runtime and calls Carbon's code (`Carbon.Common`) and, through it, the Oxide-style API. The GNU project's own FAQ says that whether a plugin and the program that loads it count as one combined program depends on how they communicate: tight linking and shared data structures generally mean one program, while separate programs exchanging limited data do not. The FAQ does not address plugins that are compiled from source at runtime and call a host's API, and **Carbon Community has not published a statement that we could find**. Nobody can tell you for certain from these sources whether a closed or permissively licensed plugin on Carbon must become GPL. This lesson will not guess. If this matters to you (for example because you sell plugins), ask a lawyer, and read the GPL FAQ and any statement from Carbon Community.
 
-A practical consequence follows from this uncertainty: a plugin released under GPL-3.0 (or a GPL-compatible permissive licence such as MIT) is the least likely to cause a conflict with a GPL-3.0 host. A closed-source commercial plugin carries the question.
+A practical consequence follows from this uncertainty: a plugin released under GPL-3.0 is the least likely to cause a conflict with a GPL-3.0 host, and a widely used permissive licence such as MIT is generally regarded as GPL-compatible (check the GNU project's licence list to confirm). This is general information, not a legal conclusion. A closed-source commercial plugin carries the question.
 
 The same applies to **the Academy's own example code**. Code committed in a repository under GPL v3 is, by default, GPL v3 unless marked otherwise. Look for a licence notice in the folder that holds the examples you downloaded, and do not assume more than it says. If you copy an example into a plugin you publish, follow whatever licence the notice names.
 
@@ -94,7 +94,7 @@ Save it as `LicenseNotice.cs` in `oxide/plugins` or `carbon/plugins`.
 
 namespace Oxide.Plugins
 {
-    [Info("LicenseNotice", "Example Author", "1.0.0")]
+    [Info("LicenseNotice", "WildCat Studio", "1.0.0")]
     [Description("Shows the plugin's licence and unofficial status.")]
     public class LicenseNotice : RustPlugin
     {
@@ -130,7 +130,7 @@ LicenseNotice/
 
 ## How the code works
 
-- **The first comment line** `// SPDX-License-Identifier: MIT` is the machine-readable licence tag. Comments start with `//` and are ignored by the compiler. Oxide scans plugin files line by line for a few special comments such as `// Requires:` and `// Reference:`; an SPDX line is not one of them, so it is safe.
+- **The first comment line** `// SPDX-License-Identifier: MIT` is the machine-readable licence tag. Comments start with `//` and are ignored by the compiler. Oxide's compiler reads a few special comments such as `// Requires:` and `// Reference:` (taught in later lessons); an SPDX line is not one of them, so it is safe.
 - **The copyright line** names the holder and the year. Replace "Example Author" with your name or studio.
 - **The unofficial notice in the header** follows the Facepunch wording rule (not presented as official). It also avoids implying that Oxide, uMod or Carbon approve the plugin.
 - **`namespace Oxide.Plugins { ... }`** and the one-line `public class LicenseNotice : RustPlugin` follow the same rules as every Oxide-style plugin: block namespace, class name equal to the file name, no constructor.
@@ -169,14 +169,14 @@ Licensing has security edges that are easy to miss.
 
 **Naive version.** A plugin author copies a "free" plugin found on a file-sharing site into their server and publishes an edited copy under their own name. The original may include hidden code, or the author's rights may be ignored.
 
-This is unsafe in three ways. First, unknown code may contain a backdoor or data collection (Oxide's plugin guidelines list backdoors, spyware and data miners as malicious code). Second, you inherit any legal exposure for copying without permission. Third, if you then sell or republish it, your customers inherit both problems.
+This is unsafe in three ways. First, unknown code may contain a backdoor or data collection (Oxide's published plugin guidelines forbid malicious code such as backdoors, spyware and data miners, and unknown code can do anything the server process can do). Second, you inherit any legal exposure for copying without permission. Third, if you then sell or republish it, your customers inherit both problems.
 
 **Safer version.** Only use plugins and snippets from sources that publish a clear licence and the source code. Read what you copy before you run it. Keep a `THIRD_PARTY.md` file so you can trace every piece. If a file you receive is a compiled DLL with no source, treat it as unknown and do not run it on a server that holds real player data.
 
 Other points:
 
 - A licence file is not a place for secrets. Do not put keys, webhook addresses or personal e-mail addresses in a `LICENSE`, README or example config that you publish.
-- A changed licence applies to future releases only. Anyone who already received the old version keeps the permissions they were given. Decide carefully before you publish the first time.
+- A changed licence generally applies to future releases only: people who already received the old version usually keep the permissions they were given. Rules differ by country, so check before relying on this. Decide carefully before you publish the first time.
 - Do not describe your plugin in a way that implies endorsement by Facepunch, Oxide, uMod or Carbon: it can mislead players and owners about who stands behind the code.
 
 ## Performance considerations
@@ -184,7 +184,7 @@ Other points:
 Licence text has no runtime cost, but the choices around it do affect your server.
 
 - Printing licence lines with `Puts` in `OnServerInitialized` runs once. Do not print it from a frequently called hook, because every call writes to the console and the log file.
-- Chat commands that send several lines produce one network message per line. Keep the text short, or send it as a single message with line breaks.
+- Each `ChatMessage` call is a separate message to the player. Keep the text short, or join the lines into a single message with line breaks.
 - Do not add an automatic licence or "phone home" check that calls a web server on a timer; web requests belong behind an explicit, documented option, and [Publishing free and commercial plugins](lesson:L099) explains why. A repeated request is also wasted work on the main thread's callback queue.
 - Keep `THIRD_PARTY.md` and `LICENSE` in the repository, not in the plugin. The plugin file stays small and compiles faster.
 
@@ -260,7 +260,7 @@ What do the Facepunch modding guidelines say about selling a mod?
 - [ ] It is allowed only through Facepunch's store
 - [x] You may sell a mod you own if you present it as unofficial and do not distribute the game or other Facepunch property
 - [ ] You must give Facepunch a share of income
-Why: The guidelines permit selling mods you own, leave payments, refunds and support to you, and require unofficial labelling; they set no revenue share.
+Why: The guidelines permit selling mods you own, leave payments, refunds and support to you, and require unofficial labelling; the pages we read mention no revenue share, but read the current text yourself.
 :::
 
 :::check

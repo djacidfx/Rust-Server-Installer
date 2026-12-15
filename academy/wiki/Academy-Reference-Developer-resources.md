@@ -3,7 +3,7 @@
 # Developer resources
 
 
-**Applies to:** Oxide/uMod and Carbon, plus general C# and tooling. Every link below appears in the Academy's research notes (accessed 2026-12-15); pages move, so a link that fails is a reason to search the site, not to trust a copy elsewhere. Links are not endorsements of every page on a site. WildCat Studio is unofficial and not affiliated with Facepunch, Oxide, uMod or Carbon.
+**Applies to:** Oxide and Carbon, plus general C# and tooling. Every link below appears in the Academy's source register (accessed 2026-12-15); pages move, so a link that fails is a reason to search the site, not to trust a copy elsewhere. Links are not endorsements of every page on a site. WildCat Studio is unofficial and not affiliated with Facepunch, Oxide, uMod or Carbon.
 
 ## Oxide and uMod official documentation
 
@@ -151,7 +151,7 @@
 | [uMod terms](https://umod.org/terms) | uMod's site terms |
 | [uMod privacy policy](https://umod.org/privacy) | What uMod collects |
 
-Whether Carbon's GPL-3.0 reaches plugins it loads is unresolved in the research. Get legal advice before selling a plugin. Lessons: [Licensing](Academy-L097-Licensing-and-intellectual-property), [Publishing](Academy-L099-Publishing-free-and-commercial-plugins), [Packaging](Academy-L098-Packaging-and-documentation), [Semantic versioning](Academy-L096-Semantic-versioning-and-changelogs).
+Whether Carbon's GPL-3.0 reaches plugins it loads is unresolved. Get legal advice before selling a plugin. Lessons: [Licensing](Academy-L097-Licensing-and-intellectual-property), [Publishing](Academy-L099-Publishing-free-and-commercial-plugins), [Packaging](Academy-L098-Packaging-and-documentation), [Semantic versioning](Academy-L096-Semantic-versioning-and-changelogs).
 
 ## Where to ask or report
 
@@ -170,7 +170,7 @@ Ask these questions of any page, forum answer, video or snippet before you copy 
 1. **Who wrote it and for which framework?** uMod framework guides say "This guide is for uMod, not Oxide" and use `uMod.Plugins`, which Oxide rejects. Oxide plugin code uses `Oxide.Plugins`. Carbon-native code uses `Carbon.Plugins`. See [Terminology](Academy-L003-Understanding-Oxide-and-uMod-terminology).
 2. **How old is it?** Check the date, the Rust build and the framework version. Rust updates monthly, and Oxide and Carbon ship matching builds. A three-year-old thread may describe removed hooks.
 3. **Is it a primary source?** Prefer official docs, release notes and the framework's own source over a blog or a forum snippet. When two disagree, the source code of the version you run decides, and the Academy's confidence label says how sure we are (verified, inferred, unverified).
-4. **Which branch or version did it describe?** Research notes here were read from the `develop` branch; a release can be behind it. Oxide's docs and `develop` source disagree in places (for example the compiler target).
+4. **Which branch or version did it describe?** The Academy read Oxide source from the `develop` branch; a release can be behind it. Oxide's docs and `develop` source disagree in places (for example the compiler target).
 5. **Is the claim marketing?** Statements such as "compatible with over 95% of Oxide plugins" or a wiki page praising a framework are claims by the authors, with no method shown.
 6. **Do the docs match the real call?** Generated hook pages can list parameters that differ from what the patch passes. Confirm a signature against a mature plugin or the framework source before relying on it ([finding hook documentation](Academy-L036-Finding-and-interpreting-hook-documentation)).
 7. **Are game members documented at all?** Oxide documents its own API, not `BasePlayer` or `Item`. Those members come from the game's assemblies, change with updates, and must be confirmed in your IDE.

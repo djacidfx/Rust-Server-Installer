@@ -2,7 +2,7 @@
 
 # P29 Plugin interoperability
 
-Level: Advanced · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Advanced · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -17,7 +17,7 @@ Both files are complete plugins with their own class and file name. Install both
 - Provider: balances stored in a data file, written only when something changed, and on unload.
 - Bridge: `[PluginReference]` field that can be null; every call goes through small wrapper methods that return "unknown" (-1) or false when the provider is missing.
 - Bridge: checks the provider's API version before using it.
-- Bridge: reacts to the provider being loaded or unloaded, and also stays safe if those hooks never fire.
+- Bridge: reacts to the provider being loaded or unloaded, and re-checks the provider on demand, so it recovers even if those hooks never fire.
 - Bridge: timer-based playtime award and a purchase that takes points before giving anything.
 
 ## Commands
@@ -81,7 +81,7 @@ PluginBridge needs PointsProvider for its points features but loads without it. 
 2. Watch the console. The bridge should say whether it found the provider.
 3. Grant permissions. Oxide: `oxide.grant group default pluginbridge.use` and `oxide.grant user <name or id> pointsprovider.admin`. Carbon: the same with `c.grant`.
 4. Reload after editing a configuration. Oxide: `oxide.reload PointsProvider` and `oxide.reload PluginBridge`. Carbon: `c.reload PointsProvider` and `c.reload PluginBridge`.
-5. Try the experiment: run `oxide.unload PointsProvider`, then `/mypoints` in game, then `oxide.load PointsProvider`. (Oxide commands are listed in FACTS; Carbon equivalents were not checked here, so use `c.reload` or restart there.)
+5. Try the experiment: run `oxide.unload PointsProvider`, then `/mypoints` in game, then `oxide.load PointsProvider`. (These are Oxide commands; Carbon equivalents were not checked here, so use `c.reload` or restart there.)
 
 ## Customization
 
@@ -102,6 +102,8 @@ If both plugins load, the bridge should print that the provider was found. After
 - Amounts are limited per call but the provider does not limit how often a caller may call.
 - The bridge's `OnPluginLoaded` and `OnPluginUnloaded` methods may never be called by the framework (see below); `ProviderReady` is therefore the real protection.
 - `/points` in the provider needs no permission by design.
+- Both `PointsProvider` and the economy plugin in [P23](Academy-P23-Economy-demonstration) register the chat command `/points`. Do not install both on one server.
+- If the provider's data file contains malformed JSON the provider logs an error, refuses to add or take points and does not overwrite the file; fix or move the file and reload.
 
 ## Qualification status
 
@@ -109,10 +111,10 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `OnPluginLoaded` and `OnPluginUnloaded` as hooks that a plugin may declare (F-advanced-apis R-F-64 records them only as internal subscriptions).
+- `OnPluginLoaded` and `OnPluginUnloaded` as hooks that a plugin may declare (Oxide's published source shows them only as internal subscriptions). The bridge does not depend on them: `ProviderReady` re-checks the field itself.
 - That `Plugin.Call` reaches public methods of another plugin by name and returns their value as `object` (members confirmed; behaviour when a method is absent is not read).
-- `[PluginReference]` field naming and null-on-unload are confirmed for Oxide (R-F-58); Carbon behaviour is not run.
-- `arg.Player()` and `arg.Args` in the provider's console command.
+- `[PluginReference]` field naming and null-on-unload are described for Oxide in its published source; Carbon behaviour is not run.
+- `arg.Player()`, `arg.Args` and `arg.ReplyWith(...)` in the provider's console command (not confirmed by the Oxide or Carbon documentation).
 - Carbon behaviour of unloading one plugin while another references it.
 
 
@@ -132,6 +134,11 @@ Unverified assumptions that matter here:
 ### PluginBridge.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // PluginBridge - Rust Plugin Academy project P29, file 2 of 2 (advanced).
 // Consumes the public API of PointsProvider.cs without requiring it: if the provider is missing,
 // unloaded or reloading, this plugin keeps running and simply skips the points features.
@@ -141,7 +148,7 @@ Unverified assumptions that matter here:
 //   // Requires: PointsProvider
 // at the top of the file (Oxide); Carbon parsing of that comment is not verified.
 //
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 
@@ -193,13 +200,19 @@ namespace Oxide.Plugins
 
         private void LoadConfiguration()
         {
+            bool readable = true;
             try { config = Config.ReadObject<Configuration>(); }
-            catch (Exception ex) { PrintWarning($"Configuration unreadable, using defaults: {ex.Message}"); }
-            if (config == null) config = new Configuration();
+            catch (Exception ex)
+            {
+                readable = false;
+                config = null;
+                PrintWarning($"Configuration unreadable, using defaults in memory and leaving the file as it is: {ex.Message}");
+            }
+            if (config == null) { config = new Configuration(); readable = false; }
             config.PointsPerAward = Mathf.Clamp(config.PointsPerAward, 1, 1000);
             config.MinutesBetweenAwards = Mathf.Clamp(config.MinutesBetweenAwards, 1f, 1440f);
             config.PerkCost = Mathf.Clamp(config.PerkCost, 1, 1000);
-            SaveConfig();
+            if (readable) SaveConfig(); // never overwrite a file we could not read
         }
 
         protected override void SaveConfig() => Config.WriteObject(config, true);
@@ -219,7 +232,7 @@ namespace Oxide.Plugins
         // References are filled in by now, so this is the first safe place to look at the provider.
         private void OnServerInitialized(bool initial)
         {
-            CheckProvider();
+            CheckProvider(false);
             awardTimer = timer.Every(config.MinutesBetweenAwards * 60f, AwardPlaytime);
         }
 
@@ -228,12 +241,12 @@ namespace Oxide.Plugins
             if (awardTimer != null) timer.Destroy(ref awardTimer);
         }
 
-        // UNVERIFIED: Oxide's own plugin class subscribes to OnPluginLoaded/OnPluginUnloaded internally
-        // (F-advanced-apis R-F-64); whether a plugin may declare them as public hooks is not confirmed.
-        // Nothing here depends on them: every use of the provider also checks for null.
+        // UNVERIFIED: Oxide's own plugin class subscribes to OnPluginLoaded/OnPluginUnloaded internally;
+        // whether a plugin may declare them as hooks of its own is not confirmed.
+        // Nothing here depends on them: ProviderReady() below re-checks the provider whenever it is needed.
         private void OnPluginLoaded(Plugin plugin)
         {
-            if (plugin != null && plugin.Name == ProviderName) CheckProvider();
+            if (plugin != null && plugin.Name == ProviderName) CheckProvider(false);
         }
 
         private void OnPluginUnloaded(Plugin plugin)
@@ -248,23 +261,37 @@ namespace Oxide.Plugins
 
         #region Talking to the provider
         // Confirms the provider exists and speaks the API version we were written for.
-        private void CheckProvider()
+        // quiet = true is used by ProviderReady(), so a repeated silent re-check does not fill the console.
+        private void CheckProvider(bool quiet)
         {
+            bool wasUsable = providerUsable;
             providerUsable = false;
-            if (PointsProvider == null) { Puts("PointsProvider is not loaded: points features are paused."); return; }
+            if (PointsProvider == null)
+            {
+                if (!quiet) Puts("PointsProvider is not loaded: points features are paused.");
+                return;
+            }
             object version = PointsProvider.Call("ApiVersion");
             if (!(version is int) || (int)version != ExpectedApi)
             {
-                PrintWarning("PointsProvider has an unexpected API version: points features stay off.");
+                if (!quiet) PrintWarning("PointsProvider has an unexpected API version: points features stay off.");
                 return;
             }
             providerUsable = true;
-            Puts("PointsProvider found: points features are active.");
+            if (!wasUsable) Puts("PointsProvider found: points features are active.");
         }
 
+        // The field is set to null by the framework when the provider unloads and filled again when it
+        // loads, so the answer is worked out from the field itself rather than from a hook that may not fire.
         private bool ProviderReady()
         {
-            return providerUsable && PointsProvider != null;
+            if (PointsProvider == null)
+            {
+                providerUsable = false;
+                return false;
+            }
+            if (!providerUsable) CheckProvider(true);
+            return providerUsable;
         }
 
         // Returns -1 when the answer is unavailable, so callers never mistake "unknown" for zero.
@@ -341,6 +368,11 @@ namespace Oxide.Plugins
 ### PointsProvider.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // PointsProvider - Rust Plugin Academy project P29, file 1 of 2 (advanced).
 // A tiny points ledger that other plugins can use through a public API. Its partner file,
 // PluginBridge.cs, consumes the API. Each file is a complete plugin with its own class; save
@@ -352,7 +384,7 @@ namespace Oxide.Plugins
 //   bool AddPoints(string playerId, int amount)  false when invalid or it would pass the cap
 //   bool TakePoints(string playerId, int amount) false when invalid or the balance is too low
 //
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 
@@ -374,6 +406,7 @@ namespace Oxide.Plugins
         private Configuration config;
         private StoredData data;
         private bool dirty;
+        private bool dataReadable = true; // false when the data file could not be read: then nothing is written
         private Timer flushTimer;
 
         #region Configuration
@@ -395,13 +428,19 @@ namespace Oxide.Plugins
 
         private void LoadConfiguration()
         {
+            bool readable = true;
             try { config = Config.ReadObject<Configuration>(); }
-            catch (Exception ex) { PrintWarning($"Configuration unreadable, using defaults: {ex.Message}"); }
-            if (config == null) config = new Configuration();
+            catch (Exception ex)
+            {
+                readable = false;
+                config = null;
+                PrintWarning($"Configuration unreadable, using defaults in memory and leaving the file as it is: {ex.Message}");
+            }
+            if (config == null) { config = new Configuration(); readable = false; }
             config.MaxBalance = Mathf.Clamp(config.MaxBalance, 1, 100000000);
             config.MaxPerCall = Mathf.Clamp(config.MaxPerCall, 1, config.MaxBalance);
             config.SaveSeconds = Mathf.Clamp(config.SaveSeconds, 10f, 3600f);
-            SaveConfig();
+            if (readable) SaveConfig(); // never overwrite a file we could not read
         }
 
         protected override void SaveConfig() => Config.WriteObject(config, true);
@@ -417,12 +456,18 @@ namespace Oxide.Plugins
         private void LoadData()
         {
             try { data = Interface.Oxide.DataFileSystem.ReadObject<StoredData>("PointsProvider"); }
-            catch (Exception ex) { PrintWarning($"Data file unreadable, starting empty: {ex.Message}"); }
+            catch (Exception ex)
+            {
+                dataReadable = false;
+                data = null;
+                PrintError($"Data file unreadable. Changes are refused and the file is left untouched; fix or move it, then reload: {ex.Message}");
+            }
             if (data == null || data.Balances == null) data = new StoredData();
         }
 
         private void SaveData()
         {
+            if (!dataReadable) return; // never replace a damaged file with an empty one
             Interface.Oxide.DataFileSystem.WriteObject("PointsProvider", data);
             dirty = false;
         }
@@ -459,13 +504,14 @@ namespace Oxide.Plugins
 
         public int GetPoints(string playerId)
         {
-            if (!ValidId(playerId)) return -1;
+            if (data == null || !ValidId(playerId)) return -1; // data is null if called before this plugin finished loading
             int balance;
             return data.Balances.TryGetValue(playerId, out balance) ? balance : 0;
         }
 
         public bool AddPoints(string playerId, int amount)
         {
+            if (data == null || config == null || !dataReadable) return false;
             if (!ValidId(playerId) || amount < 1 || amount > config.MaxPerCall) return false;
             int balance = GetPoints(playerId);
             if ((long)balance + amount > config.MaxBalance) return false;
@@ -476,6 +522,7 @@ namespace Oxide.Plugins
 
         public bool TakePoints(string playerId, int amount)
         {
+            if (data == null || config == null || !dataReadable) return false;
             if (!ValidId(playerId) || amount < 1 || amount > config.MaxPerCall) return false;
             int balance = GetPoints(playerId);
             if (balance < amount) return false;
@@ -506,6 +553,7 @@ namespace Oxide.Plugins
         private void CcGive(ConsoleSystem.Arg arg)
         {
             // UNVERIFIED: arg.Player() is null for the server console; arg.Args holds the words after the command.
+            // Neither is confirmed by the Oxide or Carbon documentation.
             BasePlayer caller = arg.Player();
             if (caller != null && !permission.UserHasPermission(caller.UserIDString, PermAdmin))
             {

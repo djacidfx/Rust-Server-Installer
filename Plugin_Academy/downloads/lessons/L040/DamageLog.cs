@@ -1,8 +1,14 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System.Collections.Generic;
+using System.Text;
 
 namespace Oxide.Plugins
 {
-    [Info("Damage Log", "Academy", "1.0.0")]
+    [Info("Damage Log", "YourName", "1.0.0")]
     [Description("Logs player-versus-player damage as throttled summaries. It never changes or cancels damage.")]
     public class DamageLog : RustPlugin
     {
@@ -56,7 +62,7 @@ namespace Oxide.Plugins
 
             if (now - state.LastLogged >= LogIntervalSeconds)
             {
-                Puts($"{attacker.displayName} damaged {victim.displayName}: {state.Total:F1} damage in {state.Hits} hit(s).");
+                Puts($"{Safe(attacker.displayName)} damaged {Safe(victim.displayName)}: {state.Total:F1} damage in {state.Hits} hit(s).");
                 state.Total = 0f;
                 state.Hits = 0;
                 state.LastLogged = now;
@@ -76,6 +82,31 @@ namespace Oxide.Plugins
         private void Unload()
         {
             pending.Clear();
+        }
+
+        // Player names are chosen by players: drop control characters and cap the length.
+        private static string Safe(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return string.Empty;
+            }
+
+            StringBuilder builder = new StringBuilder();
+            foreach (char c in text)
+            {
+                if (builder.Length >= 32)
+                {
+                    break;
+                }
+
+                if (!char.IsControl(c))
+                {
+                    builder.Append(c);
+                }
+            }
+
+            return builder.ToString();
         }
     }
 }

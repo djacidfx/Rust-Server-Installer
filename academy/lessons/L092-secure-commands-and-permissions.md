@@ -50,7 +50,7 @@ This lesson targets Oxide, and the complete example also loads on Carbon in prin
 
 > **Compatibility:** Carbon documents a `[ProtectedCommand]` attribute with a randomised, client-callable name meant for interface buttons. What it protects against exactly is not explained in the pages the Academy read, so this lesson does not rely on it.
 
-> **Unverified:** Game members such as `BasePlayer`, `Item`, `ItemManager.CreateByName` and `player.GiveItem` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies. `UnityEngine.Time.realtimeSinceStartup` is a Unity member; confirm it the same way. `arg.Player()` and `arg.Args` on a console command argument are used in one fragment below and are not confirmed by the research notes either.
+> **Unverified:** Game members such as `BasePlayer`, `Item`, `ItemManager.CreateByName` and `player.GiveItem` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies. `UnityEngine.Time.realtimeSinceStartup` is a Unity member; confirm it the same way. `arg.Player()` and `arg.Args` on a console command argument are used in one fragment below and are not confirmed by the Oxide or Carbon documentation the Academy read either.
 
 ## Step by step
 
@@ -98,7 +98,7 @@ using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("SafeKit", "Academy", "1.0.0")]
+    [Info("SafeKit", "WildCat Studio", "1.0.0")]
     [Description("Teaching example: guarded item commands with a permission, validation, a cooldown and a one-time claim")]
     public class SafeKit : RustPlugin
     {
@@ -403,9 +403,9 @@ If you damage `oxide/data/SafeKit.json` on purpose (for example by deleting a cl
 
 - **File name differs from the class name.** `Safekit.cs` for `class SafeKit` is rejected by the loader. Match the capitals.
 - **Class declaration split over two lines.** The line `public class SafeKit : RustPlugin` must stay on one line.
-- **Permission not granted.** Everyone gets "You do not have permission" until you run the grant command. Grants and group membership are case-insensitive, but the plugin prefix `safekit.` must be present.
+- **Permission not granted.** Everyone gets "You do not have permission" until you run the grant command. Permission names are case-insensitive, but the plugin prefix `safekit.` should be present.
 - **Checking the display name.** Names can be changed and duplicated. Use `player.UserIDString`.
-- **Treating `false` as a safe default.** `int.TryParse` writes 0 to `amount` when it fails. Always test the returned true/false, not the number.
+- **Ignoring the result of `TryParse`.** `int.TryParse` writes 0 to `amount` when it fails. Always test the returned true/false, not the number.
 - **Starting the cooldown before the work succeeds.** A failed creation then punishes a player for nothing.
 - **Clearing state on disconnect.** Doing so removes the cooldown and the duplicate-claim memory exactly when someone wants to abuse them.
 - **Echoing raw input.** Printing `args[0]` back to chat or to the log lets a player place their own text, including formatting tags, into other people's screens and into your log file.
@@ -471,7 +471,7 @@ if (!float.TryParse(args[1], System.Globalization.NumberStyles.Float,
 
 ### Threat 3: interface callback forgery
 
-A button in an interface carries a command string. When the button is pressed, the game runs that string as a console command. Nothing stops a player from typing the same console command without ever seeing the button. So hiding a button is not access control (an inference recorded in the Academy research, not a sentence in the Oxide documentation).
+A button in an interface carries a command string. When the button is pressed, the game runs that string as a console command. Nothing stops a player from typing the same console command without ever seeing the button. So hiding a button is not access control (the Academy's own inference, not a sentence in the Oxide documentation).
 
 Naive: the button command is `safekit.buy apple 5 100`, meaning item, amount and price, and the handler trusts all three numbers. A player can send the same command with the price set to 0.
 
@@ -555,7 +555,7 @@ if (item == null) { balances[id] += price; return; }   // refund, because the go
 player.GiveItem(item);
 ```
 
-Use whole numbers for money, and use `checked` arithmetic when large numbers are possible, so an overflow raises an error instead of wrapping to a negative number. If you use a separate economy plugin, the Economics plugin page lists methods named Balance, Deposit, SetBalance, Transfer and Withdraw; their signatures are not in the Academy research, so read that plugin's page before calling them.
+Use whole numbers for money, and use `checked` arithmetic when large numbers are possible, so an overflow raises an error instead of wrapping to a negative number. If you use a separate economy plugin, the Economics plugin page lists methods named Balance, Deposit, SetBalance, Transfer and Withdraw; their signatures are not given in the Academy's sources, so read that plugin's page before calling them.
 
 ### Threat 8: reload and restart races
 

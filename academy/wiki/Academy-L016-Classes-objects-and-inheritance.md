@@ -45,7 +45,7 @@ Look at the line that starts every plugin you write:
 public class KitBook : RustPlugin
 ```
 
-Your class **is** a plugin because it inherits from `RustPlugin`. That base class comes from Oxide. According to the Oxide source notes, `RustPlugin` is an abstract class (one that is only a base for other classes) that itself inherits from `CSharpPlugin`, in the `Oxide.Plugins` namespace. Everything a plugin needs is already written there and you receive it for free by inheriting:
+Your class **is** a plugin because it inherits from `RustPlugin`. That base class comes from Oxide. According to Oxide's published source code, `RustPlugin` is an abstract class (one that is only a base for other classes) that itself inherits from `CSharpPlugin`, in the `Oxide.Plugins` namespace. Everything a plugin needs is already written there and you receive it for free by inheriting:
 
 - The ready-made fields you have been using without declaring them: `permission`, `timer`, `lang`, `plugins`, `webrequest` and `covalence`.
 - The logging helpers `Puts` and `PrintWarning` (and `PrintError`).
@@ -67,11 +67,11 @@ These rules apply only to the one main class. The classes you create inside it f
 
 ## Compatibility and framework notes
 
-This lesson targets both Oxide/uMod and Carbon. Classes, objects and inheritance are plain C#. The plugin example is Oxide-style: block `namespace Oxide.Plugins`, `RustPlugin` base class, one-line declaration, no constructor. Carbon is expected to load it because it accepts Oxide-style source plugins. Carbon's native form uses `namespace Carbon.Plugins` and `CarbonPlugin`; that form is not used here.
+This lesson targets both Oxide and Carbon. Classes, objects and inheritance are plain C#. The plugin example is Oxide-style: block `namespace Oxide.Plugins`, `RustPlugin` base class, one-line declaration, no constructor. Carbon is expected to load it because it accepts Oxide-style source plugins. Carbon's native form uses `namespace Carbon.Plugins` and `CarbonPlugin`; that form is not used here.
 
-The loader rules above are from Oxide source notes. The Carbon research notes were not used to confirm that Carbon applies the same file-name and constructor rules, so treat that as likely but check your Carbon version.
+The loader rules above come from Oxide's source code. This lesson does not confirm that Carbon applies the same file-name and constructor rules, so treat that as likely but check your Carbon version.
 
-> **Unverified:** Whether Carbon enforces the same file name, one-line class and no-constructor rules as the Oxide loader is not confirmed by the notes this lesson relies on. Test a small plugin on your own Carbon server.
+> **Unverified:** Whether Carbon enforces the same file name, one-line class and no-constructor rules as the Oxide loader is not confirmed here. Test a small plugin on your own Carbon server.
 
 > **Unverified:** Game members such as `BasePlayer` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -101,7 +101,7 @@ On Ubuntu (bash):
 cp ./KitBook.cs /home/rust/server/oxide/plugins/KitBook.cs
 ```
 
-Use your own server folder in place of the examples.
+`C:\rustserver` and `/home/rust/server` are placeholders: use your own server folder. If you do not have a development server yet, [Creating a development server using Rust Server Installer](Academy-L019-Creating-a-development-server-using-Rust-Server-Installer) shows where the installer puts the plugin folder.
 
 ## Complete example
 
@@ -215,7 +215,7 @@ public class Reward
 }
 ```
 
-> **Unverified:** The Oxide source notes confirm the no-constructor rule for the main plugin class only. Whether a constructor in a nested helper class is accepted is ordinary C#, but it was not tested on a server; the complete example above avoids it for that reason.
+> **Unverified:** Oxide's source confirms the no-constructor rule for the main plugin class only. Whether a constructor in a nested helper class is accepted is ordinary C#, but it was not tested on a server; the complete example above avoids it for that reason.
 
 ## Expected behavior
 

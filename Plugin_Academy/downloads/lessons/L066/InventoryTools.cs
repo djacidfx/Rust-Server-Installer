@@ -1,9 +1,14 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Inventory Tools", "WildCat Academy", "1.0.0")]
+    [Info("Inventory Tools", "WildCat Studio", "1.0.0")]
     [Description("Safe inventory commands: count, discard and a confirmed admin clear.")]
     public class InventoryTools : RustPlugin
     {

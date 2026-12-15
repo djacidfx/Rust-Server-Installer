@@ -30,19 +30,19 @@ The panel also needs the **cursor**. Rust normally hides the mouse pointer while
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod and works the same way on Carbon, because Carbon provides its own copy of `CuiHelper` in the namespace `Oxide.Game.Rust.Cui` with the same `AddUi` and `DestroyUi` methods.
+This lesson targets Oxide and works the same way on Carbon, because Carbon provides its own copy of `CuiHelper` in the namespace `Oxide.Game.Rust.Cui` with the same `AddUi` and `DestroyUi` methods.
 
 - **Same on both:** `CuiElementContainer`, `CuiPanel`, `CuiLabel`, `CuiButton`, the component classes, `CuiHelper.AddUi`, `CuiHelper.DestroyUi`, the `[ChatCommand]` and `[ConsoleCommand]` attributes, and the hooks `Unload` and `OnPlayerDisconnected`.
-- **Carbon only:** `CuiHelper.GetActivePanelList(player)` and `DestroyActivePanelList(player, except)` track panels for you. The research lists them, but not their exact behaviour. This lesson does not use them, because Oxide does not have them.
+- **Carbon only:** `CuiHelper.GetActivePanelList(player)` and `DestroyActivePanelList(player, except)` track panels for you. Their exact behaviour was not checked for this course. This lesson does not use them, because Oxide does not have them.
 - **Plugin folders:** Oxide `oxide/plugins`, Carbon `carbon/plugins`. Reload commands: Oxide `oxide.reload FirstPanel`, Carbon `c.reload FirstPanel`.
 
 > **Carbon note:** The `Carbon.Components.CUI` struct (a pooled builder with methods such as `CreatePanel` and `CreateText`) exists only on Carbon. If you meet Carbon plugins that use it, they will not load on Oxide. See [L088](lesson:L088).
 
-> **Unverified:** Game members such as `BasePlayer`, `BasePlayer.activePlayerList`, `player.UserIDString` and `ConsoleSystem.Arg` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies. In particular `arg.Player()` is the usual way to find who ran a console command, but the research notes list it as an open question.
+> **Unverified:** Game members such as `BasePlayer`, `BasePlayer.activePlayerList`, `player.UserIDString` and `ConsoleSystem.Arg` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies. In particular `arg.Player()` is the usual way to find who ran a console command, but its exact behaviour was not checked for this course.
 
-> **Unverified:** What the client does when two elements with the same name are added is not recorded in the research. The example destroys any old copy before adding a new one so it never has to find out. The exact effect of `CursorEnabled` is also not fully read in the source notes; the guide describes the cursor component as the thing that lets players click buttons.
+> **Unverified:** What the client does when two elements with the same name are added was not checked for this course. The example destroys any old copy before adding a new one so it never has to find out. The exact effect of `CursorEnabled` was also not fully checked; the guide describes the cursor component as the thing that lets players click buttons.
 
-> **Unverified:** Whether destroying a parent element also removes its children is client behaviour that the research did not read in source (the research lists it as an open question). The examples in this module rely on the common behaviour that children go with their parent. If a child remains on your client, destroy it by name as well.
+> **Unverified:** Whether destroying a parent element also removes its children is client behaviour that was not checked in source for this course. The examples in this module rely on the common behaviour that children go with their parent. If a child remains on your client, destroy it by name as well.
 
 ## Step by step
 
@@ -80,7 +80,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("FirstPanel", "Academy", "1.0.0")]
+    [Info("FirstPanel", "WildCat Studio", "1.0.0")]
     [Description("Shows one small panel with a label and a close button")]
     public class FirstPanel : RustPlugin
     {
@@ -264,7 +264,7 @@ If the command is run from the server console, `player` is empty and the next li
 
 **Safer version.** The complete example handles a missing player and only changes the caller's own record. It does not read arguments, so there is nothing to forge. The habit to build is: start every callback by identifying the caller, then decide what you trust. Nothing arriving from the client is trusted automatically.
 
-Text shown on the interface can also be a problem. `player.displayName` is chosen by the player. Display it, but keep it short (for example, cut it to 20 characters) so a very long name cannot break your layout. The research does not say whether the client interprets markup in text, so do not rely on a name being plain.
+Text shown on the interface can also be a problem. `player.displayName` is chosen by the player. Display it, but keep it short (for example, cut it to 20 characters) so a very long name cannot break your layout. It is not known from the sources used here whether the client interprets markup in text, so do not rely on a name being plain.
 
 ## Performance considerations
 

@@ -36,12 +36,12 @@ A warning that applies to every hook in this lesson: the entity hooks are among 
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** and is expected to load on Carbon because Carbon runs Oxide-style source plugins. The signatures in this lesson come from the Oxide hook documentation and the injected game code summarised in the Academy research notes.
+This lesson targets **Oxide-style plugins** and is expected to load on Carbon because Carbon runs Oxide-style source plugins. The signatures in this lesson come from the Oxide hook documentation and the injected game code summarised in the Academy the sources used for this course.
 
 - **Same on both (expected):** plugin source, hook names and signatures for the commonly used hooks.
-- **Different:** Carbon applies hooks dynamically and also ships some Carbon-specific "community" variants (for example `OnEntityTakeDamageCombat`). Oxide documentation never marks hooks as Carbon-compatible.
+- **Different:** Carbon describes itself as applying hooks dynamically (a self-description), and behaviour of individual hooks can differ between Oxide and Carbon without being documented in one place (the Academy's notes name `OnEntityTakeDamageCombat` as an example of a Carbon-side variant). Oxide documentation never marks hooks as Carbon-compatible.
 
-> **Unverified:** Whether each hook below exists on Carbon with the same signature was not checked in the research. Use Carbon's hook reference before depending on one.
+> **Unverified:** Whether each hook below exists on Carbon with the same signature was not checked in the sources used for this course. Use Carbon's hook reference before depending on one.
 
 > **Unverified:** Game members such as `Planner`, `Construction`, `Construction.Target`, `BaseNetworkable`, `BaseEntity.OwnerID`, `BaseEntity.ShortPrefabName`, `Planner.GetOwnerPlayer()` and the `ToBaseEntity()` extension come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -59,23 +59,21 @@ A limit needs a *before* hook to refuse the placement: `CanBuild`. It also needs
 
 #### Step 3: Create the file
 
-Create `BuildCounter.cs`. The class name and file name must match exactly.
+Create `BuildCounter.cs` in your editor and paste in the code from the next section. The class name and file name must match exactly. Then copy the finished file into the server's plugin folder.
 
 On Windows (PowerShell):
 
 ```powershell
-New-Item -ItemType File -Path .\BuildCounter.cs
 Copy-Item .\BuildCounter.cs C:\rustserver\oxide\plugins\BuildCounter.cs
 ```
 
 On Ubuntu (bash):
 
 ```bash
-touch BuildCounter.cs
 cp BuildCounter.cs /home/rust/server/oxide/plugins/BuildCounter.cs
 ```
 
-Paste the code from the next section into the file before you copy it. On Carbon use `carbon/plugins` instead of `oxide/plugins`. The paths are examples.
+On Carbon use `carbon/plugins` instead of `oxide/plugins`. The paths are examples.
 
 #### Step 4: Load and watch
 
@@ -92,7 +90,7 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Build Counter", "Academy", "1.0.0")]
+    [Info("Build Counter", "WildCat Studio", "1.0.0")]
     [Description("Limits how many structures a player may place and logs placements.")]
     public class BuildCounter : RustPlugin
     {
@@ -179,11 +177,11 @@ This file is source-reviewed only: it has not been compiled, executed or runtime
 
 **`Dictionary<ulong, int>`** is a **dictionary**: a collection of pairs that maps a key to a value. Here the key is the player's numeric Steam ID (`ulong` is a large whole number type) and the value is how many structures they have placed. `TryGetValue` looks a key up and, if the key is missing, leaves `count` at zero, which is exactly the starting count we want.
 
-**`CanBuild(Planner planner, Construction construction, Construction.Target target)`** has the signature from the research notes. It returns `object`, so it can return `null` or `false`. A non-null result cancels the placement, and the notes record that the cancel is *silent* (the client gets no message). That is why the code sends a chat message itself. The player is found with `planner.GetOwnerPlayer()`, and the code checks for null at every step because a hook must never crash on an unexpected value.
+**`CanBuild(Planner planner, Construction construction, Construction.Target target)`** has the signature from the sources used for this course. It returns `object`, so it can return `null` or `false`. A non-null result cancels the placement, and the sources used for this course record that the cancel is *silent* (the client gets no message). That is why the code sends a chat message itself. The player is found with `planner.GetOwnerPlayer()`, and the code checks for null at every step because a hook must never crash on an unexpected value.
 
-**`OnEntityBuilt(Planner instance, UnityEngine.GameObject gameObject)`** is the after hook. The notes say to turn the placed `GameObject` into an entity with the `ToBaseEntity()` extension. A **GameObject** is Unity's name for a thing in the 3D scene; an entity is Rust's own object attached to it. The plugin increments the count and logs `entity.ShortPrefabName`, the internal short name of the placed prefab (a **prefab** is a ready-made template the game copies when it creates something).
+**`OnEntityBuilt(Planner instance, UnityEngine.GameObject gameObject)`** is the after hook. The sources used for this course say to turn the placed `GameObject` into an entity with the `ToBaseEntity()` extension. A **GameObject** is Unity's name for a thing in the 3D scene; an entity is Rust's own object attached to it. The plugin increments the count and logs `entity.ShortPrefabName`, the internal short name of the placed prefab (a **prefab** is a ready-made template the game copies when it creates something).
 
-**`OnEntityDeath(BaseCombatEntity entity, HitInfo info)`** is a notification hook. It cannot cancel anything. The plugin uses the entity's `OwnerID`, the Steam ID of the player who owns it, to give back a slot. This only covers entities that die from damage: the research notes state that `OnEntityDeath` fires after health reaches zero. Demolishing a structure with the hammer or removing it with a tool may take a different path, so treat this count as approximate. A real plugin would recount from the world at load or store its own list.
+**`OnEntityDeath(BaseCombatEntity entity, HitInfo info)`** is a notification hook. It cannot cancel anything. The plugin uses the entity's `OwnerID`, the Steam ID of the player who owns it, to give back a slot. This only covers entities that die from damage: the sources used for this course state that `OnEntityDeath` fires after health reaches zero. Demolishing a structure with the hammer or removing it with a tool may take a different path, so treat this count as approximate. A real plugin would recount from the world at load or store its own list.
 
 ## Expected behavior
 
@@ -233,11 +231,11 @@ Also guard against **unbounded growth**: a dictionary keyed by player that is ne
 
 ## Performance considerations
 
-The research notes (an inference from where each hook is injected, not a measurement) mark these as hot:
+the sources used for this course (an inference from where each hook is injected, not a measurement) mark these as hot:
 
 - `OnEntitySpawned` fires for every entity at server load (thousands) and for every spawn afterwards.
 - `OnEntityKill` fires for everything removed, including entities already dying.
-- `OnEntityDeath` and `OnEntityTakeDamage` fire on every destruction and every hit.
+- `OnEntityDeath` fires on every destruction (rated medium) and `OnEntityTakeDamage` on every hit (hot).
 - `OnEntitySaved` fires for each entity serialised to a connection and is the busiest of all.
 - `CanBuild` is rated medium: once per placement attempt.
 
@@ -288,7 +286,7 @@ private void OnStructureUpgraded(BuildingBlock instance, BasePlayer player, Buil
     Puts($"{player.displayName} upgraded a block to {type}.");
 }
 ```
-`OnStructureUpgraded` is the after (past tense) hook and cannot cancel; use `OnStructureUpgrade` if you want to refuse the upgrade. The research notes give both the same parameters. A notification is enough to log.
+`OnStructureUpgraded` is the after (past tense) hook and cannot cancel; use `OnStructureUpgrade` if you want to refuse the upgrade. the sources used for this course give both the same parameters. A notification is enough to log.
 :::
 
 :::details Solution 4
@@ -296,7 +294,7 @@ Register the permission in `Init()` with `permission.RegisterPermission("buildco
 :::
 
 :::details Solution 5
-(a) `OnStructureUpgrade` (before, cancellable; non-null cancels) or `CanChangeGrade` (bool). (b) `OnEntityBuilt`, or `OnEntitySpawned` if you must also see non-player spawns. (c) `OnEntityKill`, where a non-null return cancels removal; but note that `OnEntityDeath` cannot cancel. (d) `CanPickupEntity`, which expects a bool: `false` denies, `true` allows.
+(a) `OnStructureUpgrade` (before, cancellable; non-null cancels) or `CanChangeGrade` (bool). (b) `OnEntityBuilt`, or `OnEntitySpawned` if you must also see non-player spawns. (c) `OnEntityTakeDamage` (a non-null return blocks the damage, so the box never reaches zero health) or `OnEntityKill` (a non-null return cancels removal); note that `OnEntityDeath` cannot cancel, and `OnEntityKill` is far hotter, so prefer the damage hook and keep it tiny. (d) `CanPickupEntity`, which expects a bool: `false` denies, `true` allows.
 :::
 
 ## Knowledge check
@@ -334,7 +332,7 @@ Why is `OnEntitySpawned` a poor choice for "a player placed something"?
 - [x] It also fires for every entity spawned by the world and at server load, not only player placements.
 - [ ] It only fires for vehicles.
 - [ ] It requires a permission.
-Why: The notes record that it fires for each entity at load. Use `OnEntityBuilt` with the planner for player placements.
+Why: The sources used for this course record that it fires for each entity at load. Use `OnEntityBuilt` with the planner for player placements.
 :::
 
 ## Further reading

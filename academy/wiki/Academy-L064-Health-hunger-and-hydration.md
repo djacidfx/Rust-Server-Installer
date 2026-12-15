@@ -7,7 +7,7 @@
 | Module | 8 · Gameplay modifications |
 | Level | Intermediate |
 | Time | About 40 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -30,13 +30,13 @@ A Rust player has several numbers that describe their body. **Health** is how mu
 
 Plugins that touch these numbers are very common on servers. Examples: a `/heal` command that a donor rank may use once a minute, a starter kit that fills the player's food bars, a "safe zone" that stops hunger, or an event that restores everyone's health at the end of a round. They are also some of the easiest plugins to turn into an exploit, because a number that a player can influence (an amount typed after a command, a value from a configuration file) can be negative, enormous, or typed at a fast rate.
 
-This lesson teaches the principle first: **read the value, decide what the allowed change is, apply a bounded change, and rate-limit the command**. It then shows what the research behind this course confirmed about Rust's health and metabolism features, and is open about what it did not confirm. For health the confirmed members are `health`, `MaxHealth()`, `Heal(float)`, `Hurt(float)` and `IsAlive()`. For hunger and hydration the exact member names were **not** confirmed in this course's notes, so those parts are labelled unverified, and you will learn how to look the names up in your own editor instead of trusting a lesson (or a forum post) that may be out of date.
+This lesson teaches the principle first: **read the value, decide what the allowed change is, apply a bounded change, and rate-limit the command**. It then shows what the sources behind this course confirm about Rust's health and metabolism features, and is open about what they do not confirm. For health the confirmed members are `health`, `MaxHealth()`, `Heal(float)`, `Hurt(float)` and `IsAlive()`. For hunger and hydration the exact member names are **not** confirmed by those sources, so those parts are labelled unverified, and you will learn how to look the names up in your own editor instead of trusting a lesson (or a forum post) that may be out of date.
 
 A **float** in C# is a number that can have a decimal part, for example `62.5`. Health is a float, so a player can have 62.5 health. A **method** such as `Heal(20f)` is a named action you call, with its input in brackets. The `f` after the number tells C# the number is a float.
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod** in the Oxide-style dialect and is expected to load on Carbon as well, source-reviewed only. Nothing here was compiled or run.
+This lesson targets **Oxide** in the Oxide-style dialect and is expected to load on Carbon as well, source-reviewed only. Nothing here was compiled or run.
 
 - Hooks used or described: `OnRunPlayerMetabolism(PlayerMetabolism instance, BaseCombatEntity ownerEntity, float delta)`, `OnPlayerMetabolize(PlayerMetabolism instance, BaseCombatEntity ownerEntity, float delta)` and `OnPlayerHealthChange(BasePlayer instance, float oldvalue, float newvalue)`. The signatures and return rules come from the Oxide hook data (see the Oxide hook index). Whether each exists, with the same parameters, in Carbon is **unverified**; Oxide's documentation does not mark Carbon equivalents.
 - Return rules differ per hook. For `OnRunPlayerMetabolism`, any non-null return skips the game's own metabolism update for that call. For `OnPlayerHealthChange`, any non-null return skips the game's base handling of the health change. For `OnPlayerMetabolize`, nothing you return matters (it runs after the update).
@@ -44,7 +44,7 @@ This lesson targets **Oxide/uMod** in the Oxide-style dialect and is expected to
 
 > **Unverified:** Game members such as `BasePlayer.health`, `MaxHealth()`, `Heal(float)`, `Hurt(float)`, `IsAlive()` and the members of `PlayerMetabolism` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The names of the hunger, hydration, temperature and bleeding values inside `PlayerMetabolism` were not confirmed in this course's research notes. This lesson therefore shows them only in clearly labelled fragments, never in the complete example.
+> **Unverified:** The names of the hunger, hydration, temperature and bleeding values inside `PlayerMetabolism` are not confirmed by the sources used for this course. This lesson therefore shows them only in clearly labelled fragments, never in the complete example.
 
 > **Note:** The behaviour of `Heal(float)` at the maximum (does it clamp, ignore, or exceed?) was not confirmed either. The complete example never asks for more than the missing health so that its result does not depend on that answer.
 
@@ -95,7 +95,7 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Safe Heal", "WildCat Academy", "1.0.0")]
+    [Info("Safe Heal", "WildCat Studio", "1.0.0")]
     [Description("A bounded, cooldown-protected /heal command that teaches safe health changes.")]
     public class SafeHeal : RustPlugin
     {
@@ -113,8 +113,13 @@ namespace Oxide.Plugins
 
         protected override void LoadDefaultConfig()
         {
-            Config.WriteObject(new Settings(), true);
+            settings = new Settings();
             PrintWarning("Created default configuration.");
+        }
+
+        protected override void SaveConfig()
+        {
+            Config.WriteObject(settings);
         }
 
         private void Init()
@@ -215,7 +220,7 @@ namespace Oxide.Plugins
 }
 ```
 
-The complete example deliberately does not touch hunger or hydration, because their member names are unconfirmed here. The next fragments show how a plugin would react to those systems, in the form the research confirms.
+The complete example deliberately does not touch hunger or hydration, because their member names are unconfirmed here. The next fragments show how a plugin would react to those systems, in the form the hook data confirms.
 
 *Fragment, not a complete file:*
 
@@ -247,7 +252,7 @@ private void OnPlayerMetabolize(PlayerMetabolism instance, BaseCombatEntity owne
 
 `Settings` is a small class that holds the three values an administrator may tune: the largest heal in one use, the cooldown in seconds and whether the command may run at full health. A **class** groups related values under one name. The line `private Settings settings = new Settings();` creates one with the default values written in the class (25 health, 60 seconds, false).
 
-`LoadDefaultConfig` is a method Oxide calls when the plugin has no configuration file yet; here it writes the defaults to disk so an administrator has a file to edit. `Loaded` reads the file back with `Config.ReadObject<Settings>()`. That call can fail if the JSON file is damaged, so it sits inside `try { ... } catch (Exception ex) { ... }`: if reading fails the plugin warns and falls back to defaults rather than refusing to load. A damaged file is described in [L058](Academy-L058-Malformed-configuration-recovery).
+`LoadDefaultConfig` is a method Oxide calls when the plugin has no configuration file yet; here it stores a fresh default `Settings` object. Oxide then calls `SaveConfig`, which the plugin overrides to write that object to disk, so an administrator has a file to edit (the pattern from [L055](Academy-L055-Default-configuration-generation)). `Loaded` reads the file back with `Config.ReadObject<Settings>()`. That call can fail if the JSON file is damaged, so it sits inside `try { ... } catch (Exception ex) { ... }`: if reading fails the plugin warns and falls back to defaults rather than refusing to load. A damaged file is described in [L058](Academy-L058-Malformed-configuration-recovery).
 
 Then the code **clamps** the values: it forces each number into an allowed range. A cooldown of `0` or `-5` becomes `5`, a heal of `100000` becomes `100`. Clamping is the habit this lesson most wants you to take away: never trust a number from a file, an argument or another plugin.
 
@@ -339,7 +344,7 @@ Further rules:
 
 - `OnRunPlayerMetabolism`, `OnPlayerMetabolize` and `OnPlayerHealthChange` are among the hottest hooks: they run repeatedly for every player. Subscribe to them only when you need them. Oxide calls hooks only for plugins that implement them, so an unused hook method costs you nothing, while an unnecessary one costs on every call.
 - Inside such a hook do no logging, no string building, no LINQ, no dictionary creation and no file access. Compare numbers and return.
-- The delta parameter is the elapsed time of the update; if you scale a value, scale it by that delta so behaviour does not depend on how often the hook fires.
+- The `delta` parameter is probably the elapsed time of the update (its exact meaning is not confirmed here, so read the hook page). If you scale a value, scale it by that delta so behaviour does not depend on how often the hook fires.
 - A command like `/heal` is not hot: it runs when a human types. Reading the permission and a dictionary entry there is cheap.
 - Do not keep per-player state in a hot hook unless you must. If you do, clean it on disconnect.
 

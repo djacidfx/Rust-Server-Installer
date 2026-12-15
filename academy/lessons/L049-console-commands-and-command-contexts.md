@@ -36,11 +36,11 @@ The lesson-sized rule: **a console command can be run by an ordinary player from
 
 The same logic applies to buttons in a custom on-screen interface: a button runs a console command string, so a player can send that string without ever seeing the button. Hiding a button is not access control.
 
-> **Unverified:** The research behind this course confirms that `[ConsoleCommand("name")]` handlers take a `ConsoleSystem.Arg`, and that Carbon documents `arg.ReplyWith(...)`. It does not confirm `arg.Args` (the typed words), `arg.Player()` (the calling player, or null when there is none) or the exact behaviour of `arg.IsAdmin`. The example below uses `arg.Args` and `arg.Player()` because plugins commonly do, but you must confirm both in your IDE against your server's assemblies before relying on them.
+> **Unverified:** the sources used for this course behind this course confirms that `[ConsoleCommand("name")]` handlers take a `ConsoleSystem.Arg`, and that Carbon documents `arg.ReplyWith(...)`. It does not confirm `arg.Args` (the typed words), `arg.Player()` (the calling player, or null when there is none) or the exact behaviour of `arg.IsAdmin`. The example below uses `arg.Args` and `arg.Player()` because plugins commonly do, but you must confirm both in your IDE against your server's assemblies before relying on them.
 
 ## Compatibility and framework notes
 
-- **Targets:** Oxide/uMod-style `RustPlugin` source, which Carbon also loads. Source-reviewed only; not compiled or run.
+- **Targets:** Oxide-style `RustPlugin` source, which Carbon also loads. Source-reviewed only; not compiled or run.
 - **Same on both:** `[ConsoleCommand("name")]` with handler `void Name(ConsoleSystem.Arg arg)`; `permission.UserHasPermission(id, perm)`.
 - **Oxide fact that matters here:** `permission.UserHasPermission` returns `true` for the special id `server_console`. A command run from the server console therefore passes every permission check unless you deliberately handle it.
 - **Carbon fact:** Carbon registers its own owner commands as console commands with the `c.` prefix (`c.grant`, `c.reload`...). Oxide uses `oxide.` (or `o.`). The Carbon documentation says `o.` commands are not recognised on Carbon.
@@ -66,7 +66,7 @@ A Carbon-native sketch of a command that only the server console and RCON can re
 ```csharp fragment
 namespace Carbon.Plugins
 {
-    [Info("MaintenanceCarbon", "Academy", "1.0.0")]
+    [Info("MaintenanceCarbon", "WildCat Studio", "1.0.0")]
     public class MaintenanceCarbon : CarbonPlugin
     {
         [RConCommand("maint_flush")]
@@ -110,7 +110,7 @@ Carbon uses `c.grant user 76561198000000000 consolegate.status`.
 ```csharp file=ConsoleGate.cs
 namespace Oxide.Plugins
 {
-    [Info("ConsoleGate", "Academy", "1.0.0")]
+    [Info("ConsoleGate", "WildCat Studio", "1.0.0")]
     [Description("Console commands that work from the server console, RCON and the F1 console, behind permissions.")]
     public class ConsoleGate : RustPlugin
     {
@@ -184,6 +184,8 @@ namespace Oxide.Plugins
             BasePlayer caller = arg.Player();
             if (caller == null)
             {
+                // FAIL-OPEN POINT: "no player" is treated as the trusted server console.
+                // Confirm this rule for your build before using the plugin on a live server.
                 return ServerConsoleId;
             }
             return caller.UserIDString;
@@ -202,7 +204,9 @@ Source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 **`GetCallerId`.** This is the heart of the lesson. It calls `arg.Player()` to learn who ran the command. If a player ran it, the method returns that player's SteamID text. If the answer is `null` (nothing), it returns the string `server_console`. Every command then checks `permission.UserHasPermission(callerId, perm)` with that id, so one check serves both kinds of caller. For `server_console`, Oxide's permission library answers `true`, which is how the operator at the server console can run everything.
 
-**What can go wrong here.** The helper treats "no player" as "the operator". That is correct only if `arg.Player()` is null exclusively for the server console and RCON. If any other situation produced `null`, the helper would grant it full trust, a "fail open" mistake (a mistake that opens the door when something is unexpected). The safe habit is to read the documentation for your server's build and confirm the null rule before you deploy, and to keep dangerous actions behind a permission that is **not** granted by default.
+**What can go wrong here.** The helper treats "no player" as "the operator", and `server_console` passes every permission check. That is correct only if `arg.Player()` is null exclusively for the server console and RCON. If any other situation produced `null` (a command run by another plugin, or a caller the game could not map to a player), the helper would grant it full trust. That is a **fail-open** design: when something unexpected happens, the door opens. A **fail-closed** design does the opposite and refuses when it is unsure. This example is deliberately fail-open at one point so you can see the risk, and it is acceptable only on a private test server after you have confirmed the null rule (practice exercise 5).
+
+For a live server, harden it: if your build's `ConsoleSystem.Arg` exposes information about the calling connection, treat the caller as the server console only when there is no player **and** no connection, and deny in every other case. Which member exposes that, and what it holds for RCON, was not confirmed in the sources used for this course, so look it up in your IDE and test it. Also keep dangerous actions behind a permission that you grant deliberately rather than relying on the `server_console` pass, and remember that anyone who holds the RCON password is, in effect, `server_console`.
 
 **Replying.** `arg.ReplyWith(text)` sends the answer back to whoever typed the command, so a player in the F1 console sees it there and an operator sees it in the server console. Carbon documents this call; confirm it for your Oxide build.
 
@@ -232,7 +236,7 @@ These are expectations from reading the code, not observed results.
 - **Granting the permission in the wrong framework's syntax.** `oxide.grant` on Carbon (or `c.grant` on Oxide) prints "unknown command".
 - **Typing the command in chat.** Console commands do not start with `/`; chat commands do.
 - **Reading `arg.Args` without checking for `null` or length.** An empty command can give no words at all.
-- **Dots in command names.** Some Rust commands use `name.verb`. The research notes confirm underscores only; if you try a dotted name, test that your framework registers it.
+- **Dots in command names.** Some Rust commands use `name.verb`. the sources used for this course confirm underscores only; if you try a dotted name, test that your framework registers it.
 
 ## Troubleshooting
 

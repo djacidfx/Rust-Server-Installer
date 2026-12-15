@@ -1,10 +1,15 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // ServerEssentials - Rust Plugin Academy capstone project P30 (advanced).
 // One well-structured plugin that combines: a welcome message, /rules, rotating announcements,
 // per-player statistics (/stats), player reports (/report, /reports) and a help command (/serverhelp).
 // It follows the structure of the professional template: constants, permissions, configuration,
 // data, localization, lifecycle, hooks, commands, helpers, cleanup.
 //
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 
@@ -31,6 +36,7 @@ namespace Oxide.Plugins
         private Timer announceTimer;
         private int nextAnnouncement;
         private bool dataDirty;
+        private bool dataReadable = true; // false when the data file could not be read: then nothing is written
 
         // In-memory only: when each connected player's session began, and report cooldowns.
         private readonly Dictionary<ulong, float> sessionStart = new Dictionary<ulong, float>();
@@ -78,16 +84,22 @@ namespace Oxide.Plugins
 
         private void LoadConfiguration()
         {
+            bool readable = true;
             try { config = Config.ReadObject<Configuration>(); }
-            catch (Exception ex) { PrintWarning($"Configuration unreadable, using defaults: {ex.Message}"); }
-            if (config == null) config = new Configuration();
+            catch (Exception ex)
+            {
+                readable = false;
+                config = null;
+                PrintWarning($"Configuration unreadable, using defaults in memory and leaving the file as it is: {ex.Message}");
+            }
+            if (config == null) { config = new Configuration(); readable = false; }
             if (config.Rules == null) config.Rules = new List<string>();
             if (config.Announcements == null) config.Announcements = new List<string>();
             config.WelcomeDelay = Mathf.Clamp(config.WelcomeDelay, 0f, 60f);
             config.AnnouncementMinutes = Mathf.Clamp(config.AnnouncementMinutes, 1f, 1440f);
             config.ReportCooldown = Mathf.Clamp(config.ReportCooldown, 5f, 3600f);
             config.MaxReports = Mathf.Clamp(config.MaxReports, 10, 1000);
-            SaveConfig();
+            if (readable) SaveConfig(); // never overwrite a file we could not read
         }
 
         protected override void SaveConfig() => Config.WriteObject(config, true);
@@ -122,7 +134,12 @@ namespace Oxide.Plugins
         private void LoadData()
         {
             try { data = Interface.Oxide.DataFileSystem.ReadObject<StoredData>(DataName); }
-            catch (Exception ex) { PrintWarning($"Data file unreadable, starting empty: {ex.Message}"); }
+            catch (Exception ex)
+            {
+                dataReadable = false;
+                data = null;
+                PrintError($"Data file unreadable. Statistics and reports are kept in memory only and the file is left untouched; fix or move it, then reload: {ex.Message}");
+            }
             if (data == null) data = new StoredData();
             if (data.Players == null) data.Players = new Dictionary<string, PlayerStats>();
             if (data.Reports == null) data.Reports = new List<Report>();
@@ -130,6 +147,7 @@ namespace Oxide.Plugins
 
         private void SaveData()
         {
+            if (!dataReadable) return; // never replace a damaged file with an empty one
             Interface.Oxide.DataFileSystem.WriteObject(DataName, data);
             dataDirty = false;
         }

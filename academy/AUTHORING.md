@@ -101,7 +101,7 @@ External links must appear in `registers/source-register.md` (the checker compar
 
 - Assume the reader has never programmed. Define a term in the sentence where it first appears.
 - Teach with players, commands, items, inventories, permissions, health, resources and server settings.
-- Every API name, hook signature and attribute must come from the research notes (kept privately) or the source register. When something cannot be verified, say so in a `**Unverified:**` callout and do not invent it.
+- Every API name, hook signature and attribute must come from a cited source in the source register or the source register. When something cannot be verified, say so in a `**Unverified:**` callout and do not invent it.
 - Never mix uMod and Oxide APIs without a framework-specific explanation. State the framework of every example.
 - Explain why a naive version is unsafe before showing the improved one.
 - Examples are original. Never copy a third-party plugin.
@@ -111,7 +111,7 @@ External links must appear in `registers/source-register.md` (the checker compar
 ## Keeping the three editions in step
 
 1. Edit only the canonical source under `academy/`. Run `check`.
-2. Run `assumptions` if any `Unverified` callout changed, and `register` if the research notes changed.
+2. Run `assumptions` if any `Unverified` callout changed, and `register` if the research folder changed.
 3. Regenerate: `handbook`, `wiki`, and `site` (the website checkout must sit beside this one; pass its handbook page as `--shell`).
 4. Run `verify`. It rebuilds the offline and Wiki editions in a temporary folder and fails if the committed copies differ.
 5. Commit the installer repository (`Plugin_Academy/`, `academy/wiki/`) and the website repository separately. The website's `release/PLUGIN-ACADEMY.md` lists its steps.

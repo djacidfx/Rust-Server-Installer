@@ -7,7 +7,7 @@
 | Module | 7 · Configuration and data storage |
 | Level | Intermediate |
 | Time | About 40 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -54,15 +54,15 @@ Broken JSON (missing brace, bad quote) is a different problem, handled in [Malfo
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins**, which Carbon also loads. The validation code is ordinary C# and does not depend on the framework. The loading calls it sits on (`LoadConfig`, `LoadDefaultConfig`, `SaveConfig`, `Config.ReadObject<T>()`, `Config.WriteObject`) are the ones confirmed for Oxide in [Default configuration generation](Academy-L055-Default-configuration-generation). Carbon uses `carbon/configs` for files and the same class names are expected, but plugin-config documentation for Carbon was not found, so test on a Carbon development server.
+This lesson targets **Oxide-style plugins**, which Carbon also loads. The validation code is ordinary C# and does not depend on the framework. The loading calls it sits on (`LoadConfig`, `LoadDefaultConfig`, `SaveConfig`, `Config.ReadObject<T>()`, `Config.WriteObject`) are the ones confirmed for Oxide in [Default configuration generation](Academy-L055-Default-configuration-generation). Carbon uses `carbon/configs` for files and the same class names are expected, but plugin-config documentation for Carbon was not found, so test on a Carbon development server.
 
 Carbon has a **Vault** for secrets: encrypted strings stored in a local `carbon.vault` file, referenced from config values as `{factory:id}` and resolved when a property is marked `[JsonConverter(typeof(Vault.Protected))]`, with `#if CARBON` recommended for Oxide compatibility. This is Carbon-only and is mentioned so you know it exists; the example does not use it.
 
-> **Unverified:** Carbon's Vault behaviour comes from a single documentation page and was not exercised; read it before relying on it. Oxide has no equivalent confirmed in the research notes, so on Oxide a secret in a config file is plain text in that file.
+> **Unverified:** Carbon's Vault behaviour comes from a single documentation page and was not exercised; read it before relying on it. No Oxide equivalent is confirmed in the sources used for this course, so on Oxide treat a secret in a config file as plain text in that file.
 
 > **Unverified:** Game members such as `BasePlayer`, `player.displayName` and `player.ChatMessage(...)` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** Whether writing the corrected file from inside `LoadConfig` makes Oxide's file watcher reload the plugin a second time is not covered by the notes. If you see a double load after a correction, that is the likely cause; the second load finds nothing to fix, so it does not loop.
+> **Unverified:** Whether writing the corrected file from inside `LoadConfig` makes Oxide's file watcher reload the plugin a second time is not covered by the sources used for this course. If you see a double load after a correction, that is the likely cause; the second load finds nothing to fix, so it does not loop.
 
 > **Note:** Every example is source-reviewed only: not compiled, not executed, not runtime-qualified.
 
@@ -91,6 +91,7 @@ Carbon has a **Vault** for secrets: encrypted strings stored in a local `carbon.
 **ValidatedGreeter.cs** (complete file)
 
 ```csharp
+using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 
@@ -209,13 +210,20 @@ namespace Oxide.Plugins
                 fixes.Add("'Extra lines' was missing; an empty list is used.");
             }
             List<string> cleaned = new List<string>();
+            bool listChanged = false;
             foreach (string line in c.ExtraLines)
             {
                 if (string.IsNullOrWhiteSpace(line))
                 {
+                    listChanged = true;
                     continue;
                 }
-                string text = line.Length > MaxMessageLength ? line.Substring(0, MaxMessageLength) : line;
+                string text = line;
+                if (text.Length > MaxMessageLength)
+                {
+                    text = text.Substring(0, MaxMessageLength);
+                    listChanged = true;
+                }
                 cleaned.Add(text);
                 if (cleaned.Count >= MaxExtraLines)
                 {
@@ -223,6 +231,10 @@ namespace Oxide.Plugins
                 }
             }
             if (cleaned.Count != c.ExtraLines.Count)
+            {
+                listChanged = true; // surplus entries were dropped
+            }
+            if (listChanged)
             {
                 fixes.Add("'Extra lines' was cleaned: blank, over-long or surplus entries were removed or shortened.");
                 c.ExtraLines = cleaned;
@@ -234,7 +246,7 @@ namespace Oxide.Plugins
                 c.WebhookUrl = "";
             }
             if (c.WebhookUrl.Length > 0
-                && (!c.WebhookUrl.StartsWith("https://") || c.WebhookUrl.Length > MaxWebhookLength))
+                && (!c.WebhookUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || c.WebhookUrl.Length > MaxWebhookLength))
             {
                 fixes.Add("'Webhook address' was not a valid https address; it was cleared.");
                 c.WebhookUrl = "";
@@ -285,7 +297,7 @@ namespace Oxide.Plugins
   - *The number*: `float.IsNaN` and `float.IsInfinity` catch values that are not real numbers (the JSON library can read the word `NaN`). Then the range check uses `Clamp` and records both old and new value in the message. Numbers are not secret, so showing them is useful.
   - *Required text*: `string.IsNullOrWhiteSpace` is true for `null`, `""` and `"   "`. The default is restored, and over-long text is cut with `Substring(0, MaxMessageLength)`.
   - *Optional text*: an empty prefix is allowed, but `null` is turned into an empty string so later code does not fail.
-  - *The list*: the code builds a new clean list instead of removing items from the one it is looping over (changing a list while looping over it throws an error). It skips blank entries, shortens long ones and stops at the allowed number. If the cleaned list differs in length from the original, a correction is recorded.
+  - *The list*: the code builds a new clean list instead of removing items from the one it is looping over (changing a list while looping over it throws an error). It skips blank entries, shortens long ones and stops at the allowed number. If any entry was dropped or shortened, a correction is recorded and the cleaned list replaces the original. (Comparing only the two lengths would miss entries that were shortened but not dropped.)
   - *The secret*: if the address does not start with `https://` or is too long, it is cleared. The message says what was wrong but does not include the value.
 - **`Clamp`** is a tiny helper. It is written by hand because it is three lines and avoids relying on a library method that may differ on the runtime.
 - **`OnPlayerConnected`** reads validated values only. Because validation ran at load, the hook does not need to re-check the delay.
@@ -346,7 +358,7 @@ The safer design follows these rules:
 - **Do not execute text from configuration.** Offer fixed choices that the code understands, for example `"Reward type": "wood"` checked against a list of allowed item names, with an amount clamped to a safe range. If you must support several actions, map names to code paths with `if` statements, not to command strings.
 - **Clamp amounts.** An "item amount" setting with no maximum lets a typo hand out 100000 of an item to every new player. Pick a limit that matches your design.
 - **Never print secrets.** Log whether a secret is set, as `Puts` does in the example, and the *name* of the setting that was wrong, never the value. This also applies to pasting your own logs into a support request.
-- **Reject unsafe forms.** Requiring `https://` for web addresses avoids sending a secret over an unencrypted link. Note that Oxide's web requests accept every certificate (confirmed in the notes), so a valid-looking address is still not proof of a safe destination; see [HTTP requests and external APIs](Academy-L085-HTTP-requests-and-external-APIs).
+- **Reject unsafe forms.** Requiring `https://` for web addresses avoids sending a secret over an unencrypted link. Note that Oxide's web requests accept every certificate, so a valid-looking address is still not proof of a safe destination; see [HTTP requests and external APIs](Academy-L085-HTTP-requests-and-external-APIs).
 - **Limit text lengths and list sizes**, so a config cannot make a plugin flood chat or hold memory.
 - **Remember that validation is not authorisation.** A valid value says nothing about who may use it. Commands still need permission checks ([Secure commands and permissions](Academy-L092-Secure-commands-and-permissions)).
 

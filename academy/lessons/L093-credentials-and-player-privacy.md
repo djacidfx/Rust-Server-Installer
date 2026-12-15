@@ -44,7 +44,7 @@ The habits apply to every framework. The code is Oxide-style and also loads on C
 - Oxide only (as read in the develop branch source): the web request library accepts every TLS certificate. Whether released builds still do so was not confirmed. The consequence is covered under Security considerations.
 - Carbon's default configuration has an `Analytics.Enabled` key set to true, which the documentation describes as anonymous. If you tell your players what data your server collects, include this, and read Carbon's page so that you know what it sends.
 
-> **Unverified:** Game members such as `BasePlayer` and `player.UserIDString` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies. The Discord requirement that a request carries a `Content-Type` header was not confirmed in the Academy research; the example sends it, which is the usual practice.
+> **Unverified:** Game members such as `BasePlayer` and `player.UserIDString` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies. The Discord requirement that a request carries a `Content-Type` header was not confirmed in the documentation the Academy read; the example sends it, which is the usual practice.
 
 ## Step by step
 
@@ -99,7 +99,7 @@ using Oxide.Core.Libraries;
 
 namespace Oxide.Plugins
 {
-    [Info("PrivacyLog", "Academy", "1.0.0")]
+    [Info("PrivacyLog", "WildCat Studio", "1.0.0")]
     [Description("Teaching example: a webhook address kept out of logs, minimal player data, retention and deletion")]
     public class PrivacyLog : RustPlugin
     {
@@ -470,7 +470,7 @@ Unsafe because both lines can place the address in the console log, and for a fa
 
 **API keys for other services.** The same rules hold: configuration only, one key per purpose, the smallest rights the service offers, replace on any doubt. Do not put keys in lang files, chat messages, data files that are backed up to many places, or the plugin name.
 
-**Secrets in backups and exports.** The installer's own documentation says that backup copies contain passwords and player data and must be kept private. Treat plugin configuration inside a backup the same way.
+**Secrets in backups and exports.** The installer's own operations guide says a backup is a private copy and should be stored privately. Plugin configuration inside a backup can hold webhook addresses and keys, so treat it the same way.
 
 **Personal data.** Naive: log every connection with name, number and network address, "for security", and never delete it. Why unsafe: the file is personal data; if it leaks, players are exposed. If you cannot say why you need each item, you do not need it. Safe: store only the items the feature needs, say what they are, set a retention period, and give players a way to see and delete their record, as the example does.
 

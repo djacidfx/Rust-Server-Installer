@@ -12,8 +12,6 @@ prerequisites:
   - L025
   - L058
   - L061
-  - L104
-  - L106
 keywords: [backup, rollback, update, staged rollout, configuration comparison, Oxide, Carbon, restore, snapshot, version]
 ---
 
@@ -45,19 +43,19 @@ This lesson applies to Oxide and Carbon. They cannot be installed on the same se
 | Permission data | `oxide.users` and `oxide.groups` files (protobuf) | may be stored in a SQLite file `carbon.perms.db` under `carbon/servers/<identity>/`, depending on the permission setting |
 
 - **Carbon updates itself.** Carbon's configuration has a `SelfUpdating` section with `Enabled` and `HookUpdates`. The Carbon documentation says Carbon can update itself and fetch hook updates on boot, which means hook behaviour can change between server starts without any change on your side. Decide on purpose whether you want that on a live server. The installer's documentation notes that, on Windows, Carbon's own updater is left switched on and a server start can replace Carbon's files with downloads that no checksum has checked.
-- **Carbon tools differ.** Carbon has its own commands (`c.version`, `c.reload`, `c.plugins`). Permission data may be in SQLite, so a backup tool that only copies Oxide's protobuf files will miss it. The Carbon documentation also mentions `plugins/backups` inside the Carbon folder; what Carbon puts there is not described in the research notes, so do not treat it as your backup.
+- **Carbon tools differ.** Carbon has its own commands (`c.version`, `c.reload`, `c.plugins`). Permission data may be in SQLite, so a backup tool that only copies Oxide's protobuf files will miss it. The Carbon documentation also mentions `plugins/backups` inside the Carbon folder; what Carbon puts there is not described in the sources the Academy read, so do not treat it as your backup.
 - **Release channels.** Carbon publishes a production build, an edge build and builds for Rust's beta branches that its own notes call unstable. Oxide publishes its releases on GitHub, with notes such as a patch for a named Rust hotfix. Several Oxide releases appeared within about a week in December 2026, so check often.
 - On 2026-12-03 Facepunch announced a server branch built on a newer .NET with a Carbon build named "Ferrite" and no Oxide build. Treat this as news to read, not as something this lesson teaches.
 
-> **Unverified:** The research notes do not give the folder layout of an Ubuntu installation made by the installer. The Windows documentation names `game\oxide` and `game\carbon`. For Ubuntu, use the paths in your own platform guide, and substitute them for `<server folder>` below. Which files Carbon stores where was read from its source and documentation and was not checked on a running server.
+> **Unverified:** The sources the Academy read do not give the folder layout of an Ubuntu installation made by the installer. The Windows documentation names `game\oxide` and `game\carbon`. For Ubuntu, use the paths in your own platform guide, and substitute them for `<server folder>` below. Which files Carbon stores where was read from its source and documentation and was not checked on a running server.
 
 ## Step by step
 
 All commands here are examples. Use a development server for your first run, and replace `<server folder>` with the real folder of that server. Everything below is source-reviewed only.
 
 1. **Pick a quiet time and tell players.** Ask everyone to leave. The installer's operations guide says to disconnect players and use the manager's stop procedure before maintenance.
-2. **Stop the server cleanly and confirm the save.** On Ubuntu, run `sudo rustctl stop` first. A reboot or `systemctl stop` can end the game without a save if none is confirmed within 150 seconds, according to the installer's documentation. On Windows the documentation says to run `server.save` and then `quit` in the game console. If you are not sure the save finished, do not continue.
-3. **Take the installer's backup.** The installer's backup page lists these commands: on Windows `backup` (from the menu or its `.bat` file), on Ubuntu `sudo rustctl backup`. Note the snapshot name it prints. Then check it: Windows `verify`, Ubuntu `sudo rustctl verify ID` (stop first on Ubuntu), replacing `ID` with the snapshot name. Copies hold passwords and player data, so keep them private.
+2. **Stop the server cleanly and confirm the save.** On Ubuntu, run `sudo rustctl stop` first. According to the installer's documentation, a reboot or `systemctl stop` can end the game without a save if none is confirmed within 150 seconds, while a manual `rustctl stop` with no confirmed save leaves the server running. On Windows the documentation says to run `server.save` and then `quit` in the game console. If you are not sure the save finished, do not continue.
+3. **Take the installer's backup.** The installer's documentation lists these commands: on Windows `backup` (from the menu or its `.bat` file), on Ubuntu `sudo rustctl backup`. Note the snapshot name it prints. Then check it: Windows `verify`, Ubuntu `sudo rustctl verify ID` (stop first on Ubuntu), replacing `ID` with the snapshot name. The installer's handbook warns that backups contain a private password, the role list and player data, so keep them private.
 4. **Copy the plugin folders yourself.** The installer's documentation says that, in version 2.0.0-rc.1, plugin folders are not included in its backups and tells you to copy `oxide` or `carbon` by hand, and a table in its platform notes lists "plugin files in backups" as new in rc.2. Check your version's notes, and copy by hand if you are unsure. Windows (PowerShell):
 
 ```powershell
@@ -93,7 +91,7 @@ Ubuntu:
 
 7. **Update the development server first.** Use a separate server (the installer's platform notes say two servers can run on one computer) or a copy of the backup restored somewhere else. Put the new plugin file or framework build there. Do not touch the live server yet.
 8. **Read the console.** Look for compiler errors, "Missing plugin name prefix" or other warnings, hook-time warnings, and any "failed to load" lines.
-9. **Test with a written plan.** Use the manual test plan from [Manual test plans and bug reports](lesson:L106): every command, every permission, one reload, one restart.
+9. **Test with a written plan.** Write a short checklist and follow it: every command, every permission, one reload, one restart. (A later lesson, [Manual test plans and bug reports](lesson:L106), teaches this properly.)
 10. **Compare the configuration** (see "Comparing configuration versions" after step 13), and read the changelog.
 11. **Let the development server run for a while** with a few testers, ideally past one full restart and one scheduled save.
 12. **Apply to the live server.** Repeat steps 1 to 6 first, because the live server may have changed since the last backup. Then apply the update and restart.
@@ -128,7 +126,7 @@ using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("UpdateGuard", "Academy", "2.0.0")]
+    [Info("UpdateGuard", "WildCat Studio", "2.0.0")]
     [Description("Teaching example: notices updates and rollbacks and migrates configuration without overwriting choices")]
     public class UpdateGuard : RustPlugin
     {
@@ -356,7 +354,7 @@ If the plugin loads you should see:
 
 ## Security considerations
 
-**Backups are as sensitive as the server.** The installer's backup page says copies contain passwords and player data and must be kept private. Plugin configuration in a backup holds webhook addresses and keys (see [Credentials and player privacy](lesson:L093)). Do not upload backups to a shared folder or a chat, and give the backup folder the same access limits as the server folder.
+**Backups are as sensitive as the server.** The installer's handbook says backups and exports contain a private password, the role list and player data. Plugin configuration in a backup holds webhook addresses and keys (see [Credentials and player privacy](lesson:L093)). Do not upload backups to a shared folder or a chat, and give the backup folder the same access limits as the server folder.
 
 **An unverified backup can be tampered with.** The installer's documentation says a hash verifies consistency, not who created a backup. Keep the hash list in a different place from the backup, and restore only copies you made yourself or can trace.
 

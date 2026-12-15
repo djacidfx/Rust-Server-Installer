@@ -16,7 +16,7 @@ keywords: [Puts, PrintWarning, PrintError, logging, console, try catch, log file
 
 ## In plain English
 
-When you write a plugin you cannot see inside it while it runs. **Logging** is the answer: your plugin writes short text lines to the server console, and the framework also keeps them in a log file. You read those lines later to learn what happened.
+When you write a plugin you cannot see inside it while it runs. **Logging** is the answer: your plugin writes short text lines to the server console, and the framework can also keep log lines in files. You read those lines later to learn what happened.
 
 Oxide gives every plugin three ready-made ways to write a line:
 
@@ -30,17 +30,17 @@ You already used `Puts` in the first two lessons. This lesson teaches the habits
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** and the file is expected to run on **Carbon** too, which provides the same helper names on its Oxide-compatible base class.
+This lesson targets **Oxide-style plugins** and the file is expected to run on **Carbon** too, which provides the same helper names on its Oxide-compatible base class.
 
-The research confirms `Puts` (with a text or with a format string and values) and `PrintWarning` in Oxide's base plugin source. `PrintError` is used in the official Oxide tutorial, but its exact signature was not read separately, so we call it only with a single text, exactly as the tutorial does.
+The sources confirm `Puts` (with a text or with a format string and values) and `PrintWarning` in Oxide's base plugin source. `PrintError` is used in the official Oxide tutorial, but its exact signature was not read separately, so we call it only with a single text, exactly as the tutorial does.
 
-Where the log goes: the Oxide docs say errors are written under `oxide/logs`, and the same lines show in the server console. On Carbon the folder name is `carbon/logs` (inferred from the code, not confirmed by a documentation page).
+Where the log goes: the Oxide docs say errors are written under `oxide/logs`, and lines also show in the server console. The sources do not confirm that every `Puts` line is also written to a file, so treat the console as the place you can rely on. On Carbon the folder name is `carbon/logs` (inferred from the code, not confirmed by a documentation page).
 
 The uMod framework (a different thing from Oxide) logs with `Logger.Info`. That API is not used here and does not exist on an Oxide Rust plugin.
 
 > **Unverified:** Everything here is source-reviewed only: not compiled, not executed, not runtime-qualified. Game members such as `BasePlayer` and `player.ChatMessage(...)` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The exact format of console lines (time stamps, brackets, the plugin name prefix) depends on the framework version and is not specified in the research notes. Describe what you see, do not rely on a fixed format.
+> **Unverified:** The exact format of console lines (time stamps, brackets, the plugin name prefix) depends on the framework version and is not specified in the sources used for this course. Describe what you see, do not rely on a fixed format.
 
 ## Step by step
 
@@ -78,7 +78,7 @@ Type `/logdemo` in chat, then `/logdemo 7` and `/logdemo abc`. Each should produ
 
 ### 6. Find the log file
 
-Open the `oxide/logs` folder (Carbon: `carbon/logs`) and look for the newest file. Open it in an editor and find your lines. If you cannot see them, the framework may write plugin output to a differently named file; look at the file list sorted by date.
+Open the `oxide/logs` folder (Carbon: `carbon/logs`) and look for the newest file. Open it in an editor and look for your lines, in particular the `PrintError` line from step 7. Do not be surprised if ordinary `Puts` lines are not there: the sources used here only confirm errors going to that folder. The console is the reliable place to read your output.
 
 ### 7. Trigger the error path on purpose
 
@@ -226,7 +226,7 @@ Puts("Player network address is " + playerAddress);
 
 **Why it is unsafe.** The first line copies untrusted text into the log; a player can send very long text, or text with line breaks that fakes extra log lines (called *log injection*), or text that hides real entries. The second line writes a secret, a web hook address that lets anyone post to your channel, into a file that is often shared when asking for help. The third writes private player data that you may have no reason, and sometimes no right, to keep.
 
-**Safer version.** Log the *event*, not the raw data: `Puts("logdemo used by " + player.displayName)`. Cut any player text to a short length first and remove line breaks. Never log passwords, tokens or web hook addresses; if you must show that a secret exists, log only that it is set, for example `Webhook configured: yes`. Do not log players' network addresses unless the server owner has a clear reason and a privacy policy.
+**Safer version.** Log the *event*, not the raw data: `Puts("logdemo used by " + player.displayName)`. Display names are chosen by players too, so on a real server keep them short and strip line breaks before logging them. Cut any player text to a short length first and remove line breaks. Never log passwords, tokens or web hook addresses; if you must show that a secret exists, log only that it is set, for example `Webhook configured: yes`. Do not log players' network addresses unless the server owner has a clear reason and a privacy policy.
 
 > **Security:** Treat every log file as public. Anything you would not paste into a public forum thread should not be written to a log.
 
@@ -234,7 +234,7 @@ Also remember that error messages (`ex.Message`) can contain file paths or value
 
 ## Performance considerations
 
-`Puts` writes to the console and to a file. That is input and output work (called *I/O*), which is slow compared with ordinary calculations. One line per command is fine. One line per tick, per hit or per item movement is not.
+`Puts` writes to the console (and the framework may also write to a file). That is input and output work (called *I/O*), which is slow compared with ordinary calculations. One line per command is fine. One line per tick, per hit or per item movement is not.
 
 Rules of thumb: never log inside hooks that run constantly (the hook list marks the hot ones); avoid building long text in a loop for a log nobody reads; and remove debug lines when you are finished. If you need detailed logging while developing, put it behind a configuration switch (the next lessons show configuration) and turn it off by default.
 
@@ -246,7 +246,7 @@ Building text with `+` creates a new text object each time. For a handful of lin
 2. Change the `/logdemo` handler so that numbers larger than 100 log a `PrintWarning` and reply that the maximum is 100.
 3. Write a command `/logdemo_list` that logs, one line at a time, the display names of all connected players. Read the output.
 4. Turn the deliberate division error into a different one: read an item of an empty array. Catch it and log it as an error.
-5. Add a private field `debug` that is `false` by default and a helper method `Debug(string text)` that logs only when `debug` is `true`. Use it in two places.
+5. Add a private field `debug` that is `false` by default and a helper method `DebugLog(string text)` that logs only when `debug` is `true`. Use it in two places.
 
 ## Exercise solutions
 
@@ -281,7 +281,7 @@ Inside `try`, write `string[] empty = new string[0]; string first = empty[0];`. 
 Add `private bool debug = false;` and:
 
 ```csharp fragment
-private void Debug(string text)
+private void DebugLog(string text)
 {
     if (debug)
     {
@@ -290,7 +290,7 @@ private void Debug(string text)
 }
 ```
 
-Call `Debug("number parsed");` where you want a trace. Changing `debug` to `true` turns the lines on, and `false` silences them without deleting the calls.
+Call `DebugLog("number parsed");` where you want a trace. Changing `debug` to `true` turns the lines on, and `false` silences them without deleting the calls.
 :::
 
 ## Knowledge check

@@ -1,3 +1,8 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // PluginBridge - Rust Plugin Academy project P29, file 2 of 2 (advanced).
 // Consumes the public API of PointsProvider.cs without requiring it: if the provider is missing,
 // unloaded or reloading, this plugin keeps running and simply skips the points features.
@@ -7,7 +12,7 @@
 //   // Requires: PointsProvider
 // at the top of the file (Oxide); Carbon parsing of that comment is not verified.
 //
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 
@@ -59,13 +64,19 @@ namespace Oxide.Plugins
 
         private void LoadConfiguration()
         {
+            bool readable = true;
             try { config = Config.ReadObject<Configuration>(); }
-            catch (Exception ex) { PrintWarning($"Configuration unreadable, using defaults: {ex.Message}"); }
-            if (config == null) config = new Configuration();
+            catch (Exception ex)
+            {
+                readable = false;
+                config = null;
+                PrintWarning($"Configuration unreadable, using defaults in memory and leaving the file as it is: {ex.Message}");
+            }
+            if (config == null) { config = new Configuration(); readable = false; }
             config.PointsPerAward = Mathf.Clamp(config.PointsPerAward, 1, 1000);
             config.MinutesBetweenAwards = Mathf.Clamp(config.MinutesBetweenAwards, 1f, 1440f);
             config.PerkCost = Mathf.Clamp(config.PerkCost, 1, 1000);
-            SaveConfig();
+            if (readable) SaveConfig(); // never overwrite a file we could not read
         }
 
         protected override void SaveConfig() => Config.WriteObject(config, true);
@@ -85,7 +96,7 @@ namespace Oxide.Plugins
         // References are filled in by now, so this is the first safe place to look at the provider.
         private void OnServerInitialized(bool initial)
         {
-            CheckProvider();
+            CheckProvider(false);
             awardTimer = timer.Every(config.MinutesBetweenAwards * 60f, AwardPlaytime);
         }
 
@@ -94,12 +105,12 @@ namespace Oxide.Plugins
             if (awardTimer != null) timer.Destroy(ref awardTimer);
         }
 
-        // UNVERIFIED: Oxide's own plugin class subscribes to OnPluginLoaded/OnPluginUnloaded internally
-        // (F-advanced-apis R-F-64); whether a plugin may declare them as public hooks is not confirmed.
-        // Nothing here depends on them: every use of the provider also checks for null.
+        // UNVERIFIED: Oxide's own plugin class subscribes to OnPluginLoaded/OnPluginUnloaded internally;
+        // whether a plugin may declare them as hooks of its own is not confirmed.
+        // Nothing here depends on them: ProviderReady() below re-checks the provider whenever it is needed.
         private void OnPluginLoaded(Plugin plugin)
         {
-            if (plugin != null && plugin.Name == ProviderName) CheckProvider();
+            if (plugin != null && plugin.Name == ProviderName) CheckProvider(false);
         }
 
         private void OnPluginUnloaded(Plugin plugin)
@@ -114,23 +125,37 @@ namespace Oxide.Plugins
 
         #region Talking to the provider
         // Confirms the provider exists and speaks the API version we were written for.
-        private void CheckProvider()
+        // quiet = true is used by ProviderReady(), so a repeated silent re-check does not fill the console.
+        private void CheckProvider(bool quiet)
         {
+            bool wasUsable = providerUsable;
             providerUsable = false;
-            if (PointsProvider == null) { Puts("PointsProvider is not loaded: points features are paused."); return; }
+            if (PointsProvider == null)
+            {
+                if (!quiet) Puts("PointsProvider is not loaded: points features are paused.");
+                return;
+            }
             object version = PointsProvider.Call("ApiVersion");
             if (!(version is int) || (int)version != ExpectedApi)
             {
-                PrintWarning("PointsProvider has an unexpected API version: points features stay off.");
+                if (!quiet) PrintWarning("PointsProvider has an unexpected API version: points features stay off.");
                 return;
             }
             providerUsable = true;
-            Puts("PointsProvider found: points features are active.");
+            if (!wasUsable) Puts("PointsProvider found: points features are active.");
         }
 
+        // The field is set to null by the framework when the provider unloads and filled again when it
+        // loads, so the answer is worked out from the field itself rather than from a hook that may not fire.
         private bool ProviderReady()
         {
-            return providerUsable && PointsProvider != null;
+            if (PointsProvider == null)
+            {
+                providerUsable = false;
+                return false;
+            }
+            if (!providerUsable) CheckProvider(true);
+            return providerUsable;
         }
 
         // Returns -1 when the answer is unavailable, so callers never mistake "unknown" for zero.

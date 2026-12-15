@@ -3,7 +3,7 @@ id: P21
 title: PvE protection
 summary: Blocks player-versus-player damage with configurable exceptions for sleepers, explosions, self damage and admins.
 level: a
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /pveshield
 permissions:
@@ -20,7 +20,7 @@ lessons:
 
 ## Overview
 
-PveShield turns a server into a player-versus-environment (PvE) server by cancelling damage that one player deals to another. It uses the `OnEntityTakeDamage` hook, which the research notes list as verified with the signature `object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hitInfo)`. Returning a non-null value blocks the damage; returning `null` lets everything continue.
+PveShield turns a server into a player-versus-environment (PvE) server by cancelling damage that one player deals to another. It uses the `OnEntityTakeDamage` hook, which Oxide documents with the signature `object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hitInfo)`. Returning a non-null value blocks the damage; returning `null` lets everything continue.
 
 Because this hook runs for every hit in the world, the plugin is written so that most hits leave after one or two cheap checks.
 
@@ -105,7 +105,7 @@ If the plugin loads and the shield is enabled, a player who hits another player 
 
 - Gameplay impact: this removes all player-versus-player combat, including duels, events and consensual fights. Any other plugin that relies on damage (arena, duel, boss or kill-reward plugins) will not see damage while PveShield is active.
 - Only the player entity type is protected. Bases, vehicles and deployables are not covered, so a griefer can still destroy a player's base unless you add rules or another plugin.
-- Damage that has no player attacker (for example a trap or a fire started by a player) may count as environmental and pass through. How the game attributes such damage is not covered by the notes.
+- Damage that has no player attacker (for example a trap or a fire started by a player) may count as environmental and pass through. How the game attributes such damage is not covered by the Oxide or Carbon documentation, so it has not been checked.
 - The hook is a hot path; other plugins that also return values from it can conflict (see [Hook return values and plugin conflicts](lesson:L044)). The last non-null return wins.
 - Config changes made by editing the file need `oxide.reload PveShield` to apply.
 
@@ -115,10 +115,10 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `HitInfo.InitiatorPlayer` (attacker) and `HitInfo.damageTypes.Has(Rust.DamageType.Explosion)` are not listed in the research notes. They are isolated in `AttackerOf` and `IsExplosion`; confirm the names in your IDE.
-- `player.ChatMessage(...)` was not read in the research notes.
+- `HitInfo.InitiatorPlayer` (attacker) and `HitInfo.damageTypes.Has(Rust.DamageType.Explosion)` are not confirmed by the Oxide or Carbon documentation. They are isolated in `AttackerOf` and `IsExplosion`; confirm the names in your IDE.
+- `player.ChatMessage(...)` is not confirmed by the Oxide or Carbon documentation.
 - `IsSleeping()` and `IsConnected` come from the game assemblies.
-- The `OnEntityTakeDamage` signature and the "non-null blocks damage" rule are from the verified hook table (B-hooks.md); Carbon behaviour for this hook is not verified here.
-- Whether the game still shows a damage indicator to the victim when the hook returns non-null is described in the notes as depending on the return value; behaviour was not observed.
+- The `OnEntityTakeDamage` signature and the "non-null blocks damage" rule are from Oxide's hook documentation; Carbon behaviour for this hook is not verified here.
+- Whether the game still shows a damage indicator to the victim when the hook returns non-null is documented as depending on the return value; behaviour was not observed.
 
 > **Unverified:** Game members such as `BasePlayer` and `HitInfo` members come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.

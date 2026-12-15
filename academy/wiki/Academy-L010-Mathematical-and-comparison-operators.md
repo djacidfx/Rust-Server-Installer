@@ -59,7 +59,7 @@ When an expression has several operators, C# follows the usual school rules: `*`
 
 ## Compatibility and framework notes
 
-Operators are part of C#, so everything here is identical on Oxide/uMod and Carbon. The example is an Oxide-style plugin (`namespace Oxide.Plugins`, `RustPlugin`, folder `oxide/plugins`, or `carbon/plugins` on Carbon).
+Operators are part of C#, so everything here is identical on Oxide and Carbon. The example is an Oxide-style plugin (`namespace Oxide.Plugins`, `RustPlugin`, folder `oxide/plugins`, or `carbon/plugins` on Carbon).
 
 A conservative-C# note that matters here: the `Math` class in the .NET Framework family has `Math.Min`, `Math.Max`, `Math.Abs`, `Math.Round`, `Math.Floor` and `Math.Ceiling`. It does **not** have `Math.Clamp`, which only exists in newer .NET versions. If you copy code that uses `Math.Clamp` from a modern .NET tutorial, it can fail to compile in a Rust plugin. Use `Math.Min` and `Math.Max` together instead, as the example does. Unity also has its own `Mathf.Clamp`, which belongs to the game's engine assemblies; this lesson does not rely on it. This is Academy guidance (inferred): Oxide and Carbon do not publish a list of available .NET members, so confirm in your IDE.
 
@@ -87,7 +87,7 @@ On Ubuntu (bash):
 cp OperatorTour.cs ~/rustserver/oxide/plugins/
 ```
 
-Use your own server folder, and `carbon/plugins` on Carbon.
+Use your own server folder, and `carbon/plugins` on Carbon. This step needs a server with Oxide or Carbon installed; [lesson L019](Academy-L019-Creating-a-development-server-using-Rust-Server-Installer) builds one. Until then you can still read the code and the explanations.
 
 #### 3. Predict, then read
 
@@ -188,7 +188,7 @@ namespace Oxide.Plugins
         private void DamageCommand(BasePlayer player, string command, string[] args)
         {
             float damage;
-            if (args.Length == 0 || !float.TryParse(args[0], out damage))
+            if (args.Length == 0 || !float.TryParse(args[0], out damage) || float.IsNaN(damage))
             {
                 player.ChatMessage("Usage: /damage <number>");
                 return;
@@ -226,7 +226,7 @@ namespace Oxide.Plugins
 
 **Division and remainder together.** `amount / stackSize` is the number of full stacks, `amount % stackSize` is the leftover count, and `totalStacks++` rounds up by adding one more stack when a leftover exists. Because both numbers are `int`, the division truncates, which is exactly what we want here. For 2300 items in stacks of 1000, you get 2 full stacks, 300 left over and 3 slots.
 
-**`DamageCommand`, float parsing and clamping.** `float.TryParse` works like `int.TryParse` for decimals. `Math.Min(damage, 1000f)` returns the smaller of two values, so it caps the upper end. `Math.Max(0f, ...)` returns the larger, so it sets a floor. Together they clamp the value into the range 0 to 1000. The comparison `after <= 0f` is a range test, safe for decimals. The command only calculates; it does not change the player's health.
+**`DamageCommand`, float parsing and clamping.** `float.TryParse` works like `int.TryParse` for decimals. It also accepts the special text `NaN` ("not a number"), which would slip through the clamp below, so the check `float.IsNaN(damage)` rejects it in the same `if`. `Math.Min(damage, 1000f)` returns the smaller of two values, so it caps the upper end. `Math.Max(0f, ...)` returns the larger, so it sets a floor. Together they clamp the value into the range 0 to 1000. The comparison `after <= 0f` is a range test, safe for decimals. The command only calculates; it does not change the player's health.
 
 **`uses++`.** The field `uses` is increased by one each time the command runs. `uses++` is shorthand for `uses = uses + 1`. The field lives as long as the plugin is loaded, so it returns to 0 on reload.
 
@@ -239,7 +239,7 @@ If the plugin loads, you should see:
 - `0.1 + 0.2 == 0.3 is False` and `close enough is True`.
 - `/stacks 2300 1000` replies with 2 full stacks, 300 left over and 3 slots needed.
 - `/stacks 2300 0`, `/stacks -5 100` and `/stacks abc 10` each reply with a helpful message, and no error appears in the console.
-- `/damage 30` reports your health minus 30, never below 0. If your health is 20, it says health would be 0 and Fatal: True.
+- `/damage 30` reports your health minus 30, never below 0. If your health is 20, it says health would be 0 and Fatal: True. `/damage NaN` shows the usage line.
 - `/uses` counts 1, 2, 3 on repeated use.
 
 ## Common mistakes
@@ -267,7 +267,7 @@ If the plugin loads, you should see:
 
 **The result looks like `-2147483648`.** That is the smallest `int`. A calculation overflowed the maximum of about 2.1 billion and wrapped around. Use `long`.
 
-**`/damage 5.5` fails in some regions.** `float.TryParse` uses the machine's culture by default, so a server with a comma-decimal setting may reject `5.5`. For commands that take decimals you can pass `CultureInfo.InvariantCulture` as an extra argument, as shown in the strings lesson.
+**`/damage 5.5` fails in some regions.** `float.TryParse` uses the machine's culture by default, so a server with a comma-decimal setting may reject `5.5`. For commands that take decimals you can parse with a fixed culture instead: `float.TryParse(args[0], NumberStyles.Float, CultureInfo.InvariantCulture, out damage)`, which needs `using System.Globalization;` at the top of the file (the strings lesson shows the same `CultureInfo.InvariantCulture` idea for output).
 
 ## Security considerations
 

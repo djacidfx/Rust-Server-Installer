@@ -3,7 +3,7 @@ id: P22
 title: Teleport requests
 summary: Players ask to teleport to each other with /tpr, answer with /tpa or /tpd, under timeouts, cooldowns, warmups and safety checks.
 level: a
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /tpr
   - /tpa
@@ -123,11 +123,11 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `TryTeleport` calls `Player.Teleport(player, destination)`. The research notes describe the behaviour of Oxide's player library Teleport but do not give its signature. Confirm in your IDE; only that method needs changing.
+- `TryTeleport` calls `Player.Teleport(player, destination)`. Oxide's player library has a Teleport method, but its exact signature is not confirmed here. Confirm in your IDE; only that method needs changing.
 - `PositionOf` reads `player.transform.position`; confirm that `BasePlayer` exposes it.
-- `Say` uses `player.ChatMessage(...)`; the research notes did not read it.
+- `Say` uses `player.ChatMessage(...)`, which is not confirmed by the Oxide or Carbon documentation.
 - `IsSleeping()`, `IsConnected` and `IsAlive()` come from the game assemblies and can change with Rust updates.
-- `BasePlayer.activePlayerList` is used as in the research notes (R-D-46).
+- `BasePlayer.activePlayerList` is used to list online players; it comes from the game assemblies.
 - Carbon behaviour for timers on unload was not verified; the plugin destroys its timers itself.
 
 > **Unverified:** Game members such as `BasePlayer` members come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.

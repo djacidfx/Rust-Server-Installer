@@ -3,7 +3,7 @@ id: P07
 title: Connection logging
 summary: A beginner plugin that logs player connects and disconnects to a size-limited data file, keeping only SteamID and time.
 level: b
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /connlog
   - /connlog_purge

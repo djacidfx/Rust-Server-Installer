@@ -20,7 +20,7 @@ keywords: [hook return value, hook conflict, null, CallHook, last non-null wins,
 
 When something happens in the game, such as a player trying to mount a horse, Oxide runs a **hook**: it looks through every loaded plugin for a method with the matching name and parameter types and calls each one. Each method may hand back a **return value**, a piece of information passed back to whoever called the method. A method that is declared `void` returns nothing. A method declared `object` may return `null`, meaning "no value at all", or any other value such as `true`, `false`, a number or an item.
 
-So far you have seen hooks used one plugin at a time. A real server runs dozens of plugins, and several may implement the same hook. That raises three questions this lesson answers precisely, using the Academy research notes on how Oxide's plugin manager behaves:
+So far you have seen hooks used one plugin at a time. A real server runs dozens of plugins, and several may implement the same hook. That raises three questions this lesson answers precisely, using the Academy the sources used for this course on how Oxide's plugin manager behaves:
 
 1. **Which plugin's answer counts when several answer?** The rule is: Oxide runs the method in **every** plugin that implements the hook, in order. It does *not* stop at the first plugin that returns something. When all have run, the call returns the value of the **last plugin that returned a non-null value**. A `null` return, or a `void` method, means "no opinion" and never wins over a real answer.
 2. **When does Oxide warn about a conflict?** Only when two or more plugins returned non-null values *and the values differ*. Value types such as numbers and booleans are compared by value; reference types such as strings and items are compared by identity (whether they are the very same object). The warning reads like `Calling hook X resulted in a conflict between the following plugins: ...` and lists each plugin with its value, finishing with the winner. Two plugins that both return `false` do not conflict.
@@ -30,13 +30,13 @@ The most important consequence is that "stopping" a hook is not done by the plug
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins**. The propagation and conflict rules come from Oxide's plugin manager (`PluginManager.CallHook` and its conflict logging, as recorded in the research notes). They are specific to Oxide.
+This lesson targets **Oxide-style plugins**. The propagation and conflict rules come from Oxide's plugin manager (`PluginManager.CallHook` and its conflict logging, as recorded in the sources used for this course). They are specific to Oxide.
 
-- **Carbon:** Carbon is a separate implementation. The research does not record that Carbon combines return values or logs conflicts in the same way. Treat "last non-null wins" and the exact warning text as Oxide facts and check Carbon behaviour on your own server before relying on it.
-- **Order:** the notes say plugins are called "in order" but do not state how that order is decided. Never write a plugin whose correctness depends on running before or after another plugin.
+- **Carbon:** Carbon is a separate implementation. the sources used for this course does not record that Carbon combines return values or logs conflicts in the same way. Treat "last non-null wins" and the exact warning text as Oxide facts and check Carbon behaviour on your own server before relying on it.
+- **Order:** the sources used for this course say plugins are called "in order" but do not state how that order is decided. Never write a plugin whose correctness depends on running before or after another plugin.
 - **Covalence twins:** for some events Oxide calls both a Rust-specific hook and a game-agnostic one (for example `OnPlayerChat` then `OnUserChat`). A plugin that implements both is called twice, and the first non-null result from the Rust-specific hook wins over the game-agnostic result.
 
-> **Unverified:** Whether Carbon logs a conflict message, and in what wording, was not checked in the research.
+> **Unverified:** Whether Carbon logs a conflict message, and in what wording, was not checked in the sources used for this course.
 
 > **Unverified:** Game members such as `BaseMountable`, `PlayerInventory`, `Item.info.shortname` and the item `shortname` strings come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -46,7 +46,7 @@ This lesson's task is to read and reason, then run a small experiment with one p
 
 #### Step 1: Learn the three patterns
 
-The research notes sorted about fifty hooks by what the game does with the final value:
+the sources used for this course sorted about fifty hooks by what the game does with the final value:
 
 1. **Non-null cancels.** Any non-null return, `true`, `false`, `0` or a string, cancels the action. `false` does not mean "allow". Examples: `CanMountEntity`, `CanBuild`, `OnPlayerAttack`, `OnItemPickup`, `OnEntityKill`.
 2. **A bool is honoured.** The game checks `is bool`. `true` forces "allow", `false` forces "deny", and any non-bool is ignored. Examples: `CanWearItem`, `CanCraft`, `CanBeWounded`, `CanChangeGrade`, `CanNetworkTo`, `CanUseLockedEntity`.
@@ -92,14 +92,14 @@ Type `/rplock` in chat to turn the restrictions on, try to mount a horse or a ch
 
 #### Step 5: Provoke a conflict (optional, on a test server)
 
-Create a second plugin, `ReturnPatternsRival.cs`, that returns `true` from `CanMountEntity` while the first returns `false`. Because the values differ, Oxide should log a conflict message naming both plugins. If both return `false`, no message should appear. This is the behaviour recorded in the notes, written as an expectation.
+Create a second plugin, `ReturnPatternsRival.cs`, that returns `true` from `CanMountEntity` while the first returns `false`. Because the values differ, Oxide should log a conflict message naming both plugins. If both return `false`, no message should appear. This is the behaviour recorded in the sources used for this course, written as an expectation. Notice that mounting is cancelled in both cases, because `CanMountEntity` cancels on any non-null value: the conflict warning is about two plugins disagreeing, not about the outcome changing.
 
 ## Complete example
 
 ```csharp file=ReturnPatterns.cs
 namespace Oxide.Plugins
 {
-    [Info("Return Patterns", "Academy", "1.0.0")]
+    [Info("Return Patterns", "WildCat Studio", "1.0.0")]
     [Description("Shows the three hook return patterns behind one admin toggle.")]
     public class ReturnPatterns : RustPlugin
     {
@@ -134,7 +134,11 @@ namespace Oxide.Plugins
                 return null;
             }
 
-            player.ChatMessage("Mounting is disabled right now.");
+            if (player != null)
+            {
+                player.ChatMessage("Mounting is disabled right now.");
+            }
+
             return false;
         }
 
@@ -200,13 +204,13 @@ This file is source-reviewed only: it has not been compiled, executed or runtime
 | `false` | `true` | `true` if B ran last, else `false` | Yes (different non-null values) |
 | `true` | `false` | `false` if B ran last, else `true` | Yes |
 
-The order in the last two rows is decided by Oxide, not by you. This is why you must not write plugins that depend on being first or last.
+The order in the last two rows is decided by Oxide, not by you. This is why you must not write plugins that depend on being first or last. The table shows what the plugin chain returns. What the game then does with `true` or `false` depends on the hook's pattern: for a pattern 1 hook such as `CanMountEntity` both values cancel, while for a pattern 2 hook such as `CanWearItem` `true` allows and `false` denies.
 
 ## Expected behavior
 
 If the plugin loads and you hold the permission, `/rplock` should reply "Restrictions are ON." While locked you should be unable to mount seats or horses and should see "Mounting is disabled right now.", you should be unable to equip a hazmat suit, and wood stacks should be limited to the number in the code. Typing `/rplock` again should reply "Restrictions are OFF." and restore normal behaviour. A player without the permission should see "You do not have permission to use this command.".
 
-If you add a rival plugin that returns a different non-null value from `CanMountEntity`, you should see a console warning beginning "Calling hook CanMountEntity resulted in a conflict between the following plugins". Exact formatting can differ between Oxide versions. Existing stacks that are already larger than a lowered maximum may behave in ways the notes do not describe; test on a throwaway server.
+If you add a rival plugin that returns a different non-null value from `CanMountEntity`, you should see a console warning beginning "Calling hook CanMountEntity resulted in a conflict between the following plugins". Exact formatting can differ between Oxide versions. Existing stacks that are already larger than a lowered maximum may behave in ways the sources used for this course do not describe; test on a throwaway server.
 
 ## Common mistakes
 
@@ -214,7 +218,7 @@ If you add a rival plugin that returns a different non-null value from `CanMount
 - **Returning `false` to mean "allow".** In pattern 1 any non-null cancels, including `false`. The safe default is always `return null;`.
 - **Returning `true` everywhere "to be safe".** In pattern 2 `true` forces allow and can undo other plugins' restrictions.
 - **Returning the wrong type.** Returning `500f` from `OnMaxStackable` (a `float`) is ignored; the hook wants an `int`.
-- **Depending on plugin order.** Order is not documented in the notes; a design that needs it will break.
+- **Depending on plugin order.** Order is not documented in the sources used for this course; a design that needs it will break.
 - **Ignoring the conflict warning.** It tells you two plugins disagree about the same action; one of them is losing silently.
 - **Forgetting the message.** Many cancel paths are silent to the player. Send your own `ChatMessage`.
 - **Assuming a hook means the same on Carbon.** Check Carbon's reference.
@@ -249,7 +253,7 @@ A second risk is **trusting another plugin's decision**: if your plugin allows a
 
 ## Performance considerations
 
-Every plugin implementing a hook is called every time the hook fires, so the cost is the sum over all plugins. The notes mark `OnMaxStackable`, `CanNetworkTo`, `OnPlayerInput`, `OnPlayerTick`, `OnEntityTakeDamage`, `OnPlayerAttack` and `OnItemAddedToContainer` as hot hooks. For these:
+Every plugin implementing a hook is called every time the hook fires, so the cost is the sum over all plugins. The sources used for this course mark `OnMaxStackable`, `CanNetworkTo`, `OnPlayerInput`, `OnPlayerTick`, `OnEntityTakeDamage`, `OnPlayerAttack` and `OnItemAddedToContainer` as hot hooks. For these:
 
 - Do not implement the hook unless you must; Oxide only calls hooks a plugin has.
 - Make the first statement a null or flag check so the common case costs almost nothing, as `OnMaxStackable` does with `locked`.

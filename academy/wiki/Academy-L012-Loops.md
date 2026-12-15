@@ -83,11 +83,11 @@ The danger of loops is that they do not stop on their own if the condition never
 
 ## Compatibility and framework notes
 
-Loops are plain C#, so everything is the same on Oxide/uMod and Carbon. The example is an Oxide-style plugin (`namespace Oxide.Plugins`, `RustPlugin`, folder `oxide/plugins`, or `carbon/plugins` on Carbon).
+Loops are plain C#, so everything is the same on Oxide and Carbon. The example is an Oxide-style plugin (`namespace Oxide.Plugins`, `RustPlugin`, folder `oxide/plugins`, or `carbon/plugins` on Carbon).
 
-The example reads `BasePlayer.activePlayerList`, the game's list of players currently connected. In the course's research notes this member is listed as standard and widely used, and the Oxide Rust integration itself reads it. Its exact collection type belongs to the game's assemblies and may change; a `foreach` over it works for any enumerable collection, which is why this lesson does not depend on the type.
+The example reads `BasePlayer.activePlayerList`, the game's list of players currently connected. This member is standard and widely used, and the Oxide Rust integration itself reads it. Its exact collection type belongs to the game's assemblies and may change; a `foreach` over it works for any enumerable collection, which is why this lesson does not depend on the type.
 
-Conservative C# notes. Use plain loops and `foreach`. Avoid loop-related newer syntax: `await foreach` and async streams (C# 8), collection expressions for array initialisers such as `string[] items = ["a", "b"];` (C# 12) and ranges or indices such as `items[^1]` (C# 8). Write `new string[] { "a", "b" }` instead. This is Academy guidance (inferred), not a rule published by Oxide or Carbon. LINQ, which can replace some loops, is taught later and is safe on this runtime when used in method form.
+Conservative C# notes. Use plain loops and `foreach`. Avoid loop-related newer syntax: `await foreach` and async streams (C# 8), collection expressions for array initialisers such as `string[] items = ["a", "b"];` (C# 12) and ranges or indices such as `items[^1]` (C# 8). Write `new string[] { "a", "b" }` instead. This is Academy guidance (inferred), not a rule published by Oxide or Carbon. LINQ, which can replace some loops, is taught later in [Lambdas, delegates and LINQ basics](Academy-L102-Lambdas-delegates-and-LINQ-basics). It exists on this runtime, but Oxide's guidelines advise against heavy LINQ in code that runs often.
 
 > **Unverified:** Game members such as `BasePlayer.activePlayerList`, `player.displayName` and `player.IsConnected` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -111,7 +111,7 @@ On Ubuntu (bash):
 cp LoopTour.cs ~/rustserver/oxide/plugins/
 ```
 
-Use your own server folder, and `carbon/plugins` on Carbon.
+Use your own server folder, and `carbon/plugins` on Carbon. This step needs a server with Oxide or Carbon installed; [lesson L019](Academy-L019-Creating-a-development-server-using-Rust-Server-Installer) builds one. Until then you can still read the code and the explanations.
 
 #### 3. Read the start-up lines
 
@@ -339,7 +339,7 @@ private void NaiveCount(BasePlayer player, string command, string[] args)
 
 - `/spam 2000000000` asks for two billion rounds. The main thread, which also runs the game, is busy until it finishes, so every player sees the server stop responding.
 - `text = text + ...` creates a new, longer string each round, so memory use grows far faster than the number of rounds. It can exhaust memory, not just time.
-- A negative number or `abc` throws exceptions, as the earlier lessons showed.
+- `abc` or a missing number throws an exception, as the earlier lessons showed, and a negative number quietly produces nothing useful.
 - Nested loops multiply: two loops of `n` rounds each cost `n * n`. A "check every player against every other player" loop with a large list is a classic accident.
 
 **Safer version:** the pattern used in `CountCommand`: parse safely with `TryParse`, reject non-positive values, cap the count with a constant you chose, build the text with `StringBuilder`, and tell the player when the request was limited.

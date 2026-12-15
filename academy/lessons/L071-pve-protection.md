@@ -33,7 +33,7 @@ The example plugin, PveShield, blocks damage from one real player to another, ca
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod-style plugins (block namespace `Oxide.Plugins`, base class `RustPlugin`). Carbon loads Oxide-style source plugins, so the same file is expected to load there. Nothing has been compiled or run; the example is source-reviewed only.
+This lesson targets Oxide-style plugins (block namespace `Oxide.Plugins`, base class `RustPlugin`). Carbon loads Oxide-style source plugins, so the same file is expected to load there. Nothing has been compiled or run; the example is source-reviewed only.
 
 The hook `OnEntityTakeDamage` is the one hook shown in the Facepunch wiki's own hooks page, with the example signature `object OnEntityTakeDamage(BaseCombatEntity hitEntity, HitInfo info)`; returning `null` allows damage and `false` blocks it. The Oxide documentation lists a separate form whose first parameter is a `BasePlayer`, used when the target is a player. This lesson uses the player form.
 
@@ -69,7 +69,7 @@ cp ./PveShield.cs ~/rustserver/oxide/plugins/PveShield.cs
 
 ## Complete example
 
-An original example for Oxide/uMod (and in principle Carbon). Source-reviewed only: not compiled, not executed, not runtime-qualified.
+An original example for Oxide (and in principle Carbon). Source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 ```csharp file=PveShield.cs
 using System;
@@ -327,7 +327,7 @@ Further points:
 
 ## Performance considerations
 
-`OnEntityTakeDamage` is rated hot in the hook research: it runs for every hit on anything that takes damage, which on a busy server can be many times per second. Practical rules for this hook:
+`OnEntityTakeDamage` is rated hot in the Oxide hook data: it runs for every hit on anything that takes damage, which on a busy server can be many times per second. Practical rules for this hook:
 
 - **Subscribe only if you need it.** Oxide calls hooks only for plugins that implement them. A plugin that does not declare `OnEntityTakeDamage` adds no cost here.
 - **Order the tests by cost.** A bool field first, then null checks, then the attacker, and only then a permission lookup. The example exits before the permission lookup for almost every hit in a PvE game.
@@ -364,7 +364,7 @@ You would need the zone's centre (a position), a radius (a number), and the vict
 :::
 
 :::details Solution 5
-A `HashSet<string>` of ids is filled in `Loaded` by asking `permission.GetPermissionUsers` for the permission and kept in step through `OnUserPermissionGranted(string playerId, string permission)` and `OnUserPermissionRevoked(string playerId, string permission)`, adding or removing the id when the permission name matches. Group changes also matter (a player may hold the permission through a group), which the user hooks do not report; so the cache can become stale. A stale cache could let a former event admin keep hitting people, or block a new one. For that reason the example uses the permission system directly, only for blocked hits.
+A `HashSet<string>` of ids is kept in step through `OnUserPermissionGranted(string playerId, string permission)` and a matching revoke hook, adding or removing the id when the permission name matches. **UNVERIFIED:** this course confirmed the granted hook but not the revoked hook's name or the permission-library call that lists current holders, so look both up in the hook index and in your IDE before using them. Group changes also matter (a player may hold the permission through a group), which the user hooks do not report; so the cache can become stale. A stale cache could let a former event admin keep hitting people, or block a new one. For that reason the example uses the permission system directly, only for blocked hits.
 :::
 
 ## Knowledge check

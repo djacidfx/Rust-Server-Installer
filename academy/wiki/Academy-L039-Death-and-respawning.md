@@ -7,7 +7,7 @@
 | Module | 5 · Hooks and game events |
 | Level | Intermediate |
 | Time | About 40 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -35,7 +35,7 @@ Two ideas matter before any code:
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod**. All hooks named here appear in the Oxide hook data. The Oxide documentation does not mark Carbon equivalents, so check the [Carbon hook reference](https://carbonmod.gg/references/hooks/) before you rely on them there.
+This lesson targets **Oxide**. All hooks named here appear in the Oxide hook data. The Oxide documentation does not mark Carbon equivalents, so check the [Carbon hook reference](https://carbonmod.gg/references/hooks/) before you rely on them there.
 
 Names to avoid: `OnPlayerWounded` does not exist. The hook is `OnPlayerWound`. Docs that mention the former are out of date.
 
@@ -54,9 +54,11 @@ Hook signatures used in this lesson, as recorded from the Oxide hook data:
 
 `OnPlayerDeath` is placed after the active-item drop and after the wound check. If the player is wounded instead of killed, `OnPlayerDeath` does not fire at that moment: `OnPlayerWound` does.
 
-> **Unverified:** Game members such as `BasePlayer`, `HitInfo`, `HitInfo.InitiatorPlayer` and `BasePlayer.ChatMessage` come from the game's own assemblies, not from Oxide or Carbon documentation. `InitiatorPlayer` is not listed in the Academy's research notes, so confirm that it exists, and what it holds, in your IDE after referencing your server's assemblies.
+> **Unverified:** Game members such as `BasePlayer`, `HitInfo`, `HitInfo.InitiatorPlayer` and `BasePlayer.ChatMessage` come from the game's own assemblies, not from Oxide or Carbon documentation. `InitiatorPlayer` is not listed in the sources used for this course, so confirm that it exists, and what it holds, in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The research notes do not say whether `OnPlayerDeath` also fires for non-human players such as scientists or bots, and do not record what happens to a wounded player who later dies. This lesson filters with `player.IsConnected`, an Academy choice, and you should observe your own server before relying on it.
+> **Unverified:** `PrintToChat(text)` comes from the plugin base class and is used in the official Oxide tutorial, but its overloads and exact behaviour were not read for this course. Confirm the signature in your IDE; the safe alternative is the loop with `ChatMessage` from [lesson L031](Academy-L031-Server-broadcasts).
+
+> **Unverified:** The sources used for this course do not say whether `OnPlayerDeath` also fires for non-human players such as scientists or bots, and do not record what happens to a wounded player who later dies. This lesson filters with `player.IsConnected`, an Academy choice, and you should observe your own server before relying on it.
 
 ## Step by step
 
@@ -103,7 +105,7 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Death Notices", "Academy", "1.0.0")]
+    [Info("Death Notices", "YourName", "1.0.0")]
     [Description("Announces deaths in chat (throttled) and tells players how many times they died when they respawn.")]
     public class DeathNotices : RustPlugin
     {
@@ -181,7 +183,15 @@ namespace Oxide.Plugins
                 return "someone";
             }
 
-            return name.Length <= MaxNameLength ? name : name.Substring(0, MaxNameLength);
+            // Remove angle brackets so the name cannot carry formatting tags.
+            string cleaned = name.Replace("<", string.Empty).Replace(">", string.Empty).Trim();
+
+            if (cleaned.Length == 0)
+            {
+                return "someone";
+            }
+
+            return cleaned.Length <= MaxNameLength ? cleaned : cleaned.Substring(0, MaxNameLength);
         }
     }
 }
@@ -222,7 +232,7 @@ private object OnPlayerWound(BasePlayer player, HitInfo info)
 
 **`Unload`.** Clears the dictionary so nothing lingers.
 
-**`ShortName`.** Cuts very long names to 24 characters before they go into the chat. A player controls their name, and a very long one would flood the chat.
+**`ShortName`.** Cleans a name before it goes into the chat. It removes the angle brackets `<` and `>` (so a name cannot carry formatting tags), trims spaces at the ends, falls back to "someone" if nothing is left, and cuts the result to 24 characters. A player controls their name, and a very long or tagged one could flood or disguise the chat. It does not remove line breaks or other control characters; [lesson L038](Academy-L038-Player-connections-and-disconnections) shows a `Clean` method that does.
 
 ## Expected behavior
 
@@ -269,7 +279,7 @@ private object OnPlayerDeath(BasePlayer player, HitInfo info)
 }
 ```
 
-This is unsafe for four precise reasons. First, `info` or the attacker may be null, so the line throws an exception on a fall death and the hook fails. Second, a player-chosen name is broadcast unfiltered and unlimited, so a long name floods everyone's chat. Third, there is no throttle, so a mass death (for example an explosion) produces a burst of messages. Fourth, `return true` cancels the death for everyone, which is a gameplay-changing decision hidden inside what looks like a message plugin; no corpse would appear and other plugins would not see the death. The safer version in the example guards nulls, shortens names, throttles chat and returns `null`.
+This is unsafe for four precise reasons. First, `info` or the attacker may be null, so the line throws an exception on a fall death and the hook fails. Second, a player-chosen name is broadcast unfiltered and unlimited, so a long name floods everyone's chat and a name with formatting tags can disguise the message. Third, there is no throttle, so a mass death (for example an explosion) produces a burst of messages. Fourth, `return true` cancels the death for everyone, which is a gameplay-changing decision hidden inside what looks like a message plugin; no corpse would appear and other plugins would not see the death. The safer version in the example guards nulls, shortens names, throttles chat and returns `null`.
 
 If you ever do cancel a death on purpose (for example in a PvE event), make it a documented, configurable feature protected by a permission, log when it fires, and remember that it affects every player. Never use death or respawn hooks to give out rewards without limits: awarding something per death lets a player farm it by dying repeatedly, so combine rewards with cooldowns and per-player limits.
 
@@ -284,7 +294,7 @@ String building creates garbage (small objects that the system must later clean 
 1. Change `BroadcastCooldownSeconds` to ten and describe the effect on a ten-player fight.
 2. Make the respawn message say "first death" when the count is one and "deaths this session: N" otherwise.
 3. Add an `OnPlayerWound` handler (it must return `null`) that prints a console line when a player is knocked down.
-4. Find out what else `HitInfo` can tell you about a death. The research notes record only the type name, so open the game's assemblies in your IDE, write down three members of `HitInfo` that you see, pick one you can confirm exists, and print it in the console line.
+4. Find out what else `HitInfo` can tell you about a death. The sources used for this course record only the type name, so open the game's assemblies in your IDE, write down three members of `HitInfo` that you see, pick one you can confirm exists, and print it in the console line.
 5. Design (no code needed) how you would count kills per player without listening to any hot hook, and say where you would save the counts.
 
 ## Exercise solutions
@@ -308,7 +318,7 @@ string text = count <= 1
     : $"You have respawned. Deaths this session: {count}.";
 player.ChatMessage(text);
 ```
-The player is told after a death, so a count of zero can only happen if the player's entry was removed. Using `<= 1` covers both cases.
+A count of zero can still appear, for example if the hook also fires for a player's first spawn after joining (the sources used here do not say), so `<= 1` covers both cases. Treat the "first death" wording as a guess to check on your server.
 
 </details>
 
@@ -324,7 +334,7 @@ Use the fragment shown after the complete example. The key points: the name is `
 <details>
 <summary>Solution 4</summary>
 
-A good answer names a member that you saw in your IDE, states that you confirmed it compiles against your server's assemblies, and does not assume it exists on other Rust versions. The Academy's notes record only `HitInfo` as a parameter type; every member of it is unconfirmed here. The safe method is to open the game's assemblies in your IDE after referencing them (lesson L023), search for `HitInfo` and read its members.
+A good answer names a member that you saw in your IDE, states that you confirmed it compiles against your server's assemblies, and does not assume it exists on other Rust versions. The sources used for this course record only `HitInfo` as a parameter type; every member of it is unconfirmed here. The safe method is to open the game's assemblies in your IDE after referencing them (lesson L023), search for `HitInfo` and read its members.
 
 </details>
 

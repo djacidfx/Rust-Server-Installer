@@ -22,6 +22,7 @@
 - [L008 Variables and data types](Academy-L008-Variables-and-data-types)
 - [L011 Boolean logic and conditionals](Academy-L011-Boolean-logic-and-conditionals)
 - [L012 Loops](Academy-L012-Loops)
+- [L013 Arrays, lists and collections](Academy-L013-Arrays-lists-and-collections)
 
 
 ## In plain English
@@ -54,14 +55,14 @@ You will use all four in almost every serious plugin: an enum for states and ran
 
 ## Compatibility and framework notes
 
-These are plain C# features, so they are the same on Oxide/uMod and Carbon. The example is an Oxide-style plugin (`namespace Oxide.Plugins`, `RustPlugin`, folder `oxide/plugins`, or `carbon/plugins` on Carbon).
+These are plain C# features, so they are the same on Oxide and Carbon. The example is an Oxide-style plugin (`namespace Oxide.Plugins`, `RustPlugin`, folder `oxide/plugins`, or `carbon/plugins` on Carbon).
 
 Two framework-related points.
 
-- **Clean up static data in `Unload`.** Oxide's plugin guidelines (the uMod review rules, source `plugin-guidelines`) include "null static references in `Unload`". The reason is that a static field can keep objects alive after the plugin has been unloaded and reloaded, which wastes memory and can leave stale data. The `Unload()` hook is called when the plugin is unloaded. The example sets its static reference to `null` there.
+- **Clean up static data in `Unload`.** The uMod approval guide (the checklist that reviewers use for plugins submitted to the uMod directory) includes "null static references in `Unload`". The reason is that a static field can keep objects alive after the plugin has been unloaded and reloaded, which wastes memory and can leave stale data. The `Unload()` hook is called when the plugin is unloaded. The example sets its static reference to `null` there.
 - **Do not store game objects in statics.** Static references to players or entities (`BasePlayer`, `BaseEntity`) are especially risky because those objects are destroyed and recreated by the game, so a static can point to something that no longer exists.
 
-Conservative C# for this topic: classic `enum`, `const`, `static` and `readonly` are all available on every C# version. Avoid newer extras: `enum` helpers that need newer libraries (the generic `Enum.GetValues<T>()` and `Enum.Parse<T>` came with later .NET versions, not the .NET Framework family), static abstract members (C# 11), `required` members (C# 11) and `static` local functions and lambdas (C# 8 and later). Use `Enum.GetValues(typeof(Rank))` and `Enum.TryParse` as in the example, whose generic form is old enough for .NET Framework. This is Academy guidance (inferred), not a rule from Oxide or Carbon; confirm in your IDE.
+Conservative C# for this topic: classic `enum`, `const`, `static` and `readonly` are all available on every C# version. Avoid newer extras: `enum` helpers that need newer libraries (the generic `Enum.GetValues<T>()` and `Enum.Parse<T>` came with later .NET versions, not the .NET Framework family), static abstract members (C# 11), `required` members (C# 11) and static local functions (C# 8) and static lambdas (C# 9). Use `Enum.GetValues(typeof(Rank))` and `Enum.TryParse` as in the example, whose generic form is old enough for .NET Framework. This is Academy guidance (inferred), not a rule from Oxide or Carbon; confirm in your IDE.
 
 > **Unverified:** Game members such as `player.displayName` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -295,7 +296,7 @@ More rules:
 - **Never decide access from an enum the player supplied.** A rank typed in chat is a request, not a fact. Take the real rank from your own stored data or from a permission check.
 - **Keep secrets out of constants.** A `const` string holding a webhook URL or API key is visible to anyone who has the source file, and the compiled value can be read from the plugin too. Use the configuration file with care, as covered later, and never log it.
 - **Static shared state and players.** A static dictionary keyed by Steam ID is shared by everyone. A bug that writes to the wrong key leaks one player's state to another; always derive the key from the calling player, not from command text.
-- **Guard shared mutable statics.** Hooks and commands in a plugin run on the main thread, so simultaneous writes are not the issue, but a timer or web-request callback that changes a static while a command reads it can still produce inconsistent results. Keep changes small and clear.
+- **Guard shared mutable statics.** Hooks, commands, timers and web-request callbacks all run on the main thread, so two of them never change a static at the same instant. The risk is order instead: a timer callback may change a static between two commands, so a value you read earlier may be out of date by the next command. Keep changes small, and read the value again when you need it.
 
 ## Performance considerations
 
@@ -518,7 +519,7 @@ Arrays are not compile-time constants, so they use `static readonly`.
 </details>
 
 
-**Question:** According to the plugin review rules cited in the notes, what should a plugin do with static references in `Unload`?
+**Question:** According to the uMod approval guide, what should a plugin do with static references in `Unload`?
 
 - Copy them to a data file
 - Set them to null so they do not linger after the plugin is unloaded
@@ -540,7 +541,7 @@ Releasing static references avoids stale data and memory that stays alive after 
 - [C# keywords index](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/keywords/): reference entries for `static`, `const`, `readonly` and `enum`.
 - [Built-in types](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/built-in-types): the number types that sit underneath an enum.
 - [Selection statements: if and switch](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/selection-statements): switch rules when you branch on an enum.
-- [Oxide: Plugin guidelines](https://docs.oxidemod.com/guides/developers/plugin-guidelines): includes the rule to null static references in `Unload`.
+- [uMod approval guide](https://umod.org/guides/development/approval-guide): the review checklist that includes nulling static references in `Unload`.
 - [Oxide: Plugin lifecycle](https://docs.oxidemod.com/guides/developers/plugin-lifecycle): where `Init`, `OnServerInitialized` and `Unload` sit in a plugin's life.
 - [C# version history](https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-version-history): shows which static and enum-related features are too new for this course.
 

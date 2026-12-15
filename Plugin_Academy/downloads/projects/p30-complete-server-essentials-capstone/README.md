@@ -3,7 +3,7 @@ id: P30
 title: Complete server essentials capstone
 summary: Capstone plugin combining welcome, rules, announcements, statistics, reports and help in one professionally structured file.
 level: a
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /rules
   - /stats
@@ -44,7 +44,7 @@ ServerEssentials is the capstone of the Academy. It does nothing new on its own:
 - Statistics per player: visits, minutes played, first seen, last seen.
 - Reports: a player reports an online player with a reason; staff read and clear them. Cooldown, length limits, bounded storage, and staff are alerted when a report arrives.
 - `/serverhelp` that lists the commands, showing staff commands only to staff.
-- All player-facing text through the Lang API; configuration validated and clamped; corrupted configuration or data files recover with defaults.
+- All player-facing text through the Lang API; configuration validated and clamped; a corrupted configuration or data file makes the plugin run with defaults in memory and leaves the file untouched so you can repair it.
 
 ## Commands
 
@@ -128,6 +128,9 @@ If the plugin loads, joining players should receive the welcome after the config
 - Statistics are never reset on wipe; delete the data file or add a wipe hook (see lesson L104 (L104)) if you want that.
 - Staff are alerted only if online when the report arrives.
 - The help list is written by hand and must be updated when commands change.
+- The chat commands `/rules`, `/stats`, `/report` and `/reports` are also registered by the projects P04 (P04), P11 (P11) and P20 (P20). Do not install those alongside this plugin.
+- If the data file is damaged, new statistics and reports are not saved (the damaged file is never overwritten); fix or move the file and reload.
+- `/reports clear` deletes every report at once, without a confirmation step.
 - Chat commands are available to everyone; the plugin does not limit `/stats` beyond what chat itself allows.
 
 ## Qualification status
@@ -136,8 +139,8 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `OnServerSave` as a plugin hook is documented in the hook notes for Oxide but unconfirmed for Carbon (FACTS), so the plugin also saves on unload and when a report is filed.
+- `OnServerSave` as a plugin hook is documented for Oxide but unconfirmed for Carbon, so the plugin also saves on unload and when a report is filed.
 - `BasePlayer.activePlayerList`, `userID`, `UserIDString`, `displayName`, `IsConnected` and `ChatMessage` come from the game's assemblies.
 - `OnPlayerConnected` can fire before a player has fully loaded; the welcome delay is a guess that has not been measured.
-- Timer cleanup for `timer.Once` on unload is confirmed for Oxide (F-advanced-apis R-F-29) but not for Carbon.
+- Timer cleanup for `timer.Once` on unload is described for Oxide in its published source (timers owned by a plugin are destroyed when it unloads) but not confirmed for Carbon.
 - Rust updates can change game members; recheck after each monthly update.

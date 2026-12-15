@@ -1,3 +1,8 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // PointsProvider - Rust Plugin Academy project P29, file 1 of 2 (advanced).
 // A tiny points ledger that other plugins can use through a public API. Its partner file,
 // PluginBridge.cs, consumes the API. Each file is a complete plugin with its own class; save
@@ -9,7 +14,7 @@
 //   bool AddPoints(string playerId, int amount)  false when invalid or it would pass the cap
 //   bool TakePoints(string playerId, int amount) false when invalid or the balance is too low
 //
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 
@@ -31,6 +36,7 @@ namespace Oxide.Plugins
         private Configuration config;
         private StoredData data;
         private bool dirty;
+        private bool dataReadable = true; // false when the data file could not be read: then nothing is written
         private Timer flushTimer;
 
         #region Configuration
@@ -52,13 +58,19 @@ namespace Oxide.Plugins
 
         private void LoadConfiguration()
         {
+            bool readable = true;
             try { config = Config.ReadObject<Configuration>(); }
-            catch (Exception ex) { PrintWarning($"Configuration unreadable, using defaults: {ex.Message}"); }
-            if (config == null) config = new Configuration();
+            catch (Exception ex)
+            {
+                readable = false;
+                config = null;
+                PrintWarning($"Configuration unreadable, using defaults in memory and leaving the file as it is: {ex.Message}");
+            }
+            if (config == null) { config = new Configuration(); readable = false; }
             config.MaxBalance = Mathf.Clamp(config.MaxBalance, 1, 100000000);
             config.MaxPerCall = Mathf.Clamp(config.MaxPerCall, 1, config.MaxBalance);
             config.SaveSeconds = Mathf.Clamp(config.SaveSeconds, 10f, 3600f);
-            SaveConfig();
+            if (readable) SaveConfig(); // never overwrite a file we could not read
         }
 
         protected override void SaveConfig() => Config.WriteObject(config, true);
@@ -74,12 +86,18 @@ namespace Oxide.Plugins
         private void LoadData()
         {
             try { data = Interface.Oxide.DataFileSystem.ReadObject<StoredData>("PointsProvider"); }
-            catch (Exception ex) { PrintWarning($"Data file unreadable, starting empty: {ex.Message}"); }
+            catch (Exception ex)
+            {
+                dataReadable = false;
+                data = null;
+                PrintError($"Data file unreadable. Changes are refused and the file is left untouched; fix or move it, then reload: {ex.Message}");
+            }
             if (data == null || data.Balances == null) data = new StoredData();
         }
 
         private void SaveData()
         {
+            if (!dataReadable) return; // never replace a damaged file with an empty one
             Interface.Oxide.DataFileSystem.WriteObject("PointsProvider", data);
             dirty = false;
         }
@@ -116,13 +134,14 @@ namespace Oxide.Plugins
 
         public int GetPoints(string playerId)
         {
-            if (!ValidId(playerId)) return -1;
+            if (data == null || !ValidId(playerId)) return -1; // data is null if called before this plugin finished loading
             int balance;
             return data.Balances.TryGetValue(playerId, out balance) ? balance : 0;
         }
 
         public bool AddPoints(string playerId, int amount)
         {
+            if (data == null || config == null || !dataReadable) return false;
             if (!ValidId(playerId) || amount < 1 || amount > config.MaxPerCall) return false;
             int balance = GetPoints(playerId);
             if ((long)balance + amount > config.MaxBalance) return false;
@@ -133,6 +152,7 @@ namespace Oxide.Plugins
 
         public bool TakePoints(string playerId, int amount)
         {
+            if (data == null || config == null || !dataReadable) return false;
             if (!ValidId(playerId) || amount < 1 || amount > config.MaxPerCall) return false;
             int balance = GetPoints(playerId);
             if (balance < amount) return false;
@@ -163,6 +183,7 @@ namespace Oxide.Plugins
         private void CcGive(ConsoleSystem.Arg arg)
         {
             // UNVERIFIED: arg.Player() is null for the server console; arg.Args holds the words after the command.
+            // Neither is confirmed by the Oxide or Carbon documentation.
             BasePlayer caller = arg.Player();
             if (caller != null && !permission.UserHasPermission(caller.UserIDString, PermAdmin))
             {

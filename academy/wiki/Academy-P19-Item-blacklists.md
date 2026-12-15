@@ -2,7 +2,7 @@
 
 # P19 Item blacklists
 
-Level: Intermediate · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Intermediate · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -85,7 +85,7 @@ If the plugin loads you should see a configuration file. A normal player trying 
 ## Known limitations
 
 - Moving blocks every move of a listed item, including organising the inventory and dropping through the move route; items already owned stay in place but cannot be rearranged. Items can still enter inventories by other routes (looting without the move path, admin spawns, other plugins).
-- Only the first documented `CanCraft` form is handled; the `(PlayerBlueprints, ItemDefinition, int)` form carries no crafter and is not implemented.
+- Only the first documented `CanCraft` form is handled; the `(PlayerBlueprints, ItemDefinition, int)` form carries no crafter and is not implemented. How Oxide delivers that three-argument call to this four-parameter method is not confirmed; check the console for hook errors after crafting on a test server.
 - `CanMoveItem` is a hot hook; keep the list short.
 - The player is found with `ItemCrafter.owner` and `PlayerInventory.baseEntity`, both unconfirmed. If they are wrong the plugin will not compile or will treat the player as unknown; the blacklist still applies but bypass and messages do not.
 - `/blacklist add` writes the whole configuration file, so comments added by hand are lost (JSON has none anyway).
@@ -117,6 +117,11 @@ If the plugin loads you should see a configuration file. A normal player trying 
 ### ItemBlacklist.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
@@ -227,7 +232,7 @@ namespace Oxide.Plugins
 
         // ---------------------------------------------------------------- hooks
 
-        // Verified signature (B-hooks): object CanCraft(ItemCrafter, ItemBlueprint, int, bool).
+        // Signature as documented for Oxide: object CanCraft(ItemCrafter, ItemBlueprint, int, bool).
         // A bool return overrides the game: false denies, true FORCES allow. Return false or null only.
         private object CanCraft(ItemCrafter crafter, ItemBlueprint bp, int amount, bool free)
         {
@@ -243,7 +248,7 @@ namespace Oxide.Plugins
             return false;
         }
 
-        // Verified signature (B-hooks): object CanMoveItem(Item, PlayerInventory, ItemContainerId, int, int, ItemMoveModifier).
+        // Signature as documented for Oxide: object CanMoveItem(Item, PlayerInventory, ItemContainerId, int, int, ItemMoveModifier).
         // ANY non-null return cancels the move. This hook is HOT (every inventory move), so the
         // cheapest checks come first and the permission lookup only happens for listed items.
         private object CanMoveItem(Item item, PlayerInventory playerLoot, ItemContainerId targetContainer, int targetSlot, int amount, ItemMoveModifier modifier)
@@ -402,7 +407,7 @@ namespace Oxide.Plugins
             player.ChatMessage(Msg(key, player.UserIDString, shortname));
         }
 
-        // UNVERIFIED: ItemCrafter.owner is a guess; the research does not confirm how to get the
+        // UNVERIFIED: ItemCrafter.owner is a guess; the sources used for this project do not confirm how to get the
         // player from an ItemCrafter. Confirm in your IDE. Null means no bypass and no message,
         // so the blacklist still applies (the safe failure).
         private static BasePlayer GetCrafterPlayer(ItemCrafter crafter)
@@ -428,7 +433,7 @@ namespace Oxide.Plugins
             return item.info != null ? item.info.shortname : null;
         }
 
-        // UNVERIFIED: ItemManager.FindItemDefinition(string) (research D-50). Confirm in your IDE.
+        // UNVERIFIED: ItemManager.FindItemDefinition(string) Confirm in your IDE.
         private static bool IsKnownItem(string shortname)
         {
             return ItemManager.FindItemDefinition(shortname) != null;

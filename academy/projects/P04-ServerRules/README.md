@@ -3,7 +3,7 @@ id: P04
 title: Server rules
 summary: /rules shows configurable server rules in pages, with safe handling of page numbers typed by players.
 level: b
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /rules
 permissions: []
@@ -32,7 +32,7 @@ ServerRules prints your server's rules on demand. The rules live in a configurat
 - Page numbers are validated: letters, huge numbers, zero and negative numbers get a friendly message, never an error.
 - Limits: at most 100 rules and 15 rules per page.
 - A friendly message if no rules are configured.
-- Damaged configuration files fall back to the defaults.
+- Damaged configuration files fall back to the defaults in memory and are left untouched for you to fix.
 
 ## Commands
 
@@ -78,7 +78,7 @@ None.
 
 ## Installation
 
-1. Install Oxide/uMod or Carbon (never both).
+1. Install Oxide or Carbon (never both).
 2. Copy `ServerRules.cs` into the plugins folder with the exact file name.
    - Oxide: `oxide/plugins`
    - Carbon: `carbon/plugins`

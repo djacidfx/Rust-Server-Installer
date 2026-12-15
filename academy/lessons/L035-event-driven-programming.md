@@ -37,10 +37,10 @@ This lesson stays on the first flavour so you can learn the idea safely.
 
 This lesson is about a general idea, so it applies to every Rust server framework. The code uses the Oxide-style plugin dialect that the whole Academy teaches first: `namespace Oxide.Plugins`, `[Info(...)]` and a class that ends in `RustPlugin`. Carbon loads Oxide-style source plugins, so the same file is expected to load on Carbon, but nothing here has been run on either framework.
 
-- **Oxide/uMod:** `OnPlayerConnected` and `OnPlayerDisconnected` are listed on the Oxide hook pages. The Oxide documentation states that the hook pages come from a list of patches applied to the game.
+- **Oxide:** `OnPlayerConnected` and `OnPlayerDisconnected` are listed on the Oxide hook pages. The Oxide documentation states that the hook pages come from a list of patches applied to the game.
 - **Carbon:** the Oxide documentation does not say which hooks Carbon also provides. Carbon publishes its own hook reference. Check it before you rely on a hook on a Carbon server.
 
-> **Compatibility:** "Oxide/uMod" in the Academy means the Oxide framework that runs Rust plugins, together with the uMod community site where plugins are shared. It does not mean the separate uMod framework, whose code looks different and is not used here.
+> **Compatibility:** "Oxide" in the Academy means the Oxide framework that runs Rust plugins, together with the uMod community site where plugins are shared. It does not mean the separate uMod framework, whose code looks different and is not used here.
 
 > **Unverified:** Game members such as `BasePlayer`, `BasePlayer.displayName` and `BasePlayer.UserIDString` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -73,7 +73,7 @@ Create a new file named `EventEcho.cs`. The file name must be exactly the class 
 
 ### Step 3: Watch the console
 
-Oxide and Carbon watch the plugins folder and compile new files automatically, so saving the file is enough to load it. Keep the server console open. You should see lines that start with the plugin name in square brackets.
+Oxide and Carbon watch the plugins folder and compile new files automatically, so saving the file is enough to load it. Keep the server console open. You should see the lines that the plugin prints. The exact decoration around each line (time stamp, plugin name) depends on the framework version.
 
 ### Step 4: Cause events
 
@@ -90,7 +90,7 @@ This plugin has no commands. Every method in it is a handler that the framework 
 ```csharp file=EventEcho.cs
 namespace Oxide.Plugins
 {
-    [Info("Event Echo", "Academy", "1.0.0")]
+    [Info("Event Echo", "YourName", "1.0.0")]
     [Description("Prints a line when the plugin loads, when players connect or disconnect, and when it unloads.")]
     public class EventEcho : RustPlugin
     {
@@ -139,7 +139,7 @@ namespace Oxide.Plugins
 
 ## How the code works
 
-**The top of the file.** `namespace Oxide.Plugins` is the group name every Oxide plugin lives in; the braces mark where the group starts and ends. `[Info("Event Echo", "Academy", "1.0.0")]` is an **attribute**, a label placed in square brackets above a class that gives the framework information: here the plugin title, the author and the version. `[Description(...)]` adds a sentence about the plugin. The class line `public class EventEcho : RustPlugin` is written on one line because the loader reads it line by line. `: RustPlugin` means "this class builds on the Rust plugin base class", which is what gives you `Puts` and the hook system.
+**The top of the file.** `namespace Oxide.Plugins` is the group name every Oxide plugin lives in; the braces mark where the group starts and ends. `[Info("Event Echo", "YourName", "1.0.0")]` is an **attribute**, a label placed in square brackets above a class that gives the framework information: here the plugin title, the author and the version. `[Description(...)]` adds a sentence about the plugin. The class line `public class EventEcho : RustPlugin` is written on one line because the loader reads it line by line. `: RustPlugin` means "this class builds on the Rust plugin base class", which is what gives you `Puts` and the hook system.
 
 **The two counters.** `private int connects;` creates a **field**: a variable that belongs to the class and keeps its value between hook calls. Without a field, each handler would forget everything when it finished. Both counters start at zero because that is the default for whole numbers.
 
@@ -159,7 +159,7 @@ namespace Oxide.Plugins
 
 If the plugin loads, you should see `Init` and `OnServerInitialized` lines in the console shortly after the compile message. When a player joins you should see one "Connected" line; when they leave you should see one "Disconnected" line with a reason text. After `oxide.reload EventEcho` you should see the "Unload" summary and then the "Init" line again, and the counters should restart from zero because a reload creates a fresh copy of the class. Players should notice nothing at all, because the plugin never sends them messages.
 
-The exact reason text, and whether a quick reconnect produces extra lines, depends on the game version and is not documented in the research notes; treat those details as things to observe on your own server.
+The exact reason text, and whether a quick reconnect produces extra lines, depends on the game version and is not documented in the sources used for this course; treat those details as things to observe on your own server.
 
 ## Common mistakes
 
@@ -201,11 +201,11 @@ Other rules that follow from this lesson: never grant items, permissions or mone
 
 ## Performance considerations
 
-Handlers run on the main thread. The framework itself logs a warning when a plugin's hook takes noticeable time (the message has the form "Calling 'hook' on 'Name vX' took Nms"); the research notes do not record the threshold, so read your own console to see when it appears.
+Handlers run on the main thread. The framework itself logs a warning when a plugin's hook takes noticeable time (the message has the form "Calling 'hook' on 'Name vX' took Nms"); the sources used for this course do not record the threshold, so read your own console to see when it appears.
 
 Hooks differ greatly in how often they fire. `OnPlayerConnected` fires once per login. `OnTick` (every server tick), `OnFrame` (every frame), `OnPlayerInput` (many times per second per player) and `OnEntityTakeDamage` (every hit) are called constantly. A handler that takes one millisecond is harmless on a login hook and a problem on a hook that fires hundreds of times a second. The hot-hook list in the hook reference is the Academy's reading of where each hook is injected, not a figure published by Oxide.
 
-Two practical rules: keep handlers short and return early when the event is not one you care about, and do not implement a hook you do not need. The Academy's research indicates Oxide calls only hooks that a plugin actually implements, so an unused method costs nothing but an unnecessary one on a hot hook costs on every call.
+Two practical rules: keep handlers short and return early when the event is not one you care about, and do not implement a hook you do not need. The Academy's reading of the sources indicates Oxide calls only hooks that a plugin actually implements, so an unused method costs nothing but an unnecessary one on a hot hook costs on every call.
 
 ## Practice exercises
 
@@ -258,7 +258,7 @@ A player connected is a notification: it has already happened and the hook retur
 :::
 
 :::details Solution 4
-The signature is `void OnPlayerRespawned(BasePlayer instance)` in the research notes; plugins name the parameter `player`. The parameter name does not matter, the type does.
+The signature is `void OnPlayerRespawned(BasePlayer instance)` in the sources used for this course; plugins name the parameter `player`. The parameter name does not matter, the type does.
 
 ```csharp fragment
 private void OnPlayerRespawned(BasePlayer player)

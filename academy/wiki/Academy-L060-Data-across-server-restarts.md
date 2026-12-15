@@ -7,7 +7,7 @@
 | Module | 7 · Configuration and data storage |
 | Level | Intermediate |
 | Time | About 40 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -47,11 +47,11 @@ This lesson targets **Oxide** and also applies to **Carbon**, which loads Oxide-
 | --- | --- | --- |
 | Data folder | `oxide/data` | `carbon/data` |
 | Repeating timer | `timer.Every(seconds, action)` | `timer.Every(seconds, action)`; Carbon also offers `timer.In` |
-| Timers when the plugin unloads | Destroyed automatically for timers created from the plugin's own `timer` field | Not located in the research; destroy your timer yourself in `Unload` |
+| Timers when the plugin unloads | Destroyed automatically for timers created from the plugin's own `timer` field | Not confirmed; destroy your timer yourself in `Unload` |
 | `OnServerSave` | Documented hook, fired at the start of the automatic save | Not confirmed |
 | Reload command | `oxide.reload PlaytimeJournal` | `c.reload PlaytimeJournal` |
 
-> **Unverified:** Whether Carbon destroys a plugin's timers on unload, and whether `OnServerSave` fires on Carbon, were not confirmed in the research. The example destroys its timer in `Unload` and also saves from several other places so that it does not depend on either.
+> **Unverified:** Whether Carbon destroys a plugin's timers on unload, and whether `OnServerSave` fires on Carbon, are not confirmed. The example destroys its timer in `Unload` and also saves from several other places so that it does not depend on either.
 
 > **Unverified:** Whether `WriteObject` replaces the file atomically (all or nothing) is not stated in the sources read. Assume that a crash in the middle of a write can leave a damaged file. That is why [Persistent player data](Academy-L059-Persistent-player-data) keeps a backup.
 
@@ -102,7 +102,7 @@ using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("Playtime Journal", "Academy", "1.0.0")]
+    [Info("Playtime Journal", "WildCat Studio", "1.0.0")]
     public class PlaytimeJournal : RustPlugin
     {
         private const string DataName = "PlaytimeJournal";
@@ -265,25 +265,39 @@ namespace Oxide.Plugins
                 return;
             }
 
+            data = TryRead(DataName);
+            if (data == null)
+            {
+                // The main file could not be read. Never overwrite it: save under another name.
+                saveName = DataName + "_recovered";
+                PrintWarning("The data file '" + DataName + "' is damaged and was left alone. New data goes to '" + saveName + "'.");
+
+                // Data saved by an earlier run after the same failure is read first.
+                data = TryRead(saveName);
+                if (data == null)
+                {
+                    data = new StoredData();
+                }
+            }
+        }
+
+        private StoredData TryRead(string name)
+        {
+            if (!Interface.Oxide.DataFileSystem.ExistsDatafile(name)) return null;
+
             try
             {
-                data = Interface.Oxide.DataFileSystem.ReadObject<StoredData>(DataName);
+                StoredData loaded = Interface.Oxide.DataFileSystem.ReadObject<StoredData>(name);
+                if (loaded != null && loaded.Players == null)
+                {
+                    loaded.Players = new Dictionary<string, PlayTime>();
+                }
+                return loaded;
             }
             catch (Exception ex)
             {
-                data = null;
-                PrintError("Data file '" + DataName + "' could not be read: " + ex.Message);
-            }
-
-            if (data == null)
-            {
-                saveName = DataName + "_recovered";
-                data = new StoredData();
-                PrintWarning("Starting with empty data. New data goes to '" + saveName + "'; the damaged file was left alone.");
-            }
-            else if (data.Players == null)
-            {
-                data.Players = new Dictionary<string, PlayTime>();
+                PrintError("Data file '" + name + "' could not be read: " + ex.Message);
+                return null;
             }
         }
 
@@ -302,7 +316,7 @@ namespace Oxide.Plugins
 
 **What is persistent and what is not.** Two fields describe the whole design. `data` is persistent: it is loaded from and saved to the file. `sessionStart` is declared `readonly` (assigned once, never replaced) and is never written to disk. It records the moment each online player's current session began. After a restart nobody is online, so an empty dictionary is the correct state.
 
-**`Loaded`.** It reads the file. The file name constant `DataName` is the name without `.json`. The `LoadData` method uses the same defensive pattern as in [Persistent player data](Academy-L059-Persistent-player-data) in a shorter form: no file means start empty, a read error is caught and reported, and a damaged file is never overwritten because `saveName` switches to a recovery name.
+**`Loaded`.** It reads the file. The file name constant `DataName` is the name without `.json`. The `LoadData` method uses the same defensive pattern as in [Persistent player data](Academy-L059-Persistent-player-data) in a shorter form: no file means start empty, a read error is caught and reported (`TryRead` returns `null` instead of crashing), and a damaged file is never overwritten because `saveName` switches to a recovery name. The next start reads that `_recovered` file first, so data saved after a failure is not thrown away. This shorter form has no start-up backup copy; [Persistent player data](Academy-L059-Persistent-player-data) shows the fuller version.
 
 **`OnServerInitialized`.** This hook runs once the server has finished starting. Oxide also calls it when you reload a plugin on a running server. That is exactly why the example loops over `BasePlayer.activePlayerList` (the list of players currently connected) and calls `StartSession` for each: after a reload, `OnPlayerConnected` will not fire again for people who are already online, so without this loop their time would not be counted until they reconnect. `StartSession` ignores a player who already has a session, so calling it twice is harmless.
 

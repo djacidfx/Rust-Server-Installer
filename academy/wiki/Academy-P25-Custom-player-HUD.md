@@ -2,7 +2,7 @@
 
 # P25 Custom player HUD
 
-Level: Advanced · Framework: Oxide/uMod RustPlugin (Carbon reuses the Oxide CUI namespace; not verified by this project)
+Level: Advanced · Framework: Oxide RustPlugin (Carbon reuses the Oxide CUI namespace; not verified by this project)
 
 
 ## Overview
@@ -34,7 +34,7 @@ PlayerHud draws a small panel near the top-left of each allowed player's screen 
 
 ## Configuration
 
-The file `oxide/config/PlayerHud.json` (Carbon: `carbon/configs/PlayerHud.json`) is created on first load. Invalid colors, anchors, intervals and clock formats are replaced with safe values when the plugin loads.
+The file `oxide/config/PlayerHud.json` (Carbon: `carbon/configs/PlayerHud.json`) is created on first load. Invalid colors, anchors, intervals and clock formats are replaced with safe values when the plugin loads. If all three items are switched off, no panel is shown.
 
 | Setting | Meaning |
 | --- | --- |
@@ -96,7 +96,7 @@ If the plugin loads and `playerhud.use` is granted, an awake, alive player shoul
 ## Known limitations
 
 - Opt-out choices are not saved; they reset on reconnect and on reload.
-- The panel is destroyed and re-added when the text changes. The notes record an `Update` flag on `CuiElement`, but its behaviour was not read, so it is not used.
+- The panel is destroyed and re-added when the text changes. Oxide's `CuiElement` has an `Update` flag, but its behaviour is not confirmed here, so it is not used.
 - The health value is read from the server, so it can lag by up to one update interval.
 - The clock is the server's local time, not the player's.
 - A very large server sends many small UI updates every interval; use a longer interval (see [Performance and memory management](Academy-L094-Performance-and-memory-management)).
@@ -108,11 +108,11 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `player.health`, `IsSleeping()`, `IsConnected` and `ChatMessage(...)` come from the game assemblies; `IsAlive()` and `health` appear in the notes (R-D-48), the others were not read.
-- `BasePlayer.activePlayerList` enumeration is used as in the notes (R-D-46); the online count is counted in a loop instead of relying on a `Count` member.
-- `CuiPanel`, `CuiLabel` and `CuiElementContainer.Add(element, parent, name)` follow the notes (R-F-5 to R-F-8); `"Hud"` as parent is the default recorded in the notes, not tested.
+- `player.health`, `IsSleeping()`, `IsAlive()`, `IsConnected` and `ChatMessage(...)` come from the game assemblies; confirm each in your IDE.
+- `BasePlayer.activePlayerList` is enumerated to list online players; the online count is counted in a loop instead of relying on a `Count` member.
+- `CuiPanel`, `CuiLabel` and `CuiElementContainer.Add(element, parent, name)` follow Oxide's published source; `"Hud"` as parent is the default in that source, not tested.
 - Whether Carbon destroys timers on unload is unverified, so the plugin destroys its own timer.
-- `OnServerInitialized` firing on a runtime reload is from the notes for Oxide; Carbon was not checked.
+- `OnServerInitialized` firing on a runtime reload is documented for Oxide; Carbon was not checked.
 - `ObjectCreationHandling`, JSON formatting of `2.0` and other serialization details were not run.
 
 > **Unverified:** Game members such as `BasePlayer` members come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
@@ -141,10 +141,15 @@ Unverified assumptions that matter here:
 ### PlayerHud.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // PlayerHud - a small CUI heads-up display that refreshes on a timer.
-// Framework: Oxide/uMod RustPlugin style (Carbon reuses the Oxide CUI namespace; not verified by this project).
+// Framework: Oxide RustPlugin style (Carbon reuses the Oxide CUI namespace; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
-// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide/uMod or Carbon.
+// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide or Carbon.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -165,7 +170,7 @@ namespace Oxide.Plugins
         private const string LabelName = "PlayerHud_Label";
 
         // CUSTOMIZE: the CUI layer the HUD is attached to. "Hud" is the default parent in the Oxide
-        // source (R-F-5); the Oxide docs also show "Overlay", which draws in front of most UI.
+        // source; the Oxide docs also show "Overlay", which draws in front of most UI.
         private const string Layer = "Hud";
 
         private ConfigData _config;
@@ -284,6 +289,7 @@ namespace Oxide.Plugins
             {
                 float number;
                 if (!float.TryParse(part, NumberStyles.Float, CultureInfo.InvariantCulture, out number)) return fallback;
+                if (number < 0f || number > 1f) return fallback; // anchors and colour channels are fractions from 0 to 1
             }
             return value.Trim();
         }
@@ -349,7 +355,7 @@ namespace Oxide.Plugins
             _hidden.Clear();
         }
 
-        // Verified hook (B-hooks.md): void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)
+        // Documented Oxide hook: void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player == null) return;
@@ -357,7 +363,7 @@ namespace Oxide.Plugins
             _hidden.Remove(player.userID);
         }
 
-        // Verified hook (B-hooks.md): void OnPlayerSleepEnded(BasePlayer instance)
+        // Documented Oxide hook: void OnPlayerSleepEnded(BasePlayer instance)
         // Shows the HUD as soon as a player wakes up instead of waiting for the next timer tick.
         private void OnPlayerSleepEnded(BasePlayer player)
         {
@@ -431,6 +437,11 @@ namespace Oxide.Plugins
             }
 
             string text = BuildText(player, online);
+            if (text.Length == 0) // every item is switched off in the config: show nothing, not an empty box
+            {
+                RemoveHud(player);
+                return;
+            }
             string current;
             if (_shown.TryGetValue(player.userID, out current) && current == text) return; // nothing changed
 
@@ -441,8 +452,8 @@ namespace Oxide.Plugins
         // A player sees the HUD when connected, awake, alive, allowed, and not opted out.
         // The permission is looked up on every refresh, so a revoked permission takes effect
         // at the next tick without any extra code.
-        // UNVERIFIED: IsSleeping() and IsAlive() come from the game assembly; IsAlive() is
-        // confirmed in D-facepunch-rust-unity.md (R-D-48), IsSleeping() is not.
+        // UNVERIFIED: IsSleeping() and IsAlive() come from the game assembly; IsAlive() appears in
+        // Oxide's own source, IsSleeping() is not confirmed. Confirm both in your IDE.
         private bool ShouldShow(BasePlayer player)
         {
             return player.IsConnected
@@ -505,8 +516,8 @@ namespace Oxide.Plugins
             return count;
         }
 
-        // UNVERIFIED: BasePlayer.ChatMessage(string) is widely used but was not read in the
-        // research notes (D-facepunch-rust-unity.md, R-D-49). Confirm in your IDE.
+        // UNVERIFIED: BasePlayer.ChatMessage(string) is widely used but is not confirmed by the
+        // Oxide or Carbon documentation. Confirm in your IDE.
         private void Say(BasePlayer player, string text)
         {
             if (player == null || !player.IsConnected) return;

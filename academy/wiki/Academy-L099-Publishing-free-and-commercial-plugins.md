@@ -46,17 +46,17 @@ Some terms used here:
 
 ## Compatibility and framework notes
 
-This lesson applies to Oxide/uMod and Carbon. What differs is **where** you can publish and **which terms apply**. This table records what the research notes could and could not read.
+This lesson applies to Oxide and Carbon. What differs is **where** you can publish and **which terms apply**. This table records what the Academy could and could not read.
 
 | Place | What is confirmed | What is not confirmed |
 | --- | --- | --- |
 | uMod | Any registered user may submit. Two passing reviews by two different volunteer reviewers are needed. A permissible open-source licence must be attached. The `[Info]` version must be `x.x` or `x.x.x`. Features should sit behind permissions, and player messages use the Lang API. Authors are told to keep plugins current. | The approval guide we could read does not list obfuscation, malware, paid gating, phoning home or data collection. The Community Guidelines address we tried returned an error. Whether such code is rejected is therefore **inferred**, not confirmed. Ownership transfer rules were not found. |
-| Lone.Design | Paid plugins are allowed. Vendors choose a licence from MIT, GPL v2.0, LGPL v3.0, CC BY-ND 4.0 or the site terms, or write their own reasonable EULA. Paid products are licensed to one community, and buyers may not resell or redistribute. Virtual goods are generally non-refundable, with exceptions at the site's discretion. Vendors must fix defective products; products reported defective for over 15 days may be removed. A vendor who leaves gives 30 days' notice and keeps supporting for 6 months. | These terms were read at one point in time and may change. Plugins are primarily supported on Oxide/uMod, not necessarily on newer frameworks such as Carbon. |
+| Lone.Design | Paid plugins are allowed. Vendors choose a licence from MIT, GPL v2.0, LGPL v3.0, CC BY-ND 4.0 or the site terms, or write their own reasonable EULA. Paid products are licensed to one community, and buyers may not resell or redistribute. Virtual goods are generally non-refundable, with exceptions at the site's discretion. Vendors must fix defective products; products reported defective for over 15 days may be removed. A vendor who leaves gives 30 days' notice and keeps supporting for 6 months. | These terms were read at one point in time and may change. Plugins are primarily supported on Oxide, not necessarily on newer frameworks such as Carbon. |
 | Codefling | The registration terms say members must have the right to share their content and that site guidelines apply. A dashboard, file versions and a support centre exist. | **Seller, licence, refund and support terms could not be read.** Do not assume they match Lone.Design. Read them yourself before you list a product. |
 | Carbon | The site describes Carbon as a drop-in replacement for Oxide. | No marketplace or seller terms were found. Carbon's plugin loading is GPL-3.0 code, and the question of what that means for plugin licensing is unresolved (see [Licensing and intellectual property](Academy-L097-Licensing-and-intellectual-property)). |
 | Your own site or GitHub | You set the terms. | You also carry the payment, tax, refund and support work. |
 
-**Facepunch's modding guidelines** (last updated 28 August 2019 on the page we read) allow you to sell a mod you own. You are responsible for payments, refunds and problems, you must not present the mod as official, and you must not distribute the game or other Facepunch property. Facepunch's server guidelines (updated 15 July 2025) add that server operators must not grant Facepunch DLC to players who do not own it or bypass ownership checks. A plugin that hands out or unlocks official paid items is therefore a risk for the buyer and for you.
+**Facepunch's modding guidelines** (last updated 28 August 2019 on the page the Academy read) allow you to sell a mod you own. You are responsible for payments, refunds and problems, you must not present the mod as official, and you must not distribute the game or other Facepunch property. Facepunch's server guidelines (updated 15 July 2025) add that server operators must not grant Facepunch DLC to players who do not own it or bypass ownership checks. A plugin that hands out or unlocks official paid items is therefore a risk for the buyer and for you.
 
 > **Unverified:** Whether "for Rust" may appear in a product title was not settled by the Facepunch pages. They say nothing specific about the Rust name or logo. A cautious approach is to describe the plugin by function and add the unofficial sentence. Facepunch lists a legal contact address on the pages for questions.
 
@@ -69,7 +69,7 @@ Both frameworks run the same Oxide-style plugin source in the common case, so on
 ## Step by step
 
 1. **Decide the path.** Free and open source (uMod, GitHub), commercial (a marketplace or your own shop), or both: a free base plugin and a paid extension. If you want to submit to uMod, the plugin must carry an open-source licence, so it cannot also be a closed paid product at uMod.
-2. **Read the terms of every place you list.** For each marketplace, read the seller terms, the refund rules and the content rules in full. Write down any rule on licences, support and refunds. Where terms could not be read (Codefling's seller terms in our notes), do not guess.
+2. **Read the terms of every place you list.** For each marketplace, read the seller terms, the refund rules and the content rules in full. Write down any rule on licences, support and refunds. Where terms could not be read (Codefling's seller terms, which the Academy could not read), do not guess.
 3. **Pick the licence to match.** Free plugin: MIT is a common choice. Paid plugin: a licence or EULA that says what a buyer may do (one server? one community? no resale?). Lone.Design allows vendors to choose; the paid terms there limit a buyer to one community and forbid resale.
 4. **Write the support promise before release.** State the channel (a plugin-page thread, an issue tracker, a Discord), your usual response time as a range ("within 3 working days"), what you will fix (bugs in supported versions), what you will not do (custom features, configuring the buyer's server) and how long you will support a version. Promise less than you can deliver.
 5. **State compatibility.** List the Rust version and the Oxide or Carbon version you tested on, and say what you do after a Rust update (see [Maintaining compatibility after Rust updates](Academy-L100-Maintaining-compatibility-after-Rust-updates)). Say which framework is your priority.
@@ -117,7 +117,7 @@ using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("HonestStats", "Example Author", "1.0.0")]
+    [Info("HonestStats", "WildCat Studio", "1.0.0")]
     [Description("Counts connections for this server only and tells players and admins exactly what it stores.")]
     public class HonestStats : RustPlugin
     {
@@ -303,7 +303,7 @@ private void OnPlayerConnected(BasePlayer player)
 }
 ```
 
-This is unsafe for several reasons. It sends a Steam ID and a display name to an outside server for every connection; the research notes treat IP addresses as personal data under the European Commission's definition, and a Steam ID is a persistent identifier tied to a profile, which makes treating it as personal data a sensible inference. The owner did not agree to it and the players did not know. Oxide accepts all TLS certificates for web requests according to the research notes, so the traffic can be intercepted or altered by someone on the network path. The code also runs in a hook that fires often, and the callback runs on the main thread, so a slow answer or a network failure (code 0) can affect the server.
+This is unsafe for several reasons. It sends a Steam ID and a display name to an outside server for every connection; the European Commission's definition of personal data lists IP addresses as an example, and a Steam ID is a persistent identifier tied to a profile, which makes treating it as personal data a sensible inference. The owner did not agree to it and the players did not know. Oxide's web request library, as read in its develop-branch source, accepts all TLS certificates, so the traffic can be intercepted or altered by someone on the network path. The code also runs in a hook that fires often, and the callback runs on the main thread, so a slow answer or a network failure (code 0) can affect the server.
 
 **Safer version.** Do not collect data that you do not need. If a feature really needs the network (a Discord notification, say), make it **opt-in** in the config, document the destination and the data, send as little as possible and never send secrets or personal data you would not want exposed. Treat any webhook address as a secret, because anyone holding it can post to the channel. Verify purchases through the marketplace, not through code inside the plugin. The example plugin shows the alternative: store a single number, send nothing and say so.
 
@@ -327,7 +327,7 @@ Other rules to keep:
 1. **Write a support promise.** Write a six-line support section for a paid plugin that you could actually keep: channel, response time, scope, out-of-scope, supported versions and how long.
 2. **Read and compare.** Open the Lone.Design terms and one other marketplace's seller terms. List two differences in refunds and two in licences. Mark anything you could not read.
 3. **Write a privacy section.** For a plugin that sends a Discord message when a player reports another player, write the privacy section: what is sent, to where, and how an owner turns it off.
-4. **Add a data deletion command.** Extend `HonestStats` so that it also stores nothing at all when a config option says so (no counting, no file). Describe the changes (no code needed beyond a sketch).
+4. **Add an opt-out.** Extend `HonestStats` so that it stores nothing at all when a config option says so (no counting, no file). Describe the changes (no code needed beyond a sketch).
 5. **Audit a plugin.** Take a plugin you have downloaded and list every `webrequest` call, every file it writes and every permission it registers. Write whether each is documented.
 
 ## Exercise solutions
@@ -413,12 +413,12 @@ Owners and players can only consent to what they know about, and minimal documen
 
 **Answer:** You, the mod author
 
-The guidelines say creators are responsible for payments, refunds and support, though a marketplace may also have its own rules.
+The guidelines say creators are responsible for payments, refunds and problems, though a marketplace may also have its own rules.
 
 </details>
 
 
-**Question:** What did our research find about Codefling's seller terms?
+**Question:** What did the Academy's source review find about Codefling's seller terms?
 
 - They match Lone.Design
 - They could not be read, so refund, licence and support terms are unverified

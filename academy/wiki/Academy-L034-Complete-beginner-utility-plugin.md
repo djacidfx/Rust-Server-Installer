@@ -7,7 +7,7 @@
 | Module | 4 · Your first plugins |
 | Level | Beginner |
 | Time | About 60 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -38,7 +38,7 @@ The plugin, called `BeginnerUtility`, does three jobs:
 2. **Rules.** A player can type `/rules` at any time to see the server rules.
 3. **Announcements.** Every few minutes it sends a rotating tip to everybody. A staff member with a permission can also trigger the next tip at once with `/announce_now`.
 
-Everything the owner would want to change, the texts, the delay, the interval and the rules, lives in a JSON configuration file. Nothing in the file can make the plugin misbehave, because every value is checked.
+Everything the owner would want to change, the texts, the delay, the interval and the rules, lives in a JSON configuration file. The plugin checks each value it reads and replaces unusable ones with safe defaults, so a typing mistake in the file should not break it.
 
 Putting several features into one file creates a new problem: the file becomes long and hard to read. The skill this lesson teaches is **structure**: small methods with one job each and clear names, grouped in the same order every time (settings, load and save, start-up, features, clean-up). That is the habit of [writing readable code](Academy-L108-Writing-readable-code-naming-comments-and-structure).
 
@@ -46,7 +46,7 @@ The same ideas appear in the course projects [Server information (P02)](Academy-
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** (`RustPlugin`), expected to load on **Carbon**. Each feature was explained in an earlier lesson, so here are only the differences to remember:
+This lesson targets **Oxide-style plugins** (`RustPlugin`), expected to load on **Carbon**. Each feature was explained in an earlier lesson, so here are only the differences to remember:
 
 | Item | Oxide | Carbon |
 | --- | --- | --- |
@@ -55,11 +55,11 @@ This lesson targets **Oxide/uMod-style plugins** (`RustPlugin`), expected to loa
 | Reload | `oxide.reload BeginnerUtility` | `c.reload BeginnerUtility` |
 | Grant the permission | `oxide.grant user <id> beginnerutility.admin` | `c.grant user <id> beginnerutility.admin` |
 
-Carbon-only attributes such as `[Permission]` and `[Cooldown]` are not used, so the file stays portable. The permission check is written by hand with `permission.UserHasPermission`, which exists on both. Carbon's behaviour for plugin configuration and timer cleanup on unload is inferred or unconfirmed in the research notes, as explained in lessons L032 and L033; the code protects itself by cleaning up explicitly.
+Carbon-only attributes such as `[Permission]` and `[Cooldown]` are not used, so the file stays portable. The permission check is written by hand with `permission.UserHasPermission`, which exists on both. Carbon's behaviour for plugin configuration and timer cleanup on unload is inferred or unconfirmed in the sources used for this course, as explained in lessons L032 and L033; the code protects itself by cleaning up explicitly.
 
 > **Unverified:** Everything here is source-reviewed only: not compiled, not executed, not runtime-qualified. Game members such as `BasePlayer`, `player.displayName`, `player.IsConnected`, `player.userID`, `player.ChatMessage(...)` and `BasePlayer.activePlayerList` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** Carbon's configuration pattern (`LoadDefaultConfig`, `Config.ReadObject`) and whether it destroys timers on unload are not confirmed by the notes. Test on Carbon before relying on them.
+> **Unverified:** Carbon's configuration pattern (`LoadDefaultConfig`, `Config.ReadObject`) and whether it destroys timers on unload are not confirmed by the sources used for this course. Test on Carbon before relying on them.
 
 ## Step by step
 
@@ -377,7 +377,7 @@ namespace Oxide.Plugins
 
             string text = config.Announcements[nextIndex];
             nextIndex++;
-            Broadcast(text);
+            BroadcastToAll(text);
         }
 
         [ChatCommand("announce_now")]
@@ -389,12 +389,18 @@ namespace Oxide.Plugins
                 return;
             }
 
+            if (config.Announcements.Count == 0)
+            {
+                player.ChatMessage("There are no announcements to send.");
+                return;
+            }
+
             SendNextAnnouncement();
             Puts("Announcement triggered by " + RemoveTags(player.displayName));
         }
 
         // ---------- helpers ----------
-        private void Broadcast(string message)
+        private void BroadcastToAll(string message)
         {
             foreach (BasePlayer target in BasePlayer.activePlayerList)
             {
@@ -447,9 +453,9 @@ The file is arranged in labelled blocks. Comments such as `// ---------- welcome
 
 **Rules.** `/rules` first applies a small per-player delay: if the last request was less than 5 seconds ago the player is told to wait. The time is recorded before anything else is sent. If the list is empty a clear sentence is shown. Otherwise a header line is followed by one line per rule. The `for` loop counts `i` from 0 up to the number of rules; `(i + 1) + ". " + rule` produces `1. Be respectful...`. `OnPlayerDisconnected` removes the leaver from the dictionary.
 
-**Announcements.** `StartAnnouncements` stops any existing timer first, returns when disabled or empty, resets the index and stores the timer returned by `timer.Every`. `SendNextAnnouncement` wraps the index, takes the text and sends it with `Broadcast`. `/announce_now` checks the permission first, calls the same method (so the staff trigger and the timer share one path and one rotation), and logs who did it.
+**Announcements.** `StartAnnouncements` stops any existing timer first, returns when disabled or empty, resets the index and stores the timer returned by `timer.Every`. `SendNextAnnouncement` wraps the index, takes the text and sends it with `BroadcastToAll`. `/announce_now` checks the permission first, calls the same method (so the staff trigger and the timer share one path and one rotation), and logs who did it.
 
-**Helpers.** `Broadcast` is the loop from [lesson L031](Academy-L031-Server-broadcasts). `RemoveTags` removes angle brackets and control characters, and is used for every piece of player-controlled text we insert.
+**Helpers.** `BroadcastToAll` is the loop from [lesson L031](Academy-L031-Server-broadcasts). `RemoveTags` removes angle brackets and control characters, and is used for every piece of player-controlled text we insert.
 
 **Clean-up.** `Unload` stops the timer.
 
@@ -464,7 +470,7 @@ In game you should see: a welcome line a few seconds after joining; a numbered l
 - **Writing the whole file before testing anything.** One typo then hides many errors. Build and load in small steps.
 - **Two features sharing one setting by accident.** If the welcome and the announcements both read the same name, editing one changes the other. Give each setting its own clear name.
 - **Doing the same job in two places.** The staff trigger and the timer both call `SendNextAnnouncement`; copying that logic into the command would let the two drift apart.
-- **Forgetting the permission registration.** `UserHasPermission` on a name never registered can behave unexpectedly, and Oxide may warn. Register in `Init`.
+- **Forgetting the permission registration.** Register every permission in `Init`, as the plugin guidelines expect, so the name exists and can be granted and listed.
 - **Not cleaning in `Unload`.** Duplicate announcements after reloads.
 - **Editing the file and forgetting to reload.** The plugin uses the values it read at load.
 - **Giving the admin permission to the default group.** Then everyone is staff.
@@ -523,7 +529,7 @@ Count the work. Joins cause one timer and one chat message each. `/rules` causes
 
 Nothing runs on every frame or every tick, and no hot hooks are used: `OnPlayerConnected` and `OnPlayerDisconnected` fire once per join and leave. That is the right design for a utility plugin. Do not add per-tick work. Configuration is read once at load, not per command.
 
-The most important performance habit is the cleanup you already did: one timer, destroyed before replacement and on unload. A forgotten timer is a slow leak that only shows after days of reloads.
+The welcome uses a short `timer.Once` that the plugin does not store; its callback re-checks the player, and the delay is capped at 60 seconds, so a late callback is harmless. The most important performance habit is the cleanup you already did: one timer, destroyed before replacement and on unload. A forgotten timer is a slow leak that only shows after days of reloads.
 
 ## Practice exercises
 

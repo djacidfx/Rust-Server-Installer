@@ -1,3 +1,9 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
+using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
 
@@ -116,13 +122,20 @@ namespace Oxide.Plugins
                 fixes.Add("'Extra lines' was missing; an empty list is used.");
             }
             List<string> cleaned = new List<string>();
+            bool listChanged = false;
             foreach (string line in c.ExtraLines)
             {
                 if (string.IsNullOrWhiteSpace(line))
                 {
+                    listChanged = true;
                     continue;
                 }
-                string text = line.Length > MaxMessageLength ? line.Substring(0, MaxMessageLength) : line;
+                string text = line;
+                if (text.Length > MaxMessageLength)
+                {
+                    text = text.Substring(0, MaxMessageLength);
+                    listChanged = true;
+                }
                 cleaned.Add(text);
                 if (cleaned.Count >= MaxExtraLines)
                 {
@@ -130,6 +143,10 @@ namespace Oxide.Plugins
                 }
             }
             if (cleaned.Count != c.ExtraLines.Count)
+            {
+                listChanged = true; // surplus entries were dropped
+            }
+            if (listChanged)
             {
                 fixes.Add("'Extra lines' was cleaned: blank, over-long or surplus entries were removed or shortened.");
                 c.ExtraLines = cleaned;
@@ -141,7 +158,7 @@ namespace Oxide.Plugins
                 c.WebhookUrl = "";
             }
             if (c.WebhookUrl.Length > 0
-                && (!c.WebhookUrl.StartsWith("https://") || c.WebhookUrl.Length > MaxWebhookLength))
+                && (!c.WebhookUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || c.WebhookUrl.Length > MaxWebhookLength))
             {
                 fixes.Add("'Webhook address' was not a valid https address; it was cleared.");
                 c.WebhookUrl = "";

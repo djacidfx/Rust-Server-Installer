@@ -3,7 +3,7 @@
 # CUI elements
 
 
-**Applies to:** Oxide/uMod CUI types (verified from `RustCui.cs`); Carbon reuses the same `Oxide.Game.Rust.Cui` types (verified) and adds Carbon-only builders (marked). Source-reviewed only.
+**Applies to:** Oxide CUI types (verified from `RustCui.cs`); Carbon reuses the same `Oxide.Game.Rust.Cui` types (verified) and adds Carbon-only builders (marked). Source-reviewed only.
 
 Lessons: [Rust CUI fundamentals](Academy-L073-Rust-CUI-fundamentals), [First interface panel](Academy-L074-First-interface-panel), [Labels, colors and typography](Academy-L075-Labels-colors-and-typography), [Buttons and callbacks](Academy-L076-Buttons-and-callbacks), [Anchors and offsets](Academy-L077-Anchors-offsets-and-screen-scaling), [Updates and cleanup](Academy-L078-Interface-updates-and-cleanup), [Interactive menu](Academy-L079-Complete-interactive-player-menu).
 
@@ -91,7 +91,7 @@ private void ShowPanel(BasePlayer player)
 }
 ```
 
-This fragment is source-reviewed only. `AddUi` accepts a `CuiElementContainer` because it is a `List<CuiElement>`. Whether `CursorEnabled` on the panel is enough to show the cursor was not fully read; `CuiNeedsCursorComponent` is the documented cursor component (the docs say it shows a cursor so players can click).
+This fragment is a fragment: it needs a `[ConsoleCommand("myplugin.close")]` handler (taking `ConsoleSystem.Arg arg`) if the `Command` string is to do anything; `Close` alone already removes the panel on press. It is source-reviewed only, not compiled or run. `AddUi` accepts a `CuiElementContainer` because it is a `List<CuiElement>`. Whether `CursorEnabled` on the panel is enough to show the cursor was not fully read; `CuiNeedsCursorComponent` is the documented cursor component (the docs say it shows a cursor so players can click).
 
 ## Buttons and callbacks
 
@@ -105,7 +105,7 @@ This fragment is source-reviewed only. `AddUi` accepts a `CuiElementContainer` b
 ## Cleanup
 
 - Destroy the panel in `Unload()` for every online player and when a player disconnects (`BasePlayer.activePlayerList` is the standard way to loop online players).
-- `DestroyUi` takes the parent name; whether children go with the parent is client behaviour and was not read in source (see Open questions in the F notes).
+- `DestroyUi(player, name)` takes the name of an element you added (for example the `PanelName` above). Whether child elements go with their parent is client behaviour and was not confirmed, so destroy every top-level name you created.
 - Prefer one named panel per player over many anonymous ones.
 
 ## Carbon-only builders

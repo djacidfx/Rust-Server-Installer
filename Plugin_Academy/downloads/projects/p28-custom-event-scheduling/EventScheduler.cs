@@ -1,10 +1,15 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // EventScheduler - Rust Plugin Academy project P28 (advanced).
 // Announces configured server events at a time of day or on a repeating interval, with an optional
 // warning some minutes before a timed event. Uses timers that are destroyed on unload.
 // After a reload it never "catches up": events whose time already passed today are marked as done
 // at start, so a reload cannot flood the chat with old announcements.
 //
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 
@@ -87,11 +92,17 @@ namespace Oxide.Plugins
 
         private void LoadConfiguration()
         {
+            bool readable = true;
             try { config = Config.ReadObject<Configuration>(); }
-            catch (Exception ex) { PrintWarning($"Configuration unreadable, using defaults: {ex.Message}"); }
-            if (config == null) config = new Configuration();
+            catch (Exception ex)
+            {
+                readable = false;
+                config = null;
+                PrintWarning($"Configuration unreadable, using defaults in memory and leaving the file as it is: {ex.Message}");
+            }
+            if (config == null) { config = new Configuration(); readable = false; }
             if (config.Events == null) config.Events = new List<ScheduleEntry>();
-            SaveConfig();
+            if (readable) SaveConfig(); // never overwrite a file we could not read
         }
 
         protected override void SaveConfig() => Config.WriteObject(config, true);
@@ -262,7 +273,7 @@ namespace Oxide.Plugins
             if (anyone) Puts("Announced: " + text);
         }
 
-        // UNVERIFIED: Interface.CallHook is how Oxide source raises hooks (F-advanced-apis R-F-63); the exact
+        // UNVERIFIED: Interface.CallHook is how Oxide's own source raises hooks; the exact
         // spelling for plugins (Interface.CallHook vs Interface.Oxide.CallHook) needs confirming in your IDE.
         // Other plugins may implement: void OnScheduledEventStarted(string eventName)
         private void NotifyOtherPlugins(string eventName)

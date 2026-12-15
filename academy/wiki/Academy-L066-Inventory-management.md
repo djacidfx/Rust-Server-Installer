@@ -7,7 +7,7 @@
 | Module | 8 · Gameplay modifications |
 | Level | Intermediate |
 | Time | About 45 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -33,7 +33,7 @@ A player's **inventory** is the set of places where their items live. Rust split
 - **Belt**: the small row of slots at the bottom of the screen, used for tools and weapons you want to switch to quickly.
 - **Wear**: the clothing and armour slots.
 
-In plugin code the player's inventory object is `player.inventory`, and its three containers are `containerMain`, `containerBelt` and `containerWear`. The research behind this course confirmed those names from a published plugin, along with several actions: moving an item to a container, counting how many of one item type a player holds, taking a number of items away, stripping an inventory completely, and dropping an item into the world.
+In plugin code the player's inventory object is `player.inventory`, and its three containers are `containerMain`, `containerBelt` and `containerWear`. A published plugin (linked under Further reading) uses those names, along with several actions: moving an item to a container, counting how many of one item type a player holds, taking a number of items away, stripping an inventory completely, and dropping an item into the world.
 
 This lesson teaches how to use those actions without breaking the game or opening a duplication hole. It builds a plugin with three commands:
 
@@ -45,7 +45,7 @@ You also learn about the item hooks. A **hook** is a method the server calls whe
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod** in the Oxide-style dialect and is expected to load on **Carbon**, source-reviewed only. Nothing here was compiled or run.
+This lesson targets **Oxide** in the Oxide-style dialect and is expected to load on **Carbon**, source-reviewed only. Nothing here was compiled or run.
 
 - Folders: `oxide/plugins` (Carbon: `carbon/plugins`). Permission commands: `oxide.grant` (Carbon: `c.grant`).
 - Hook signatures below are from the Oxide hook data. Oxide's documentation does not mark which hooks exist in Carbon, so Carbon parity is **unverified**; check Carbon's own hook reference.
@@ -61,7 +61,7 @@ This lesson targets **Oxide/uMod** in the Oxide-style dialect and is expected to
 
 > **Unverified:** Game members such as `PlayerInventory`, `ItemContainer`, `Item`, `containerMain`, `containerBelt`, `containerWear`, `MoveToContainer`, `Strip`, `GetAmount` and `Take` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The research confirmed these expressions as they appear in a published plugin: `player.inventory.containerMain`, `containerBelt`, `containerWear`, `item.MoveToContainer(container, position, allowStack)`, `player.inventory.Strip()`, `inventory.GetAmount(id)`, `inventory.Take(null, id, amount)`, `ItemManager.FindItemDefinition(...)`, and `item.Drop(player.GetDropPosition(), player.GetDropVelocity())`. It did not confirm: the return types of `MoveToContainer`, `Take` and `Strip`; the parameter types of `FindItemDefinition` (this lesson passes a shortname string); the meaning of the position `-1`; and members such as an item's `amount`, its definition's `shortname`, or a container's item list and capacity. The complete example keeps its unconfirmed assumptions to the ones named here: `FindItemDefinition` taking a shortname, and `itemid` on the result.
+> **Unverified:** A published plugin uses these expressions: `player.inventory.containerMain`, `containerBelt`, `containerWear`, `item.MoveToContainer(container, position, allowStack)`, `player.inventory.Strip()`, `inventory.GetAmount(id)`, `inventory.Take(null, id, amount)`, `ItemManager.FindItemDefinition(...)`, and `item.Drop(player.GetDropPosition(), player.GetDropVelocity())`. The sources used for this course do not confirm: the return types of `MoveToContainer`, `Take` and `Strip`; the parameter types of `FindItemDefinition` (this lesson passes a shortname string); the meaning of the position `-1`; and members such as an item's `amount`, its definition's `shortname`, or a container's item list and capacity. The complete example keeps its unconfirmed assumptions to the ones named here: `FindItemDefinition` taking a shortname, and `itemid` on the result.
 
 ## Step by step
 
@@ -112,7 +112,7 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Inventory Tools", "WildCat Academy", "1.0.0")]
+    [Info("Inventory Tools", "WildCat Studio", "1.0.0")]
     [Description("Safe inventory commands: count, discard and a confirmed admin clear.")]
     public class InventoryTools : RustPlugin
     {
@@ -293,7 +293,7 @@ namespace Oxide.Plugins
 }
 ```
 
-The next fragments show other inventory actions and hooks. They use only expressions the research confirmed or signatures from the hook data, but are not complete files.
+The next fragments show other inventory actions and hooks. They use only expressions seen in a published plugin or signatures from the hook data, but are not complete files.
 
 *Fragment, not a complete file:*
 
@@ -335,7 +335,7 @@ The constants name the two permissions and two limits so that no number appears 
 
 ### `/itemcount`
 
-The command checks the caller and the permission, requires exactly one argument and finds the **item definition** for that shortname with `ItemManager.FindItemDefinition`. If the definition is missing, the shortname is unknown and the command stops. Otherwise `player.inventory.GetAmount(definition.itemid)` returns how many of that type the player holds. `itemid` is the number the game uses to identify the item type. The research confirmed that `GetAmount` takes such an id and that `ItemManager.itemDictionaryByName[shortname].itemid` is a way to reach it; this lesson passes a shortname to `FindItemDefinition` and reads `.itemid`, which you should confirm in your editor.
+The command checks the caller and the permission, requires exactly one argument and finds the **item definition** for that shortname with `ItemManager.FindItemDefinition`. If the definition is missing, the shortname is unknown and the command stops. Otherwise `player.inventory.GetAmount(definition.itemid)` returns how many of that type the player holds. `itemid` is the number the game uses to identify the item type. The published plugin shows `GetAmount` taking such an id and `ItemManager.itemDictionaryByName[shortname].itemid` as a way to reach it; this lesson passes a shortname to `FindItemDefinition` and reads `.itemid`, which you should confirm in your editor.
 
 ### `/discard`
 
@@ -357,7 +357,7 @@ An inventory clear is destructive, so the command asks for confirmation. On the 
 
 ## Expected behavior
 
-If the plugin loads, three chat commands are expected to be available. `/itemcount stones` is expected to answer with a number, and the number is expected to change after you pick up or drop stones. Whether the count covers items in all three containers depends on how the game implements `GetAmount`; the research did not state this, so verify it by moving stones between containers and counting again.
+If the plugin loads, three chat commands are expected to be available. `/itemcount stones` is expected to answer with a number, and the number is expected to change after you pick up or drop stones. Whether the count covers items in all three containers depends on how the game implements `GetAmount`; this is not stated in the sources used, so verify it by moving stones between containers and counting again.
 
 `/discard stones 3` is expected to reduce your stones by three and write one console line. Asking for more than you carry is expected to be refused with the number you hold. `/clearinv` is expected to warn first and only act on the repeat. After the clear, the target's items are expected to be gone. What the game does with worn items in that case follows the game's own `Strip()` behaviour, which was not confirmed here.
 

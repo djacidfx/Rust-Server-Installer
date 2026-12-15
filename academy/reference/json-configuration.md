@@ -4,7 +4,7 @@ title: JSON and plugin configuration
 summary: Lookup for the plugin config lifecycle, DynamicConfigFile members, JsonProperty guidance, default generation, validation and recovery on Oxide and Carbon.
 ---
 
-**Applies to:** Oxide/uMod (verified from source and docs) and Carbon (file names verified; usage inferred to match Oxide because Carbon ships Oxide's `DynamicConfigFile`). Source-reviewed only.
+**Applies to:** Oxide (verified from source and docs) and Carbon (file names verified; usage inferred to match Oxide because Carbon ships Oxide's `DynamicConfigFile`). Source-reviewed only.
 
 Lessons: [JSON fundamentals](lesson:L053), [Configuration classes](lesson:L054), [Default configuration generation](lesson:L055), [Reading and saving settings](lesson:L056), [Validation](lesson:L057), [Malformed configuration recovery](lesson:L058), [Migrations](lesson:L061), [Localization](lesson:L062).
 
@@ -16,7 +16,7 @@ Lessons: [JSON fundamentals](lesson:L053), [Configuration classes](lesson:L054),
 | Framework config | `oxide.config.json` | `carbon/config.json` | verified |
 | Lang files | `oxide/lang/<code>/<PluginName>.json` | `carbon/lang` (folder name inferred) | verified (Oxide); inferred (Carbon) |
 
-Files must be valid JSON. Apply a config edit with `oxide.reload <Plugin>` (Carbon: `c.reload <plugin>`), or let the file watcher reload it (Oxide watches plugin and config directories; Carbon `Watchers` config).
+Files must be valid JSON. Apply a config edit with `oxide.reload <Plugin>` (Carbon: `c.reload <plugin>`), or let the file watcher reload the plugin when its `.cs` file is saved (Oxide `PluginWatchers`; Carbon `Watchers` config). Oxide's owner guide applies config edits with an explicit reload.
 
 ## Config lifecycle (Oxide, from source)
 
@@ -113,7 +113,7 @@ See [Persistent data](ref:persistent-data) for the full table.
 | --- | --- |
 | Do not store a webhook URL or API key anywhere except config; never log it, never put it in chat or a published example | A Discord webhook token is the only credential (inferred) |
 | Validate values after loading (range, empty strings, negative counts) | Admins edit files by hand |
-| Carbon admins can keep secrets in the Vault | verified (Carbon docs); Oxide has no equivalent in the notes |
+| Carbon admins can keep secrets in the Vault | verified (Carbon docs); no Oxide equivalent was confirmed |
 | Do not add keys that change game balance without a documented default | Support and review |
 
 Sources: https://docs.oxidemod.com/guides/developers/data-storage, https://docs.oxidemod.com/guides/developers/my-first-plugin, https://docs.oxidemod.com/guides/owners/data-files, https://github.com/OxideMod/Oxide.Core/blob/develop/src/Plugins/Plugin.cs, https://github.com/OxideMod/Oxide.Core/blob/develop/src/Configuration/DynamicConfigFile.cs, https://github.com/OxideMod/Oxide.Core/blob/develop/src/DataFileSystem.cs, https://github.com/CarbonCommunity/Carbon.Documentation/blob/main/docs/owners/configuring-carbon.md, https://www.newtonsoft.com/json/help/html/JsonPropertyName.htm.

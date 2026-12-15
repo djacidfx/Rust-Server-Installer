@@ -7,11 +7,18 @@
     'finally fixed float for foreach goto if implicit in int interface internal is lock long namespace new null object operator out override params private protected public ' +
     'readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using virtual void ' +
     'volatile while var dynamic async await record init when where yield value get set partial nameof').split(' ');
-  var RESERVED_CLASSES = ['RustPlugin', 'CovalencePlugin', 'CarbonPlugin', 'Plugin', 'Oxide', 'Carbon', 'Object', 'String', 'Timer', 'Config', 'BasePlayer', 'Item', 'Interface', 'Info', 'Description'];
+  // Names the generated plugin class must not take: framework types, types the generated code uses, and the
+  // names of members the generator writes (a member may not share its enclosing class name).
+  var RESERVED_CLASSES = ['RustPlugin', 'CovalencePlugin', 'CarbonPlugin', 'Plugin', 'Oxide', 'Carbon', 'Object', 'String', 'Timer', 'Config', 'BasePlayer', 'Item', 'Interface', 'Info', 'Description',
+    'System', 'Math', 'Convert', 'Enum', 'Console', 'Exception', 'DateTime', 'Action', 'Func', 'Dictionary', 'List', 'Permission', 'Lang', 'JsonProperty', 'JsonConvert', 'Newtonsoft', 'UnityEngine',
+    'CuiHelper', 'CuiPanel', 'CuiLabel', 'CuiButton', 'CuiElementContainer', 'TextAnchor', 'ConsoleSystem', 'ChatCommand', 'ConsoleCommand',
+    'ConfigData', 'StoredData', 'PlayerRecord', 'Init', 'Loaded', 'Unload', 'Shutdown', 'LoadData', 'SaveData', 'ShowPanel', 'LoadConfig', 'SaveConfig', 'LoadDefaultConfig', 'LoadDefaultMessages',
+    'OnServerInitialized', 'OnServerSave', 'OnPlayerConnected', 'OnPlayerDisconnected', 'OnTimerTick', 'PanelName', 'Puts', 'PrintWarning', 'PrintToChat'];
 
   function csString(text) {
+    // Besides quotes and backslashes, C# ends a line at U+0085, U+2028 and U+2029, so those are written as escapes too.
     return String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r/g, '').replace(/\n/g, ' ')
-      .replace(/[\u0000-\u001f\u007f]/g, function (c) { return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4); });
+      .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, function (c) { return '\\u' + ('0000' + c.charCodeAt(0).toString(16)).slice(-4); });
   }
   function pascal(text) {
     return String(text).split(/[^A-Za-z0-9]+/).filter(Boolean).map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join('');
@@ -21,27 +28,36 @@
   }
 
   function validate(o) {
-    var errors = {}, seen = {}, i, line, name, perm, chat = [], cons = [], perms = [], lines;
+    var errors = {}, seen = {}, ids = {}, i, line, name, perm, id, chat = [], cons = [], perms = [], lines, parts;
+    var BAD = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
     if (!/^[A-Z][A-Za-z0-9]{1,39}$/.test(o.name || '')) errors.name = 'Use PascalCase letters and digits, starting with a capital letter (2 to 40 characters), for example WelcomeHelper.';
-    else if (RESERVED.indexOf(o.name) >= 0 || RESERVED.indexOf(o.name.toLowerCase()) >= 0 || RESERVED_CLASSES.indexOf(o.name) >= 0) errors.name = 'That name is reserved by C# or by the plugin framework. Choose another.';
-    if (!o.author || /[\u0000-\u001f]/.test(o.author) || o.author.length > 60) errors.author = 'Enter an author name of up to 60 characters.';
+    else if (RESERVED.indexOf(o.name) >= 0 || RESERVED.indexOf(o.name.toLowerCase()) >= 0 || RESERVED_CLASSES.indexOf(o.name) >= 0) errors.name = 'That name is reserved by C#, by the plugin framework or by the generated code. Choose another.';
+    if (!o.author || BAD.test(o.author) || o.author.length > 60) errors.author = 'Enter an author name of up to 60 characters, on one line.';
     if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(o.version || '')) errors.version = 'Use the form major.minor.patch, for example 1.0.0.';
-    if ((o.description || '').length > 200 || /[\u0000-\u001f]/.test(o.description || '')) errors.description = 'Keep the description on one line, up to 200 characters.';
+    if ((o.description || '').length > 200 || BAD.test(o.description || '')) errors.description = 'Keep the description on one line, up to 200 characters.';
     lines = parseLines(o.chatCommands);
     for (i = 0; i < lines.length; i++) {
-      line = lines[i].split(':'); name = line[0].trim(); perm = (line[1] || '').trim();
+      parts = lines[i].split(':'); name = parts[0].trim(); perm = (parts[1] || '').trim();
+      if (parts.length > 2) { errors.chatCommands = 'Line "' + lines[i] + '": use only one colon, between the command and its permission.'; break; }
       if (!/^[a-z][a-z0-9_]{0,31}$/.test(name)) { errors.chatCommands = 'Chat command "' + name + '": use lowercase letters, digits and underscores, starting with a letter (up to 32 characters).'; break; }
       if (seen['c:' + name]) { errors.chatCommands = 'Chat command "' + name + '" is listed twice.'; break; }
       seen['c:' + name] = 1;
+      id = pascal(name);
+      if (ids['c:' + id]) { errors.chatCommands = 'Chat command "' + name + '" is too similar to another one (the generated method names would clash). Differ by more than underscores.'; break; }
+      ids['c:' + id] = 1;
       if (perm && !/^[a-z][a-z0-9_]{0,31}$/.test(perm)) { errors.chatCommands = 'Permission "' + perm + '" after the colon must be lowercase letters, digits and underscores.'; break; }
       chat.push({ name: name, perm: perm });
     }
     lines = parseLines(o.consoleCommands);
     for (i = 0; i < lines.length; i++) {
-      line = lines[i].split(':'); name = line[0].trim(); perm = (line[1] || '').trim();
-      if (!/^[a-z][a-z0-9_.]{0,39}$/.test(name)) { errors.consoleCommands = 'Console command "' + name + '": use lowercase letters, digits, dots and underscores, for example ' + (o.name || 'plugin').toLowerCase() + '.status.'; break; }
+      parts = lines[i].split(':'); name = parts[0].trim(); perm = (parts[1] || '').trim();
+      if (parts.length > 2) { errors.consoleCommands = 'Line "' + lines[i] + '": use only one colon, between the command and its permission.'; break; }
+      if (!/^[a-z][a-z0-9_]{0,31}(\.[a-z0-9_]{1,31}){0,2}$/.test(name)) { errors.consoleCommands = 'Console command "' + name + '": use lowercase letters, digits and underscores, with single dots between parts, for example ' + (o.name || 'plugin').toLowerCase() + '.status.'; break; }
       if (seen['x:' + name]) { errors.consoleCommands = 'Console command "' + name + '" is listed twice.'; break; }
       seen['x:' + name] = 1;
+      id = pascal(name);
+      if (ids['x:' + id] || (o.cui && name === (o.name || '').toLowerCase() + '.close')) { errors.consoleCommands = 'Console command "' + name + '" clashes with another command or with the close button command of the interface scaffold. Choose a different name.'; break; }
+      ids['x:' + id] = 1;
       if (perm && !/^[a-z][a-z0-9_]{0,31}$/.test(perm)) { errors.consoleCommands = 'Permission "' + perm + '" after the colon must be lowercase letters, digits and underscores.'; break; }
       cons.push({ name: name, perm: perm });
     }
@@ -52,7 +68,14 @@
       if (perms.indexOf(perm) < 0) perms.push(perm);
     }
     chat.concat(cons).forEach(function (c) { if (c.perm && perms.indexOf(c.perm) < 0) perms.push(c.perm); });
-    if (chat.length + cons.length > 12) errors.chatCommands = (errors.chatCommands || '') + ' At most 12 commands in total.';
+    if (!errors.permissions) {
+      perms.forEach(function (p) {
+        var pid = pascal(p);
+        if (ids['p:' + pid] && !errors.permissions) errors.permissions = 'Permission "' + p + '" is too similar to another one (the generated constant names would clash). Differ by more than underscores.';
+        ids['p:' + pid] = 1;
+      });
+    }
+    if (chat.length + cons.length > 12) errors.chatCommands = (errors.chatCommands ? errors.chatCommands + ' ' : '') + 'At most 12 commands in total.';
     if (perms.length > 12) errors.permissions = 'At most 12 permissions.';
     return { errors: errors, ok: Object.keys(errors).length === 0, chat: chat, cons: cons, perms: perms };
   }
@@ -71,9 +94,16 @@
     function add(s) { L.push(s === undefined ? '' : s); }
     add('// ' + o.name + ' ' + o.version + ' - generated by the WildCat Studio Plugin Development Academy template generator.');
     add('// Educational starting point. Source-reviewed only: not compiled, not executed, not runtime-qualified.');
+    add('// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game\'s own assemblies.');
+    add('// Confirm names and signatures in your IDE after referencing your server\'s assemblies.');
     add('// WildCat Studio is an independent, unofficial resource, not endorsed by Facepunch, Oxide, uMod or Carbon.');
     add('// Search for CUSTOMIZE to find every place you are expected to change.');
-    add('// Framework: ' + (carbon ? 'Carbon-native (CarbonPlugin). Does not load on Oxide.' : 'Oxide/uMod style RustPlugin (Carbon also loads Oxide-style source plugins).'));
+    if (carbon) {
+      add('// UNVERIFIED on Carbon: this project has not confirmed that the Oxide-style members used below exist there.');
+      add('// Check each in your IDE and in Carbon\'s own documentation: the permission, timer, lang and Config members,');
+      add('// Interface.Oxide.DataFileSystem ReadObject/WriteObject, and the OnServerSave hook.');
+    }
+    add('// Framework: ' + (carbon ? 'Carbon-native (CarbonPlugin). Does not load on Oxide.' : 'Oxide style RustPlugin (Carbon also loads Oxide-style source plugins).'));
     add();
     usings.forEach(function (u) { add('using ' + u + ';'); });
     add();
@@ -164,6 +194,7 @@
       add('                PrintWarning("Stored data could not be read (" + ex.Message + "). Starting empty. Back up the damaged file before the next save replaces it.");');
       add('            }');
       add('            if (stored == null) stored = new StoredData();');
+      add('            if (stored.Players == null) stored.Players = new Dictionary<string, PlayerRecord>();');
       add('        }');
       add();
       add('        private void SaveData()');
@@ -184,7 +215,7 @@
       add('                // CUSTOMIZE: add one entry per message. {0}, {1} are filled in by Lang().');
       add('                ["NoPermission"] = "You do not have permission to use this command.",');
       add('                ["Hello"] = "Hello, {0}!"');
-      add('            }, this);');
+      add('            }, this, "en");');
       add('        }');
       add();
       add('        private string Lang(string key, string userId = null, params object[] args)');
@@ -218,11 +249,11 @@
     if (hooks.OnServerInitialized || o.timers) {
       add('        private void OnServerInitialized()');
       add('        {');
+      if (hooks.OnServerInitialized) add('            // CUSTOMIZE: runs when the server has finished starting (also after a plugin reload).');
       if (o.timers) {
         add('            // CUSTOMIZE: the delay in seconds between runs (300 = every five minutes).');
         add('            repeatingTimer = timer.Every(300f, OnTimerTick);');
       }
-      if (hooks.OnServerInitialized) add('            // CUSTOMIZE: runs when the server has finished starting (also after a plugin reload).');
       add('        }');
       add();
     }
@@ -232,7 +263,7 @@
       if (o.timers) add('            repeatingTimer?.Destroy();');
       if (o.cui) {
         add('            foreach (var player in BasePlayer.activePlayerList)');
-        add('                CuiHelper.DestroyUi(player, PanelName);');
+        add('                if (player != null) CuiHelper.DestroyUi(player, PanelName);');
       }
       if (o.data) add('            SaveData();');
       if (hooks.Unload) add('            // CUSTOMIZE: any other cleanup.');
@@ -282,6 +313,7 @@
       add('        private void ChatCmd' + pascal(c.name) + '(BasePlayer player, string command, string[] args)');
       add('        {');
       add('            if (player == null) return;');
+      if (o.config) add('            if (!config.Enabled) return;');
       if (c.perm) {
         add('            if (!permission.UserHasPermission(player.UserIDString, Perm' + pascal(c.perm) + '))');
         add('            {');
@@ -327,6 +359,7 @@
     if (o.cui) {
       add('        #region User interface');
       add();
+      add('        // CUSTOMIZE: nothing calls ShowPanel yet. Call it from one of your commands or hooks, after checking permission.');
       add('        private void ShowPanel(BasePlayer player)');
       add('        {');
       add('            CuiHelper.DestroyUi(player, PanelName);');
@@ -352,7 +385,7 @@
       add('        }');
       add();
       add('        [ConsoleCommand("' + lower + '.close")]');
-      add('        private void ConsoleCmdClose(ConsoleSystem.Arg arg)');
+      add('        private void PanelCloseHandler(ConsoleSystem.Arg arg)');
       add('        {');
       add('            // Button presses arrive as console commands that any client can also type by hand.');
       add('            // CUSTOMIZE: re-check permissions and validate arguments in every callback.');
@@ -374,11 +407,12 @@
   root.AcademyGenerator = api;
 
   if (typeof document === 'undefined') return;
-  document.addEventListener('DOMContentLoaded', function () {
+  function start() {
     var form = document.getElementById('gen-form');
     if (!form) return;
     var out = document.getElementById('gen-out'), status = document.getElementById('gen-status');
     var btnCopy = document.getElementById('gen-copy'), btnDl = document.getElementById('gen-download');
+    var statusTimer = null;
     document.getElementById('gen-nojs').hidden = true;
     form.hidden = false;
     document.getElementById('gen-result').hidden = false;
@@ -390,27 +424,46 @@
         config: f.config.checked, data: f.data.checked, lang: f.lang.checked, timers: f.timers.checked, cui: f.cui.checked };
     }
     var map = { name: 'name', author: 'author', version: 'version', description: 'description', chatCommands: 'chat', consoleCommands: 'cons', permissions: 'perms' };
+    var fieldIds = { name: 'g-name', author: 'g-author', version: 'g-version', description: 'g-desc', chatCommands: 'g-chat', consoleCommands: 'g-cons', permissions: 'g-perms' };
+    // Show or clear one error. The text is only rewritten when it changes, so a screen reader is not told the same error again on every keystroke.
+    function setError(key, message) {
+      var box = document.getElementById('err-' + map[key]), field = document.getElementById(fieldIds[key]);
+      if (box.textContent !== message) box.textContent = message;
+      if (message) { field.setAttribute('aria-invalid', 'true'); field.setAttribute('aria-describedby', box.id); }
+      else { field.removeAttribute('aria-invalid'); field.removeAttribute('aria-describedby'); }
+    }
+    // The status line is polite and is updated after a short pause, so typing is not interrupted by announcements.
+    function setStatus(text, now) {
+      clearTimeout(statusTimer);
+      if (now) { status.textContent = text; return; }
+      statusTimer = setTimeout(function () { status.textContent = text; }, 700);
+    }
     function update() {
       var r = generate(read());
-      Object.keys(map).forEach(function (k) { document.getElementById('err-' + map[k]).textContent = ''; });
+      Object.keys(map).forEach(function (k) { setError(k, r.ok ? '' : (r.errors[k] || '')); });
       if (!r.ok) {
-        Object.keys(r.errors).forEach(function (k) { document.getElementById('err-' + map[k]).textContent = r.errors[k]; });
-        out.textContent = '// Fix the highlighted fields to see the generated source.';
+        out.textContent = '// Fix the fields that show a message to see the generated source.';
         btnCopy.disabled = btnDl.disabled = true;
-        status.textContent = 'There are problems in the form. See the messages under the fields.';
+        setStatus('There are problems in the form. Read the messages under the fields.');
         return;
       }
       out.textContent = r.source;
       btnCopy.disabled = btnDl.disabled = false;
       btnDl.setAttribute('data-name', r.fileName);
-      status.textContent = 'Source updated: ' + r.source.split('\n').length + ' lines for ' + r.fileName + '.';
+      setStatus('Source updated: ' + r.source.split('\n').length + ' lines for ' + r.fileName + '.');
+    }
+    function selectOutput() {
+      var range = document.createRange(); range.selectNodeContents(out);
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      setStatus('Selected. Press Ctrl+C to copy.', true);
     }
     form.addEventListener('input', update);
     form.addEventListener('change', update);
     form.addEventListener('submit', function (e) { e.preventDefault(); });
     btnCopy.addEventListener('click', function () {
-      if (navigator.clipboard) navigator.clipboard.writeText(out.textContent).then(function () { status.textContent = 'Copied to the clipboard.'; });
-      else { var r = document.createRange(); r.selectNodeContents(out); var s = getSelection(); s.removeAllRanges(); s.addRange(r); status.textContent = 'Selected. Press Ctrl+C to copy.'; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(out.textContent).then(function () { setStatus('Copied to the clipboard.', true); }, selectOutput);
+      } else selectOutput();
     });
     btnDl.addEventListener('click', function () {
       var blob = new Blob([out.textContent], { type: 'text/plain;charset=utf-8' });
@@ -421,5 +474,6 @@
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
     });
     update();
-  });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })(typeof window !== 'undefined' ? window : globalThis);

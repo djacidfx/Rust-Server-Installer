@@ -7,7 +7,7 @@
 | Module | 5 · Hooks and game events |
 | Level | Intermediate |
 | Time | About 45 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -35,9 +35,9 @@ That is why this lesson is about restraint. Damage code runs hundreds of times a
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod**. The Oxide hook data lists several variants of the hook; one has a `BaseCombatEntity` first parameter and another a `BasePlayer` first parameter. The Facepunch wiki shows `object OnEntityTakeDamage(BaseCombatEntity hitEntity, HitInfo info)`. Oxide does not mark which hooks Carbon provides, so check the [Carbon hook reference](https://carbonmod.gg/references/hooks/) before using the hook there.
+This lesson targets **Oxide**. The Oxide hook data lists several variants of the hook; one has a `BaseCombatEntity` first parameter and another a `BasePlayer` first parameter. The Facepunch wiki shows `object OnEntityTakeDamage(BaseCombatEntity hitEntity, HitInfo info)`. Oxide does not mark which hooks Carbon provides, so check the [Carbon hook reference](https://carbonmod.gg/references/hooks/) before using the hook there.
 
-Facts from the research notes that matter for this lesson:
+Facts from the sources used for this course that matter for this lesson:
 
 | Item | Detail |
 | --- | --- |
@@ -49,9 +49,9 @@ Facts from the research notes that matter for this lesson:
 | `OnEntityDeath` | `void OnEntityDeath(BaseCombatEntity instance, HitInfo info)`: fires after health is zero, no return, cannot cancel |
 | `OnPlayerAttack` | `object OnPlayerAttack(BasePlayer attacker, HitInfo info)`: any non-null cancels the attack processing. The page lists a melee object first for melee attacks, but the real call passes the owning player. |
 
-> **Unverified:** Game members such as `BaseCombatEntity`, `HitInfo`, `HitInfo.InitiatorPlayer` and `HitInfo.damageTypes.Total()` come from the game's own assemblies, not from Oxide or Carbon documentation. `InitiatorPlayer` and `damageTypes.Total()` are not recorded in the Academy's research notes. Confirm names and signatures in your IDE after referencing your server's assemblies.
+> **Unverified:** Game members such as `BaseCombatEntity`, `HitInfo`, `HitInfo.InitiatorPlayer` and `HitInfo.damageTypes.Total()` come from the game's own assemblies, not from Oxide or Carbon documentation. `InitiatorPlayer` and `damageTypes.Total()` are not recorded in the sources used for this course. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** Whether a plugin method declared with a `BaseCombatEntity` first parameter is also called when the target is a player is inferred from the wiki's example and from the way the framework matches arguments by type; the notes list the player variant separately. If your log shows no player hits, test the `BasePlayer` variant instead (declare only one of them).
+> **Unverified:** Whether a plugin method declared with a `BaseCombatEntity` first parameter is also called when the target is a player is inferred from the wiki's example and from the way the framework matches arguments by type; the sources list the player variant separately. If your log shows no player hits, test the `BasePlayer` variant instead (declare only one of them).
 
 ## Step by step
 
@@ -95,10 +95,11 @@ If your console starts printing messages that begin "Calling 'OnEntityTakeDamage
 
 ```csharp
 using System.Collections.Generic;
+using System.Text;
 
 namespace Oxide.Plugins
 {
-    [Info("Damage Log", "Academy", "1.0.0")]
+    [Info("Damage Log", "YourName", "1.0.0")]
     [Description("Logs player-versus-player damage as throttled summaries. It never changes or cancels damage.")]
     public class DamageLog : RustPlugin
     {
@@ -152,7 +153,7 @@ namespace Oxide.Plugins
 
             if (now - state.LastLogged >= LogIntervalSeconds)
             {
-                Puts($"{attacker.displayName} damaged {victim.displayName}: {state.Total:F1} damage in {state.Hits} hit(s).");
+                Puts($"{Safe(attacker.displayName)} damaged {Safe(victim.displayName)}: {state.Total:F1} damage in {state.Hits} hit(s).");
                 state.Total = 0f;
                 state.Hits = 0;
                 state.LastLogged = now;
@@ -173,6 +174,31 @@ namespace Oxide.Plugins
         {
             pending.Clear();
         }
+
+        // Player names are chosen by players: drop control characters and cap the length.
+        private static string Safe(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return string.Empty;
+            }
+
+            StringBuilder builder = new StringBuilder();
+            foreach (char c in text)
+            {
+                if (builder.Length >= 32)
+                {
+                    break;
+                }
+
+                if (!char.IsControl(c))
+                {
+                    builder.Append(c);
+                }
+            }
+
+            return builder.ToString();
+        }
     }
 }
 ```
@@ -192,6 +218,8 @@ namespace Oxide.Plugins
 **`return null;`** at every exit. The plugin observes. It never blocks and never changes a hit.
 
 **`OnPlayerDisconnected` and `Unload`.** Remove entries when a player leaves or the plugin is unloaded, so nothing is left behind.
+
+**`Safe`.** Names are chosen by players, so the log line passes each name through this small method, which drops control characters such as line breaks and cuts the name to 32 characters. It runs only on the rare path that actually prints, not on every hit.
 
 ## Expected behavior
 
@@ -260,13 +288,13 @@ private object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hitInfo)
 
 In a PvP game this makes the protected player impossible to kill. Ask: who is on the list, who can change the list, can the protection be used to attack others from safety, does it expire, and do other players know the rule? The check is cheap, but the decision is not. Treat such rules as server policy, put them behind a permission or a configuration the owner controls, state them in the plugin description, and log each time the rule fires. Do not hide protection in a plugin that claims to be a logger.
 
-Changing the amount of damage works the same way: it is a rule change for every fight. The Oxide docs say you may modify the `HitInfo`; the research notes do not list which members to change, so this lesson does not teach it.
+Changing the amount of damage works the same way: it is a rule change for every fight. The Oxide docs say you may modify the `HitInfo`; the sources used for this course do not list which members to change, so this lesson does not teach it.
 
 Finally, the Academy teaches how hooks work so you can build fair server features. It does not teach using hooks or damage data to gain an unfair advantage in play, to hide actions from administrators, or to bypass a server's protections.
 
 ## Performance considerations
 
-`OnEntityTakeDamage` is one of the hottest hooks in the game. The Academy's notes estimate that it fires for every hit on every damageable entity, which in a base raid or a large fight can be many per second, and the hook list marks it hot. `OnPlayerAttack` fires per attack, `OnWeaponFired` per shot and `OnEntityKill` for every removal, so combine none of them casually. The documentation itself carries no performance advice; this ranking is the Academy's reading of where the hooks are injected.
+`OnEntityTakeDamage` is one of the hottest hooks in the game. The Academy estimates that it fires for every hit on every damageable entity, which in a base raid or a large fight can be many per second, and the hook list marks it hot. `OnPlayerAttack` fires per attack, `OnWeaponFired` per shot and `OnEntityKill` for every removal, so combine none of them casually. The documentation itself carries no performance advice; this ranking is the Academy's reading of where the hooks are injected.
 
 Practical rules, all used in the example:
 
@@ -300,7 +328,7 @@ Each victim produces at most one summary every two seconds, so during a long fig
 <details>
 <summary>Solution 2</summary>
 
-Add one value to the log line after confirming the member's exact name in your IDE. A typical answer reads the victim's `health` (listed as a standard member in the Academy notes) and formats it with `:F0`:
+Add one value to the log line after confirming the member's exact name in your IDE. A typical answer reads the victim's `health` (treated as a standard member in this course) and formats it with `:F0`:
 
 *Fragment, not a complete file:*
 

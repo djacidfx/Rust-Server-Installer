@@ -2,7 +2,7 @@
 
 # P27 Discord notifications
 
-Level: Advanced · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Advanced · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -61,6 +61,8 @@ The file is `oxide/config/DiscordNotifier.json` (Carbon: `carbon/configs/Discord
 | `Seconds between messages` | 1 to 60. Spacing between requests. |
 | `Request timeout seconds` | 3 to 30. Passed to the web request. |
 
+If the configuration file contains malformed JSON the plugin logs a warning, stays idle and does not overwrite the file, so the URL you saved is not lost.
+
 ## Dependencies
 
 A Discord webhook. In Discord, the channel owner opens the channel settings, Integrations, Webhooks, and creates one. Copy the URL into the configuration file only. No other plugin is needed.
@@ -89,9 +91,9 @@ If the plugin loads with an empty URL, you should see one console line saying it
 
 - Messages are not saved. Anything queued when the plugin unloads or the server stops is lost, and the plugin does not try to send a shutdown message.
 - A failed message is dropped rather than retried (except that 429 pauses sending).
-- Oxide's web request library accepts any TLS certificate (F-advanced-apis, develop branch), so a network attacker could in theory read the URL. Do not use a webhook whose abuse would be harmful, and rotate it if it leaks.
+- Oxide's web request library accepts any TLS certificate (according to its published develop-branch source), so a network attacker could in theory read the URL. Do not use a webhook whose abuse would be harmful, and rotate it if it leaks.
 - Only the https prefix is checked; the host is not validated, and the URL is not confirmed to be a Discord one.
-- The Content-Type requirement and the success code are taken from Discord's documentation as recorded in the research notes; the `Content-Type` header requirement is itself an open question there.
+- The Content-Type requirement and the success code are taken from Discord's documentation; whether the `Content-Type` header is strictly required is not confirmed here, so the plugin sends it.
 - Join and leave messages do not say who joined, by design.
 
 ## Qualification status
@@ -100,10 +102,10 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `webrequest.Enqueue` with the signature recorded in F-advanced-apis, and that the callback is not called after unload.
+- `webrequest.Enqueue` with the signature published in Oxide's source, and that the callback is not called after unload.
 - The `OnServerInitialized(bool)` parameter meaning (true on first boot, false on a runtime load).
-- `arg.Player()` being null for the server console (isolated in `CcTest`).
-- Discord behaviour: 204 on success, 429 body with `retry_after`, 404 for deleted webhooks, as documented in the sources recorded in F-advanced-apis; not exercised.
+- `arg.Player()` being null for the server console, and `arg.ReplyWith(...)` (both used in `CcTest`).
+- Discord behaviour: 204 on success, 429 body with `retry_after`, 404 for deleted webhooks, as described in Discord's documentation; not exercised.
 - Carbon: whether timers and pending web requests are cleaned up on unload.
 
 
@@ -131,13 +133,18 @@ Unverified assumptions that matter here:
 ### DiscordNotifier.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // DiscordNotifier - Rust Plugin Academy project P27 (advanced).
 // Sends a few configured server events to a Discord channel through a webhook.
 // Design rules: the webhook URL is a secret kept only in the config file, the plugin does nothing
 // while it is empty, messages wait in a bounded queue and are sent one at a time with a pause,
 // Discord rate-limit answers are respected, and no player names or ids are ever sent.
 //
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios or Discord.
 
@@ -213,15 +220,21 @@ namespace Oxide.Plugins
 
         private void LoadConfiguration()
         {
+            bool readable = true;
             try { config = Config.ReadObject<Configuration>(); }
-            catch (Exception ex) { PrintWarning($"Configuration unreadable, using defaults: {ex.Message}"); }
-            if (config == null) config = new Configuration();
+            catch (Exception ex)
+            {
+                readable = false;
+                config = null;
+                PrintWarning($"Configuration unreadable, staying idle with defaults and leaving the file as it is: {ex.Message}");
+            }
+            if (config == null) { config = new Configuration(); readable = false; }
             config.MaxQueue = Mathf.Clamp(config.MaxQueue, 1, 200);
             config.SecondsBetween = Mathf.Clamp(config.SecondsBetween, 1f, 60f);
             config.TimeoutSeconds = Mathf.Clamp(config.TimeoutSeconds, 3f, 30f);
             if (config.WebhookUrl == null) config.WebhookUrl = "";
             config.WebhookUrl = config.WebhookUrl.Trim();
-            SaveConfig();
+            if (readable) SaveConfig(); // never overwrite a file we could not read: it holds the secret URL
         }
 
         protected override void SaveConfig() => Config.WriteObject(config, true);
@@ -372,7 +385,7 @@ namespace Oxide.Plugins
         [ConsoleCommand("discordnotifier_test")]
         private void CcTest(ConsoleSystem.Arg arg)
         {
-            // UNVERIFIED: arg.Player() returns null when run from the server console (see F-advanced-apis open questions).
+            // UNVERIFIED: arg.Player() returns null when run from the server console; this is not confirmed by the Oxide or Carbon documentation.
             BasePlayer caller = arg == null ? null : arg.Player();
             if (caller != null && !permission.UserHasPermission(caller.UserIDString, PermAdmin))
             {

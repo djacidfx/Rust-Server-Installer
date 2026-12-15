@@ -10,7 +10,6 @@ objectives:
 prerequisites:
   - L074
   - L076
-  - L083
 keywords: [CuiHelper.DestroyUi, update, timer, cleanup, Unload, OnPlayerDisconnected, dictionary, HUD]
 project: P25
 ---
@@ -33,17 +32,17 @@ A **timer** is how the plugin does something every few seconds (see [L083](lesso
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod and works on Carbon with the same code.
+This lesson targets Oxide and works on Carbon with the same code.
 
 - **Same on both:** `CuiHelper.AddUi`, `CuiHelper.DestroyUi`, the hooks `Unload` and `OnPlayerDisconnected`, `timer.Every` and `Timer.Destroy()`.
-- **Carbon only:** Carbon's `CuiHelper` has extras that track panels for you: `ActivePanels`, `GetActivePanelList(player)` and `DestroyActivePanelList(player, except)`. The research confirms that they exist and lists these signatures but does not describe their behaviour. Oxide has nothing equivalent, so the example tracks panels itself. If you write for both frameworks, track them yourself.
-- **Carbon timers:** the research notes that Carbon also has `timer.In`. It does not confirm whether Carbon destroys a plugin's timers when it unloads, so the example destroys its own timer in `Unload()` on both frameworks.
+- **Carbon only:** Carbon's `CuiHelper` has extras that track panels for you: `ActivePanels`, `GetActivePanelList(player)` and `DestroyActivePanelList(player, except)`. Their names and signatures appear in Carbon's source, but their behaviour was not checked for this course. Oxide has nothing equivalent, so the example tracks panels itself. If you write for both frameworks, track them yourself.
+- **Timers on unload:** Oxide's documentation says `timer.Every` runs until it is destroyed or the plugin unloads, and its source shows plugin timers being destroyed when the plugin is removed. Whether Carbon does the same was not confirmed, so the example destroys its own timer in `Unload()` on both frameworks.
 
 > **Carbon note:** Tracking panels yourself is still the portable approach. Do not depend on Carbon's panel list in code that must also run on Oxide.
 
 > **Unverified:** Game members such as `BasePlayer`, `BasePlayer.activePlayerList`, `player.IsConnected`, `player.health` and `player.UserIDString` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** What happens to a player's open interface when the player dies, respawns or changes server is not covered by the research. The hook `OnPlayerRespawned` exists (see the hook research), so a plugin can react, but test what you see on a real client.
+> **Unverified:** What happens to a player's open interface when the player dies, respawns or changes server was not checked for this course. The hook `OnPlayerRespawned` exists (see the Oxide hooks index), so a plugin can react, but test what you see on a real client.
 
 ## Step by step
 
@@ -84,7 +83,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("LiveStatus", "Academy", "1.0.0")]
+    [Info("LiveStatus", "WildCat Studio", "1.0.0")]
     [Description("A small status box that updates every few seconds and cleans up after itself")]
     public class LiveStatus : RustPlugin
     {
@@ -309,7 +308,7 @@ namespace Oxide.Plugins
 - **`UpdateAll`** is what the timer runs. It first computes the player count once, because it is the same for everyone. For each viewer it decides whether the viewer has gone (disconnected) or lost the permission. Those viewers are collected into a list and removed after the loop, because changing a dictionary while looping over it throws an error. The rest are updated.
 - **`UpdateValue`** builds the text and returns at once if it matches what the player already sees. Otherwise it destroys the old value label and adds a new one with the same name, so only a small message travels.
 
-> **Unverified:** `CuiElementContainer.Add` accepts a `destroyUi` argument, and `CuiElement` has `DestroyUi` and `Update` members. The research lists them but does not describe their behaviour. A likely use is `container.Add(label, FrameName, ValueName, ValueName)` to replace an element in one message instead of destroying it first. Do not rely on it without testing; the destroy-then-add approach used here is certain to use only confirmed calls.
+> **Unverified:** `CuiElementContainer.Add` accepts a `destroyUi` argument, and `CuiElement` has `DestroyUi` and `Update` members. They appear in the CUI source, but their behaviour was not checked. A likely use is `container.Add(label, FrameName, ValueName, ValueName)` to replace an element in one message instead of destroying it first. Do not rely on it without testing; the destroy-then-add approach used here is certain to use only confirmed calls.
 
 ## Expected behavior
 
@@ -320,7 +319,7 @@ If nobody is showing the box, the plugin should have no running timer.
 ## Common mistakes
 
 - **A new timer on every command.** Calling `timer.Every(...)` inside the chat command creates one more timer each time. They multiply and never stop. Use one shared timer.
-- **Not destroying the timer.** After an unload or reload the old timer may keep running its callback, which can lead to errors about a plugin that no longer exists.
+- **Not stopping the timer when nobody is watching.** Oxide ends a plugin's timers on unload, but while the plugin is loaded a timer with no viewers still fires, loops and costs time. Destroy it when the last viewer leaves, and destroy it yourself in `Unload()` in case the framework does not.
 - **Removing from the dictionary during the loop.** This throws an exception ("Collection was modified"). Collect keys first.
 - **Holding `BasePlayer` forever.** Always check `player == null` and `player.IsConnected` before using a stored player.
 - **Updating every tick even when nothing changed.** Compare the new text with the last text.
@@ -355,11 +354,11 @@ void CmdNaive(BasePlayer player, string command, string[] args)
 }
 ```
 
-This is unsafe in several ways. There is no permission check, so any player can start it. Every call creates another timer, so a player who types the command a thousand times (or has a key bound to it) starts a thousand timers, each sending messages every second: a denial of service created from a single chat command. The timers are never destroyed, not even when the plugin unloads. They keep a reference to the `BasePlayer`, so the object cannot be cleaned up after the player leaves, and the callback runs on a player who is gone. An interface also stays on screen after its permission is gone, so a revoked player keeps seeing data they should no longer see.
+This is unsafe in several ways. There is no permission check, so any player can start it. Every call creates another timer, so a player who types the command a thousand times (or has a key bound to it) starts a thousand timers, each sending messages every second: a denial of service created from a single chat command. The timers are never destroyed while the plugin stays loaded, not even when the players leave. They keep a reference to the `BasePlayer`, so the object cannot be cleaned up after the player leaves, and the callback runs on a player who is gone. An interface also stays on screen after its permission is gone, so a revoked player keeps seeing data they should no longer see.
 
 **Safer version.** The complete example checks permission on the command and again on every update, limits how often the command works, uses one shared timer, stores only what it needs, and removes state on unload, disconnect and revoke. These are the same rules that apply to any plugin with a repeating task. Also do not put sensitive data (other players' positions, hidden values) into an interface text unless every viewer is allowed to see it, because the interface is delivered to the client and can be read there.
 
-The research also lists hooks `CanUseUI` and `OnDestroyUI` that other plugins can use to intercept additions and removals. That means your interface is not private from other plugins on the server; keep secrets out of it.
+The CUI source also contains the hooks `CanUseUI` and `OnDestroyUI` that other plugins can use to intercept additions and removals. That means your interface is not private from other plugins on the server; keep secrets out of it.
 
 ## Performance considerations
 
@@ -385,7 +384,7 @@ With one decimal place, health values change more often (any small change alters
 :::
 
 :::details Solution 2
-Add `void OnPlayerRespawned(BasePlayer player)` that looks up `player.UserIDString` in `viewers`. If found, call `CuiHelper.DestroyUi(player, FrameName)`, rebuild the frame (the same code as `Show`, without creating a second viewer), and set `LastText` to an empty string so the value is sent again. Test on a real client to see whether the old box survived death; the research does not say.
+Add `void OnPlayerRespawned(BasePlayer player)` that looks up `player.UserIDString` in `viewers`. If found, call `CuiHelper.DestroyUi(player, FrameName)`, rebuild the frame (the same code as `Show`, without creating a second viewer), and set `LastText` to an empty string so the value is sent again. Test on a real client to see whether the old box survived death; this course did not check it.
 :::
 
 :::details Solution 3

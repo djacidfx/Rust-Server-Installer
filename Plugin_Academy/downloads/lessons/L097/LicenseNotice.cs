@@ -1,3 +1,8 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Example Author
 // This is an unofficial plugin. It is not made, endorsed or supported by
@@ -5,7 +10,7 @@
 
 namespace Oxide.Plugins
 {
-    [Info("LicenseNotice", "Example Author", "1.0.0")]
+    [Info("LicenseNotice", "WildCat Studio", "1.0.0")]
     [Description("Shows the plugin's licence and unofficial status.")]
     public class LicenseNotice : RustPlugin
     {

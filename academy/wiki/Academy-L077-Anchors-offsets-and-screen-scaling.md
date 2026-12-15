@@ -7,7 +7,7 @@
 | Module | 9 · Custom user interfaces |
 | Level | Intermediate |
 | Time | About 40 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -25,7 +25,7 @@
 
 ## In plain English
 
-Every element you put on the screen needs a position and a size. The CUI describes both with one component, `CuiRectTransformComponent`, which carries four strings (plus a `Pivot` and a `Rotation` that you will not need yet): `AnchorMin`, `AnchorMax`, `OffsetMin` and `OffsetMax`. Each of the four strings holds two numbers separated by a space: an x value (left to right) and a y value (bottom to top). The research confirms these are strings, not decimal-number pairs.
+Every element you put on the screen needs a position and a size. The CUI describes both with one component, `CuiRectTransformComponent`, which carries four strings (plus a `Pivot` and a `Rotation` that you will not need yet): `AnchorMin`, `AnchorMax`, `OffsetMin` and `OffsetMax`. Each of the four strings holds two numbers separated by a space: an x value (left to right) and a y value (bottom to top). They are strings, not pairs of decimal numbers.
 
 Read the two pairs as two separate ideas.
 
@@ -38,33 +38,33 @@ The two together give you the two layout styles you will use constantly.
 1. **Stretching layouts** use different `AnchorMin` and `AnchorMax` values and small offsets for margins. The element grows and shrinks with its parent.
 2. **Fixed-size layouts** use the same point for both anchors (for example `"0.5 0.5"` and `"0.5 0.5"`) and let the offsets define the size. A box with `OffsetMin = "-300 -200"` and `OffsetMax = "300 200"` and both anchors at the centre is always 600 by 400 pixels and always in the middle. A header pinned to the top edge uses `AnchorMin = "0 1"`, `AnchorMax = "1 1"` (a line along the top edge), `OffsetMin = "0 -40"` and `OffsetMax = "0 0"`: full width, 40 pixels tall.
 
-A **worked layout** follows. Suppose the root box is 600 by 400 pixels, centred as above. All sizes below are inside that box.
+A **worked layout** follows. Suppose the root box is 600 by 400 pixels, centred as above. All sizes below are inside that box; the close button is measured inside the header, which is 40 pixels tall.
 
 | Element | AnchorMin | AnchorMax | OffsetMin | OffsetMax | Result |
 | --- | --- | --- | --- | --- | --- |
 | Header | `0 1` | `1 1` | `0 -40` | `0 0` | 600 wide, 40 tall, at the top |
 | Footer | `0 0` | `1 0` | `0 0` | `0 36` | 600 wide, 36 tall, at the bottom |
 | Body | `0 0` | `1 1` | `10 44` | `-10 -50` | Fills the middle with margins: 580 wide, 306 tall |
-| Close button | `1 0` | `1 1` | `-80 6` | `-6 -6` | Pinned to the right of the header, 74 wide, 28 tall |
+| Close button (a child of the header) | `1 0` | `1 1` | `-80 6` | `-6 -6` | Pinned to the right end of the header, 74 wide, 28 tall |
 | Card column 2 of 3 | `0.333 0` | `0.667 1` | `4 4` | `-4 -4` | One third of the body, with an 8-pixel gap to its neighbours |
 
 The body is 306 tall because the root is 400, minus 44 at the bottom and 50 at the top. Each of the three columns is one third of 580, about 193 pixels wide, minus 4 pixels at each side. This kind of arithmetic is the whole skill: choose fractions for the proportions and offsets for the margins.
 
-**Screen scaling.** Players run Rust at many resolutions, window shapes and interface scales. The CUI offers several **parent layers**, built-in elements you attach yours to. The Oxide guide in the research lists `Overlay` as the top layer, in front of most of the game's interface, and `OverlayNonScaled` as scaling with the resolution but not with the client's interface-scale setting. The default parent in the code is `Hud`. Fractions adapt to the shape of the screen; pixel offsets adapt only as far as the layer scales pixels. A wide screen makes a `0.3`-to-`0.7` panel wider, while a fixed 600 by 400 box stays the same shape, so decide which you want.
+**Screen scaling.** Players run Rust at many resolutions, window shapes and interface scales. The CUI offers several **parent layers**, built-in elements you attach yours to. The Oxide guide lists `Overlay` as the top layer, in front of most of the game's interface, and `OverlayNonScaled` as scaling with the resolution but not with the client's interface-scale setting. The default parent in the code is `Hud`. Fractions adapt to the shape of the screen; pixel offsets adapt only as far as the layer scales pixels. A wide screen makes a `0.3`-to-`0.7` panel wider, while a fixed 600 by 400 box stays the same shape, so decide which you want.
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod and Carbon, using the shared `CuiRectTransformComponent`, `CuiPanel`, `CuiLabel` and `CuiButton`.
+This lesson targets Oxide and Carbon, using the shared `CuiRectTransformComponent`, `CuiPanel`, `CuiLabel` and `CuiButton`.
 
-- **Carbon only:** the `Carbon.Components.CUI` builder takes anchors and offsets as separate numbers (`xMin`, `xMax`, `yMin`, `yMax`, `OxMin`, `OxMax`, `OyMin`, `OyMax` in the `CreateButton` signature) and has a `ClientPanels` enum listing the layers: `Overall`, `Overlay`, `OverlayNonScaled`, `Hud`, `HudMenu`, `Under`, `UnderNonScaled`, `Inventory`, `TechTree`, `Crafting`, `Contacts`, `Clans`, `Map`. This is the research's Carbon record. On Oxide you pass the layer name as a string.
+- **Carbon only:** the `Carbon.Components.CUI` builder takes anchors and offsets as separate numbers (`xMin`, `xMax`, `yMin`, `yMax`, `OxMin`, `OxMax`, `OyMin`, `OyMax` in the `CreateButton` signature) and has a `ClientPanels` enum listing the layers: `Overall`, `Overlay`, `OverlayNonScaled`, `Hud`, `HudMenu`, `Under`, `UnderNonScaled`, `Inventory`, `TechTree`, `Crafting`, `Contacts`, `Clans`, `Map`. This comes from Carbon's source. On Oxide you pass the layer name as a string.
 
 > **Carbon note:** Carbon's builder splits the four strings into eight numbers. The idea is identical: fractions first, pixel offsets after.
 
 > **Unverified:** Game members such as `BasePlayer` and `player.UserIDString` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The research confirms that the four fields are strings of space-separated numbers. It does not describe pixel units. The explanation of offsets in this lesson follows Unity's rectangle behaviour, on which the game's interface is built. It also does not say whether a parent layer other than `Overlay` or `OverlayNonScaled` behaves as you would expect, so test other layers yourself. Test on at least two resolutions and two interface-scale settings.
+> **Unverified:** The CUI source shows that the four fields are strings of space-separated numbers, but the sources used here do not describe pixel units. The explanation of offsets in this lesson follows Unity's rectangle behaviour, on which the game's interface is built. They also do not say whether a parent layer other than `Overlay` or `OverlayNonScaled` behaves as you would expect, so test other layers yourself. Test on at least two resolutions and two interface-scale settings.
 
-> **Unverified:** Whether destroying a parent element also removes its children is client behaviour that the research did not read in source. The examples rely on the common behaviour (children go with their parent). If a child remains on your client, destroy it by name as well.
+> **Unverified:** Whether destroying a parent element also removes its children is client behaviour that was not checked in source for this course. The examples rely on the common behaviour (children go with their parent). If a child remains on your client, destroy it by name as well.
 
 ## Step by step
 
@@ -105,7 +105,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("LayoutDemo", "Academy", "1.0.0")]
+    [Info("LayoutDemo", "WildCat Studio", "1.0.0")]
     [Description("Shows a header, footer and a grid of cards to demonstrate anchors and offsets")]
     public class LayoutDemo : RustPlugin
     {
@@ -310,7 +310,7 @@ namespace Oxide.Plugins
 - **The close button** is pinned to the right by anchoring at x = 1 for both corners and pulling the left edge 80 pixels back and the right edge 6 pixels back. Its y values run from the bottom of the header to the top (anchors `0` and `1`) with 6-pixel margins.
 - **The body** is a transparent panel (alpha 0) used only to define an area. The cards are its children so their fractions are fractions of the body.
 - **The grid loop** works out each card's cell from its column and row. `rows` is the number of rows needed, using whole-number arithmetic: `(cards + 2) / 3`, rounded down, is the same as dividing and rounding up. The `(float)` conversions make the division produce decimals instead of whole numbers (without them, `1 / 3` is `0`). `F` writes each number with a full stop. The offsets `4 4` and `-4 -4` shrink every card inward by 4 pixels, leaving an 8-pixel gutter between neighbours.
-- **Card names** are unique (`LayoutDemo_Card0`, `LayoutDemo_Card1`, and so on) and are children of the root, so destroying the root panel should remove them.
+- **Card names** are unique (`LayoutDemo_Card0`, `LayoutDemo_Card1`, and so on) and are descendants of the root (children of the body), so destroying the root panel should remove them.
 
 ## Expected behavior
 
@@ -327,7 +327,7 @@ If the plugin loads, `/layoutdemo` should show a box in the middle of the screen
 - **Culture formatting.** `value.ToString()` without `InvariantCulture` can write commas.
 - **Using the player's number as a loop limit.** A player who types a huge number makes your server build a huge interface.
 - **Wrong parent.** An element whose parent name does not exist in the container is not shown where you expect.
-- **Forgetting a transparent element can still block clicks.** A full-screen invisible panel on top of other buttons may stop them being pressed. The research does not describe this behaviour, so test it.
+- **Forgetting a transparent element can still block clicks.** A full-screen invisible panel on top of other buttons may stop them being pressed. This course did not check this behaviour, so test it.
 
 ## Troubleshooting
 
@@ -354,7 +354,7 @@ for (int i = 0; i < cards; i++)
 }
 ```
 
-This is unsafe in four ways. `int.Parse` throws an exception on bad text. `cards` is unbounded: a player types `/layoutdemo 2000000` and the server spends seconds building an enormous list, uses a large amount of memory and sends a huge message to that client, and every other player waits because the work runs on the main server thread. The parent is taken from the player, so a player decides which part of the game interface your elements attach to; the research does not say what happens with an unknown or unexpected parent, and you should not leave it to a player to find out. And `args[1]` throws if the player gave only one word.
+This is unsafe in four ways. `int.Parse` throws an exception on bad text. `cards` is unbounded: a player types `/layoutdemo 2000000` and the server spends seconds building an enormous list, uses a large amount of memory and sends a huge message to that client, and every other player waits because the work runs on the main server thread. The parent is taken from the player, so a player decides which part of the game interface your elements attach to; what happens with an unknown or unexpected parent is not documented in the sources used here, and you should not leave it to a player to find out. And `args[1]` throws if the player gave only one word.
 
 **Safer version.** The complete example parses with `TryParse`, clamps the count to a constant maximum, and maps the second word onto a fixed choice between two layer names the plugin chose. The same principle covers every value in an interface that a player can influence, including how many rows a list shows, how long text is, and which player a button refers to: parse, bound, map to an allow-list.
 
@@ -364,7 +364,7 @@ Also remember that a full-screen element with the cursor enabled can trap a play
 
 - Every element is a JSON entry to build and to send. A grid of 12 cards, each with a label, is 24 elements plus about eight for the frame, which is small. A grid of 500 would be around a thousand elements sent in one message. Cap counts and use paging (show twelve at a time).
 - Compute positions with arithmetic, not with trial and error at run time, and compute them once. The loop in the example does eight small calculations per card, which is trivial; do not repeat it every tick unless the layout changes.
-- Use fractions where you can. They need no knowledge of the player's screen, so you never have to ask the client its size (the research does not describe a way to ask).
+- Use fractions where you can. They need no knowledge of the player's screen, so you never have to ask the client its size (no way to ask was found in the sources used here).
 - Transparent elements still cost a JSON entry. Use a transparent container only when it saves arithmetic, as the body panel does.
 
 ## Practice exercises

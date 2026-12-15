@@ -2,7 +2,7 @@
 
 # P26 Administrative dashboard
 
-Level: Advanced · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Advanced · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -64,6 +64,8 @@ The file is `oxide/config/AdminDashboard.json` (Carbon: `carbon/configs/AdminDas
 | `Notice text` | Fixed message sent by Notice. A fixed text avoids free-text input and its validation. |
 | `Audit entries to keep` | Oldest entries are dropped beyond this number (10 to 1000). |
 
+If the configuration file contains malformed JSON the plugin logs a warning, runs with defaults in memory and does not overwrite the file. If the audit file cannot be read, the three actions are refused (and the file is left untouched) until you fix or move it and reload, so that no action goes unrecorded.
+
 The audit file is `oxide/data/AdminDashboard_Audit.json` (Carbon: `carbon/data/`). It stores administrator and target names and Steam ids, which is personal data: keep it private and delete it when you no longer need it (see [lesson L093](Academy-L093-Credentials-and-player-privacy)). A sample is in `AdminDashboard.data.example.json`.
 
 ## Dependencies
@@ -104,7 +106,7 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `arg.Player()` and `arg.Args` on `ConsoleSystem.Arg` (F-advanced-apis lists both as open questions), isolated in `GetCaller` and `FirstArg`.
+- `arg.Player()`, `arg.Args` and `arg.ReplyWith(...)` on `ConsoleSystem.Arg` are not confirmed by the Oxide or Carbon documentation; the first two are isolated in `GetCaller` and `FirstArg`.
 - `BasePlayer.Kick(string)`, `health` and `MaxHealth()` exist as used (isolated in `RunAction` and `HealPlayer`).
 - Nested initialisers such as `Image = { Color = ... }` and `CuiPanel.CursorEnabled` behave as in the Oxide guide.
 - Carbon timer and CUI behaviour on unload is not verified; `Unload` destroys the panel explicitly.
@@ -128,12 +130,17 @@ Unverified assumptions that matter here:
 ### AdminDashboard.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // AdminDashboard - Rust Plugin Academy project P26 (advanced).
 // A permission-gated panel that lists online players and offers three safe actions
 // (send a notice, heal, kick). Every button press re-checks permissions, and every
 // action is written to a bounded audit log.
 //
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 // Game members (BasePlayer.Kick, health, MaxHealth, activePlayerList) come from the game's own
@@ -202,14 +209,20 @@ namespace Oxide.Plugins
 
         private void LoadConfiguration()
         {
+            bool readable = true;
             try { config = Config.ReadObject<Configuration>(); }
-            catch (Exception ex) { PrintWarning($"Configuration unreadable, using defaults: {ex.Message}"); }
-            if (config == null) config = new Configuration();
+            catch (Exception ex)
+            {
+                readable = false;
+                config = null;
+                PrintWarning($"Configuration unreadable, using defaults in memory and leaving the file as it is: {ex.Message}");
+            }
+            if (config == null) { config = new Configuration(); readable = false; }
             config.PlayersPerPage = Mathf.Clamp(config.PlayersPerPage, 1, 12);
             config.ActionDelaySeconds = Mathf.Max(0f, config.ActionDelaySeconds);
             config.HealAmount = Mathf.Clamp(config.HealAmount, 1f, 100f);
             config.AuditEntriesToKeep = Mathf.Clamp(config.AuditEntriesToKeep, 10, 1000);
-            SaveConfig();
+            if (readable) SaveConfig(); // never overwrite a file we could not read, so the owner can fix it
         }
 
         protected override void SaveConfig() => Config.WriteObject(config, true);
@@ -231,14 +244,26 @@ namespace Oxide.Plugins
             public string TargetName;
         }
 
+        // False when the audit file could not be read. Then nothing is written (the damaged file is kept
+        // for the owner to fix) and the actions are refused, because an action must never go unrecorded.
+        private bool auditUsable = true;
+
         private void LoadAudit()
         {
             try { audit = Interface.Oxide.DataFileSystem.ReadObject<AuditData>(AuditFile); }
-            catch (Exception ex) { PrintWarning($"Audit file unreadable, starting a new one: {ex.Message}"); }
+            catch (Exception ex)
+            {
+                auditUsable = false;
+                audit = null;
+                PrintError($"Audit file unreadable. Actions are disabled until it is fixed or moved, then reload: {ex.Message}");
+            }
             if (audit == null || audit.Entries == null) audit = new AuditData();
         }
 
-        private void SaveAudit() => Interface.Oxide.DataFileSystem.WriteObject(AuditFile, audit);
+        private void SaveAudit()
+        {
+            if (auditUsable) Interface.Oxide.DataFileSystem.WriteObject(AuditFile, audit);
+        }
 
         private void WriteAudit(BasePlayer admin, string action, BasePlayer target)
         {
@@ -270,6 +295,7 @@ namespace Oxide.Plugins
                 ["NotSelf"] = "You cannot use that action on yourself.",
                 ["Protected"] = "That player is a dashboard user and cannot be targeted.",
                 ["TooFast"] = "Please wait a moment between actions.",
+                ["AuditUnavailable"] = "Actions are disabled because the audit log could not be read. Tell the server owner.",
                 ["Done"] = "{0}: {1}",
                 ["Title"] = "Admin dashboard",
                 ["Close"] = "Close",
@@ -329,8 +355,8 @@ namespace Oxide.Plugins
             return player != null && permission.UserHasPermission(player.UserIDString, perm);
         }
 
-        // UNVERIFIED: arg.Player() is the usual way to get the sender of a console command;
-        // F-advanced-apis.md lists it as an open question. Confirm in your IDE.
+        // UNVERIFIED: arg.Player() is the usual way to get the sender of a console command, but it is
+        // not confirmed by the Oxide or Carbon documentation. Confirm in your IDE.
         private BasePlayer GetCaller(ConsoleSystem.Arg arg)
         {
             return arg == null ? null : arg.Player();
@@ -423,6 +449,7 @@ namespace Oxide.Plugins
                 admin.ChatMessage(Msg("NoPermission", admin.UserIDString));
                 return;
             }
+            if (!auditUsable) { admin.ChatMessage(Msg("AuditUnavailable", admin.UserIDString)); return; }
             if (TooFast(admin)) { admin.ChatMessage(Msg("TooFast", admin.UserIDString)); return; }
 
             string idText = FirstArg(arg);
@@ -437,7 +464,7 @@ namespace Oxide.Plugins
             {
                 case "notice": target.ChatMessage(config.NoticeText); break;
                 case "heal": HealPlayer(target, config.HealAmount); break;
-                case "kick": target.Kick(config.KickReason); break; // UNVERIFIED: BasePlayer.Kick(string), see D-facepunch notes
+                case "kick": target.Kick(config.KickReason); break; // UNVERIFIED: BasePlayer.Kick(string); confirm in your IDE
                 default: return;
             }
             WriteAudit(admin, action, target);
@@ -445,7 +472,7 @@ namespace Oxide.Plugins
             ShowPanel(admin, CurrentPage(admin));
         }
 
-        // UNVERIFIED: health (get/set) and MaxHealth() are listed in D-facepunch-rust-unity.md; confirm in your IDE.
+        // UNVERIFIED: health (get/set) and MaxHealth() appear in Oxide's own source; confirm in your IDE.
         private void HealPlayer(BasePlayer target, float amount)
         {
             target.health = Mathf.Min(target.health + amount, target.MaxHealth());

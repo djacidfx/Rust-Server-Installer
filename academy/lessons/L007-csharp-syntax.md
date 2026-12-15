@@ -26,6 +26,7 @@ Here are the shapes, in the order they appear in a plugin file:
 - A **method** is a named block of statements you can run on demand, for example "greet the player". Running a method is called **calling** it.
 - A **class** is a named container that holds methods and data that belong together. A plugin is one class.
 - A **namespace** is a named folder-like label that stops names from clashing. Every Oxide plugin sits inside `namespace Oxide.Plugins`.
+- A **using line** (for example `using System;`) at the very top of a file lets you write short names from a namespace. This lesson's plugin needs none; [Variables and data types](lesson:L008) adds the first one.
 - An **attribute** is a label in square brackets, such as `[Info("Title", "Author", "1.0.0")]`, that attaches information to the code just below it. The server reads the label.
 - A **comment** is text for humans that the compiler ignores.
 
@@ -35,7 +36,7 @@ You will work with the same small plugin all through the lesson. It prints a lin
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** (the dialect that Oxide loads and that Carbon also accepts). Everything about C# grammar is identical on every framework, because it belongs to the language. What differs is the plugin wrapper around it.
+This lesson targets **Oxide-style plugins** (the dialect that Oxide loads and that Carbon also accepts). Everything about C# grammar is identical on every framework, because it belongs to the language. What differs is the plugin wrapper around it.
 
 - Oxide plugins use the block-scoped `namespace Oxide.Plugins { ... }`, the base class `RustPlugin`, and the folder `oxide/plugins`.
 - Carbon loads Oxide-style source plugins, so the example is expected to load there too, from `carbon/plugins`. Carbon also has its own style (`namespace Carbon.Plugins`, base class `CarbonPlugin`) which is taught in the Carbon lessons, not here.
@@ -77,11 +78,11 @@ Replace `C:\rustserver` or `~/rustserver` with the real location of your server.
 
 #### 5. Watch the console
 
-The server notices new and changed files by itself and compiles them, so you do not restart anything. A successful load prints a "Loaded plugin" line, and the plugin then prints its own lines.
+The server notices new and changed files by itself and compiles them, so you do not restart anything. A successful load prints a line saying the plugin is loading (Oxide's documented form is `Loading plugin "SyntaxTour" v1.0.0`; the wording depends on your version), and the plugin then prints its own lines.
 
 #### 6. Try the command
 
-Join your development server and type `/tour` in the chat box. You need to be connected as a player for this.
+Join your development server, open the in-game chat box and type `/tour`. You need to be connected as a player for this.
 
 #### 7. Break the plugin on purpose
 
@@ -131,7 +132,7 @@ namespace Oxide.Plugins
 
 Read the file in the order the compiler reads it.
 
-**Comments (lines 1, 2 and 7 to 8).** A line that starts with `//` is a comment, and so is everything between `/*` and `*/`. Comments let you explain *why* the code does something. The compiler skips them, so they cost nothing at run time. Good comments say what the code cannot say for itself, such as the reason for a limit. A comment that repeats the code ("add one to the counter") only adds noise.
+**Comments (lines 1, 2, 6 and 7 of the file).** A line that starts with `//` is a comment, and so is everything between `/*` and `*/`. Comments let you explain *why* the code does something. The compiler skips them, so they cost nothing at run time. Good comments say what the code cannot say for itself, such as the reason for a limit. A comment that repeats the code ("add one to the counter") only adds noise.
 
 **`namespace Oxide.Plugins` and the braces.** The word `namespace` begins a named region. Everything inside the matching pair of braces belongs to `Oxide.Plugins`. The compiler pairs each `{` with the next unmatched `}`, so the final `}` at the bottom of the file closes the namespace, the one above it closes the class, and so on inward. Indenting each nested level by four spaces is not required by C#, but it lets a person see which brace closes which block. Editors indent for you.
 
@@ -213,7 +214,7 @@ Syntax rarely affects speed, but two points apply from the start.
 
 4. **A second command.** Add a second chat command named `about` that sends the player the line `This server uses SyntaxTour 1.0.0`. Copy the structure of `TourCommand`, but give the new method its own name. (Medium)
 
-5. **Spot the five errors.** The code below contains five syntax errors, all of the kinds described in this lesson. List them and write the corrected version. (Medium)
+5. **Spot the five errors.** The code below contains five mistakes of the kinds described in this lesson. Four stop it compiling; one only stops a hook from being called. List them and write the corrected version. (Medium)
 
 ```csharp fragment
 namespace Oxide.Plugins

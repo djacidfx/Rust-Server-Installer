@@ -1,7 +1,12 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // EconomyDemo - a self-contained points ledger with transfers, an audit log and persistence.
-// Framework: Oxide/uMod RustPlugin style (Carbon loads Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin style (Carbon loads Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
-// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide/uMod or Carbon.
+// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide or Carbon.
 // This plugin does not talk to any other plugin or economy API.
 using System;
 using System.Collections.Generic;
@@ -193,7 +198,7 @@ namespace Oxide.Plugins
             _lastPay.Clear();
         }
 
-        // Verified hook (B-hooks.md): void OnServerSave()
+        // Documented Oxide hook: void OnServerSave()
         private void OnServerSave()
         {
             SaveIfDirty();
@@ -521,8 +526,8 @@ namespace Oxide.Plugins
             return null;
         }
 
-        // UNVERIFIED: BasePlayer.ChatMessage(string) is widely used but was not read in the
-        // research notes (D-facepunch-rust-unity.md, R-D-49). Confirm in your IDE.
+        // UNVERIFIED: BasePlayer.ChatMessage(string) is widely used but is not confirmed by the
+        // Oxide or Carbon documentation. Confirm in your IDE.
         private void Say(BasePlayer player, string text)
         {
             if (player == null || !player.IsConnected) return;

@@ -7,7 +7,7 @@
 | Module | 11 · Security and troubleshooting |
 | Level | Advanced |
 | Time | About 50 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -48,10 +48,10 @@ The cure for all three is the same loop: write the plan, measure, change one thi
 This lesson targets Oxide, and it also applies to Carbon, with differences listed here. The example is source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 - Both frameworks run hooks and timer callbacks on the main thread. Oxide's documentation says so for coroutines and for web request callbacks, and the Academy infers it for timers.
-- Oxide runs a method only if your plugin declares it, so a hook you never write costs nothing. The Oxide research notes record that the documentation carries no per-hook performance warnings; the "hot" list below is the Academy's reading of where each hook is placed in the game, which is an inference.
+- Oxide runs a method only if your plugin declares it, so a hook you never write costs nothing. The Oxide documentation the Academy read carries no per-hook performance warnings; the "hot" list below is the Academy's reading of where each hook is placed in the game, which is an inference.
 - Carbon describes its own approach as patching only the hooks that loaded plugins use, compared with Oxide's roughly 800 hooks. That is Carbon's own statement and has not been measured independently.
 - Oxide timers belong to the plugin and are destroyed when it unloads. For Carbon, timers are tracked per plugin and there is a `DestroyAll()` method, but the code path that calls it on unload was not found, so the Academy tells you to destroy your own timers on both.
-- Oxide logs a warning when a hook takes noticeable time, in the form "Calling 'hook' on 'Name vX' took Nms". The thresholds were not read. Carbon has a built-in profiler (the Carbon documentation sidebar lists "Profiler (Mono)", and the configuration has a `Profiler` section and a `config.profiler.json` file). Its commands are not in the Academy research, so this lesson names none. Read Carbon's own page.
+- Oxide logs a warning when a hook takes noticeable time, in the form "Calling 'hook' on 'Name vX' took Nms". The thresholds were not read. Carbon has a built-in profiler (the Carbon documentation sidebar lists "Profiler (Mono)", and the configuration has a `Profiler` section and a `config.profiler.json` file). Its commands were not confirmed by the sources the Academy read, so this lesson names none. Read Carbon's own page.
 - `UnityEngine.Time.realtimeSinceStartup`, `System.Diagnostics.Stopwatch` and pooling (`Pool.Get<T>()`, `Pool.FreeUnmanaged`) are not Oxide or Carbon API. Pooling is a game-assembly feature and `Pool.GetList` is not documented, so this lesson does not use it.
 
 > **Unverified:** Game members such as `BaseCombatEntity`, `HitInfo`, `BasePlayer` and `player.userID` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies. The `OnEntityTakeDamage` signature used below matches the Oxide hook data and the Facepunch wiki.
@@ -94,7 +94,7 @@ using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("LeanStats", "Academy", "1.0.0")]
+    [Info("LeanStats", "WildCat Studio", "1.0.0")]
     [Description("Teaching example: a cheap hot hook, bounded memory and a clean Unload")]
     public class LeanStats : RustPlugin
     {
@@ -175,7 +175,7 @@ namespace Oxide.Plugins
 
 **`Unload()`.** Destroys the timer and empties the dictionary. `timer.Destroy(ref flushTimer)` destroys the timer and sets the variable to null. The explicit cleanup is a habit: it costs nothing, and it keeps the plugin correct if a framework version handles unload differently.
 
-**`OnEntityTakeDamage`.** This is the hot hook. It receives the thing that was hit and a `HitInfo` (information about the hit). The body does the cheapest test first: `entity as BasePlayer` produces null when the target is not a player, and the method returns immediately. For a player it increments a number in the dictionary. It builds no text, creates no object, and calls no search. It returns `null`. For this hook, a non-null return blocks the damage (the Oxide data and the Facepunch wiki example both show that), so an accidental `return true;` would make everything immune.
+**`OnEntityTakeDamage`.** This is the hot hook. It receives the thing that was hit and a `HitInfo` (information about the hit). The body does the cheapest test first: `entity as BasePlayer` produces null when the target is not a player, and the method returns immediately. For a player it increments a number in the dictionary. It builds no text, creates no object, and calls no search. It returns `null`. For this hook, a non-null return blocks the damage (the Oxide hook documentation and the Facepunch wiki example both show that), so an accidental `return true;` would make everything immune.
 
 **`OnPlayerDisconnected`.** Removes the player's entry. Without this, entries for players who left would stay until the next flush; here the flush also clears everything, so the dictionary cannot grow beyond the number of players hit in one minute.
 
@@ -183,7 +183,7 @@ namespace Oxide.Plugins
 
 ## Expected behavior
 
-If the plugin loads you should see no warnings at load. When players are hit, you should see at most one report line per minute, such as "LeanStats: 7 hit(s) on 2 player(s) in the last 60 seconds." If nobody took damage, there should be no line. After a reload there should be one report per minute, not two. Hook-time warnings from the framework about `OnEntityTakeDamage` should not appear for this plugin on a lightly loaded server. The exact numbers depend on your machine and on the other plugins you load.
+If the plugin loads you should see no warnings at load. When players are hit, you should see at most one report line per minute, such as "LeanStats: 7 hit(s) on 2 player(s) in the last 60 seconds." If nobody took damage, there should be no line. After a reload there should be one report per minute, not two. Hook-time warnings from the framework about `OnEntityTakeDamage` should not appear for this plugin on a lightly loaded server. The exact numbers depend on your machine and on the other plugins you load. A hit from a fall should count if the game raises `OnEntityTakeDamage` for it; this was not tested.
 
 ## Common mistakes
 
@@ -264,7 +264,7 @@ private void OnUserPermissionRevoked(string playerId, string permissionName)
 
 ### Which hooks are hot
 
-The Oxide research notes list hooks that run per tick, per hit, per item operation or per entity. The notes mark this list as inferred, since the documentation has no performance column. Treat these as hot:
+The Academy's review of where Oxide places its hooks suggests that the ones below run per tick, per hit, per item operation or per entity. This list is inferred, since the documentation has no performance column. Treat these as hot:
 
 | Group | Hooks |
 | --- | --- |
@@ -275,7 +275,7 @@ The Oxide research notes list hooks that run per tick, per hit, per item operati
 | Items | `OnMaxStackable`, `CanAcceptItem`, `CanMoveItem`, `OnItemAddedToContainer`, `OnItemRemovedFromContainer` |
 | Entities | `OnEntitySpawned` (at world load, for each entity), `OnEntityKill`, `OnEntityDeath` |
 
-Rules for these hooks: return early, allocate nothing, log nothing, avoid LINQ, avoid searching, and do not declare the hook unless you need it. The uMod approval guide also asks authors to avoid frequently called hooks, or to subscribe to them only while needed. The method names for switching a hook on and off are not in the Academy research, so look them up in the Oxide documentation before you use them.
+Rules for these hooks: return early, allocate nothing, log nothing, avoid LINQ, avoid searching, and do not declare the hook unless you need it. The uMod approval guide also asks authors to avoid frequently called hooks, or to subscribe to them only while needed. The method names for switching a hook on and off were not confirmed by the sources the Academy read, so look them up in the Oxide documentation before you use them.
 
 ### Caching
 
@@ -325,7 +325,7 @@ Measure in this order.
 1. **Look at the framework's own warnings first.** On Oxide, hook-time warnings of the form "Calling 'hook' on 'Name vX' took Nms" appear in the console and in the log files. They name the plugin and the hook, which is usually all you need.
 2. **Time your own code with a stopwatch**, as `Flush` does. A stopwatch measures real elapsed time, so occasional pauses from other work will show up as outliers. Take several measurements.
 3. **Count calls.** A hook's cost is the time per call multiplied by the calls per second. Add a counter and report it once a minute.
-4. **On Carbon, use the built-in profiler.** Read Carbon's own documentation page for how to switch it on and read it. This lesson names no commands, because the research notes do not contain them.
+4. **On Carbon, use the built-in profiler.** Read Carbon's own documentation page for how to switch it on and read it. This lesson names no commands, because they were not confirmed.
 5. **Change one thing, then measure again.** A single measurement proves nothing.
 6. **Test with realistic load.** A development server with one player hides problems that appear with eighty.
 

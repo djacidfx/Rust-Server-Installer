@@ -1,3 +1,8 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
 using Oxide.Core;
@@ -5,7 +10,7 @@ using Oxide.Core.Plugins;
 
 namespace Oxide.Plugins
 {
-    [Info("ExceptionDrill", "Academy", "1.0.0")]
+    [Info("ExceptionDrill", "WildCat Studio", "1.0.0")]
     [Description("Shows safe handling of common runtime exceptions.")]
     public class ExceptionDrill : RustPlugin
     {
@@ -13,6 +18,7 @@ namespace Oxide.Plugins
         private const string DataName = "ExceptionDrill";
 
         private StoredData stored;
+        private bool loadFailed;
 
         private class StoredData
         {
@@ -27,7 +33,8 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintError("Could not read data file " + DataName + ": " + ex.Message);
+                loadFailed = true;
+                PrintError("Could not read data file " + DataName + ": " + ex.Message + ". Saving is disabled until it is fixed.");
             }
 
             if (stored == null)
@@ -43,7 +50,7 @@ namespace Oxide.Plugins
 
         private void Unload()
         {
-            if (stored != null)
+            if (stored != null && !loadFailed)
             {
                 Interface.Oxide.DataFileSystem.WriteObject(DataName, stored);
             }

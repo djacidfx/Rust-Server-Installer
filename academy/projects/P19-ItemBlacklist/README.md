@@ -3,7 +3,7 @@ id: P19
 title: Item blacklists
 summary: Blocks configured items from being crafted or moved through verified hooks, with shortname validation and an admin bypass permission.
 level: i
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /blacklist
 permissions:
@@ -103,7 +103,7 @@ If the plugin loads you should see a configuration file. A normal player trying 
 ## Known limitations
 
 - Moving blocks every move of a listed item, including organising the inventory and dropping through the move route; items already owned stay in place but cannot be rearranged. Items can still enter inventories by other routes (looting without the move path, admin spawns, other plugins).
-- Only the first documented `CanCraft` form is handled; the `(PlayerBlueprints, ItemDefinition, int)` form carries no crafter and is not implemented.
+- Only the first documented `CanCraft` form is handled; the `(PlayerBlueprints, ItemDefinition, int)` form carries no crafter and is not implemented. How Oxide delivers that three-argument call to this four-parameter method is not confirmed; check the console for hook errors after crafting on a test server.
 - `CanMoveItem` is a hot hook; keep the list short.
 - The player is found with `ItemCrafter.owner` and `PlayerInventory.baseEntity`, both unconfirmed. If they are wrong the plugin will not compile or will treat the player as unknown; the blacklist still applies but bypass and messages do not.
 - `/blacklist add` writes the whole configuration file, so comments added by hand are lost (JSON has none anyway).

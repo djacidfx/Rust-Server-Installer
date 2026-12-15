@@ -658,8 +658,8 @@
   {
     "name": "OnUserCommand",
     "category": "Player",
-    "signature": "OnUserCommand(IPlayer, string, string[])",
-    "returns": "Covalence twin of OnPlayerCommand; return type and effect not recorded (inferred to match).",
+    "signature": "object OnUserCommand(IPlayer, string, string[])",
+    "returns": "Covalence twin of OnPlayerCommand. The return type is inferred to match (non-null blocks); this was not read directly. Parameter names were not recorded.",
     "summary": "Covalence chat command hook.",
     "frameworks": [
       "oxide"
@@ -697,7 +697,7 @@
   {
     "name": "OnPlayerCorpseSpawned",
     "category": "Player",
-    "signature": "void OnPlayerCorpseSpawned(...)",
+    "signature": "void OnPlayerCorpseSpawned(...)  [signature not read; check the hook page]",
     "returns": "Not read.",
     "summary": "Listed in the hook index; the signature was not read.",
     "frameworks": [
@@ -892,7 +892,7 @@
   {
     "name": "CanLootEntity",
     "category": "Player",
-    "signature": "object CanLootEntity(BasePlayer player, <type> entity)",
+    "signature": "object CanLootEntity(BasePlayer player, BaseEntity entity)",
     "returns": "Non-null denies in every patch read. The second parameter type varies by patch (LootableCorpse, ResourceContainer, DroppedItemContainer, RidableHorse, StorageContainer, ContainerIOEntity, IndustrialCrafter, WorldItem); the base or concrete type both bind.",
     "summary": "A player tries to loot an entity. The second parameter type varies by patch.",
     "frameworks": [
@@ -983,15 +983,15 @@
   {
     "name": "OnCupboardAssign",
     "category": "Entity",
-    "signature": "OnCupboardAssign(BuildingPrivlidge, ulong userID, BasePlayer player)",
+    "signature": "object OnCupboardAssign(BuildingPrivlidge, ulong userID, BasePlayer player)",
     "returns": "Non-null cancels the assignment.",
-    "summary": "Called when someone else is assigned to a cupboard. B records the call arguments, not a full declaration.",
+    "summary": "Called when someone else is assigned to a cupboard. Only the call arguments were recorded, not the full declaration, so the exact parameter names and return type are inferred.",
     "frameworks": [
       "oxide"
     ],
     "performance": "not noted",
     "source": "https://docs.oxidemod.com/hooks/",
-    "confidence": "verified"
+    "confidence": "inferred"
   },
   {
     "name": "CanUseLockedEntity",
@@ -1009,7 +1009,7 @@
   {
     "name": "CanUnlock",
     "category": "Player",
-    "signature": "object CanUnlock(BasePlayer player, CodeLock/KeyLock instance); ModularCarCodeLock overload (player, lock, string codeEntered)",
+    "signature": "object CanUnlock(BasePlayer player, CodeLock instance); object CanUnlock(BasePlayer player, KeyLock instance); ModularCarCodeLock overload (player, lock, string codeEntered)",
     "returns": "CodeLock and KeyLock: non-null cancels the unlock RPC. ModularCarCodeLock: a bool result is used.",
     "summary": "A player tries to unlock a lock.",
     "frameworks": [

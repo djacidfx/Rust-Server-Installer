@@ -3,9 +3,9 @@
 # Troubleshooting triage guide
 
 
-**Applies to:** Oxide/uMod and Carbon. Commands and folders are verified from the owner docs and source where marked; the step order is Academy guidance (inferred). Source-reviewed only, not run on a server. Third-party reports are labelled as such.
+**Applies to:** Oxide and Carbon. Commands and folders are verified from the owner docs and source where marked; the step order is Academy guidance (inferred). Source-reviewed only, not run on a server. Third-party reports are labelled as such.
 
-How to use this page: pick the symptom, answer each question in order, stop at the first "no" and do what it says. Each chart ends with a pointer to the lookup pages: [Compiler errors](Academy-Reference-Compiler-errors-quick-reference), [Runtime errors](Academy-Reference-Runtime-errors-and-log-situations) and the [hook reference](Academy-Reference-Hooks).
+How to use this page: pick the symptom and answer each question in order. Each line after a question tells you what to do for "yes" or "no": either act and stop, or continue to the next question. Each chart ends with a pointer to the lookup pages: [Compiler errors](Academy-Reference-Compiler-errors-quick-reference), [Runtime errors](Academy-Reference-Runtime-errors-and-log-situations) and the [hook reference](Academy-Reference-Hooks).
 
 ## Commands you will use
 
@@ -121,8 +121,9 @@ Granted but still denied?
     oxide.users.data will not see Carbon data. c.migrate_perms_sql / c.migrate_perms_proto switch storage.
   - Carbon GrantUserPermission returns false unless the permission is registered for that owner.
   - The server console (id server_console) always passes UserHasPermission on Oxide.
-  - A Carbon [AuthLevel] or [Group] attribute may deny even when the permission is granted.
-  - An admin is not automatically granted a plugin permission; check with oxide.show.
+  - A Carbon [AuthLevel] or [Group] attribute may deny even when the permission is granted (inferred).
+  - Do not assume admin status gives a plugin permission; check with oxide.show. (Carbon's config has
+    auto-grant flags for default groups; what they grant was not read.)
 ```
 
 Lookup: [Permission registration](Academy-L045-Permission-registration), [Secure commands and permissions](Academy-L092-Secure-commands-and-permissions). "Missing plugin name prefix" is a warning only; the permission is still registered.
@@ -165,7 +166,7 @@ Is the panel from this plugin still loaded?
 
 Does Unload destroy every panel for every player?
   no  -> Loop over connected players and call CuiHelper.DestroyUi(player, "PanelName") for each element name.
-         (Whether child elements go with the parent is client behaviour; the notes did not confirm it.
+         (Whether child elements go with the parent is client behaviour; this was not confirmed.
           Destroy the names you created.)
 
 Is the close button wired?

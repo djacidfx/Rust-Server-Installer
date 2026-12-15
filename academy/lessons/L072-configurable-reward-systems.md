@@ -35,7 +35,7 @@ The example plugin, DailyRewards, is configured by a file: which items to give, 
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod-style plugins (block namespace `Oxide.Plugins`, base class `RustPlugin`). Carbon loads Oxide-style source plugins, so the same file is expected to load there, though nothing has been compiled or run (the example is source-reviewed only).
+This lesson targets Oxide-style plugins (block namespace `Oxide.Plugins`, base class `RustPlugin`). Carbon loads Oxide-style source plugins, so the same file is expected to load there, though nothing has been compiled or run (the example is source-reviewed only).
 
 Same on both: the plugin skeleton, `[ChatCommand]`, `permission`, `Config` and the data file API. Different: data files live in `oxide/data` on Oxide and in `carbon/data` on Carbon; configuration in `oxide/config` or `carbon/configs`. Carbon has its own `[Cooldown]` attribute (milliseconds), which does not exist on Oxide and which would be a per-command rate limit, not a once-a-day rule; this lesson does not use it. Reload with `oxide.reload DailyRewards` or `c.reload DailyRewards`.
 
@@ -70,7 +70,7 @@ cp ./DailyRewards.cs ~/rustserver/oxide/plugins/DailyRewards.cs
 
 ## Complete example
 
-An original example for Oxide/uMod (and in principle Carbon). Source-reviewed only: not compiled, not executed, not runtime-qualified.
+An original example for Oxide (and in principle Carbon). Source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 ```csharp file=DailyRewards.cs
 using System;

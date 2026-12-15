@@ -53,7 +53,7 @@ A plugin runs on the **server**. It does not run on the player's computer. That 
 
 In this course, a plugin is one text file ending in `.cs` that contains C# source code (the human-readable form of the program). The framework turns that text into a runnable program, which is called **compiling**. Both Oxide and Carbon compile plugins for you, on the server, while it runs. You never have to run a compiler yourself to deploy a plugin: you save the file in the right folder and the framework does the rest.
 
-The path from your disk to the running game looks like this. The wording comes from the research notes on the Oxide and Carbon documentation, and the Oxide steps are described there as: dropping a `.cs` file into the plugins folder compiles and loads it automatically, and replacing the file triggers a reload.
+The path from your disk to the running game looks like this. It follows the Oxide and Carbon documentation, which say that dropping a `.cs` file into the plugins folder compiles and loads it automatically, and that replacing the file triggers a reload.
 
 ```text
  You save HelloPlan.cs into the server's plugins folder
@@ -95,7 +95,7 @@ This lesson is general. It applies equally to Oxide, Carbon and the "uMod" name 
 
 > **Compatibility:** Carbon describes itself as able to run most Oxide-style plugins unchanged, and the course teaches the Oxide-style form first for that reason. The "most" is the authors' own claim; lesson L004 covers its limits.
 
-> **Unverified:** the notes describe the compiler, the file watcher and the load order from documentation and source code. Nothing here was observed on a running server, and the exact console wording differs between versions. Treat the message `Loading plugin "..."` as an example of what to look for, not a promise.
+> **Unverified:** this lesson describes the compiler, the file watcher and the load order from documentation and source code. Nothing here was observed on a running server, and the exact console wording differs between versions. Treat the message `Loading plugin "..."` as an example of what to look for, not a promise.
 
 ## Step by step
 
@@ -103,7 +103,7 @@ You do not need to write code in this lesson. These steps let you look at a real
 
 1. **Find your server folder.** This is the folder that contains the `RustDedicated` program (on Windows it is `RustDedicated.exe`). Write down its path. In these steps it is called the **server root**.
 
-2. **Look for the framework's folder.** Open a terminal in the server root and list what is there.
+2. **Look for the framework's folder.** Open a terminal in the server root and list what is there. A **terminal** is a window where you type commands. On Windows, open the server folder in File Explorer, click the address bar, type `powershell` and press Enter. On Ubuntu, open a terminal and use `cd` followed by the folder path to go there.
 
    On Windows (PowerShell):
 

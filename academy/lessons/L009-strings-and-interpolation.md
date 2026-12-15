@@ -34,18 +34,18 @@ Because quotes mark the start and end of a string, you need a way to put a quote
 
 ## Compatibility and framework notes
 
-String handling is part of C# and the .NET libraries, so it is the same on Oxide/uMod and Carbon. The example is an Oxide-style plugin (`namespace Oxide.Plugins`, `RustPlugin`) and is expected to load on Carbon from `carbon/plugins` as well.
+String handling is part of C# and the .NET libraries, so it is the same on Oxide and Carbon. The example is an Oxide-style plugin (`namespace Oxide.Plugins`, `RustPlugin`) and is expected to load on Carbon from `carbon/plugins` as well.
 
 Conservative C# applies: `$"..."` interpolation dates from C# 6 and is safe everywhere. Avoid the newer string forms: **raw string literals** (text between triple quotes, C# 11) and multi-line interpolation tricks that need newer compilers. As Academy guidance (inferred, not an Oxide or Carbon rule): the Rust server runtime is the older .NET Framework family, so stick to the classic forms shown here. Microsoft's interpolation page notes that raw and multi-line forms depend on newer language versions.
 
 Two subtle points specific to plugin work:
 
-- Interpolation and `string.Format` use the **current culture** of the machine by default. On a server whose regional settings use a comma as the decimal separator, `{1.5}` can print as `1,5`. For text you display to players this is usually fine. For text you save to a file or send to another program, specify the invariant culture so the output is the same everywhere. The example below shows how.
+- Interpolation and `string.Format` use the **current culture** of the machine by default. On a server whose regional settings use a comma as the decimal separator, a value of 1.5 can print as `1,5`. For text you display to players this is usually fine. For text you save to a file or send to another program, specify the invariant culture so the output is the same everywhere. The example below shows how.
 - Oxide's `Puts` has an overload that takes a format string plus arguments. Do not pass player text where a format string is expected. The Security section explains why.
 
 > **Unverified:** Game members such as `BasePlayer` and `player.displayName` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** Which rich text tags (for example `<color=...>`) the Rust client renders in chat messages sent by a plugin is not covered by the research notes for this course. The example removes angle brackets from player text as a precaution; check the behaviour on your own server.
+> **Unverified:** Which rich text tags (for example `<color=...>`) the Rust client renders in chat messages sent by a plugin is not documented in the sources this course relies on. The example removes angle brackets from player text as a precaution; check the behaviour on your own server.
 
 ## Step by step
 
@@ -67,7 +67,7 @@ On Ubuntu (bash):
 cp StringTour.cs ~/rustserver/oxide/plugins/
 ```
 
-Use your own server folder, and `carbon/plugins` on Carbon. The server compiles the file by itself.
+Use your own server folder, and `carbon/plugins` on Carbon. The server compiles the file by itself. This step needs a server with Oxide or Carbon installed; [lesson L019](lesson:L019) builds one. Until then you can still read the code and the explanations.
 
 #### 3. Read the console
 
@@ -200,6 +200,8 @@ namespace Oxide.Plugins
 
 **`ReportCommand`.** A `StringBuilder` is a text buffer you can append to many times without creating a new string for each step. `AppendLine` adds text followed by a line break; `Append` adds text only. `Append("Name: ").AppendLine(player.displayName)` is a **chained call**: `Append` returns the same builder so you can call another method on it straight away. `ToString()` produces the final string. The comparison `args[0].Equals("details", StringComparison.OrdinalIgnoreCase)` checks for the word `details` in any capitalisation. Without the comparison option, `==` and `Equals` are **case-sensitive**: `"Details"` and `"details"` are different strings. The `&&` means "and", and it is checked left to right, so `args[0]` is only read after confirming that an argument exists.
 
+**Other string methods you meet in the exercises.** `text.Contains("x")` is `true` when `text` includes `x`; it is case-sensitive. `text.IndexOf("x", StringComparison.OrdinalIgnoreCase)` returns the position of the first match, counting from 0, or `-1` when there is no match, and it can ignore capital letters. `text.Split(':')` cuts a string at every colon and returns an array (a fixed list) of the pieces, so `"a:b".Split(':')` gives two pieces, `a` and `b`.
+
 ## Expected behavior
 
 If the plugin loads, you should see:
@@ -239,7 +241,7 @@ If the plugin loads, you should see:
 
 **The console shows a `FormatException`.** A format string has a hole numbered higher than the number of arguments (`"{0} {1}"` with one argument), or contains unmatched braces. Count holes and arguments.
 
-**A very long `/report` message is cut or looks wrong in chat.** Chat has practical limits on line length and on how a client lays out line breaks. Prefer several short messages for long output. The exact limits are not covered by the research for this course.
+**A very long `/report` message is cut or looks wrong in chat.** Chat has practical limits on line length and on how a client lays out line breaks. Prefer several short messages for long output. The exact limits are not documented here.
 
 ## Security considerations
 
@@ -274,7 +276,7 @@ An additional rule: **do not use string checks as your only access control.** Co
 
 - **Concatenation in loops creates garbage.** Each `+` allocates a new string. `a + b + c` in one expression is optimised into a single operation, so it is fine in a command. But `text = text + piece;` inside a loop over every player makes a new, longer string each pass. Use `StringBuilder` when you add many pieces, as the `/report` command does.
 - **Do not build strings you will not send.** Building a debug message on every hit event, then discarding it when debugging is off, wastes time on a frequently called hook. Check the flag first, then build.
-- **Cache fixed text.** A message that never changes belongs in a `const` or `static readonly` field (see the lesson on enums, constants and static members), not rebuilt on every call.
+- **Cache fixed text.** A message that never changes belongs in a `const` or `static readonly` field (see [Enums, constants and static members](lesson:L101)), not rebuilt on every call.
 - **Prefer ordinal comparisons.** `StringComparison.Ordinal` and `OrdinalIgnoreCase` compare characters directly and avoid culture rules, which makes them faster and more predictable than culture-sensitive comparison.
 - **Hooks and commands run on the main thread.** Keep text work short. The operations here take microseconds, but running them thousands of times per second for every entity is a different matter.
 
@@ -286,7 +288,7 @@ An additional rule: **do not use string checks as your only access control.** Co
 
 3. **Name tag.** Add `/tag <text>`. It should trim the text, reject it if it is empty or longer than 12 characters, and otherwise tell the player `Your tag is [TEXT]` using capitals. (Medium)
 
-4. **Starts with.** Add `/ban_word_check <text>`. It tells the player whether the typed text contains the word `cheat` in any capitalisation, using `Contains` and a case-insensitive technique. (Medium)
+4. **Contains.** Add `/ban_word_check <text>`. It tells the player whether the typed text contains the word `cheat` in any capitalisation, using `IndexOf` with `StringComparison.OrdinalIgnoreCase` (see "Other string methods" above). (Medium)
 
 5. **Safe splitter.** Add `/pair <key>:<value>`. Use `Split(':')` on the first argument. If the result does not have exactly two pieces, or either piece is empty after trimming, reply with usage; otherwise show both parts. (Harder)
 

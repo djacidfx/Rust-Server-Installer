@@ -57,7 +57,7 @@ Lessons: [Understanding Oxide and uMod terminology](lesson:L003), [Understanding
 | Extensions | `oxide/extensions` (inferred) | `carbon/extensions` | inferred / verified |
 | Framework config | `oxide.config.json` | `carbon/config.json` (+ `config.profiler.json`, `config.auto.json`, `config.webpanel.json`) | verified |
 | Other Carbon folders | n/a | `modules`, `modifiers`, `compiler`, `developer`, `managed` (`lib`, `hooks`, `modules`), `tools` | verified (code) |
-| Secrets | none in the notes | `carbon.vault` in the identity folder | verified |
+| Secrets | none documented | `carbon.vault` in the identity folder | verified |
 | Migration | n/a | First start copies Oxide `config`, `data`, `lang`, users and groups into Carbon and moves `Oxide.Ext.*.dll` to `carbon/extensions`; `config` becomes `configs`; once only | verified |
 
 ## Console commands
@@ -81,7 +81,7 @@ Confidence: verified. `carbon.reload` (Facepunch wiki) is unverified.
 | Chat command | `[ChatCommand("x")]`, `(BasePlayer, string, string[])` | Same; `ChatCommandAttribute(string name, string help = null)` | verified |
 | Console command | `[ConsoleCommand("x")]`, `(ConsoleSystem.Arg)` | Same; reply with `arg.ReplyWith(...)` | verified |
 | Universal command | `[Command("x")]` with `IPlayer` (Covalence) | `[Command("x")]` with `BasePlayer`; player null from the server console | verified |
-| RCON-only | none in the notes | `[RConCommand]` | verified |
+| RCON-only | none documented | `[RConCommand]` | verified |
 | Permission attributes | `[Permission("p")]` on Covalence commands | `[Permission]`, `[Group]`, `[AuthLevel]`, `[Cooldown(ms)]`, `[ProtectedCommand]` | verified |
 | Permission API | `permission.RegisterPermission(name, this)` etc. | Same shapes; lowercases names; no prefix warning; `AddUserGroup(..., bool addIfNotExisting = false)` | verified |
 | Prefix rule | Warning "Missing plugin name prefix" only | No warning | verified |
@@ -101,7 +101,7 @@ See [Commands and permissions](ref:commands-permissions).
 | Self-update | Matching Oxide build per Rust update | Self-updates; can fetch hook updates at boot, so behaviour may change without a plugin change | verified (config); inferred (effect) |
 | Authoritative list | docs.oxidemod.com/hooks | carbonmod.gg/references/hooks (client-rendered; not retrievable as text) | verified |
 
-Hook parameters in the Academy's [Hook reference](ref:hooks) are Oxide's; the `frameworks` field there lists Carbon only when the notes confirm it.
+Hook parameters in the Academy's [Hook reference](ref:hooks) are Oxide's; the `frameworks` field there lists Carbon only when the Academy's source review confirms it.
 
 ## Config, data, lang, timers, web, CUI
 

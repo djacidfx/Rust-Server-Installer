@@ -24,11 +24,11 @@ Every group has three pieces of information:
 
 - A **name** used by commands, such as `vip`. It has no spaces and is stable.
 - A **title**, the friendly label shown to people, such as `VIP Player`.
-- A **rank**, a whole number. The research notes list the rank as the third argument of `CreateGroup`; Oxide stores it but, as far as the notes record, gives it no automatic effect beyond ordering. Use it to describe how senior a group is, for example 0 for members and 100 for administrators.
+- A **rank**, a whole number. the sources used for this course list the rank as the third argument of `CreateGroup`; Oxide stores it but, as far as the sources used for this course record, gives it no automatic effect beyond ordering. Use it to describe how senior a group is, for example 0 for members and 100 for administrators.
 
 Groups can also have a **parent**: another group they inherit from. If `moderator` has parent `vip`, a moderator holds everything `moderator` holds plus everything `vip` holds. Children inherit; parents do not inherit from children. You choose the parent deliberately; a careless parent makes one role silently richer than you meant.
 
-Two groups exist before you create anything. From the research notes (the owner's permission guide and `oxide.config.json`): the group **`default`** contains **every player** automatically, and the group **`admin`** is for owners and administrators. The names come from the `DefaultGroups` section of `oxide.config.json` (`Players` is `default`, `Administrators` is `admin`). Their most important consequence is that *anything you grant to `default` is granted to every player on the server*.
+Two groups exist before you create anything. From the sources used for this course (the owner's permission guide and `oxide.config.json`): the group **`default`** contains **every player** automatically, and the group **`admin`** is for owners and administrators. The names come from the `DefaultGroups` section of `oxide.config.json` (`Players` is `default`, `Administrators` is `admin`). Their most important consequence is that *anything you grant to `default` is granted to every player on the server*.
 
 This lesson shows the console commands first, then a plugin, `RoleSetup`, that creates two roles on startup, sets a parent, fills them with permissions and lets a trusted staff member add players to the VIP role. It is the group half of [the permission-controlled commands project](project:P08).
 
@@ -44,9 +44,9 @@ This lesson shows the console commands first, then a plugin, `RoleSetup`, that c
 | Grant to a group | `oxide.grant group <group> <permission>` | `c.grant group <group> <permission>` |
 | List | `oxide.show groups`, `oxide.show group <name>` | `c.show` |
 
-The Oxide commands come from the owners' permission guide. Carbon's core plugin registers `c.group`, `c.usergroup`, `c.grant`, `c.revoke` and `c.show`, and the research notes say that the grant, revoke and show commands print their syntax when run without arguments. The notes do not record the grammar of `c.group` and `c.usergroup`.
+The Oxide commands come from the owners' permission guide. Carbon's core plugin registers `c.group`, `c.usergroup`, `c.grant`, `c.revoke` and `c.show`, and the sources used for this course say that the grant, revoke and show commands print their syntax when run without arguments. The sources used for this course do not record the grammar of `c.group` and `c.usergroup`.
 
-> **Unverified:** The argument forms of `c.group` and `c.usergroup` were not recorded in the research. Run each with no arguments on your Carbon server to read its help text before relying on the table's assumption that they mirror Oxide.
+> **Unverified:** The argument forms of `c.group` and `c.usergroup` were not recorded in the sources used for this course. Run each with no arguments on your Carbon server to read its help text before relying on the table's assumption that they mirror Oxide.
 
 The plugin API is the same shape on both frameworks, with differences in detail:
 
@@ -55,11 +55,11 @@ The plugin API is the same shape on both frameworks, with differences in detail:
 
 ### Carbon-only section: Carbon's default group settings
 
-This subsection is **Carbon-only**. Carbon's `config.json` has a `Permissions` section whose keys, per the research notes, include default group names `default`, `admin` and `moderator`, auto-grant flags and `BypassAdminCooldowns`, plus `PermissionSerialization`. Carbon therefore ships with a `moderator` group name in its configuration that stock Oxide does not. The notes do not describe what the auto-grant flags do; read Carbon's configuration page before changing them. Permission data lives in SQLite (`carbon.perms.db`) or protobuf depending on the serialization setting and can be migrated with `c.migrate_perms_sql` and `c.migrate_perms_proto`.
+This subsection is **Carbon-only**. Carbon's `config.json` has a `Permissions` section whose keys, per the sources used for this course, include default group names `default`, `admin` and `moderator`, auto-grant flags and `BypassAdminCooldowns`, plus `PermissionSerialization`. Carbon therefore ships with a `moderator` group name in its configuration that stock Oxide does not. The sources used for this course do not describe what the auto-grant flags do; read Carbon's configuration page before changing them. Permission data lives in SQLite (`carbon.perms.db`) or protobuf depending on the serialization setting and can be migrated with `c.migrate_perms_sql` and `c.migrate_perms_proto`.
 
 > **Unverified:** Game members such as `BasePlayer.UserIDString` and `ChatMessage` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The exact result of `SetGroupParent` when a parent would create a loop (for example A is the parent of B and B the parent of A) was not documented in the notes. The method returns `bool`; check the result and log it, and do not rely on a particular outcome.
+> **Unverified:** The exact result of `SetGroupParent` when a parent would create a loop (for example A is the parent of B and B the parent of A) was not documented in the sources used for this course. The method returns `bool`; check the result and log it, and do not rely on a particular outcome.
 
 ## Step by step
 
@@ -120,7 +120,7 @@ using System;
 
 namespace Oxide.Plugins
 {
-    [Info("Role Setup", "Academy", "1.0.0")]
+    [Info("Role Setup", "WildCat Studio", "1.0.0")]
     [Description("Creates vip and moderator groups at startup and lets staff add players to vip.")]
     public class RoleSetup : RustPlugin
     {
@@ -191,8 +191,9 @@ namespace Oxide.Plugins
                 return;
             }
 
+            // Digits only: parsing and printing the number again must give back the same text.
             ulong parsedId;
-            if (args[0].Length != 17 || !ulong.TryParse(args[0], out parsedId))
+            if (args[0].Length != 17 || !ulong.TryParse(args[0], out parsedId) || parsedId.ToString() != args[0])
             {
                 player.ChatMessage("The Steam ID must be exactly 17 digits.");
                 return;
@@ -224,7 +225,7 @@ namespace Oxide.Plugins
                 : $"{targetId}: {string.Join(", ", groups)}");
         }
 
-        // Audit: Oxide calls this hook after any user is added to any group.
+        // Audit: Oxide documents this hook as a notification that a user was added to a group.
         private void OnUserGroupAdded(string playerId, string groupName)
         {
             Puts($"AUDIT group add: {playerId} -> {groupName}");
@@ -254,13 +255,13 @@ This file is source-reviewed only: it has not been compiled, executed or runtime
 
 **`EnsureGroupPermission`** also checks `permission.PermissionExists(permissionName)` first. The permissions it grants belong to other plugins (`PermissionBasics`, `PermissionDesk`). If those plugins have not loaded yet, the name does not exist, and the code prints a warning and skips it instead of pretending to succeed. Plugin load order is not something to rely on; a later reload of `RoleSetup` once the others are loaded repeats the work safely. In larger systems you would also use the `OnPluginLoaded` hook or the `// Requires:` comment, covered in later lessons.
 
-**The parent.** `GetGroupParent` returns the current parent's name; the code calls `SetGroupParent` only if it differs and prints the `bool` result. The result matters because the research notes list `SetGroupParent` as returning `bool`, and the exact behaviour on an impossible parent is not documented.
+**The parent.** `GetGroupParent` returns the current parent's name; the code calls `SetGroupParent` only if it differs and prints the `bool` result. The result matters because the sources used for this course list `SetGroupParent` as returning `bool`, and the exact behaviour on an impossible parent is not documented.
 
-**`/roleadd`.** It checks the caller's right through `CanManage`, then the argument count, then the Steam ID format with `ulong.TryParse`, then that the group named is exactly `vip` before calling `permission.AddUserGroup(args[0], VipGroup)`. The constant is passed, not `args[1]`, so a typo or case difference cannot create a new group name.
+**`/roleadd`.** It checks the caller's right through `CanManage`, then the argument count, then the Steam ID format (17 characters that `ulong.TryParse` accepts and that print back identically, which rules out a leading plus sign or spaces), then that the group named is exactly `vip` before calling `permission.AddUserGroup(args[0], VipGroup)`. The constant is passed, not `args[1]`, so a typo or case difference cannot create a new group name.
 
 **`/role`.** `permission.GetUserGroups(targetId)` returns an array of group names. The conditional operator `condition ? a : b` picks one of two messages, and `string.Join(", ", groups)` glues the names together.
 
-**`OnUserGroupAdded(string playerId, string groupName)`** is the Oxide-documented notification (no return value); it provides an audit trail of every group addition, whoever caused it.
+**`OnUserGroupAdded(string playerId, string groupName)`** is the Oxide-documented notification (no return value); it is the natural place for an audit line. Whether every route (console commands, other plugins) reaches it was not confirmed in the sources used for this course, so treat the trail as a convenience, not complete evidence.
 
 ## Expected behavior
 
@@ -276,7 +277,7 @@ A staff member holding `rolesetup.manage` typing `/roleadd 76561198000000000 vip
 - **Thinking the rank enforces anything.** Treat it as information unless the documentation for your framework says otherwise; do not rely on it for security.
 - **Parent loops.** Do not make two groups each other's parent. Draw the inheritance as a tree on paper.
 - **Granting before the permission exists.** Another plugin's permission may be unregistered at that moment. Check `PermissionExists`.
-- **Putting the owner in `admin` and nobody else in a role.** The `admin` group is for owners and administrators; do not add ordinary staff there just to give them one command, give them a narrow role instead.
+- **Using `admin` as a catch-all staff role.** The `admin` group is meant for owners and administrators; do not add ordinary staff to it just to give them one command. Give them a narrow role such as `moderator` instead.
 - **Passing `args[1]` straight into `AddUserGroup`.** It lets a player pick any group, including `admin`.
 
 ## Troubleshooting
@@ -284,7 +285,7 @@ A staff member holding `rolesetup.manage` typing `/roleadd 76561198000000000 vip
 - **"Group vip created: False".** `CreateGroup` returned false. The most likely reason is that the group already exists or the name is invalid; check `oxide.show groups`.
 - **A VIP cannot use `/perks`.** Check three things: the group holds `permissionbasics.use` (`oxide.show group vip`), the player is in the group (`oxide.show user <id>`), and `PermissionBasics` is loaded.
 - **A moderator lacks VIP rights.** The parent may not be set. Run `oxide.show group moderator` and look for the parent, or set it with `oxide.group parent moderator vip`.
-- **Changes vanish after a crash.** Oxide saves permission data on a clean shutdown (per the notes). Back up `oxide.users` and `oxide.groups`.
+- **Changes vanish after a crash.** Oxide saves permission data on a clean shutdown (per the sources used for this course). Back up `oxide.users` and `oxide.groups`.
 - **On Carbon, the group commands print a help text instead of acting.** Read the help text; the argument grammar may differ from Oxide.
 - **`/role` shows nothing.** The player may be in no groups beyond the built-in default, or the id is wrong.
 
@@ -316,7 +317,7 @@ This is unsafe because it has no permission check (any player can run it), no ar
 
 ## Performance considerations
 
-Group operations happen on start-up and on rare staff actions, not per frame. Checking a user's permissions walks their groups and parents, so keep parent chains short (one or two levels is plenty). Do not call `GetUserGroups` or `GetGroupPermissions` in a hot hook; each call returns a new array, so repeating it per hit or per tick produces garbage for the memory cleaner to collect. If a hook needs a role test, cache `HashSet<ulong>` membership and update it from `OnUserGroupAdded` and its removal counterpart `OnUserGroupRemoved`. For very large communities Carbon's SQLite store exists because Oxide keeps the full permission data in memory; the notes quote about 2 MB for 50,000 users.
+Group operations happen on start-up and on rare staff actions, not per frame. Checking a user's permissions walks their groups and parents, so keep parent chains short (one or two levels is plenty). Do not call `GetUserGroups` or `GetGroupPermissions` in a hot hook; each call returns a new array, so repeating it per hit or per tick produces garbage for the memory cleaner to collect. If a hook needs a role test, cache `HashSet<ulong>` membership and update it from `OnUserGroupAdded` and its removal counterpart `OnUserGroupRemoved`. For very large communities Carbon's SQLite store exists because Oxide keeps the full permission data in memory; the sources used for this course quote about 2 MB for 50,000 users.
 
 ## Practice exercises
 
@@ -356,6 +357,7 @@ private void CmdRoleRemove(BasePlayer player, string command, string[] args)
 
     ulong parsedId;
     if (args == null || args.Length != 2 || args[0].Length != 17 || !ulong.TryParse(args[0], out parsedId)
+        || parsedId.ToString() != args[0]
         || !string.Equals(args[1], VipGroup, StringComparison.OrdinalIgnoreCase))
     {
         player.ChatMessage("Usage: /roleremove <17-digit steamId> vip");

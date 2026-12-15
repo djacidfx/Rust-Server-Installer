@@ -27,11 +27,11 @@ Think of a release as a small box with four contents:
 3. **A changelog and a licence** (covered in the two previous lessons: [Semantic versioning and changelogs](lesson:L096) and [Licensing and intellectual property](lesson:L097)).
 4. **Nothing else**: no game assemblies, no compiled leftovers, no secrets.
 
-> **Note:** Folder names in this lesson such as `oxide/plugins` and `carbon/plugins` are the ones confirmed in the research notes. The release folder layout in the second half is a suggestion for your own downloads, not a format that Oxide, uMod or Carbon requires.
+> **Note:** Folder names in this lesson such as `oxide/plugins` and `carbon/plugins` are the ones given in the Oxide and Carbon documentation. The release folder layout in the second half is a suggestion for your own downloads, not a format that Oxide, uMod or Carbon requires.
 
 ## Compatibility and framework notes
 
-This lesson targets **both** Oxide/uMod and Carbon, using the Oxide-style dialect that Carbon also loads.
+This lesson targets **both** Oxide and Carbon, using the Oxide-style dialect that Carbon also loads.
 
 What is the same:
 
@@ -46,7 +46,7 @@ What differs:
 - **Carbon** can also run a plugin packaged as a `.cszip`: a zip of several `.cs` files in one namespace that share a `partial class`, with the main file carrying `[Info]`. This format is Carbon-only. It does not exist on Oxide. Use it only if you are publishing for Carbon.
 - Oxide's source also supports `// Reference:` lines for extra assemblies, but you rarely need them, and an unneeded reference only adds a point of failure.
 
-> **Unverified:** Carbon's handling of `// Requires:` comments was not confirmed in the research notes, and Carbon's implicit `using` list for plugins was not read directly. For a plugin meant for both frameworks, write explicit `using` lines and test the dependency behaviour on both.
+> **Unverified:** Carbon's handling of `// Requires:` comments was not confirmed by the sources the Academy read, and Carbon's implicit `using` list for plugins was not read directly. For a plugin meant for both frameworks, write explicit `using` lines and test the dependency behaviour on both.
 
 > **Unverified:** Game members such as `BasePlayer` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -96,7 +96,7 @@ One sentence: greets players with a message the owner chooses.
 
 ## Installation
 
-1. Stop nothing: the server reloads plugins on its own.
+1. You do not need to restart the server: it loads new plugin files on its own.
 2. Copy PackagedGreeter.cs into oxide/plugins (Oxide) or carbon/plugins (Carbon).
 3. Check the console for the loading line.
 4. Edit the generated config file, then reload the plugin.
@@ -136,7 +136,7 @@ This plugin does not contact any web server and collects no personal data.
 
 ## Support
 
-Where to report problems and what to include (see the support lesson).
+Where to report problems and what to include (version numbers, console lines, steps to repeat).
 
 ## Licence
 
@@ -153,7 +153,7 @@ using Newtonsoft.Json;
 
 namespace Oxide.Plugins
 {
-    [Info("PackagedGreeter", "Example Author", "1.0.0")]
+    [Info("PackagedGreeter", "WildCat Studio", "1.0.0")]
     [Description("Greets players with a message the owner chooses and lists its own commands.")]
     public class PackagedGreeter : RustPlugin
     {
@@ -246,7 +246,7 @@ namespace Oxide.Plugins
 - **`using System;`** lets us write `Exception` without its full name. **`using Newtonsoft.Json;`** gives us `JsonProperty`. Newtonsoft.Json is the library Oxide uses to read and write JSON (a text format of named values in braces) for config and data files.
 - **`Configuration`** is a nested class, a small container holding the settings. Each public field is one setting with a default after the equals sign. `[JsonProperty("Greeting text")]` makes the setting appear in the file under that readable name.
 - **`LoadDefaultConfig()`** is called when no config file exists. It builds a fresh `Configuration` with the defaults.
-- **`LoadConfig()`** first calls `base.LoadConfig()`, which creates the file from defaults if it is missing. Then we read it into our object. If the file is damaged JSON, reading throws an exception (an error value), the `catch` block logs a warning with `PrintWarning` and falls back to defaults, so a typo in the file does not stop the plugin.
+- **`LoadConfig()`** first calls `base.LoadConfig()`, which creates the file from defaults if it is missing. Then we read it into our object. If the file is damaged JSON, reading throws an exception (an error value), the `catch` block logs a warning with `PrintWarning` and falls back to defaults, so a typo in the file does not stop the plugin. Be aware of one side effect: `LoadConfig()` ends by calling `SaveConfig()`, so after a fallback the defaults are written over the damaged file and the owner's edits are lost. Copy a config file before you experiment with it.
 - **The `MaxLength` check** is *input validation*: the config file is edited by hand, so we do not trust it. A value below 1 is replaced and reported.
 - **`SaveConfig()`** writes the current settings back to the file. `WriteObject(config, true)` writes them immediately.
 - **`Init()`** registers the permission. The prefix `packagedgreeter.` matches the lower-case plugin name.
@@ -259,7 +259,7 @@ If the plugin loads, the console should show the loading line. On first load the
 
 A player in a group holding `packagedgreeter.use` who types `/greeter` should see "Welcome to the server!" in chat. Anyone can type `/greeter_help` and should see two lines. After you edit the greeting in the config file and reload the plugin (`oxide.reload PackagedGreeter` or `c.reload PackagedGreeter`), `/greeter` should show the new text.
 
-If you break the JSON on purpose (delete a closing brace) and reload, you should see the warning from the plugin and the defaults in use, and the plugin should stay loaded.
+If you break the JSON on purpose (delete a closing brace) and reload, you should see the warning from the plugin and the defaults in use, and the plugin should stay loaded. The framework may also log its own error about the damaged file. Because the plugin then saves the defaults, the file you broke is replaced.
 
 ## Common mistakes
 
@@ -269,12 +269,12 @@ If you break the JSON on purpose (delete a closing brace) and reload, you should
 - **Config keys renamed between releases without telling anyone.** Old settings are silently ignored. Fix: list renames under **Changed** in the changelog and bump the MAJOR version (see [Semantic versioning and changelogs](lesson:L096)).
 - **Hard-coding values that differ between servers**, such as a Discord address or a message. Fix: configuration.
 - **A help command that lists commands that no longer exist.** Fix: build the text from constants, and add "help text matches commands" to your release checklist.
-- **Writing `// Requires:` with extra words on the same line.** The loader reads the whole line as the plugin name pattern. Put it alone on a line.
+- **Writing `// Requires:` with extra words on the same line.** The loader matches the line as a pattern, so extra words can stop it working. Put it alone on a line.
 - **Forgetting the unofficial statement** in the README and on the download page.
 
 ## Troubleshooting
 
-- **No config file appears.** The plugin must override `LoadDefaultConfig`; the framework creates the file only when the plugin declares that it has configuration. Check that the method is present and spelt exactly.
+- **No config file appears.** On first load the framework calls `LoadDefaultConfig()` and then `SaveConfig()` when the file is missing. Check that the plugin loaded without compile errors, that the method is spelt exactly and that you looked in the right folder (`oxide/config` or `carbon/configs`).
 - **Your edits to the config file do not take effect.** Reload the plugin after saving the file (`oxide.reload PackagedGreeter` or `c.reload PackagedGreeter`). The config watcher may also reload it, depending on the framework settings.
 - **"Missing plugin name prefix" warning (Oxide).** The permission does not start with the lower-case plugin name and a dot. Rename it.
 - **The plugin refuses to load because another plugin is missing.** A `// Requires:` line names a plugin that is not in the plugins folder. Install it, or remove the line if you do not need it.
@@ -301,14 +301,14 @@ Documentation has its own risks:
 
 - Never put real webhook addresses, keys or server passwords in a README or example config. A Discord webhook address is a credential: anyone holding it can post to the channel. Use a placeholder such as `PUT-YOUR-WEBHOOK-HERE` and tell owners to keep the real one out of screenshots and bug reports.
 - Tell owners which permissions are powerful. A permission that allows item giving or teleporting should be called out with a warning, and should not be granted to the default group.
-- Do not tell owners to turn off security features, such as the compiler's sandboxing or the permission system, to make your plugin work.
+- Do not tell owners to turn off security features, such as the permission system or any other protection, to make your plugin work.
 
 ## Performance considerations
 
 - Read configuration once at load into a typed object, as the example does. Do not call `Config[...]` in a frequently called hook such as a damage or movement hook, because every lookup searches the loaded settings.
-- The `.gitignore` keeps the repository small, but it also prevents a slow-to-compile download: a plugin file that drags large embedded data or images compiles slowly, and the server compiles every changed plugin on the main schedule.
-- A `.cszip` with many files compiles all of them together. Split a plugin into files for readability, not for speed.
-- Keep the in-game help short; a command that sends twenty lines to chat creates twenty network messages for one command.
+- Keep large tables of data out of the plugin source. A big embedded list makes the file harder to read and has to be compiled on every change. Put bulk data in a data file instead.
+- Split a `.cszip` plugin into files for readability, not for speed.
+- Keep the in-game help short; each `ChatMessage` call is a separate message to the player.
 - Do not save the configuration on every command. The example saves in `LoadConfig` and nowhere else.
 
 ## Practice exercises

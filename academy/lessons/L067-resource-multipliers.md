@@ -36,9 +36,9 @@ This lesson builds `ResourceMultipliers`, the foundation of project [P16](projec
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod** in the Oxide-style dialect and is expected to load on **Carbon** as well. Everything here is source-reviewed only: not compiled, not executed, not runtime-qualified.
+This lesson targets **Oxide** in the Oxide-style dialect and is expected to load on **Carbon** as well. Everything here is source-reviewed only: not compiled, not executed, not runtime-qualified.
 
-The hook data in this course's research says:
+Oxide's hook data says:
 
 | Hook | Signature | Return rule |
 | --- | --- | --- |
@@ -47,14 +47,14 @@ The hook data in this course's research says:
 | `OnCollectiblePickup` | `object (CollectibleEntity entity, BasePlayer player, bool eat)` | A non-null return cancels the pickup. In older documentation a form with an `Item` existed; the current data has this form. |
 | `OnGrowableGather` | `object (GrowableEntity plant, BasePlayer player, bool eat)` | A non-null return cancels the picking. (`OnCropGather` does not exist.) |
 
-The conclusion for this lesson is the **safe pattern**: change the amount stored in the item that the hook gives you, and **return null**, which means "no opinion". The game then carries on with its normal handling of that same item. That reading of the stock handling is the inference this lesson relies on: the notes say a non-null return stops the default step, which implies that a null return lets it run with the item as you left it, but the research did not show the surrounding game code for the change. Treat it as **unverified until you test it** on a development server: hit a tree with a multiplier of 2 and confirm you receive double.
+The conclusion for this lesson is the **safe pattern**: change the amount stored in the item that the hook gives you, and **return null**, which means "no opinion". The game then carries on with its normal handling of that same item. That reading of the stock handling is the inference this lesson relies on: the hook data says a non-null return stops the default step, which implies that a null return lets it run with the item as you left it, but the surrounding game code was not examined. Treat it as **unverified until you test it** on a development server: hit a tree with a multiplier of 2 and confirm you receive double.
 
 - Folders: Oxide `oxide/plugins` and `oxide/config`, Carbon `carbon/plugins` and `carbon/configs`.
 - Whether each hook exists in Carbon with the same signature is **unverified**; Oxide's documentation does not mark Carbon equivalents. Check Carbon's own hook reference.
 
 > **Unverified:** Game members such as `ResourceDispenser`, `Item`, `BasePlayer` and the item's `amount` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The `amount` member of `Item` is used here as the commonly known number of items in a stack. The research notes did not list it. Confirm its name, type (this lesson assumes a whole number, `int`) and that it can be set, in your editor. Likewise, the definition of the item (the member that holds its shortname) is not used in the complete example because it was not confirmed; a labelled fragment shows how you would filter by resource once you confirm it.
+> **Unverified:** The `amount` member of `Item` is used here as the commonly known number of items in a stack. No source used for this course lists it. Confirm its name, type (this lesson assumes a whole number, `int`) and that it can be set, in your editor. Likewise, the definition of the item (the member that holds its shortname) is not used in the complete example because it was not confirmed; a labelled fragment shows how you would filter by resource once you confirm it.
 
 > **Note:** This lesson multiplies what a hit gives. It does not change the game's own rules for gather rates, which Rust servers can also set with their own settings. Check the server owner documentation if you want to change them without a plugin.
 
@@ -104,7 +104,7 @@ using System;
 
 namespace Oxide.Plugins
 {
-    [Info("Resource Multipliers", "WildCat Academy", "1.0.0")]
+    [Info("Resource Multipliers", "WildCat Studio", "1.0.0")]
     [Description("Configurable, clamped gather and bonus multipliers with a VIP tier.")]
     public class ResourceMultipliers : RustPlugin
     {
@@ -127,8 +127,13 @@ namespace Oxide.Plugins
 
         protected override void LoadDefaultConfig()
         {
-            Config.WriteObject(new Settings(), true);
+            settings = new Settings();
             PrintWarning("Created default configuration.");
+        }
+
+        protected override void SaveConfig()
+        {
+            Config.WriteObject(settings);
         }
 
         private void Init()
@@ -221,7 +226,7 @@ namespace Oxide.Plugins
 The next fragments show decisions you can add once you have confirmed the needed members. They are not complete files.
 
 ```csharp fragment
-// UNVERIFIED: how to read an item's shortname was not confirmed by the research.
+// UNVERIFIED: how to read an item's shortname is not confirmed by the sources used for this course.
 // Confirm the member in your IDE, then filter inside Scale(), for example:
 //   string shortname = <the member you found on the item's definition>;
 //   if (!settings.PerResource.TryGetValue(shortname, out multiplier)) multiplier = baseMultiplier;
@@ -245,7 +250,7 @@ Three constants at the top fix the limits that the configuration file cannot exc
 
 ### The `Settings` class and loading
 
-`Settings` holds four numbers: the gather multiplier, the bonus multiplier, the VIP multiplier and the largest stack one hit may produce. They have defaults so that a fresh server works. `LoadDefaultConfig` writes the defaults to disk. `Loaded` reads the file (inside `try`/`catch` for a damaged file, as in [L058](lesson:L058)), then runs every multiplier through `Clamp`.
+`Settings` holds four numbers: the gather multiplier, the bonus multiplier, the VIP multiplier and the largest stack one hit may produce. They have defaults so that a fresh server works. `LoadDefaultConfig` stores a fresh default `Settings` object and the `SaveConfig` override writes it to disk (the pattern from [L055](lesson:L055)). `Loaded` reads the file (inside `try`/`catch` for a damaged file, as in [L058](lesson:L058)), then runs every multiplier through `Clamp`.
 
 `Clamp` first rejects values that are not real numbers: `float.IsNaN` is true for "not a number" and `float.IsInfinity` for infinity, and either would poison every later calculation. It then forces the number into the allowed range and prints a warning that says what was changed. A warning is important: an administrator who typed `5000` should learn why the server behaves differently, not be left guessing.
 

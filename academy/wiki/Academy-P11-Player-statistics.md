@@ -2,7 +2,7 @@
 
 # P11 Player statistics
 
-Level: Intermediate · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Intermediate · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -95,7 +95,7 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- The `ConVar.Chat.ChatChannel` type name in the `OnPlayerChat` signature (hook name and parameters come from the hook notes; the namespace is an assumption).
+- The `ConVar.Chat.ChatChannel` type name in the `OnPlayerChat` signature (hook name and parameters come from the Oxide hook documentation; the namespace is an assumption).
 - `BasePlayer.displayName`, `UserIDString`, `IsConnected` and `ChatMessage` come from the game assemblies, not from Oxide or Carbon documentation.
 - `OnPlayerChat` counts messages from every channel, including team chat; this has not been checked.
 - `OnPlayerRespawned` also fires for the first spawn after a wipe; not confirmed.
@@ -119,8 +119,13 @@ Unverified assumptions that matter here:
 ### PlayerStats.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // PlayerStats - P11 of the Rust Plugin Academy (WildCat Studio, unofficial).
-// Framework: Oxide/uMod RustPlugin. Carbon runs Oxide-style plugins; this project has not verified that.
+// Framework: Oxide RustPlugin. Carbon runs Oxide-style plugins; this project has not verified that.
 // Status: source-reviewed only. Not compiled, not executed on a Rust server, not runtime-qualified.
 //
 // What it does: keeps a few per-player counters (joins, chat messages, respawns) in a data file
@@ -334,7 +339,7 @@ namespace Oxide.Plugins
 
         #region Hooks
 
-        // Verified signature (B-hooks): void OnPlayerConnected(BasePlayer player)
+        // Signature as documented for Oxide: void OnPlayerConnected(BasePlayer player)
         private void OnPlayerConnected(BasePlayer player)
         {
             if (player == null || data == null) return;
@@ -342,7 +347,7 @@ namespace Oxide.Plugins
             if (config.CountJoins) record.Joins++;
         }
 
-        // Verified signature (B-hooks): void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)
+        // Signature as documented for Oxide: void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player == null || data == null) return;
@@ -354,7 +359,7 @@ namespace Oxide.Plugins
             }
         }
 
-        // Signature from B-hooks: object OnPlayerChat(BasePlayer player, string message, Chat.ChatChannel channel)
+        // Signature as documented for Oxide: object OnPlayerChat(BasePlayer player, string message, Chat.ChatChannel channel)
         // UNVERIFIED: the namespace of ChatChannel. We write ConVar.Chat.ChatChannel; confirm in your IDE.
         // We only count; returning null never cancels the message.
         private object OnPlayerChat(BasePlayer player, string message, ConVar.Chat.ChatChannel channel)
@@ -364,7 +369,7 @@ namespace Oxide.Plugins
             return null;
         }
 
-        // Verified signature (B-hooks): void OnPlayerRespawned(BasePlayer instance)
+        // Signature as documented for Oxide: void OnPlayerRespawned(BasePlayer instance)
         private void OnPlayerRespawned(BasePlayer player)
         {
             if (player == null || data == null || !config.CountRespawns) return;

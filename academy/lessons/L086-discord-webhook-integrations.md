@@ -11,7 +11,6 @@ prerequisites:
   - L085
   - L083
   - L056
-  - L093
 keywords: [Discord, webhook, rate limit, 429, queue, backoff, secret, notification]
 project: P27
 ---
@@ -32,7 +31,7 @@ You will build exactly that: a plugin called `DiscordAlerts` that announces play
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod and Carbon** using Oxide-style source (`namespace Oxide.Plugins`, `RustPlugin`). Carbon loads Oxide-style source plugins and has the same `webrequest.Enqueue` signature, so the code is expected to compile on both; this has not been run on either.
+This lesson targets **Oxide and Carbon** using Oxide-style source (`namespace Oxide.Plugins`, `RustPlugin`). Carbon loads Oxide-style source plugins and has the same `webrequest.Enqueue` signature, so the code is expected to compile on both; this has not been run on either.
 
 Facts used here and where they come from:
 
@@ -41,19 +40,19 @@ Facts used here and where they come from:
 - Rate-limit answers carry the headers `X-RateLimit-Limit`, `-Remaining`, `-Reset`, `-Reset-After` and `-Bucket`. A 429 body contains `message`, `retry_after` (seconds, a decimal number) and `global`. Discord advises against hard-coding limits. Webhooks are limited per webhook id plus token. A repeated stream of invalid requests can get an IP restricted, and a 404 answer means the webhook is gone and must not be used again.
 - Oxide `webrequest` callbacks run on the main thread, a network failure gives code 0, and Oxide accepts all TLS certificates (see the Security section).
 
-> **Unverified:** The research did not confirm whether Discord requires a `Content-Type: application/json` header on the call or what status the `wait` mode returns. The example sends the header, which is normal for JSON, and does not use `wait`. Check the Discord page before relying on either detail.
+> **Unverified:** The source review did not confirm whether Discord requires a `Content-Type: application/json` header on the call or what status the `wait` mode returns. The example sends the header, which is normal for JSON, and does not use `wait`. Check the Discord page before relying on either detail.
 
-> **Unverified:** Whether Carbon cancels a plugin's timers when it unloads was not confirmed. The example destroys its own timer in `Unload` so it does not depend on either framework doing it.
+> **Unverified:** Whether Carbon cancels a plugin's timers when it unloads was not confirmed, and neither was whether the Oxide handle type `Timer` compiles as a field type on Carbon (where the library type is called `TimerInstance`). The example destroys its own timer in `Unload` so it does not depend on either framework doing it; confirm the type name in your IDE if you target Carbon.
 
 > **Unverified:** Game members such as `BasePlayer` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** Discord's mention-suppression options for messages were not researched, so the example removes the `@` character from player names itself.
+> **Unverified:** Discord's mention-suppression options for messages were not reviewed, so the example removes the `@` character from player names itself.
 
 ## Step by step
 
 #### Step 1: Create the webhook in Discord
 
-You need the right to manage a channel on your Discord server. The channel's settings contain an area for integrations or webhooks where you can create one and copy its address. The exact menu names change over time and were not part of the research, so follow Discord's own help. Create the webhook in a **private staff channel** while testing.
+You need the right to manage a channel on your Discord server. The channel's settings contain an area for integrations or webhooks where you can create one and copy its address. The exact menu names change over time and were not part of the sources used for this course, so follow Discord's own help. Create the webhook in a **private staff channel** while testing.
 
 Copy the address but do not paste it anywhere except the plugin's configuration file in step 4.
 
@@ -105,7 +104,7 @@ using Oxide.Core.Libraries;
 
 namespace Oxide.Plugins
 {
-    [Info("DiscordAlerts", "Academy", "1.0.0")]
+    [Info("DiscordAlerts", "WildCat Studio", "1.0.0")]
     [Description("Sends join and leave notices to a Discord webhook through a bounded queue.")]
     public class DiscordAlerts : RustPlugin
     {
@@ -451,7 +450,7 @@ Do not send IP addresses, Steam ids paired with real names, positions of bases o
 
 #### Transport
 
-The Oxide library accepts all TLS certificates, so a person who controls part of the network path could in principle read or alter requests and read the webhook address in transit. The research flags this as true of the `develop` branch; check the build you run. Practical advice: webhooks are low-value (one channel), so rotate promptly if you suspect interception, and do not reuse the technique for secrets that grant wider access.
+The Oxide library accepts all TLS certificates, so a person who controls part of the network path could in principle read or alter requests and read the webhook address in transit. The source review flags this as true of the `develop` branch; check the build you run. Practical advice: webhooks are low-value (one channel), so rotate promptly if you suspect interception, and do not reuse the technique for secrets that grant wider access.
 
 #### Abuse of the integration
 

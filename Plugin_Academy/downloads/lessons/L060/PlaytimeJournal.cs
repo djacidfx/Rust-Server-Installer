@@ -1,10 +1,15 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
 using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("Playtime Journal", "Academy", "1.0.0")]
+    [Info("Playtime Journal", "WildCat Studio", "1.0.0")]
     public class PlaytimeJournal : RustPlugin
     {
         private const string DataName = "PlaytimeJournal";
@@ -167,25 +172,39 @@ namespace Oxide.Plugins
                 return;
             }
 
+            data = TryRead(DataName);
+            if (data == null)
+            {
+                // The main file could not be read. Never overwrite it: save under another name.
+                saveName = DataName + "_recovered";
+                PrintWarning("The data file '" + DataName + "' is damaged and was left alone. New data goes to '" + saveName + "'.");
+
+                // Data saved by an earlier run after the same failure is read first.
+                data = TryRead(saveName);
+                if (data == null)
+                {
+                    data = new StoredData();
+                }
+            }
+        }
+
+        private StoredData TryRead(string name)
+        {
+            if (!Interface.Oxide.DataFileSystem.ExistsDatafile(name)) return null;
+
             try
             {
-                data = Interface.Oxide.DataFileSystem.ReadObject<StoredData>(DataName);
+                StoredData loaded = Interface.Oxide.DataFileSystem.ReadObject<StoredData>(name);
+                if (loaded != null && loaded.Players == null)
+                {
+                    loaded.Players = new Dictionary<string, PlayTime>();
+                }
+                return loaded;
             }
             catch (Exception ex)
             {
-                data = null;
-                PrintError("Data file '" + DataName + "' could not be read: " + ex.Message);
-            }
-
-            if (data == null)
-            {
-                saveName = DataName + "_recovered";
-                data = new StoredData();
-                PrintWarning("Starting with empty data. New data goes to '" + saveName + "'; the damaged file was left alone.");
-            }
-            else if (data.Players == null)
-            {
-                data.Players = new Dictionary<string, PlayTime>();
+                PrintError("Data file '" + name + "' could not be read: " + ex.Message);
+                return null;
             }
         }
 

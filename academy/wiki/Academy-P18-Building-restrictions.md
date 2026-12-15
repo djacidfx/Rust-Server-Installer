@@ -2,7 +2,7 @@
 
 # P18 Building restrictions
 
-Level: Intermediate · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Intermediate · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -16,7 +16,7 @@ BuildingLimits stops a player from placing more than a set number of pieces. The
 - A message when the limit is reached, rate limited per player.
 - Counts stored in a data file, saved on server save and on unload, and reset on wipe (optional).
 - An admin command to reset one player's count, with safe partial-name matching.
-- All settings clamped; malformed configuration or data files fall back to defaults with a warning.
+- All settings clamped. A malformed configuration file falls back to defaults with a warning. A malformed data file is never overwritten: counts then stay in memory only and an error is logged.
 
 ## Commands
 
@@ -97,11 +97,11 @@ If the plugin loads you should see a configuration file. With the limit at 3, th
 
 ## Known limitations
 
-- It counts pieces placed, not pieces standing. Destroying or demolishing something does not give the slot back. Resetting is done by wipe or by the admin command. A standing-pieces count would need an owner field on entities or an expensive scan; the research confirms neither.
+- It counts pieces placed, not pieces standing. Destroying or demolishing something does not give the slot back. Resetting is done by wipe or by the admin command. A standing-pieces count would need an owner field on entities or an expensive scan; the sources used for this course confirm neither.
 - Every placement counts, walls and deployables alike.
 - `CanBuild` cancels silently, so the plugin's message is the only feedback.
 - Placement by something other than a player (for example another plugin spawning entities) is not counted.
-- Finding the player from the `Planner` uses `GetOwnerPlayer()`, unconfirmed by the research.
+- Finding the player from the `Planner` uses `GetOwnerPlayer()`, unconfirmed by the sources used for this project.
 - `OnNewSave` timing at boot is unconfirmed.
 - Players who leave keep their count in the data file indefinitely until reset or wipe.
 
@@ -130,6 +130,11 @@ If the plugin loads you should see a configuration file. With the limit at 3, th
 ### BuildingLimits.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
@@ -143,7 +148,7 @@ namespace Oxide.Plugins
     //
     // This plugin counts how many pieces each player has PLACED (a placement quota), not how many
     // are still standing. It never reads who owns an existing entity, so it avoids game members
-    // the research does not confirm. The count resets on a new map save or by an admin command.
+    // the sources used for this project do not confirm. The count resets on a new map save or by an admin command.
     [Info("BuildingLimits", "WildCat Studio", "1.0.0")]
     [Description("Limits how many things a player may place, with per-permission limits and clear messages.")]
     public class BuildingLimits : RustPlugin
@@ -157,6 +162,7 @@ namespace Oxide.Plugins
         private PluginConfig _config;
         private StoredData _data;
         private bool _dirty;
+        private bool _dataSafeToSave = true; // false when the data file could not be read: never overwrite it
         private readonly Dictionary<ulong, DateTime> _lastNotice = new Dictionary<ulong, DateTime>();
 
         private class PluginConfig
@@ -248,8 +254,9 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Could not read the data file, starting with empty counts: " + ex.Message);
+                PrintError("Could not read the data file. Counts are kept in memory only and the file will NOT be overwritten: " + ex.Message);
                 _data = null;
+                _dataSafeToSave = false;
             }
 
             if (_data == null || _data.Counts == null) { _data = new StoredData(); }
@@ -266,7 +273,7 @@ namespace Oxide.Plugins
             SaveData();
         }
 
-        // Verified hook (B-hooks): fires when a new save file is created (a wipe or new map).
+        // Hook as documented for Oxide: fires when a new save file is created (a wipe or new map).
         // UNVERIFIED: exactly when it fires relative to plugin load at boot. The admin reset
         // command exists in case counts are not cleared when you expect.
         private void OnNewSave(string strFilename)
@@ -286,7 +293,7 @@ namespace Oxide.Plugins
 
         // ---------------------------------------------------------------- hooks
 
-        // Verified signature (B-hooks): object CanBuild(Planner, Construction, Construction.Target).
+        // Signature as documented for Oxide: object CanBuild(Planner, Construction, Construction.Target).
         // ANY non-null return cancels placement, silently, with no client message. So we message
         // the player ourselves and return false. Return null to leave the decision alone.
         private object CanBuild(Planner planner, Construction construction, Construction.Target target)
@@ -301,7 +308,7 @@ namespace Oxide.Plugins
             return false;
         }
 
-        // Verified signature (B-hooks): void OnEntityBuilt(Planner, GameObject). Runs after placement.
+        // Signature as documented for Oxide: void OnEntityBuilt(Planner, GameObject). Runs after placement.
         private void OnEntityBuilt(Planner planner, GameObject gameObject)
         {
             BasePlayer player = GetPlanner(planner);
@@ -436,7 +443,7 @@ namespace Oxide.Plugins
         }
 
         // UNVERIFIED: Planner.GetOwnerPlayer() is the usual way to find who is placing, but the
-        // research does not confirm it. Confirm in your IDE (F12 on Planner). Returning null makes
+        // sources used for this project do not confirm it. Confirm in your IDE (F12 on Planner). Returning null makes
         // both hooks do nothing, which is the safe failure.
         private static BasePlayer GetPlanner(Planner planner)
         {
@@ -445,7 +452,7 @@ namespace Oxide.Plugins
 
         private void SaveData()
         {
-            if (!_dirty || _data == null) { return; }
+            if (!_dirty || _data == null || !_dataSafeToSave) { return; }
 
             Interface.Oxide.DataFileSystem.WriteObject(DataName, _data);
             _dirty = false;

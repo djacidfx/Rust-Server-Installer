@@ -21,7 +21,7 @@ A game server is a loop that repeats many times a second. Each repetition is a *
 
 Imagine a single cashier serving a long queue. One customer arrives with a trolley of two thousand items. Everyone behind waits. The fix is not to hire a second cashier (you cannot add a main thread); the fix is to ask the customer to put a few items through, step aside, let the queue move, and return for the next few. That is **batching**, and it is the most useful technique in this lesson.
 
-**Asynchronous** means "started now, finished later, without waiting". A web request, covered in [HTTP requests and external APIs](lesson:L085), is asynchronous: you send it, carry on, and a callback runs when the answer arrives. The research confirms that Oxide runs web request callbacks on the main thread. So asynchronous does not mean "on another thread that you manage". For plugin authors it mostly means "split the work into steps with gaps in between".
+**Asynchronous** means "started now, finished later, without waiting". A web request, covered in [HTTP requests and external APIs](lesson:L085), is asynchronous: you send it, carry on, and a callback runs when the answer arrives. The source review confirms that Oxide runs web request callbacks on the main thread. So asynchronous does not mean "on another thread that you manage". For plugin authors it mostly means "split the work into steps with gaps in between".
 
 Three tools give you gaps:
 
@@ -29,11 +29,11 @@ Three tools give you gaps:
 - **`NextFrame(action)` and `NextTick(action)`**: "do this the next time the server gets to it". The Oxide documentation says both call the same method, so they are equivalent.
 - **A coroutine**: a method that can pause itself with `yield return` and be resumed later by the engine. Think of a bookmark in a book: the engine remembers where you stopped and continues from there on the next frame (or after a delay). Coroutines come from Unity, the engine under Rust. The Oxide documentation says they are not threads and run on the main thread, which is why a coroutine that never yields still freezes the server.
 
-This lesson teaches batching with `NextFrame` completely, because the research confirms those calls. It explains coroutines as a concept and marks clearly what could not be confirmed.
+This lesson teaches batching with `NextFrame` completely, because the source review confirms those calls. It explains coroutines as a concept and marks clearly what could not be confirmed.
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod. Carbon provides the same `NextFrame` and `NextTick` names.
+This lesson targets Oxide. Carbon provides the same `NextFrame` and `NextTick` names.
 
 - Confirmed for Oxide: `NextFrame(Action)` and `NextTick(Action)` exist on the base plugin class and both call `Interface.Oxide.NextTick(callback)`. The coroutine documentation lists the yield forms `yield return null` (next frame), `WaitForSeconds`, `WaitForSecondsRealtime`, `WaitForEndOfFrame`, `WaitForFixedUpdate`, `WaitUntil` and `WaitWhile`, and the calls `StopCoroutine` and `StopAllCoroutines`. Its example uses a private `MonoBehaviour` helper that calls its own `StartCoroutine`.
 - Confirmed for Carbon: the plugin base has `NextTick(Action)` and `NextFrame(Action)`, and the Carbon timer documentation says they are the same thing, kept for Oxide compatibility.
@@ -72,7 +72,7 @@ You will write `HealthScan`, an administrator tool that counts how many online p
 5. In game, type `/healthscan`. You should see a start message, and shortly after a result line in chat and in the console.
 6. Type `/healthscan` again straight away. You should see a refusal because of the cooldown.
 7. Change `BatchSize` to `1`, save, wait for the automatic reload, and run it again with a few players online. The result should be the same but it takes more frames.
-8. Unload the plugin during a scan with `oxide.unload HealthScan` (Carbon: `c.unload HealthScan`) and confirm that no errors appear afterwards.
+8. With a few players online, type `/healthscan` and, while it runs, reload the plugin with `oxide.reload HealthScan` (Carbon: `c.reload HealthScan`). A reload unloads the old copy first, so this tests the `Unload()` code. Confirm that no errors appear afterwards. A scan over only a few players finishes within a frame or two, so you may need to set `BatchSize` to `1` and have several players online to catch it in the middle.
 
 ## Complete example
 
@@ -214,7 +214,7 @@ namespace Oxide.Plugins
 
 **The state fields.** A scan lasts several frames, so the plugin has to remember where it was between frames. `queue` is the snapshot list of players to check, `nextIndex` is the position of the next unchecked player, `lowCount` is the running total, and `running` says whether a scan is active. This is the same idea as a bookmark: the fields are the bookmark.
 
-**`Init()`** registers the permission. **`Unload()`** sets `unloading`, clears `running` and drops the list. The flag is there because the research could not confirm whether a callback queued with `NextFrame` still runs after the plugin is gone, so every callback checks the flag first.
+**`Init()`** registers the permission. **`Unload()`** sets `unloading`, clears `running` and drops the list. The flag is there because the source review could not confirm whether a callback queued with `NextFrame` still runs after the plugin is gone, so every callback checks the flag first.
 
 **`CmdHealthScan`** is the entry point. It checks the permission, then `running` (only one scan at a time), then a cooldown: it subtracts the last start time from the current time and compares the seconds. Only then does it take the snapshot with a `foreach` loop over `BasePlayer.activePlayerList`, sets the state, tells the administrator, and calls `NextFrame(ProcessBatch)`. The command itself finishes immediately; the heavy part comes later.
 
@@ -250,7 +250,7 @@ private System.Collections.IEnumerator ScanSlowly(List<BasePlayer> players)
 
 This does the same job as `ProcessBatch`, but the loop variable `i` is kept for you by the engine instead of by you in a field. The yield forms the Oxide documentation lists are `yield return null` (continue next frame), `WaitForSeconds`, `WaitForSecondsRealtime`, `WaitForEndOfFrame`, `WaitForFixedUpdate`, `WaitUntil` and `WaitWhile`.
 
-The part the research could not settle is **how a plugin starts one**. The Oxide documentation example creates a small private helper class that derives from the Unity type `MonoBehaviour` and calls its own `StartCoroutine`; it does not use `ServerMgr.Instance.StartCoroutine`. To decide for yourself on your server:
+The part the source review could not settle is **how a plugin starts one**. The Oxide documentation example creates a small private helper class that derives from the Unity type `MonoBehaviour` and calls its own `StartCoroutine`; it does not use `ServerMgr.Instance.StartCoroutine`. To decide for yourself on your server:
 
 1. Read the official coroutine page (linked under Further reading) and follow its example, not an old forum post.
 2. Reference your server's assemblies in your editor (see [Assemblies and project references](lesson:L023)) and check in the IDE that the members you plan to use exist, such as `StartCoroutine`, `StopCoroutine` and `StopAllCoroutines`.
@@ -377,11 +377,11 @@ What is the purpose of the `unloading` flag?
 - [x] To make a callback queued before unload do nothing if it runs afterwards
 - [ ] To save the data file
 - [ ] To hide the plugin
-Why: The research could not confirm whether queued callbacks run after unload, so the code defends itself.
+Why: The source review could not confirm whether queued callbacks run after unload, so the code defends itself.
 :::
 
 :::check
-Which statement about coroutines is confirmed by the research?
+Which statement about coroutines is confirmed by the Oxide documentation?
 - [ ] They run on a separate thread
 - [x] They run on the main thread and are not threads
 - [ ] They are started by `ServerMgr.Instance.StartCoroutine` in every build

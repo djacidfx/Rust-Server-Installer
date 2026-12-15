@@ -1,5 +1,10 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // GatedCommands - Academy project P08 (intermediate)
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an independent, unofficial educational resource.
 //
@@ -302,7 +307,8 @@ namespace Oxide.Plugins
                 List<string> holders = new List<string>();
                 foreach (string group in groups)
                 {
-                    // Direct grants only; groups that inherit from a parent group are not expanded here.
+                    // Asks the permission library whether this group holds the permission. Whether it
+                    // also counts permissions inherited from a parent group is not verified here.
                     if (permission.GroupHasPermission(group, gate.Permission))
                     {
                         holders.Add(group);

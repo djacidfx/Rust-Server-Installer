@@ -15,7 +15,7 @@ project: P08
 
 ## In plain English
 
-[Permission registration](lesson:L045) taught you how a plugin declares a right and checks it. Nothing in that lesson gave the right to anyone, so by default the only player who passes the check is nobody. This lesson is about the other side: **granting** a permission means giving a player (or a group, which the next lesson covers) the right; **revoking** it means taking it away again.
+[Permission registration](lesson:L045) taught you how a plugin declares a right and checks it. Nothing in that lesson gave the right to anyone, so by default no player passes the check. This lesson is about the other side: **granting** a permission means giving a player (or a group, which the next lesson covers) the right; **revoking** it means taking it away again.
 
 There are two ways to change who holds a permission:
 
@@ -39,11 +39,11 @@ Everything in this lesson is **framework-specific** because the console commands
 | Prefix shortcut | `o.grant` is a shortcut for `oxide.grant` | `o.` commands do not exist; use `c.` |
 | Stored in | files `oxide.users` and `oxide.groups` (protobuf, saved on server shutdown) | SQLite file `<root>/servers/<identity>/carbon.perms.db` (or protobuf; see below) |
 
-The Oxide forms come from the owners' permission guide. Wildcards (`*` and `prefix.*`) are documented there. The research notes record that Carbon registers `c.grant`, `c.revoke` and `c.show` in its core plugin and that they print their syntax when run without arguments. They do *not* record the full argument grammar of the Carbon commands, so the table assumes the same shapes as Oxide; confirm by running the command with no arguments.
+The Oxide forms come from the owners' permission guide. Wildcards (`*` and `prefix.*`) are documented there. the sources used for this course record that Carbon registers `c.grant`, `c.revoke` and `c.show` in its core plugin and that they print their syntax when run without arguments. They do *not* record the full argument grammar of the Carbon commands, so the table assumes the same shapes as Oxide; confirm by running the command with no arguments.
 
-> **Unverified:** The exact Carbon argument forms for `c.grant`, `c.revoke` and `c.show`, and whether Carbon accepts a player name in place of an id, were not recorded in the research. Run each command without arguments on your Carbon server to see its help text.
+> **Unverified:** The exact Carbon argument forms for `c.grant`, `c.revoke` and `c.show`, and whether Carbon accepts a player name in place of an id, were not recorded in the sources used for this course. Run each command without arguments on your Carbon server to see its help text.
 
-> **Unverified:** Carbon introduced SQLite permission storage in August 2025 and a command `c.migrate_perms_sql` (back: `c.migrate_perms_proto`). The config key `Permissions.PermissionSerialization` defaults to `0`, but which number means SQL is not stated in the notes. Do not edit permission files by hand; use the commands.
+> **Unverified:** Carbon introduced SQLite permission storage in August 2025 and a command `c.migrate_perms_sql` (back: `c.migrate_perms_proto`). The config key `Permissions.PermissionSerialization` defaults to `0`, but which number means SQL is not stated in the sources used for this course. Do not edit permission files by hand; use the commands.
 
 Plugin API differences: on Oxide `GrantUserPermission(string playerId, string permission, Plugin owner)` and `RevokeUserPermission(string playerId, string permission)` return nothing (`void`). On Carbon `GrantUserPermission(string id, string perm, BaseHookable owner)` returns a `bool` that is `false` unless the permission exists for that owner. A line that calls the method as a statement and ignores the result compiles on both. In both frameworks permission names are case-insensitive.
 
@@ -59,7 +59,7 @@ Use `PermissionBasics` from the previous lesson. Confirm in the console that it 
 
 #### Step 2: Find your Steam ID
 
-You need the id of the player to grant. While that player is on the server you can read it from the console's player list (the command for that is a game command, not an Oxide one, and is not covered by the research notes, so use your server panel or a Steam profile tool). The id must be the 17-digit number, not the nickname. Names can change and two players can share one.
+You need the id of the player to grant. While that player is on the server you can read it from the console's player list (the command for that is a game command, not an Oxide one, and is not covered by the sources used for this course, so use your server panel or a Steam profile tool). The id must be the 17-digit number, not the nickname. Names can change and two players can share one.
 
 #### Step 3: Grant from the console
 
@@ -114,7 +114,7 @@ On Ubuntu (bash):
 cp PermissionDesk.cs /home/rust/server/oxide/plugins/PermissionDesk.cs
 ```
 
-On Carbon use `carbon/plugins`. The paths are examples. Then grant yourself its management permission from the console: `oxide.grant user <yourId> permissiondesk.manage` (Carbon: `c.grant ...`).
+On Carbon use `carbon/plugins`. The paths are examples. The allow-list names `permissionbasics.vip`, which exists only if you completed practice exercise 2 of [Permission registration](lesson:L045); until then the desk will refuse it. Then grant yourself its management permission from the console: `oxide.grant user <yourId> permissiondesk.manage` (Carbon: `c.grant ...`).
 
 ## Complete example
 
@@ -123,7 +123,7 @@ using System;
 
 namespace Oxide.Plugins
 {
-    [Info("Permission Desk", "Academy", "1.0.0")]
+    [Info("Permission Desk", "WildCat Studio", "1.0.0")]
     [Description("Lets a trusted staff member grant or revoke a short allow-list of permissions.")]
     public class PermissionDesk : RustPlugin
     {
@@ -165,7 +165,7 @@ namespace Oxide.Plugins
             player.ChatMessage($"Revoked {permissionName} from {targetId}.");
         }
 
-        // Audit: Oxide calls these hooks after a grant or revoke, whoever or whatever caused it.
+        // Audit: Oxide documents these hooks as notifications about permission changes.
         private void OnUserPermissionGranted(string playerId, string permissionName)
         {
             Puts($"AUDIT grant: {permissionName} -> {playerId}");
@@ -194,8 +194,10 @@ namespace Oxide.Plugins
                 return false;
             }
 
+            // Digits only: parsing and printing the number again must give back the same 17 characters.
+            // (ulong.TryParse alone would also accept a leading plus sign or spaces.)
             ulong parsedId;
-            if (args[0].Length != 17 || !ulong.TryParse(args[0], out parsedId))
+            if (args[0].Length != 17 || !ulong.TryParse(args[0], out parsedId) || parsedId.ToString() != args[0])
             {
                 player.ChatMessage("The Steam ID must be exactly 17 digits.");
                 return false;
@@ -231,19 +233,19 @@ namespace Oxide.Plugins
 
 This file is source-reviewed only: it has not been compiled, executed or runtime-qualified.
 
-> **Compatibility:** This example calls `permission.GrantUserPermission(targetId, permissionName, this)` as a statement and `permission.RevokeUserPermission(...)`, which is the Oxide form. It is expected to compile on Carbon too because the same shape is documented there, but this was not verified. The `out string` declarations in the argument list are a C# feature the research notes list as acceptable (`out var`).
+> **Compatibility:** This example calls `permission.GrantUserPermission(targetId, permissionName, this)` as a statement and `permission.RevokeUserPermission(...)`, which is the Oxide form. It is expected to compile on Carbon too because the same shape is documented there, but this was not verified. The `out string` declarations in the argument list are a C# feature the sources used for this course list as acceptable (`out var`).
 
 ## How the code works
 
-**`using System;`** brings in `StringComparison` and `string`. The permission list `Grantable` is a **static array**: a fixed list of text values shared by the whole class. It is the **allow-list**: only these two permissions can ever be granted or revoked through the desk.
+**`using System;`** brings in `StringComparison` (the `string` keyword needs no `using`). The permission list `Grantable` is a **static array**: a fixed list of text values shared by the whole class. It is the **allow-list**: only these two permissions can ever be granted or revoked through the desk.
 
 **`Init()`** registers the single permission that protects the desk: `permissiondesk.manage`, following the lower-case prefix convention.
 
 **The two commands** do almost nothing themselves. Each calls `TryPrepare`, which performs every check; if any fails it has already told the player why and returns false, and the command simply returns. Only when everything passed does the command call `permission.GrantUserPermission(targetId, permissionName, this)` (or the revoke call), and then confirm in chat.
 
-**`TryPrepare`** is the heart of the lesson. In order it checks that: (1) the caller holds `permissiondesk.manage`; (2) exactly two arguments were given; (3) the first is exactly 17 characters and parses as a number with `ulong.TryParse`, which returns false instead of crashing when the text is not a number; (4) the permission is on the allow-list and is registered (`permission.PermissionExists(requested)`). The `out` parameters hand the cleaned values back to the caller. `player?.ChatMessage(...)` uses the **null-conditional operator** `?.`, which skips the call if `player` is null.
+**`TryPrepare`** is the heart of the lesson. In order it checks that: (1) the caller holds `permissiondesk.manage`; (2) exactly two arguments were given; (3) the first is exactly 17 characters and parses as a number with `ulong.TryParse`, which returns false instead of crashing when the text is not a number (the extra comparison `parsedId.ToString() != args[0]` rejects text such as a leading plus sign or a space, which `TryParse` alone would accept); (4) the permission is on the allow-list and is registered (`permission.PermissionExists(requested)`). The `out` parameters hand the cleaned values back to the caller. `player?.ChatMessage(...)` uses the **null-conditional operator** `?.`, which skips the call if `player` is null.
 
-**The audit hooks.** `OnUserPermissionGranted(string playerId, string permission)` and its revoked twin are documented as notifications (no return value). The plugin writes an `AUDIT` line in the console log. Because the hooks fire for any grant, including ones typed in the console or made by other plugins, they give a complete trail. The second parameter is named `permissionName` here instead of `permission` so it does not hide the plugin's own `permission` field.
+**The audit hooks.** `OnUserPermissionGranted(string playerId, string permission)` and its revoked twin are documented as notifications (no return value). The plugin writes an `AUDIT` line in the console log. The hooks are documented as notifications for permission changes, so they are the natural place for an audit line; whether every route (console grants, other plugins, group grants) reaches them was not confirmed in the sources used for this course, so do not treat the trail as complete evidence. The second parameter is named `permissionName` here instead of `permission` so it does not hide the plugin's own `permission` field.
 
 ## Expected behavior
 
@@ -262,9 +264,9 @@ If the plugin loads and you hold `permissiondesk.manage`, you should be able to 
 ## Troubleshooting
 
 - **`/deskgrant` says "That permission cannot be changed here."** Either the permission is not in the allow-list or it is not registered. Check the spelling and that `PermissionBasics` is loaded.
-- **The audit line does not appear.** The hook may not be fired for the path you used, or the plugin did not load. Check the console for compile errors; also confirm the hook name and its two `string` parameters.
+- **The audit line does not appear.** The hook may not be fired for the path you used (this lesson did not confirm which routes reach it), or the plugin did not load. Check the console for compile errors; also confirm the hook name and its two `string` parameters.
 - **The console grant says nothing and the player still cannot use the command.** Confirm the id, run `oxide.show user <id>` and compare with `oxide.show perm <permission>`.
-- **A grant disappeared after a crash.** On Oxide, permission data is saved on server shutdown (per the notes). A crash before a save can lose changes; save regularly by stopping the server cleanly, or follow your host's save routine.
+- **A grant disappeared after a crash.** On Oxide, permission data is saved on server shutdown (per the sources used for this course). A crash before a save can lose changes; save regularly by stopping the server cleanly, or follow your host's save routine.
 - **On Carbon the command is unknown.** Use `c.grant`, not `oxide.grant`, or configure an alias.
 
 ## Security considerations
@@ -294,7 +296,7 @@ This is unsafe in four ways. It has no permission check, so any player can grant
 
 ## Performance considerations
 
-Grants and revokes happen rarely, so their cost is negligible. The audit hooks run once per change. Do not loop over all players to compare permissions on every tick; ask the permission system when a command runs, and if you need a quick check in a hot hook (see [Items and inventory events](lesson:L041)) keep a `HashSet<ulong>` that you update inside `OnUserPermissionGranted` and `OnUserPermissionRevoked`. Avoid calling `GetUserPermissions` repeatedly in a timer; each call allocates an array. On Carbon, large player counts are the reason for the SQLite store: the notes describe a 2 MB in-memory permissions file for about 50,000 users on Oxide.
+Grants and revokes happen rarely, so their cost is negligible. The audit hooks run once per change. Do not loop over all players to compare permissions on every tick; ask the permission system when a command runs, and if you need a quick check in a hot hook (see [Items and inventory events](lesson:L041)) keep a `HashSet<ulong>` that you update inside `OnUserPermissionGranted` and `OnUserPermissionRevoked`. Avoid calling `GetUserPermissions` repeatedly in a timer; each call allocates an array. On Carbon, large player counts are the reason for the SQLite store: the sources used for this course describe a 2 MB in-memory permissions file for about 50,000 users on Oxide.
 
 ## Practice exercises
 

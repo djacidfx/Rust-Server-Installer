@@ -31,17 +31,17 @@ You will also learn the part that is easy to get wrong: what must **not** happen
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins**, which Carbon also loads.
+This lesson targets **Oxide-style plugins**, which Carbon also loads.
 
 Confirmed from Oxide's source (`Plugin.cs`): `LoadConfig()` opens `oxide/config/<PluginName>.json`. If that file does not exist, it calls `LoadDefaultConfig()` and then `SaveConfig()`; otherwise it calls `Config.Load()`. `LoadDefaultConfig()` and `SaveConfig()` are `protected virtual` methods, which means a plugin may replace them with `protected override`. The default `LoadDefaultConfig()` calls a hook of the same name. `Config` is a `DynamicConfigFile`.
 
 Carbon: the config files go in `carbon/configs` (Oxide's folder is called `config`, without the s). Carbon's repository lists a community hook named `LoadDefaultConfig` and its own `DynamicConfigFile`, so the pattern is expected to be the same.
 
-> **Unverified:** Carbon's own plugin-configuration documentation was not found during research. That Carbon calls `LoadDefaultConfig()` and `SaveConfig()` in the order described for Oxide is an expectation, not a confirmed fact. Test on a Carbon development server.
+> **Unverified:** Carbon's own plugin-configuration documentation was not found among the sources used for this course. That Carbon calls `LoadDefaultConfig()` and `SaveConfig()` in the order described for Oxide is an expectation, not a confirmed fact. Test on a Carbon development server.
 
 > **Unverified:** Game members such as `BasePlayer`, `player.displayName`, `player.UserIDString` and `player.ChatMessage(...)` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** Whether Oxide's file watcher reloads a plugin when the plugin itself writes its own config file is not covered by the notes. If you see a plugin reload itself right after saving, that is the likely reason.
+> **Unverified:** Whether Oxide's file watcher reloads a plugin when the plugin itself writes its own config file is not covered by the sources used for this course. If you see a plugin reload itself right after saving, that is the likely reason.
 
 > **Note:** Every example is source-reviewed only: not compiled, not executed, not runtime-qualified.
 

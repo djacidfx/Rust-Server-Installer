@@ -35,22 +35,22 @@ What is new is the discipline of putting them together, and four design rules.
 3. **Two permissions, both checked in the callback.** `playermenu.use` opens the menu and `playermenu.admin` unlocks the Admin tab. Players without the second permission are not shown the Admin tab, and if one of them types the command for that tab by hand, the callback refuses. The first is convenience, the second is security.
 4. **Every exit path destroys the menu.** The Close button, an unloaded plugin, a disconnect and a failed send each end by removing the menu and the record.
 
-**Cursor handling.** Rust hides the mouse pointer during normal play, so a clickable interface must request it. The research lists two ways: the property `CursorEnabled` on `CuiPanel`, and a `CuiNeedsCursorComponent` (its type string is `NeedsCursor`; its only property is `Enabled`) that you can attach to an element. This lesson sets `CursorEnabled = true` on the root panel, so the pointer exists exactly as long as the menu does. That is also why the Close button matters: a menu that holds the cursor and cannot be closed traps the player.
+**Cursor handling.** Rust hides the mouse pointer during normal play, so a clickable interface must request it. The CUI source offers two ways: the property `CursorEnabled` on `CuiPanel`, and a `CuiNeedsCursorComponent` (its type string is `NeedsCursor`; its only property is `Enabled`) that you can attach to an element. This lesson sets `CursorEnabled = true` on the root panel, so the pointer exists exactly as long as the menu does. That is also why the Close button matters: a menu that holds the cursor and cannot be closed traps the player.
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod and runs on Carbon with the same code, since it uses only the shared Oxide CUI types, `[ChatCommand]`, `[ConsoleCommand]`, the permission API and the hooks `Unload` and `OnPlayerDisconnected`.
+This lesson targets Oxide and runs on Carbon with the same code, since it uses only the shared Oxide CUI types, `[ChatCommand]`, `[ConsoleCommand]`, the permission API and the hooks `Unload` and `OnPlayerDisconnected`.
 
 - **Carbon only (not used in the example):** the `Carbon.Components.CUI` builder (`CreateContainer`, `CreatePanel`, `CreateText`, `CreateButton`, `Send`, `Destroy`), `CreateCUI()` inside a `CarbonPlugin`, `[ProtectedCommand]`, `[Permission]`, `[Cooldown]` and the pooled builder's disposal pattern. A Carbon-native version of this menu would be shorter, but it would not load on Oxide.
 - **Permissions on Carbon:** `c.grant` and `c.revoke` replace `oxide.grant` and `oxide.revoke`.
 
-> **Carbon note:** A Carbon-native version would build the menu with `new CUI(CuiHandler)` or `CreateCUI()` and send it with `Send(container, player)`. The research lists these methods but not their full behaviour, so treat them as pointers for further reading, not as a recipe. Whatever builder you use, the callbacks need the same checks.
+> **Carbon note:** A Carbon-native version would build the menu with `new CUI(CuiHandler)` or `CreateCUI()` and send it with `Send(container, player)`. These methods appear in Carbon's source, but their full behaviour was not checked for this course, so treat them as pointers for further reading, not as a recipe. Whatever builder you use, the callbacks need the same checks.
 
-> **Unverified:** Game members such as `BasePlayer`, `BasePlayer.activePlayerList`, `player.UserIDString` and `ConsoleSystem.Arg` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies. The research lists `arg.Player()` and `arg.Args` as expected but not yet confirmed.
+> **Unverified:** Game members such as `BasePlayer`, `BasePlayer.activePlayerList`, `player.UserIDString` and `ConsoleSystem.Arg` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies. `arg.Player()` and `arg.Args` are expected to exist but were not confirmed against the game's `ConsoleSystem.Arg`.
 
-> **Unverified:** The research does not say what the client does when a player presses the Escape key while a cursor-enabled panel is open, or what happens to the interface after death. Test on a real client. The plugin's callbacks are written so that a stale record cannot cause harm.
+> **Unverified:** It was not checked what the client does when a player presses the Escape key while a cursor-enabled panel is open, or what happens to the interface after death. Test on a real client. The plugin's callbacks are written so that a stale record cannot cause harm.
 
-> **Unverified:** Whether destroying the root also removes the children is client behaviour the research did not read in source. The example relies on the common behaviour; if children remain on your client, destroy them by name.
+> **Unverified:** Whether destroying the root also removes the children is client behaviour that was not checked in source for this course. The example relies on the common behaviour; if children remain on your client, destroy them by name.
 
 ## Step by step
 
@@ -92,7 +92,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("PlayerMenu", "Academy", "1.0.0")]
+    [Info("PlayerMenu", "WildCat Studio", "1.0.0")]
     [Description("A tabbed in-game menu with safe, rate-limited button callbacks")]
     public class PlayerMenu : RustPlugin
     {
@@ -545,7 +545,7 @@ It is unsafe in layers. There is no permission check, so anyone who types `menu_
 
 1. Add a fifth tab called "Rewards" with two lines of text. Which two places must change?
 2. Highlight the selected tab with a different text colour as well as a button colour.
-3. Make the Close button also close the menu when the player presses the same tab twice. Think first about whether this is a good design.
+3. Make the menu close when the player presses the tab that is already selected. Think first about whether this is a good design.
 4. Move the content lines into a configuration file so an administrator can edit the rules without touching the code (see [L054](lesson:L054) and [L055](lesson:L055)). What validation does the plugin need on the loaded text?
 5. Add a "Kit" button in the Commands tab that gives a small starter pack once per player. Write down, before coding, each check its callback needs and how you will remember who has already claimed.
 
@@ -560,7 +560,7 @@ Choose the text colour in `Render` with the same `selected` flag. Because the `T
 :::
 
 :::details Solution 3
-Compare the clicked tab with `state.Tab` in `CmdTab`. If they match, call the same code as `CmdClose`. Many players find this surprising, so a visible Close button is usually the better design; if you add it, keep the button as well.
+Compare the clicked tab with `state.Tab` in `CmdTab`. If they match, destroy the menu and remove the record exactly as `CmdClose` does. Many players find this surprising, so a visible Close button is usually the better design; if you add this behaviour, keep the Close button as well.
 :::
 
 :::details Solution 4
@@ -606,7 +606,7 @@ Why does the menu root set `CursorEnabled = true`?
 - [x] So the player sees a pointer and can click the buttons
 - [ ] To lock the keyboard
 - [ ] To grant permissions
-Why: The pointer is hidden in normal play; the research lists `CursorEnabled` on the panel and a `CuiNeedsCursorComponent` as the ways to request it.
+Why: The pointer is hidden in normal play; `CursorEnabled` on the panel and a `CuiNeedsCursorComponent` are the ways the CUI source offers to request it.
 :::
 
 ## Further reading

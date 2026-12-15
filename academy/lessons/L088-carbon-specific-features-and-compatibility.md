@@ -112,7 +112,7 @@ Framework: **Carbon only** (`namespace Carbon.Plugins`, `CarbonPlugin`). Source-
 ```csharp file=CarbonDemo.cs
 namespace Carbon.Plugins
 {
-    [Info("CarbonDemo", "Academy", "1.0.0")]
+    [Info("CarbonDemo", "WildCat Studio", "1.0.0")]
     [Description("Shows the Carbon command attributes: permission and cooldown.")]
     public class CarbonDemo : CarbonPlugin
     {
@@ -142,7 +142,7 @@ The same file, with the Carbon-only pieces fenced for a plugin that must also co
 ```csharp fragment
 namespace Oxide.Plugins
 {
-    [Info("PortableDemo", "Academy", "1.0.0")]
+    [Info("PortableDemo", "WildCat Studio", "1.0.0")]
     public class PortableDemo : RustPlugin
     {
         private const string UsePermission = "portabledemo.use";
@@ -221,7 +221,7 @@ public string ApiKey = "";
 
 ## Expected behavior
 
-If the file compiles on a Carbon server, the console should print `CarbonDemo loaded.` after the server finishes starting. A player who has the permission `carbondemo.use` should receive the hello message when typing `/carbonhello`; a second use within ten seconds should be refused by the cooldown. A player without the permission should be refused by Carbon before the method runs, and the exact refusal text is chosen by Carbon (the research did not record it). On an Oxide server the file should fail to compile because `CarbonPlugin` and the `Carbon.Plugins` namespace do not exist there.
+If the file compiles on a Carbon server, the console should print `CarbonDemo loaded.` after the server finishes starting. A player who has the permission `carbondemo.use` should receive the hello message when typing `/carbonhello`; a second use within ten seconds should be refused by the cooldown. A player without the permission should be refused by Carbon before the method runs, and the exact refusal text is chosen by Carbon (the source review did not record it). On an Oxide server the file should fail to compile because `CarbonPlugin` and the `Carbon.Plugins` namespace do not exist there.
 
 ## Common mistakes
 
@@ -277,13 +277,13 @@ Carbon's configuration has `Analytics.Enabled`, on by default; the docs describe
 
 #### Licence caution
 
-Carbon's repository is under the GNU General Public License v3.0 (GPL-3.0). Whether that licence reaches plugins that compile against Carbon's own libraries is **unresolved** in the research: no lawyer has been asked and Carbon Community has not been found to say. Oxide.Rust, Oxide.Core and Oxide.CSharp are MIT licensed; Oxide.Compiler is MPL-2.0. For your own plugins choose a permissive licence such as MIT or Apache 2.0 and get legal advice before selling anything. Carbon's documentation repository is MIT. This lesson is not legal advice; read the licences yourself and see [Licensing and intellectual property](lesson:L097).
+Carbon's repository is under the GNU General Public License v3.0 (GPL-3.0). Whether that licence reaches plugins that compile against Carbon's own libraries is **unresolved** in the sources used for this course: no lawyer has been asked and Carbon Community has not been found to say. Oxide.Rust, Oxide.Core and Oxide.CSharp are MIT licensed; Oxide.Compiler is MPL-2.0. For your own plugins choose a permissive licence such as MIT or Apache 2.0 and get legal advice before selling anything. Carbon's documentation repository is MIT. This lesson is not legal advice; read the licences yourself and see [Licensing and intellectual property](lesson:L097).
 
 ## Performance considerations
 
 - Carbon applies hooks dynamically, so a hook you do not implement costs nothing. Implement only the hooks you need; per-tick and per-hit hooks are still expensive when you do implement them.
 - The `Processors` setting controls how fast Carbon processes scripts (defaults 0.2 and 0.5 are in the docs); a huge plugin folder lengthens loading, not gameplay.
-- Carbon's built-in profiler exists to find slow plugins; Oxide has no equal in the research. Use it before guessing.
+- Carbon's built-in profiler exists to find slow plugins; no equivalent was found for Oxide in the sources reviewed. Use it before guessing.
 - `[Cooldown]` stores a time per player and command; it is cheap, but do not combine it with per-tick work.
 - `.cszip` packages compile several files together; large packages lengthen reload time.
 - Timers: Carbon tracks timers per plugin, but whether it destroys them on unload was not confirmed. Destroy the timers you create in `Unload`, as on Oxide.
@@ -357,7 +357,7 @@ Why: Carbon calls it `configs`; Oxide's name is `config`. This is one of the com
 :::
 
 :::check
-What does the research say about the claim that Carbon runs "over 95%" of Oxide plugins?
+What do the Carbon docs say about the claim that Carbon runs "over 95%" of Oxide plugins?
 - [ ] It has been proven by tests
 - [x] It is the authors' own claim and no method is given, so it is unverified
 - [ ] It is guaranteed for all plugins
@@ -371,7 +371,7 @@ Is it settled whether GPL-3.0 applies to plugins loaded by Carbon?
 - [ ] Yes, plugins are never affected
 - [x] No, it is an open question that needs legal advice
 - [ ] Only commercial plugins are affected
-Why: Carbon's code is GPL-3.0; the effect on plugins that reference its libraries has not been decided by any source the research found.
+Why: Carbon's code is GPL-3.0; the effect on plugins that reference its libraries has not been decided by any source reviewed.
 :::
 
 ## Further reading

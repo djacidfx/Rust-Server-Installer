@@ -3,7 +3,7 @@ id: P05
 title: Discord information
 summary: /discord prints a configurable invite link and description. It makes no web requests and holds no secrets.
 level: b
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /discord
 permissions: []
@@ -31,7 +31,7 @@ This plugin does not talk to Discord. It sends no web requests and has no bot or
 - If the link is empty or does not look like a web address, players see a polite "not set up yet" message.
 - Text is trimmed and limited to 300 characters per setting.
 - No web requests, no data file, no secrets.
-- Damaged configuration files fall back to the defaults.
+- Damaged configuration files fall back to the defaults in memory and are left untouched for you to fix.
 
 ## Commands
 
@@ -69,7 +69,7 @@ None.
 
 ## Installation
 
-1. Install Oxide/uMod or Carbon (never both).
+1. Install Oxide or Carbon (never both).
 2. Copy `DiscordInfo.cs` into the plugins folder with the exact file name.
    - Oxide: `oxide/plugins`
    - Carbon: `carbon/plugins`

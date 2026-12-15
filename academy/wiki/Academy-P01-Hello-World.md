@@ -2,7 +2,7 @@
 
 # P01 Hello World
 
-Level: Beginner · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Beginner · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -40,11 +40,11 @@ No `HelloWorld.config.example.json` is provided because the plugin writes no con
 
 ## Dependencies
 
-None. The plugin needs only Oxide/uMod, or a Carbon server that loads Oxide-style plugins.
+None. The plugin needs only Oxide, or a Carbon server that loads Oxide-style plugins.
 
 ## Installation
 
-1. Install a framework on your Rust server: Oxide/uMod or Carbon (never both on one server). See [Creating an empty plugin](Academy-L026-Creating-an-empty-plugin) for how to check which one you have.
+1. Install a framework on your Rust server: Oxide or Carbon (never both on one server). See [Creating an empty plugin](Academy-L026-Creating-an-empty-plugin) for how to check which one you have.
 2. Copy `HelloWorld.cs` into the plugins folder. The file name must stay exactly `HelloWorld.cs`.
    - Oxide: `oxide/plugins`
    - Carbon: `carbon/plugins`
@@ -110,8 +110,13 @@ If the plugin loads, the console should show that HelloWorld 1.0.0 was loaded. A
 ### HelloWorld.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // HelloWorld - the smallest useful Rust server plugin.
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 //

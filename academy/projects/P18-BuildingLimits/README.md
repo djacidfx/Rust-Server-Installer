@@ -3,7 +3,7 @@ id: P18
 title: Building restrictions
 summary: Limits how many pieces each player may place, with per-permission limits, a bypass and clear messages, using the CanBuild hook.
 level: i
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /buildcount
   - /buildlimit_reset
@@ -37,7 +37,7 @@ BuildingLimits stops a player from placing more than a set number of pieces. The
 - A message when the limit is reached, rate limited per player.
 - Counts stored in a data file, saved on server save and on unload, and reset on wipe (optional).
 - An admin command to reset one player's count, with safe partial-name matching.
-- All settings clamped; malformed configuration or data files fall back to defaults with a warning.
+- All settings clamped. A malformed configuration file falls back to defaults with a warning. A malformed data file is never overwritten: counts then stay in memory only and an error is logged.
 
 ## Commands
 
@@ -114,11 +114,11 @@ If the plugin loads you should see a configuration file. With the limit at 3, th
 
 ## Known limitations
 
-- It counts pieces placed, not pieces standing. Destroying or demolishing something does not give the slot back. Resetting is done by wipe or by the admin command. A standing-pieces count would need an owner field on entities or an expensive scan; the research confirms neither.
+- It counts pieces placed, not pieces standing. Destroying or demolishing something does not give the slot back. Resetting is done by wipe or by the admin command. A standing-pieces count would need an owner field on entities or an expensive scan; the sources used for this course confirm neither.
 - Every placement counts, walls and deployables alike.
 - `CanBuild` cancels silently, so the plugin's message is the only feedback.
 - Placement by something other than a player (for example another plugin spawning entities) is not counted.
-- Finding the player from the `Planner` uses `GetOwnerPlayer()`, unconfirmed by the research.
+- Finding the player from the `Planner` uses `GetOwnerPlayer()`, unconfirmed by the sources used for this project.
 - `OnNewSave` timing at boot is unconfirmed.
 - Players who leave keep their count in the data file indefinitely until reset or wipe.
 

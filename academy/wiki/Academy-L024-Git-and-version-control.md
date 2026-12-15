@@ -32,14 +32,14 @@ Plugin authors need Git for plain reasons. Rust updates monthly and plugins brea
 
 ## Compatibility and framework notes
 
-This lesson is general. Git does not care whether the plugin targets Oxide/uMod or Carbon.
+This lesson is general. Git does not care whether the plugin targets Oxide or Carbon.
 
 - **What Oxide recommends.** Oxide's best-practices page lists source control with Git, and a `.gitignore` containing `*.dll`, `*.pdb` and `obj/`. Its plugin guidelines ask for semantic versioning with the `[Info]` version updated for every change, and a `CHANGELOG.md`.
 - **What Git itself teaches.** The Git book's "Recording Changes" chapter explains `git status`, `git add`, `git commit -m` and `.gitignore` patterns, including `build/`, `/TODO` and negation with `!`.
 - **Templates.** Microsoft's `dotnet new gitignore` creates a ready-made `.gitignore` for .NET projects. The Academy's file below is shorter and says why each line exists.
 - **Server folders.** The installer's plugin folders (`oxide/plugins`, `carbon/plugins`) are part of a running server, with data and configuration beside them. Do not turn the server folder into your repository. Keep your own workspace in a separate folder (lessons [Windows development setup](Academy-L020-Windows-development-setup) and [Ubuntu development setup](Academy-L021-Ubuntu-development-setup)) and copy files to the server (lesson [Plugin directories and deployment](Academy-L025-Plugin-directories-and-deployment)).
 
-> **Unverified:** The research notes did not open the Git pages for branching, `git init` or remotes. The commands for those, shown below, are standard Git commands. Run `git help <command>` on your own computer for the official text for your version.
+> **Unverified:** The Git pages for branching, `git init` and remotes were not read for this lesson. The commands for those, shown below, are standard Git commands. Run `git help <command>` on your own computer for the official text for your version.
 
 > **Unverified:** Licence questions for any code you publish (which licence, what a platform requires) are covered later in lesson [Licensing and intellectual property](Academy-L097-Licensing-and-intellectual-property). Do not choose a licence from this lesson.
 
@@ -76,11 +76,10 @@ All commands are typed in a terminal in your workspace folder. They are identica
 4. **Start the repository.**
 
    ```bash
-   git init
-   git branch -M main
+   git init -b main
    ```
 
-   `git init` creates the hidden `.git` folder. `git branch -M main` names the first branch `main`. This is the usual name, but you may choose another.
+   `git init` creates the hidden `.git` folder. The `-b main` option names the first branch `main`, which is the usual name (you may choose another). If your copy of Git is old and rejects `-b`, run `git init` alone and rename the branch after your first commit with `git branch -M main`.
 
 5. **Add your files and look at the plan.** Put a plugin file (for example `plugins/EditorCheck.cs` from lesson [Code editor configuration](Academy-L022-Code-editor-configuration)) and a `README.md` in the folder. Then:
 

@@ -7,14 +7,14 @@
 | Module | 4 · Your first plugins |
 | Level | Beginner |
 | Time | About 25 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
 - Explain the difference between a private message and a broadcast
 - Write a Broadcast helper that sends a line to every connected player
 - Protect a broadcast command with a permission, a length limit and a minimum delay
-- State which broadcast methods are confirmed by the research and which are not
+- State which broadcast methods are confirmed by the sources and which are not
 
 **Before you start**
 
@@ -27,28 +27,28 @@
 
 A **broadcast** is one message that every online player receives: "The server restarts in ten minutes", "Welcome to the new wipe". [Lesson L030](Academy-L030-Individual-player-messages) sent a line to one player. A broadcast is the same action repeated for everybody.
 
-There are two ways a plugin author usually does it. One is a ready-made helper in the Oxide base class. The other is to do the repetition yourself: take the list of connected players and call `ChatMessage` on each one. This lesson teaches the second way, because it uses only pieces that the research confirms and because it shows what a broadcast really is. A **loop** (`foreach`) visits every item in a list and runs the same lines for each.
+There are two ways a plugin author usually does it. One is a ready-made helper in the Oxide base class. The other is to do the repetition yourself: take the list of connected players and call `ChatMessage` on each one. This lesson teaches the second way, because it uses only pieces that the sources confirm and because it shows what a broadcast really is. A **loop** (`foreach`) visits every item in a list and runs the same lines for each.
 
 A broadcast reaches everyone, so it is a strong tool and an easy tool to abuse. A single careless command can let any player shout at the whole server. The main work of this lesson is therefore the protection around the broadcast: a permission, a length limit and a delay between uses.
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** (`RustPlugin`) and is expected to load on **Carbon**.
+This lesson targets **Oxide-style plugins** (`RustPlugin`) and is expected to load on **Carbon**.
 
 What is confirmed and what is not, stated plainly:
 
-| Approach | Status in the research notes |
+| Approach | Status in the sources used for this course |
 | --- | --- |
 | Loop over `BasePlayer.activePlayerList` and call `player.ChatMessage(text)` | Confirmed approach for this course. The active list is read from Oxide's own Rust source; `ChatMessage` is the standard call used throughout the course. |
-| `PrintToChat(text)` on the plugin base class | The official Oxide first-plugin tutorial uses `PrintToChat`, so the name exists. Its overloads and exact behaviour were **not read** in the notes. |
-| A broadcast method on the `Server` or `rust` helper objects that `RustPlugin` exposes | The base class exposes fields named `Server` and `rust`, but the notes do not list their methods. Any method name on them is **unverified**, so this lesson does not use one. |
+| `PrintToChat(text)` on the plugin base class | The official Oxide first-plugin tutorial uses `PrintToChat`, so the name exists. Its overloads and exact behaviour were **not read** in the sources used. |
+| A broadcast method on the `Server` or `rust` helper objects that `RustPlugin` exposes | The base class exposes fields named `Server` and `rust`, but the sources do not list their methods. Any method name on them is **unverified**, so this lesson does not use one. |
 | The `OnServerMessage` hook | Listed as patched on the game's chat broadcast; the effect of a return value was not read. Not used. |
 
 If you want to try `PrintToChat`, look up its signature in your IDE first.
 
 > **Unverified:** Game members such as `BasePlayer`, `player.ChatMessage(...)`, `player.IsConnected`, `player.userID` and `BasePlayer.activePlayerList` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The exact name and behaviour of any server-wide broadcast method in the `Server` library (Oxide) or its Carbon equivalent are not confirmed by the notes. Use the loop shown here until you have confirmed a helper in your own IDE.
+> **Unverified:** The exact name and behaviour of any server-wide broadcast method in the `Server` library (Oxide) or its Carbon equivalent are not confirmed by the sources used for this course. Use the loop shown here until you have confirmed a helper in your own IDE. For the same reason the helper in this lesson is called `BroadcastToAll`, not `Broadcast`: the sources do not list the base class's member names, so a short generic name could clash with one.
 
 Carbon's `ChatCommand`, permission calls (`permission.RegisterPermission`, `permission.UserHasPermission`) and the active list work the same way, so the file is expected to load there too.
 
@@ -128,7 +128,7 @@ namespace Oxide.Plugins
         }
 
         // Sends one line to every connected player.
-        private void Broadcast(string message)
+        private void BroadcastToAll(string message)
         {
             foreach (BasePlayer target in BasePlayer.activePlayerList)
             {
@@ -173,7 +173,7 @@ namespace Oxide.Plugins
             }
 
             lastAnnouncement = now;
-            Broadcast(text);
+            BroadcastToAll(text);
 
             // Leave a record for administrators.
             Puts("Announcement by {0}: {1}", player.displayName, text);
@@ -212,7 +212,7 @@ The constants at the top give names to the settings: the permission, the label, 
 
 `Init` registers the permission with the plugin name as its prefix, as [lesson L027](Academy-L027-Metadata-and-naming-conventions) taught.
 
-`Broadcast(string message)` is the heart of the lesson. `foreach (BasePlayer target in BasePlayer.activePlayerList)` takes each connected player in turn and calls the player `target` inside the braces. For each one we check `target != null && target.IsConnected` (not nothing, and connected), then call `target.ChatMessage(Prefix + message)`. That is a broadcast: the private message from last lesson repeated for everyone. Keeping it in one method means every future broadcast in the plugin looks the same.
+`BroadcastToAll(string message)` is the heart of the lesson. (We avoid the shorter name `Broadcast` because the plugin base class may already use names like it; see the callout above.) `foreach (BasePlayer target in BasePlayer.activePlayerList)` takes each connected player in turn and calls the player `target` inside the braces. For each one we check `target != null && target.IsConnected` (not nothing, and connected), then call `target.ChatMessage(Prefix + message)`. That is a broadcast: the private message from last lesson repeated for everyone. Keeping it in one method means every future broadcast in the plugin looks the same.
 
 `AnnounceCommand` runs four guards in a deliberate order. Permission comes first so an unauthorised player learns nothing else about the command. The empty-message check comes next. The rate check uses `Time.realtimeSinceStartup`, the seconds since the server started, and compares it with the time of the last announcement. Finally `Clean` shortens and cleans the text.
 
@@ -250,7 +250,7 @@ Without the permission the sender should only see the refusal line, and nobody e
 
 **A compile error on `Time`.** Add `using UnityEngine;`.
 
-**The permission is refused for the server owner.** An owner is not automatically given plugin permissions. Grant it with the console command, or put the owner in a group that has it.
+**The permission is refused for the server owner.** Do not assume an owner automatically holds a plugin's permissions. Grant it with the console command, or put the owner in a group that has it.
 
 ## Security considerations
 
@@ -304,7 +304,7 @@ Edit the `Prefix` constant only: `"<color=#33cc55>[Staff]</color> "`. All announ
 <details>
 <summary>Solution 2</summary>
 
-Register the second permission in `Init`. In the rate check use `if (!permission.UserHasPermission(player.UserIDString, AdminPermission) && now - lastAnnouncement < MinSecondsBetween)`. Admins skip the wait, other permitted players do not.
+Add a constant `AdminPermission = "broadcastdemo.admin"` and register it in `Init`. In the rate check use `if (!permission.UserHasPermission(player.UserIDString, AdminPermission) && now - lastAnnouncement < MinSecondsBetween)`. Admins skip the wait, other permitted players do not.
 
 </details>
 
@@ -335,7 +335,7 @@ Logging only long messages means short announcements leave no record, so the aud
 
 ## Knowledge check
 
-**Question:** What does the Broadcast helper do for every online player?
+**Question:** What does the BroadcastToAll helper do for every online player?
 
 - Calls Puts
 - Calls ChatMessage on each connected BasePlayer in BasePlayer.activePlayerList
@@ -369,7 +369,7 @@ Authorisation comes first so that no other work is done for a player who may not
 </details>
 
 
-**Question:** Which broadcast method is confirmed by the research notes for this course?
+**Question:** Which broadcast method is confirmed by the sources used for this course?
 
 - Server.Broadcast
 - rust.BroadcastChat
@@ -381,7 +381,7 @@ Authorisation comes first so that no other work is done for a player who may not
 
 **Answer:** Looping over BasePlayer.activePlayerList and calling ChatMessage
 
-The other names are not confirmed by the notes, so they must be checked in your IDE before use.
+The other names are not confirmed by the sources used for this course, so they must be checked in your IDE before use.
 
 </details>
 

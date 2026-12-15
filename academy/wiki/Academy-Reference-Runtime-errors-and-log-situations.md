@@ -3,9 +3,9 @@
 # Runtime errors and log situations
 
 
-**Applies to:** Oxide/uMod primarily (verified from `develop` branch source, version-sensitive), with Carbon notes where the research notes cover them. General .NET exceptions are standard behaviour. Source-reviewed only; nothing was run. For the teaching version see [Runtime exceptions](Academy-L090-Runtime-exceptions) and [Hook debugging](Academy-L091-Hook-debugging-and-plugin-conflicts).
+**Applies to:** Oxide primarily (verified from `develop` branch source, version-sensitive), with Carbon notes where the reviewed sources cover them. General .NET exceptions are standard behaviour. Source-reviewed only; nothing was run. For the teaching version see [Runtime exceptions](Academy-L090-Runtime-exceptions) and [Hook debugging](Academy-L091-Hook-debugging-and-plugin-conflicts).
 
-> **Unverified:** Example log lines marked "illustrative" are not captured from a real server. Only text marked "recorded" is quoted from the research notes, and even that comes from the `develop` branch, which may differ from the release your server runs.
+> **Unverified:** Example log lines marked "illustrative" are not captured from a real server. Only text marked "recorded" is quoted from the reviewed framework source, and even that comes from the `develop` branch, which may differ from the release your server runs.
 
 ## Reading an exception
 
@@ -98,7 +98,7 @@ See [HTTP requests](Academy-L085-HTTP-requests-and-external-APIs) and [Discord w
 - Carbon applies hooks dynamically, so an Oxide hook name may behave differently or be missing, and Carbon can self-update and fetch hook updates at boot. A plugin can change behaviour between boots without a code change ([Carbon compatibility](Academy-L088-Carbon-specific-features-and-compatibility)).
 - Whether Carbon destroys a plugin's timers on unload was not located in source. Destroy your own timers in `Unload` on both frameworks (inferred).
 - `timer.Once` and `In` can return `null` in Carbon when the plugin or its persistence is invalid; do not assume a non-null timer.
-- Carbon's built-in profiler can help find slow plugins; the generated hook list is at the Carbon hook reference page and was not read by the research.
+- Carbon's built-in profiler can help find slow plugins; the generated hook list is at the Carbon hook reference page and was not read.
 
 ## When reporting a runtime error
 

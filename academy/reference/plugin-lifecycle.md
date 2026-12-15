@@ -4,7 +4,7 @@ title: Plugin lifecycle quick reference
 summary: Order of plugin load, start and unload calls on Oxide, what is safe in each, and the Carbon differences. Lookup table, not a lesson.
 ---
 
-**Applies to:** Oxide/uMod (confidence: verified from Oxide's guide and Oxide.Core source; exact order of config loading is inferred). Carbon differences are listed separately and are mostly unverified.
+**Applies to:** Oxide (confidence: verified from Oxide's guide and Oxide.Core source; exact order of config loading is inferred). Carbon differences are listed separately and are mostly unverified.
 
 Teaching version: [Plugin and server lifecycle](lesson:L037). Hook details: [finding hook documentation](lesson:L036) and [return values](lesson:L044).
 
@@ -13,12 +13,12 @@ Teaching version: [Plugin and server lifecycle](lesson:L037). Hook details: [fin
 | Step | Call | What happens | Safe to do | Avoid |
 |---|---|---|---|---|
 | 1 | Resolve | The file is compiled and validated. Config and lang files load asynchronously. | Nothing in plugin code runs yet. | Relying on config values in a field initializer. |
-| 2 | `void Init()` | Earliest hook. Dependencies are not available yet. An exception rolls the load back. | Register permissions (`permission.RegisterPermission`), register commands, set up plain fields, `Unsubscribe` from hooks you do not need yet. | Calling other plugins, reading players, using `[PluginReference]` fields. |
+| 2 | `void Init()` | Earliest hook. Dependencies are not available yet. An exception rolls the load back. | Register permissions (`permission.RegisterPermission`), register commands, set up plain fields. | Calling other plugins, reading players, using `[PluginReference]` fields. |
 | 3 | `void Loaded()` | Runs after `Init`, just before the plugin is registered. No arguments. An exception rolls the load back. | Read config and lang data (the guide recommends this place), read data files, validate settings. | Touching players or entities (the server may not be up). |
 | 4 | `void OnServerInitialized(bool serverInitialized)` | Server finished starting. If the plugin loads while the server is already running, it is called on load with `false`. The parameterless form is also accepted (inferred). | Find players and entities, start timers, build UI for connected players, use other plugins. | Assuming no players are connected on a runtime reload. |
 | 5 | Running | Hooks and timers fire on the main thread. | Normal plugin work. | Slow work, per-tick allocations. |
 | 6 | `Shutdown()` (guide only) | The guide says it exists only if the game provider supports it. It is not in the 762-hook index, so treat it as unreliable. | Do not rely on it. | Putting required cleanup here. |
-| 7 | `void Unload()` | Called when the plugin is unloaded, after hook routing is disabled. | Destroy timers, destroy UI, save data, unsubscribe. | Starting new timers or opening files you keep open. |
+| 7 | `void Unload()` | Called when the plugin is unloaded, after hook routing is disabled. | Destroy timers, destroy UI, save data. | Starting new timers or opening files you keep open. |
 
 Other plugin-level hooks: `OnPluginLoaded(Plugin plugin)` and `OnPluginUnloaded(Plugin plugin)` fire for any plugin; they are not the same as `Loaded`. `LoadDefaultConfig()` and `LoadDefaultMessages()` are overridden to supply defaults (their hook rows are marked unverified in B). Source shows `Plugin.Load()` calling `LoadConfig()` when the plugin declares `LoadDefaultConfig`, and `LoadDefaultMessages()` when defined, before the `Loaded` hook.
 
@@ -46,7 +46,7 @@ Other plugin-level hooks: `OnPluginLoaded(Plugin plugin)` and `OnPluginUnloaded(
 | Talk to other plugins | `OnServerInitialized()` or after `OnPluginLoaded` |
 | Destroy timers and UI, save data | `Unload()` (see [cleanup](lesson:L078), [timers](lesson:L083)) |
 
-> **Security:** Treat every call in this table as running on the main server thread. A long loop in `Init` or `Loaded` stalls the server.
+> **Performance:** Treat every call in this table as running on the main server thread. A long loop in `Init` or `Loaded` stalls the server.
 
 ## Carbon differences
 

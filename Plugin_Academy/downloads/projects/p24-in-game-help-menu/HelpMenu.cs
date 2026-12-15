@@ -1,7 +1,12 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // HelpMenu - a tabbed in-game help menu built with the Rust CUI classes.
-// Framework: Oxide/uMod RustPlugin style (Carbon reuses the Oxide CUI namespace; not verified by this project).
+// Framework: Oxide RustPlugin style (Carbon reuses the Oxide CUI namespace; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
-// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide/uMod or Carbon.
+// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide or Carbon.
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
@@ -179,6 +184,7 @@ namespace Oxide.Plugins
                 float number;
                 if (!float.TryParse(part, System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out number)) return fallback;
+                if (number < 0f || number > 1f) return fallback; // colour channels are fractions from 0 to 1
             }
             return value.Trim();
         }
@@ -231,7 +237,7 @@ namespace Oxide.Plugins
             _open.Clear();
         }
 
-        // Verified hook (B-hooks.md): void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)
+        // Documented Oxide hook: void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player != null) _open.Remove(player.userID); // the client UI disappears with the connection
@@ -336,7 +342,7 @@ namespace Oxide.Plugins
         {
             MenuState state;
             if (!_open.TryGetValue(player.userID, out state)) return;
-            CuiHelper.DestroyUi(player, state.Names); // overload confirmed in F-advanced-apis.md (R-F-3)
+            CuiHelper.DestroyUi(player, state.Names); // DestroyUi(BasePlayer, List<string>) overload
             _open.Remove(player.userID);
         }
 
@@ -417,7 +423,7 @@ namespace Oxide.Plugins
         #region Game-member helpers (confirm these in your IDE)
 
         // UNVERIFIED: ConsoleSystem.Arg.Player() is commonly used to find the sender of a console
-        // command, but F-advanced-apis.md lists it as an open question. Confirm in your IDE.
+        // command, but it is not confirmed by the Oxide or Carbon documentation. Confirm in your IDE.
         // If it differs, this is the only place to change.
         private BasePlayer CallerOf(ConsoleSystem.Arg arg)
         {
@@ -425,7 +431,7 @@ namespace Oxide.Plugins
         }
 
         // UNVERIFIED: ConsoleSystem.Arg.Args is expected to hold the words after the command name
-        // (F-advanced-apis.md, R-F-17, marked inferred). Confirm in your IDE.
+        // (inferred, not confirmed). Confirm in your IDE.
         private string[] ArgsOf(ConsoleSystem.Arg arg)
         {
             string[] args = arg != null ? arg.Args : null;

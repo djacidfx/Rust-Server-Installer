@@ -1,10 +1,15 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // DiscordNotifier - Rust Plugin Academy project P27 (advanced).
 // Sends a few configured server events to a Discord channel through a webhook.
 // Design rules: the webhook URL is a secret kept only in the config file, the plugin does nothing
 // while it is empty, messages wait in a bounded queue and are sent one at a time with a pause,
 // Discord rate-limit answers are respected, and no player names or ids are ever sent.
 //
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios or Discord.
 
@@ -80,15 +85,21 @@ namespace Oxide.Plugins
 
         private void LoadConfiguration()
         {
+            bool readable = true;
             try { config = Config.ReadObject<Configuration>(); }
-            catch (Exception ex) { PrintWarning($"Configuration unreadable, using defaults: {ex.Message}"); }
-            if (config == null) config = new Configuration();
+            catch (Exception ex)
+            {
+                readable = false;
+                config = null;
+                PrintWarning($"Configuration unreadable, staying idle with defaults and leaving the file as it is: {ex.Message}");
+            }
+            if (config == null) { config = new Configuration(); readable = false; }
             config.MaxQueue = Mathf.Clamp(config.MaxQueue, 1, 200);
             config.SecondsBetween = Mathf.Clamp(config.SecondsBetween, 1f, 60f);
             config.TimeoutSeconds = Mathf.Clamp(config.TimeoutSeconds, 3f, 30f);
             if (config.WebhookUrl == null) config.WebhookUrl = "";
             config.WebhookUrl = config.WebhookUrl.Trim();
-            SaveConfig();
+            if (readable) SaveConfig(); // never overwrite a file we could not read: it holds the secret URL
         }
 
         protected override void SaveConfig() => Config.WriteObject(config, true);
@@ -239,7 +250,7 @@ namespace Oxide.Plugins
         [ConsoleCommand("discordnotifier_test")]
         private void CcTest(ConsoleSystem.Arg arg)
         {
-            // UNVERIFIED: arg.Player() returns null when run from the server console (see F-advanced-apis open questions).
+            // UNVERIFIED: arg.Player() returns null when run from the server console; this is not confirmed by the Oxide or Carbon documentation.
             BasePlayer caller = arg == null ? null : arg.Player();
             if (caller != null && !permission.UserHasPermission(caller.UserIDString, PermAdmin))
             {

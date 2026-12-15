@@ -1,3 +1,8 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -5,7 +10,7 @@ using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("AdminToolkit", "Academy", "1.0.0")]
+    [Info("AdminToolkit", "WildCat Studio", "1.0.0")]
     [Description("Permission-controlled admin commands with validation and an audit trail.")]
     public class AdminToolkit : RustPlugin
     {
@@ -147,6 +152,9 @@ namespace Oxide.Plugins
         private Caller FromConsole(ConsoleSystem.Arg arg)
         {
             BasePlayer who = arg.Player();
+
+            // FAIL-OPEN POINT: "no player" becomes the trusted server console, which passes every
+            // permission check. Confirm the null rule for your build (see the Remaining risks section).
             string id = who != null ? who.UserIDString : ServerConsoleId;
             return new Caller { Id = id, Reply = text => arg.ReplyWith(text) };
         }

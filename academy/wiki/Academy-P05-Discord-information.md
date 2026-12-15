@@ -2,7 +2,7 @@
 
 # P05 Discord information
 
-Level: Beginner · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Beginner · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -18,7 +18,7 @@ This plugin does not talk to Discord. It sends no web requests and has no bot or
 - If the link is empty or does not look like a web address, players see a polite "not set up yet" message.
 - Text is trimmed and limited to 300 characters per setting.
 - No web requests, no data file, no secrets.
-- Damaged configuration files fall back to the defaults.
+- Damaged configuration files fall back to the defaults in memory and are left untouched for you to fix.
 
 ## Commands
 
@@ -56,7 +56,7 @@ None.
 
 ## Installation
 
-1. Install Oxide/uMod or Carbon (never both).
+1. Install Oxide or Carbon (never both).
 2. Copy `DiscordInfo.cs` into the plugins folder with the exact file name.
    - Oxide: `oxide/plugins`
    - Carbon: `carbon/plugins`
@@ -121,8 +121,13 @@ With the default configuration the invite link is a placeholder, so `/discord` w
 ### DiscordInfo.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // DiscordInfo - /discord shows your community's invite link and a short description.
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 //
@@ -163,6 +168,7 @@ namespace Oxide.Plugins
         }
 
         private PluginConfig config;
+        private bool configReadFailed;   // true when the file could not be read; the file is then never overwritten
 
         protected override void LoadDefaultConfig()
         {
@@ -172,6 +178,7 @@ namespace Oxide.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            configReadFailed = false;
 
             try
             {
@@ -183,16 +190,26 @@ namespace Oxide.Plugins
             }
             catch (Exception)
             {
-                PrintWarning("The configuration file could not be read. Using the default settings.");
+                configReadFailed = true;
+                PrintWarning("The configuration file could not be read. Using the default settings; the file was NOT overwritten. Fix it and reload.");
                 LoadDefaultConfig();
             }
 
             Validate();
-            SaveConfig();
+            if (!configReadFailed)
+            {
+                SaveConfig();
+            }
         }
 
         protected override void SaveConfig()
         {
+            // Never overwrite a file we could not read: the administrator's edits would be lost.
+            if (config == null || configReadFailed)
+            {
+                return;
+            }
+
             Config.WriteObject(config, true);
         }
 

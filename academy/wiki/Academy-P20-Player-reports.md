@@ -2,7 +2,7 @@
 
 # P20 Player reports
 
-Level: Intermediate · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Intermediate · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -17,6 +17,7 @@ PlayerReports gives players a simple way to tell staff about another player. The
 - A cooldown per player, a cap on open reports per reporter and a cap on open reports in total.
 - Reports stored in `oxide/data/PlayerReports.json`, saved after each change, on server save and on unload; closed reports are pruned oldest first when the store grows too large.
 - Admin commands to list (paged) and close reports.
+- A malformed data file is never overwritten: reports then stay in memory only and an error is logged.
 - Messages in the lang file.
 
 ## Commands
@@ -133,7 +134,7 @@ If the plugin loads you should see a configuration file. A player with `playerre
 - Source-reviewed only; not compiled; not executed on a Rust server.
 - Oxide status: source-level compatible in intent, not run.
 - Carbon status: not run.
-- Unverified assumptions that matter here: `BasePlayer.ChatMessage`, `displayName`, `userID`, `UserIDString` and `IsConnected`; `BasePlayer.activePlayerList` enumeration (documented in the research as the active list); that chat command arguments arrive split on spaces as the lessons assume; the JSON serialization of `DateTime` and `null` by the data file system; and Carbon's `OnServerSave`, command and data behaviour.
+- Unverified assumptions that matter here: `BasePlayer.ChatMessage`, `displayName`, `userID`, `UserIDString` and `IsConnected`; `BasePlayer.activePlayerList` enumeration (named in the sources used for this project); that chat command arguments arrive split on spaces as the lessons assume; the JSON serialization of `DateTime` and `null` by the data file system; and Carbon's `OnServerSave`, command and data behaviour.
 
 
 ## Source files
@@ -154,6 +155,11 @@ If the plugin loads you should see a configuration file. A player with `playerre
 ### PlayerReports.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -175,6 +181,7 @@ namespace Oxide.Plugins
 
         private PluginConfig _config;
         private StoredData _data;
+        private bool _dataSafeToSave = true; // false when the data file could not be read: never overwrite it
         private readonly Dictionary<ulong, DateTime> _lastReport = new Dictionary<ulong, DateTime>();
 
         private class PluginConfig
@@ -287,8 +294,9 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Could not read the data file, starting with no reports: " + ex.Message);
+                PrintError("Could not read the data file. Reports are kept in memory only and the file will NOT be overwritten: " + ex.Message);
                 _data = null;
+                _dataSafeToSave = false;
             }
 
             if (_data == null || _data.Reports == null) { _data = new StoredData(); }
@@ -509,7 +517,7 @@ namespace Oxide.Plugins
 
         private void SaveData()
         {
-            if (_data != null) { Interface.Oxide.DataFileSystem.WriteObject(DataName, _data); }
+            if (_data != null && _dataSafeToSave) { Interface.Oxide.DataFileSystem.WriteObject(DataName, _data); }
         }
 
         private static int Clamp(int value, int min, int max)

@@ -49,7 +49,7 @@ Before looking at the code, practise the habit that this lesson teaches: write t
 
 ## Compatibility and framework notes
 
-- **Targets:** Oxide/uMod-style `RustPlugin` source (`namespace Oxide.Plugins`), also loaded by Carbon. The example has not been compiled or run: it is source-reviewed only.
+- **Targets:** Oxide-style `RustPlugin` source (`namespace Oxide.Plugins`), also loaded by Carbon. The example has not been compiled or run: it is source-reviewed only.
 - **Same on both:** `[ChatCommand]`, `[ConsoleCommand]`, `permission.*`, `Interface.Oxide.DataFileSystem` (`ReadObject<T>`, `WriteObject`), `Puts`, `PrintWarning`, `Loaded()` and `Unload()`.
 - **Data location:** Oxide writes `oxide/data/AdminToolkit_Audit.json`. Carbon uses `carbon/data/`.
 - **Console commands and the owner syntax:** Oxide grants with `oxide.grant`, `oxide.group`, `oxide.usergroup`; Carbon uses `c.grant`, `c.group`, `c.usergroup`. The Carbon notes confirm these command names exist but record exact syntax only for `c.grant`, `c.revoke` and `c.show`, so confirm the group commands on Carbon before relying on them.
@@ -59,7 +59,7 @@ Before looking at the code, practise the habit that this lesson teaches: write t
 
 > **Unverified:** Game members such as `BasePlayer.Kick`, `ItemManager.CreateByName` and `BasePlayer.GiveItem` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** `ConsoleSystem.Arg.Args`, `arg.Player()` and `arg.ReplyWith(...)` are not confirmed for Oxide in the research notes (Carbon documents `ReplyWith`). The example treats a null `arg.Player()` as the server console. Confirm that rule for your build before using the plugin on a live server, as described in [Console commands and command contexts](lesson:L049).
+> **Unverified:** `ConsoleSystem.Arg.Args`, `arg.Player()` and `arg.ReplyWith(...)` are not confirmed for Oxide in the sources used for this course (Carbon documents `ReplyWith`). The example treats a null `arg.Player()` as the server console. Confirm that rule for your build before using the plugin on a live server, as described in [Console commands and command contexts](lesson:L049).
 
 ### Carbon variation (Carbon-only, not on Oxide)
 
@@ -98,7 +98,7 @@ using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("AdminToolkit", "Academy", "1.0.0")]
+    [Info("AdminToolkit", "WildCat Studio", "1.0.0")]
     [Description("Permission-controlled admin commands with validation and an audit trail.")]
     public class AdminToolkit : RustPlugin
     {
@@ -240,6 +240,9 @@ namespace Oxide.Plugins
         private Caller FromConsole(ConsoleSystem.Arg arg)
         {
             BasePlayer who = arg.Player();
+
+            // FAIL-OPEN POINT: "no player" becomes the trusted server console, which passes every
+            // permission check. Confirm the null rule for your build (see the Remaining risks section).
             string id = who != null ? who.UserIDString : ServerConsoleId;
             return new Caller { Id = id, Reply = text => arg.ReplyWith(text) };
         }
@@ -714,6 +717,7 @@ Use this list on any administration plugin, yours or someone else's.
 
 ### Remaining risks
 
+- **Fail-open console identity.** `FromConsole` treats "no player" as `server_console`, and Oxide's permission library answers true for that id. If `arg.Player()` were ever null for a caller who is not the operator, that caller would pass every check, including `give` and `kick`. The plugin cannot detect this itself. Before using it on a live server, confirm the null rule on a private test server (see [Console commands and command contexts](lesson:L049)), and, if your build's `ConsoleSystem.Arg` exposes the calling connection, require that to be absent as well, denying otherwise. That member was not confirmed in the sources used for this course, so check it in your IDE. Anyone holding the RCON password also acts as `server_console`.
 - The `DENIED` console line is unbounded: a hostile player could spam it. Rate limit denials (see [Cooldowns and rate limiting](lesson:L051)) if your logs are shipped somewhere.
 - Compromised staff accounts can use their granted permissions. Grant narrowly and remove permissions when people leave.
 - The audit list lives in a JSON file that anyone with file access can edit. It is an operational record, not tamper-proof evidence.

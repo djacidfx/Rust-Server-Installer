@@ -3,7 +3,7 @@ id: P08
 title: Permission-controlled commands
 summary: Intermediate plugin with several chat commands, each guarded by its own permission, and a console command listing who may use them.
 level: i
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /perks
   - /shout
@@ -43,7 +43,7 @@ It also shows how to treat free text typed by players as untrusted: messages are
 - `/shout` and `/staffchat` validate their text: required, control characters and angle brackets removed, maximum length from the configuration.
 - `/staffchat` goes only to connected players who hold `gatedcommands.staff`.
 - `/gated` is open to everyone and lists only the commands the caller may use.
-- `gated_list` console command prints, for each gated command, the groups that hold the permission and up to 25 users with a direct grant.
+- `gated_list` console command prints, for each gated command, the groups the permission library reports as holding the permission and up to 25 users with a direct grant.
 - Messages come from the Lang API (`oxide/lang/en/GatedCommands.json`), so server owners can translate them.
 - Malformed configuration never overwrites itself.
 
@@ -121,7 +121,7 @@ If the plugin loads, the console shows a loading line and the config and lang fi
 
 - There is no cooldown, so an allowed player can flood chat with `/shout`.
 - `/shout` uses the sender's language for the broadcast text; per-recipient translation is not done.
-- `gated_list` shows direct group grants only; permissions inherited from parent groups are not expanded.
+- `gated_list` asks the permission library about each group once; this project does not verify whether `GroupHasPermission` also counts permissions a group inherits from a parent group, so check the output against `oxide.show perm`.
 - User entries come from the permission library as returned; their exact text format (id only or id with name) is not verified.
 - A player granted `gatedcommands.*` or `*` passes every gate, because the plugin trusts the permission library's answer.
 - The console command identifies the caller through game console members that this project could not verify (see below).

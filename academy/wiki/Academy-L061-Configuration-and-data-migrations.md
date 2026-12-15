@@ -7,7 +7,7 @@
 | Module | 7 · Configuration and data storage |
 | Level | Advanced |
 | Time | About 45 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -50,7 +50,7 @@ This lesson targets **Oxide** and is expected to apply to **Carbon**.
 | Configuration file | `oxide/config/<PluginName>.json` | `carbon/configs/<PluginName>.json` (note: `configs`, not `config`) |
 | `LoadConfig`, `LoadDefaultConfig`, `SaveConfig` | Overridable on the plugin base class | Config usage was not found in Carbon's own pages; the repository has a `LoadDefaultConfig` community hook. Treat Oxide-style config code as expected to work, not confirmed |
 
-> **Unverified:** The research confirmed that `ReadObject<T>` throws on malformed JSON and creates a default file when the file is missing. It did not confirm whether unknown fields in a JSON file are ignored when reading into a class. This lesson relies on the commonly documented behaviour of the Newtonsoft JSON library, which the data system uses, that unknown properties are skipped by default. Test this with your own files before relying on it.
+> **Unverified:** Oxide's source shows that `ReadObject<T>` throws on malformed JSON and creates a default file when the file is missing. It does not show whether unknown fields in a JSON file are ignored when reading into a class. This lesson relies on the commonly documented behaviour of the Newtonsoft JSON library, which the data system uses, that unknown properties are skipped by default. Test this with your own files before relying on it.
 
 > **Unverified:** Whether `WriteObject` replaces a file atomically is not documented in the sources read. A crash during a write can in principle leave a damaged file, which is a further reason to back up before migrating.
 
@@ -114,7 +114,7 @@ using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("Visit Ledger", "Academy", "3.0.0")]
+    [Info("Visit Ledger", "WildCat Studio", "3.0.0")]
     public class VisitLedger : RustPlugin
     {
         private const string DataName = "VisitLedger";
@@ -343,9 +343,11 @@ The same idea applies to the **configuration file**. This fragment shows the sha
 *Fragment, not a complete file:*
 
 ```csharp
+private const int CurrentConfigVersion = 2;
+
 private class ConfigData
 {
-    public int ConfigVersion = 2;
+    public int ConfigVersion;          // 0 means: the file was written before versions existed
     public int MaxHomes = 3;
     public int CooldownSeconds = 60;   // added in version 2
 }
@@ -367,10 +369,10 @@ protected override void LoadConfig()
         return;
     }
 
-    if (configData.ConfigVersion < 2)
+    if (configData.ConfigVersion < CurrentConfigVersion)
     {
         configData.CooldownSeconds = 60;
-        configData.ConfigVersion = 2;
+        configData.ConfigVersion = CurrentConfigVersion;
         SaveConfig();
     }
 }
@@ -378,13 +380,16 @@ protected override void LoadConfig()
 protected override void LoadDefaultConfig()
 {
     configData = new ConfigData();
+    configData.ConfigVersion = CurrentConfigVersion;
 }
 
 protected override void SaveConfig()
 {
-    Config.WriteObject(configData, true);
+    Config.WriteObject(configData);
 }
 ```
+
+Notice that `ConfigVersion` has no starting value in the class, so a file written before versions existed (no such key) reads as 0 and is upgraded. `LoadDefaultConfig` stamps a brand-new file with the current version. If the field started at 2, an old file without the key would look like version 2 and the upgrade would never run.
 
 ## How the code works
 
@@ -507,7 +512,7 @@ One warning per damaged entry may flood the console if many are damaged. A count
 <details>
 <summary>Solution 3</summary>
 
-Add `public int CleanLoads;` to `StoredData` (and raise the version, because this is a layout change). In `LoadData`, after a load at the current version, increment it and mark `dirty`. When it reaches 5 and the file `VisitLedger_backup_v1` exists, delete it with `Interface.Oxide.DataFileSystem.DeleteDataFile("VisitLedger_backup_v1")`. The method `DeleteDataFile` exists on the data system according to the research, but it deletes permanently, so check the name carefully and only delete files your plugin created.
+Add `public int CleanLoads;` to `StoredData` (and raise the version, because this is a layout change). In `LoadData`, after a load at the current version, increment it and mark `dirty`. When it reaches 5 and the file `VisitLedger_backup_v1` exists, delete it with `Interface.Oxide.DataFileSystem.DeleteDataFile("VisitLedger_backup_v1")`. The method `DeleteDataFile` exists on the data system according to Oxide's source, but it deletes permanently, so check the name carefully and only delete files your plugin created.
 
 </details>
 

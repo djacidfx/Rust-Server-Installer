@@ -3,7 +3,7 @@ id: P14
 title: Playtime tracking
 summary: Add up each player's connected time using connect and disconnect events and periodic checkpoints, saved on server save and on unload.
 level: i
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /playtime
   - /playtimetop
@@ -109,8 +109,8 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `BasePlayer.activePlayerList` (named in the notes) contains exactly the connected players when the plugin loads.
-- `OnPlayerConnected` and `OnPlayerDisconnected` signatures are from the hook notes; a player who disconnects while the plugin is reloading is covered only by the checkpoint logic.
-- `OnServerSave` runs on Oxide per the hook notes; whether Carbon calls it is not verified, so the timer is the fallback.
+- `BasePlayer.activePlayerList` (named in the sources used for this project) contains exactly the connected players when the plugin loads.
+- `OnPlayerConnected` and `OnPlayerDisconnected` signatures are from the Oxide hook documentation; a player who disconnects while the plugin is reloading is covered only by the checkpoint logic.
+- `OnServerSave` runs on Oxide per the Oxide hook documentation; whether Carbon calls it is not verified, so the timer is the fallback.
 - `BasePlayer.displayName`, `UserIDString`, `IsConnected` and `ChatMessage` come from the game assemblies.
 - Carbon behaviour of timers across unload is not verified.

@@ -7,7 +7,7 @@
 | Module | 10 · Advanced development |
 | Level | Advanced |
 | Time | About 55 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -47,7 +47,7 @@ Most of this lesson is about habits that stop mistakes: write SQL with placehold
 
 This lesson targets **Oxide** (`namespace Oxide.Plugins`, `RustPlugin`). Carbon contains matching `MySql` and `SQLite` source files, so an Oxide-style API exists there, but whether every signature matches Oxide's was not compared.
 
-What the research confirms (Oxide docs and source):
+What the Academy's source review confirms (Oxide docs and source):
 
 - SQLite: the library is `Oxide.Core.SQLite.Libraries.SQLite`; `OpenDb(name, plugin)` creates a local database under `oxide/data`; `CloseDb(connection)` closes it.
 - MySQL: `Core.MySql.Libraries.MySql`; `OpenDb(host, port, dbName, user, password, plugin)` returns a connection.
@@ -57,7 +57,7 @@ What the research confirms (Oxide docs and source):
 - The source files `Connection.cs`, `IDatabaseProvider.cs` and `Sql.cs` live in Oxide.Core; the MySQL and SQLite extensions live in their own repositories.
 - Carbon has a SQL-backed permission store (SQLite file `carbon.perms.db`); that belongs to Carbon's own permission system and is not something plugins use directly.
 
-> **Unverified:** Whether the SQLite and MySQL extensions are part of the default Oxide or Carbon bundle was not confirmed. The Oxide docs call them "extensions" but do not say they are installed by default. Before relying on them, check your server's `oxide/extensions` folder (Carbon: `carbon/extensions`) and the extension repositories. If the extension is missing, the plugin will not compile or load.
+> **Unverified:** Whether the SQLite and MySQL extensions are part of the default Oxide or Carbon bundle was not confirmed. The Oxide docs call them "extensions" but do not say they are installed by default. Before relying on them, search your server folder for the extension files (see Step 2) and read the extension repositories. If the extension is missing, the plugin will not compile or load.
 
 > **Unverified:** The exact type of the `Query` callback parameter, the thread on which database callbacks run, and the .NET types of returned values (whole numbers may arrive as `long` or `int`) were not read. The example is written so that none of these details matter: it converts values with `Convert`, catches errors and never keeps game objects across a callback longer than needed.
 
@@ -73,21 +73,21 @@ Answer these questions on paper. Will more than one server share this data? Will
 
 #### Step 2: Check the extension
 
-Look in the server's extensions folder for the SQLite extension. On Oxide the folder is `oxide/extensions`, on Carbon `carbon/extensions` (the Carbon path is inferred from its documented layout).
+Look for a file with `SQLite` in its name. Where it lives is not settled: Carbon's documentation says its first start moves extension files out of the server's `RustDedicated_Data/Managed` folder into `carbon/extensions`, which suggests that on a stock Oxide server they sit in `RustDedicated_Data/Managed`, while `oxide/extensions` is the folder Oxide's source uses for extensions you add yourself (its exact name on disk was not confirmed). Search all three places.
 
 Windows (PowerShell):
 
 ```powershell
-Get-ChildItem "C:\rustserver\oxide\extensions" -Filter "*SQLite*"
+Get-ChildItem "C:\rustserver" -Recurse -Filter "*SQLite*" -ErrorAction SilentlyContinue | Select-Object -First 20 FullName
 ```
 
 Ubuntu (bash):
 
 ```bash
-ls ~/rustserver/oxide/extensions | grep -i sqlite
+find ~/rustserver -iname '*sqlite*' 2>/dev/null | head -20
 ```
 
-If nothing is listed, the extension is not installed. The Oxide organisation keeps the extensions in separate repositories named `Oxide.SQLite` and `Oxide.MySQL`; get it from there and follow its instructions. Do not download files from unknown sources.
+If nothing is listed, the extension is probably not installed. (The search can be slow on a large server folder; it only reads file names.) The Oxide organisation keeps the extensions in separate repositories named `Oxide.SQLite` and `Oxide.MySQL`; get it from there and follow its instructions. Do not download files from unknown sources.
 
 #### Step 3: Create the plugin
 
@@ -131,7 +131,7 @@ using Oxide.Core.Database;
 
 namespace Oxide.Plugins
 {
-    [Info("VisitCounter", "Academy", "1.0.0")]
+    [Info("VisitCounter", "WildCat Studio", "1.0.0")]
     [Description("Counts how many times each player has joined, using a SQLite database.")]
     public class VisitCounter : RustPlugin
     {
@@ -343,7 +343,7 @@ The rule has no exceptions: **no value that came from a player, a chat line, a c
 
 #### Credentials
 
-A MySQL connection needs a host, port, database name, user name and password. The password belongs in the plugin's configuration file (and, on Carbon, optionally in the Carbon Vault described in [Carbon-specific features and compatibility](Academy-L088-Carbon-specific-features-and-compatibility)), never in the source file, a log line, a chat message, a screenshot or a public configuration example. Create a database user just for the plugin with only the rights it needs (read and write on its own tables, not administrator rights). Do not expose the database port to the whole internet; allow only the game server's address. The research did not cover how MySQL traffic is protected on the network, so keep MySQL on the same machine or a private network where possible.
+A MySQL connection needs a host, port, database name, user name and password. The password belongs in the plugin's configuration file (and, on Carbon, optionally in the Carbon Vault described in [Carbon-specific features and compatibility](Academy-L088-Carbon-specific-features-and-compatibility)), never in the source file, a log line, a chat message, a screenshot or a public configuration example. Create a database user just for the plugin with only the rights it needs (read and write on its own tables, not administrator rights). Do not expose the database port to the whole internet; allow only the game server's address. How MySQL traffic is protected on the network was not covered by the sources the Academy reviewed, so keep MySQL on the same machine or a private network where possible.
 
 #### Personal data
 
@@ -479,7 +479,7 @@ Source files get copied and published; the configuration file stays on the serve
 </details>
 
 
-**Question:** What does the research say about the SQLite and MySQL extensions in the default bundle?
+**Question:** What do the Oxide docs say about whether the SQLite and MySQL extensions are in the default bundle?
 
 - They are always installed
 - They are never installed

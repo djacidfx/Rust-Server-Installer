@@ -36,15 +36,15 @@ An **EditorConfig** file (named `.editorconfig`) is a small text file that state
 
 ## Compatibility and framework notes
 
-The editor setup is the same for Oxide/uMod and Carbon plugins. What differs is how the project references the server's code, covered in lesson [Assemblies and project references](Academy-L023-Assemblies-and-project-references).
+The editor setup is the same for Oxide and Carbon plugins. What differs is how the project references the server's code, covered in lesson [Assemblies and project references](Academy-L023-Assemblies-and-project-references).
 
-- **Editors named in the research.** Oxide's development-environment page lists Visual Studio, Visual Studio Code and JetBrains Rider. Carbon's project guide assumes Visual Studio 2022 and mentions Rider.
+- **Editors the frameworks name.** Oxide's development-environment page lists Visual Studio, Visual Studio Code and JetBrains Rider. Carbon's project guide assumes Visual Studio 2022 and mentions Rider.
 - **VS Code.** Microsoft's setup page names the C# Dev Kit (`ms-dotnettools.csdevkit`) as the extension. The Marketplace page says it installs the C# extension (`ms-dotnettools.csharp`) automatically, which uses the .NET Install Tool, and that it lists a .NET 10 SDK as a requirement. Its licence follows Visual Studio's model: free for individuals, academia and open-source work; organisations need a Visual Studio subscription or Codespaces.
 - **Rider.** JetBrains states Rider is free for individual non-commercial use (learning, hobby projects, open source without commercial benefit); commercial use needs a paid licence.
 - **Visual Studio Community.** Its exact licence terms were not read for the Academy. Check them before commercial use.
 - **C# language level.** The editor's idea of C# can be newer than what Rust plugins use. The Academy teaches conservative C# (lesson [Assemblies and project references](Academy-L023-Assemblies-and-project-references) shows how to pin the language version in a project). This is Academy guidance, not a rule published by Oxide or Carbon.
 
-> **Unverified:** The setting names shown for VS Code (such as `editor.formatOnSave`) are VS Code's own and are not in the Academy's research notes. Confirm each in the Settings search box if your version differs.
+> **Unverified:** The setting names shown for VS Code (such as `editor.formatOnSave`) are VS Code's own and were not checked against VS Code's documentation for this lesson. Confirm each in the Settings search box if your version differs.
 
 ## Step by step
 
@@ -62,7 +62,7 @@ The editor setup is the same for Oxide/uMod and Carbon plugins. What differs is 
 
 7. **Create the practice plugin** `EditorCheck.cs` from the complete example. Type a deliberate mistake (delete a closing brace) and watch the editor underline it in red. Fix it again.
 
-8. **Test the formatter.** In VS Code press <kbd>Shift+Alt+F</kbd> on Windows and Linux to format the file. Change the indentation by hand first so you can see the difference.
+8. **Test the formatter.** In VS Code open the Command Palette with <kbd>Ctrl+Shift+P</kbd>, type `Format Document` and press <kbd>Enter</kbd> (the shortcut is shown beside the command and differs between Windows and Ubuntu). Change the indentation by hand first so you can see the difference.
 
 9. **Check line endings.** The status bar at the bottom right shows `LF` or `CRLF`. Click it to switch. With the settings below, new files use LF.
 
@@ -191,7 +191,7 @@ This is source-reviewed only: not compiled, not executed, not runtime-qualified,
 
 ## Performance considerations
 
-The C# language service reads every file in the workspace and may use a few gigabytes of memory. Open the project folder, not your whole drive. Exclude `bin`, `obj` and big log folders from file watching and search, as `settings.json` above does. Turn off extensions you do not use for C#. A very large file can make formatting at save slower, so keep plugins in several small, well-named methods. Carbon documents `.cszip` packages that split one plugin over several files; Oxide has no equivalent in the Academy's research.
+The C# language service reads every file in the workspace and may use a few gigabytes of memory. Open the project folder, not your whole drive. Exclude `bin`, `obj` and big log folders from file watching and search, as `settings.json` above does. Turn off extensions you do not use for C#. A very large file can make formatting at save slower, so keep plugins in several small, well-named methods. Carbon documents `.cszip` packages that split one plugin over several files; this lesson does not document an Oxide equivalent.
 
 ## Practice exercises
 

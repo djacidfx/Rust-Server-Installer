@@ -1,5 +1,10 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // DailyRewards - P12 of the Rust Plugin Academy (WildCat Studio, unofficial).
-// Framework: Oxide/uMod RustPlugin. Carbon runs Oxide-style plugins; this project has not verified that.
+// Framework: Oxide RustPlugin. Carbon runs Oxide-style plugins; this project has not verified that.
 // Status: source-reviewed only. Not compiled, not executed on a Rust server, not runtime-qualified.
 //
 // What it does: a player types /daily and receives the configured items, once per interval
@@ -84,8 +89,10 @@ namespace Oxide.Plugins
                 LoadDefaultConfig();
             }
 
-            // Never allow an interval shorter than one minute.
+            // Keep the interval between one minute and one year. A value that is not a number resets to 24 hours.
+            if (double.IsNaN(config.IntervalHours)) config.IntervalHours = 24.0;
             if (config.IntervalHours < 1.0 / 60.0) config.IntervalHours = 1.0 / 60.0;
+            if (config.IntervalHours > 8760.0) config.IntervalHours = 8760.0;
             SaveConfig();
         }
 
@@ -130,7 +137,15 @@ namespace Oxide.Plugins
         {
             if (data == null || !dataSafeToSave) return false;
             if (!dirty && !force) return true;
-            Interface.Oxide.DataFileSystem.WriteObject(DataName, data);
+            try
+            {
+                Interface.Oxide.DataFileSystem.WriteObject(DataName, data);
+            }
+            catch (Exception ex)
+            {
+                PrintError("Data file could not be written: " + ex.Message);
+                return false;
+            }
             dirty = false;
             return true;
         }
@@ -386,7 +401,7 @@ namespace Oxide.Plugins
 
         #region Game-member isolation (everything below needs checking in your IDE)
 
-        // UNVERIFIED: ItemManager.FindItemDefinition(string shortname). The notes confirm the method name
+        // UNVERIFIED: ItemManager.FindItemDefinition(string shortname). The sources used for this project confirm the method name
         // but not the string overload or that it returns null for an unknown name. Confirm both.
         private bool ItemExists(string shortname)
         {
@@ -404,7 +419,7 @@ namespace Oxide.Plugins
             return true;
         }
 
-        // UNVERIFIED: player.inventory.containerMain / containerBelt exist (confirmed in the notes) but
+        // UNVERIFIED: player.inventory.containerMain / containerBelt exist (confirmed in the sources used for this project) but
         // their .capacity and .itemList members are not. Confirm them. Clothing slots are ignored.
         private int FreeSlots(BasePlayer player)
         {

@@ -42,9 +42,9 @@ Some terms:
 
 ## Compatibility and framework notes
 
-This lesson applies to both Oxide/uMod and Carbon plugins. What differs is *where* people talk to you.
+This lesson applies to both Oxide and Carbon plugins. What differs is *where* people talk to you.
 
-- **uMod** hosts plugin pages with support threads and a separate abuse report form. The research notes found no uMod page dedicated to bug-report rules, so those details are unverified. uMod's reviewer guidelines are about conduct, and they ask reviewers to judge code and not people and to assume good faith: a good standard for authors too. The uMod collaboration guide describes patches (updates submitted directly on uMod): a patcher needs at least one published plugin, the plugin owner can disable patching (the default is on) and local forks are discouraged because they drift. The guide says nothing about licence or credit for patch authors, and no page on ownership transfer or abandoned plugins was found.
+- **uMod** hosts plugin pages with support threads and a separate abuse report form. No uMod page dedicated to bug-report rules was found when this lesson was written, so those details are unverified. uMod's reviewer guidelines are about conduct, and they ask reviewers to judge code and not people and to assume good faith: a good standard for authors too. The uMod collaboration guide describes patches (updates submitted directly on uMod): a patcher needs at least one published plugin, the plugin owner can disable patching (the default is on) and local forks are discouraged because they drift. The guide says nothing about licence or credit for patch authors, and no page on ownership transfer or abandoned plugins was found.
 - **GitHub** offers Issues, issue templates, a `SECURITY.md` policy file and private vulnerability reporting (when the repository enables it). GitHub's documentation says a security policy should state which versions get security updates and how to report a vulnerability.
 - **Marketplaces such as Lone.Design** set rules for vendors: defective products must be fixed, products reported defective for over 15 days may be removed, and a leaving vendor gives 30 days' notice and supports for six months. Codefling's creator terms could not be read, so follow whatever they publish.
 - **Discord** is where uMod points developers for news and where many communities hold support. A Discord webhook address is a credential (anyone with it can post), so never ask anyone to paste one.
@@ -135,7 +135,7 @@ using System;
 
 namespace Oxide.Plugins
 {
-    [Info("SupportInfo", "Example Author", "1.0.0")]
+    [Info("SupportInfo", "WildCat Studio", "1.0.0")]
     [Description("Prints a safe diagnostic block that server owners can paste into a bug report.")]
     public class SupportInfo : RustPlugin
     {
@@ -195,13 +195,15 @@ namespace Oxide.Plugins
 ## How the code works
 
 - **`PermissionAdmin`** is registered in `Init()`, and the command is limited to administrators because the report reveals the plugin version and server details.
-- **`PluginVersion`** repeats the `[Info]` version. As in the first lesson of this module, change both together.
+- **`PluginVersion`** repeats the `[Info]` version. Change both together whenever you release a new version, or the report will print a version that does not match the `[Info]` attribute.
 - **The `#if CARBON / #elif OXIDE / #else` block** chooses the framework label at compile time. Only one `Framework` constant remains in the compiled plugin.
 - **`CommandSupportInfo`** handles `/support_info`. After the permission check it builds the report and sends each line twice: once to the administrator in chat and once to the server console log with `Puts`. The log copy is useful because the owner can copy it from the log file when the chat window is awkward to copy from.
 - **`BuildReport()`** returns an array of text lines. It is a separate method so you can read, test and change the report in one place.
 - **`plugins.Exists("Economics")`** asks the framework whether a plugin with that name is loaded, and returns true or false. It is a safe way to learn about optional dependencies without calling into them.
 - **`BasePlayer.activePlayerList.Count`** is the number of connected players. Only the *number* goes into the report, not who they are.
 - **The "Not included" line** tells the reader what was left out on purpose, so they know they need not add private data.
+
+> **Unverified:** The `CARBON` and `OXIDE` compile symbols come from the compiler documentation and source of each framework. They were not confirmed on a running server. If the report says "unknown framework", the symbol was not defined on your build: check your framework's compiler settings and do not rely on the label.
 
 ## Expected behavior
 
@@ -249,7 +251,7 @@ private void DumpEverything()
 }
 ```
 
-This is unsafe because the configuration may hold a Discord webhook address (a credential: anyone who holds it can post to that channel) or an RCON password. The player list has names and Steam IDs, which the research notes discuss as personal data under data-protection rules. A public issue is readable by everyone and often indexed by search engines. Once posted, it is hard to remove completely.
+This is unsafe because the configuration may hold a Discord webhook address (a credential: anyone who holds it can post to that channel) or an RCON password. The player list has names and Steam IDs, which count as personal data under many data-protection rules (see [Credentials and player privacy](Academy-L093-Credentials-and-player-privacy)). A public issue is readable by everyone and often indexed by search engines. Once posted, it is hard to remove completely.
 
 **Safer version.** Report only what a developer needs and describe secrets without showing them. The example `SupportInfo` prints a count of players and a yes or no for an optional plugin, and it says that private data is excluded. If you must report a setting, print whether it is set (`webhook set: yes`) rather than the value. Tell reporters to remove private data from log lines and to rotate a secret (generate a new one) if they ever posted it by mistake.
 

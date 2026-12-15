@@ -1,12 +1,19 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // DependenciesTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: talking to another plugin through [PluginReference], and still working when
 // that plugin is missing, loaded late or unloaded.
-// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,
+// Framework:    Oxide-style RustPlugin. Carbon also loads Oxide-style source plugins,
 //               but this project has not verified that (including its handling of the
 //               dependency comment line described below).
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //

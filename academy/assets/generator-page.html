@@ -9,14 +9,15 @@
 <label for="g-author">Author</label><input type="text" id="g-author" name="author" value="Your Name" autocomplete="off"><p class="ac-err" id="err-author" role="alert"></p>
 <label for="g-version">Version (major.minor.patch)</label><input type="text" id="g-version" name="version" value="1.0.0" autocomplete="off"><p class="ac-err" id="err-version" role="alert"></p>
 <label for="g-desc">Description</label><input type="text" id="g-desc" name="description" value="Describes what this plugin does." autocomplete="off"><p class="ac-err" id="err-description" role="alert"></p>
-<label for="g-fw">Target framework</label><select id="g-fw" name="framework"><option value="oxide">Oxide/uMod style (RustPlugin, namespace Oxide.Plugins)</option><option value="carbon">Carbon-native (CarbonPlugin, namespace Carbon.Plugins)</option></select>
+<label for="g-fw">Target framework</label><select id="g-fw" name="framework"><option value="oxide">Oxide style (RustPlugin, namespace Oxide.Plugins)</option><option value="carbon">Carbon-native (CarbonPlugin, namespace Carbon.Plugins)</option></select>
 </fieldset>
 <fieldset><legend>Commands and permissions</legend>
-<label for="g-chat">Chat commands, one per line. Optional permission after a colon, for example <code>hello:use</code></label><textarea id="g-chat" name="chat" rows="3">hello</textarea><p class="ac-err" id="err-chat" role="alert"></p>
-<label for="g-cons">Console commands, one per line, for example <code>myfirstplugin.status</code></label><textarea id="g-cons" name="cons" rows="2"></textarea><p class="ac-err" id="err-cons" role="alert"></p>
-<label for="g-perms">Extra permissions (the part after the dot), one per line</label><textarea id="g-perms" name="perms" rows="2"></textarea><p class="ac-err" id="err-perms" role="alert"></p>
+<label for="g-chat">Chat commands, one per line. Optional permission after a colon, for example <code>hello:use</code></label><textarea spellcheck="false" id="g-chat" name="chat" rows="3">hello</textarea><p class="ac-err" id="err-chat" role="alert"></p>
+<label for="g-cons">Console commands, one per line, with an optional permission after a colon, for example <code>myfirstplugin.status:admin</code></label><textarea spellcheck="false" id="g-cons" name="cons" rows="2"></textarea><p class="ac-err" id="err-cons" role="alert"></p>
+<label for="g-perms">Extra permissions (the part after the dot), one per line</label><textarea spellcheck="false" id="g-perms" name="perms" rows="2"></textarea><p class="ac-err" id="err-perms" role="alert"></p>
 </fieldset>
 <fieldset><legend>Lifecycle hooks</legend>
+<p>The features below add the hooks they need by themselves, even when a box here is empty.</p>
 <label><input type="checkbox" name="hook-Init"> Init</label>
 <label><input type="checkbox" name="hook-Loaded"> Loaded</label>
 <label><input type="checkbox" name="hook-OnServerInitialized" checked> OnServerInitialized</label>
@@ -36,6 +37,6 @@
 <section id="gen-result" hidden aria-labelledby="gen-title"><h2 id="gen-title">Generated source</h2>
 <p role="status" id="gen-status" class="ac-progress-line"></p>
 <p><button type="button" class="ac-btn" id="gen-copy">Copy</button> <button type="button" class="ac-btn" id="gen-download">Download .cs file</button></p>
-<figure class="ac-code"><figcaption>C# · generated, not compiled</figcaption><pre tabindex="0"><code id="gen-out" class="language-csharp"></code></pre></figure>
+<figure class="ac-code"><figcaption>C# · generated, not compiled</figcaption><pre tabindex="0" role="region" aria-label="Generated C# source"><code id="gen-out" class="language-csharp"></code></pre></figure>
 <p>Save the file as <code>PluginName.cs</code> in your plugins folder (<code>oxide/plugins</code> or <code>carbon/plugins</code>). The file name must match the class name. The <a href="{{HOME_URL}}">course</a> explains how to load and test a plugin safely on a development server.</p></section>
 </div>

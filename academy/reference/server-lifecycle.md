@@ -4,7 +4,7 @@ title: Server and connection lifecycle quick reference
 summary: Order of Oxide startup, login, connect, disconnect and shutdown hooks, what each is safe for, and what Carbon notes say. Lookup, not a lesson.
 ---
 
-**Applies to:** Oxide/uMod (confidence: verified from Oxide's server-lifecycle guide and Oxide.Rust source). Carbon status is mostly unverified: Carbon generates Oxide-compatible hooks, but per-hook parity was not checked.
+**Applies to:** Oxide (confidence: verified from Oxide's server-lifecycle guide and Oxide.Rust source). Carbon status is mostly unverified: Carbon generates Oxide-compatible hooks, but per-hook parity was not checked.
 
 Teaching versions: [Plugin and server lifecycle](lesson:L037), [Player connections and disconnections](lesson:L038). For return meanings see [hook return values](lesson:L044).
 
@@ -16,8 +16,8 @@ Teaching versions: [Plugin and server lifecycle](lesson:L037), [Player connectio
 | 2 | Game extension, logging, user and group data load | none | Permission data is ready before plugins. |
 | 3 | Extensions and plugins load | `Init`, `Loaded` per plugin | See the Plugin lifecycle reference page. |
 | 4 | Server finishes starting | `OnServerInitialized(bool)` | Players and entities can now be used. |
-| 5 | New or missing save file | `OnNewSave(string strFilename)` | Wipe or new map. |
-| 6 | Automated save | `OnServerSave()` | Fires at the start of the save. Low cost. |
+| 5 | New or missing save file | `OnNewSave(string strFilename)` | Wipe or new map. Fires when the save file does not exist; its position relative to step 4 is not confirmed. |
+| 6 | Automated save | `OnServerSave()` | Fires at the start of each automated save, so it repeats while the server runs. Low cost. |
 | 7 | Shutdown | `OnServerShutdown()` | Internal wrapper `IOnServerShutdown` is not callable by plugins. |
 | 8 | Oxide saves group and permission data, unloads plugins, extensions, libraries | `Unload` per plugin | Unload runs after hook routing is disabled. |
 
@@ -52,7 +52,7 @@ Per-tick hooks `OnTick` and `OnFrame` run every tick/frame; keep them out of nor
 | 1 | `OnUserDisconnected(IPlayer, string reason)` | Fires from the RustCore handler before Covalence removes the player. |
 | 2 | `OnPlayerDisconnected(BasePlayer, string strReason)` | Injected before `basePlayer.OnDisconnected()`; the player object is still valid, so save data and destroy that player's UI here. |
 
-The exact relative order of these two disconnect hooks is not stated in B; the order above is the Oxide.Rust source note that `OnUserDisconnected` fires first. Treat it as inferred.
+Oxide's documentation does not state the relative order of these two disconnect hooks. The order above comes from reading Oxide.Rust source (`OnUserDisconnected` fires inside the RustCore handler before Covalence removes the player). Treat it as inferred.
 
 ## Paired Rust and Covalence hooks
 

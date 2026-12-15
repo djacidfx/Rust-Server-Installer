@@ -1,9 +1,9 @@
 ---
 id: P17
 title: Crafting speed control
-summary: Controls crafting with a blocked-item list and per-tier order limits; it cannot change craft time, which the research does not confirm.
+summary: Controls crafting with a blocked-item list and per-tier order limits; it cannot change craft time, which the sources used for this project do not confirm.
 level: i
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /craftrules
 permissions:
@@ -23,7 +23,7 @@ lessons:
 
 ## Overview
 
-CraftSpeedControl was planned as a crafting-time plugin. The research behind this course confirms the crafting hooks but no game member that holds how long an order takes, so changing crafting time cannot be done safely from verified hooks. This project therefore implements the closest verified behaviour: it decides which items may be crafted and how many per order, with permission tiers. It is honest about the gap rather than guessing at members.
+CraftSpeedControl was planned as a crafting-time plugin. The sources used for this course confirm the crafting hooks but no game member that holds how long an order takes, so changing crafting time cannot be done safely from verified hooks. This project therefore implements the closest verified behaviour: it decides which items may be crafted and how many per order, with permission tiers. It is honest about the gap rather than guessing at members.
 
 ## Features
 
@@ -103,9 +103,10 @@ If the plugin loads you should see a configuration file. Crafting a blocked item
 ## Known limitations
 
 - It does not change crafting time. This is the main limitation and is deliberate.
-- The player behind the crafter is found with `crafter.owner`, a guess not confirmed by the research. If that member is wrong the plugin will not compile; fix `ResolvePlayer`. If it returned null, rules still apply but bypass, VIP and messages would not work.
+- The player behind the crafter is found with `crafter.owner`, a guess not confirmed by the sources used for this project. If that member is wrong the plugin will not compile; fix `ResolvePlayer`. If it returned null, rules still apply but bypass, VIP and messages would not work.
 - Only the first documented `CanCraft` form is handled. The second form (`PlayerBlueprints, ItemDefinition, int`) is not, because it carries no crafter, so a blocked item reached through that path may not be refused.
 - Other plugins that return a bool from `CanCraft` can override this one; last non-null wins.
+- How Oxide delivers the three-argument `CanCraft` call to a four-parameter method like this one is not confirmed. Check the console for hook errors after crafting on a test server.
 - `ItemBlueprint.targetItem.shortname` is unconfirmed.
 
 ## Qualification status

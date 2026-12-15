@@ -1,7 +1,7 @@
 {
   "contentVersion": "0.1.0",
   "difficulty": {"b": "Beginner", "i": "Intermediate", "a": "Advanced"},
-  "framework": {"g": "General", "o": "Oxide/uMod", "c": "Carbon", "b": "Oxide/uMod and Carbon"},
+  "framework": {"g": "General", "o": "Oxide", "c": "Carbon", "b": "Oxide and Carbon"},
   "modules": [
     {"id": "M01", "title": "Introduction to Rust modding", "summary": "What plugins are, how modded servers differ from vanilla ones, and how Oxide, uMod and Carbon relate.",
      "lessons": [

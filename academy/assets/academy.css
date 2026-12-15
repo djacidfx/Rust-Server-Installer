@@ -115,3 +115,4 @@ a.ac-pg:hover{border-color:var(--ac-accent)}
 .ac-topbar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center;padding:10px clamp(12px,2vw,28px);background:var(--ac-card);border-bottom:1px solid var(--ac-line)}
 .ac-topbar a{color:var(--ac-link)}.ac-brand{font-weight:800;text-decoration:none}.ac-brand span{font-weight:500;color:var(--ac-muted)}
 .ac-footer{padding:20px clamp(12px,2vw,28px);color:var(--ac-muted);font-size:.9rem;border-top:1px solid var(--ac-line)}
+.ac-generator [aria-invalid="true"]{border-color:var(--ac-warn);outline:2px solid var(--ac-warn);outline-offset:1px}

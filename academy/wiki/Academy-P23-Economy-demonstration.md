@@ -2,7 +2,7 @@
 
 # P23 Economy demonstration
 
-Level: Advanced · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Advanced · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -105,6 +105,7 @@ If the plugin loads and permissions are granted, `/points` should show 100 point
 
 ## Known limitations
 
+- The chat command `/points` is also registered by the PointsProvider plugin in [P29](Academy-P29-Plugin-interoperability); do not install both on one server.
 - It is a demonstration: there are no shops, no interest and no other plugin can use the balances (no API is exposed).
 - `/pay` works only for online players; admins can adjust offline accounts by SteamID.
 - The whole data file is rewritten on each save, which is fine for small servers but not for very large player counts. A database (see [Database integration](Academy-L087-Database-integration)) would suit those.
@@ -119,9 +120,9 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `player.ChatMessage(...)` was not read in the research notes; it is used in the single `Say` helper.
-- `OnServerSave` is verified for Oxide in the notes; Carbon behaviour for this hook is unverified, which is why the timer and `Unload` also save.
-- The data API (`Interface.Oxide.DataFileSystem.ReadObject/WriteObject`) and config API are as recorded in F-advanced-apis.md for Oxide; Carbon's equivalents have the same shape according to the notes but were not run.
+- `player.ChatMessage(...)` is not confirmed by the Oxide or Carbon documentation; it is used in the single `Say` helper.
+- `OnServerSave` is documented for Oxide; Carbon behaviour for this hook is unverified, which is why the timer and `Unload` also save.
+- The data API (`Interface.Oxide.DataFileSystem.ReadObject/WriteObject`) and config API follow Oxide's published source for Oxide; Carbon's equivalents are described as having the same shape but were not run.
 - Dictionary keys of type `ulong` are expected to serialize as strings with Newtonsoft.Json; this was not run.
 - Whether the compiler accepts every language construct used was not tested; the plugin sticks to conservative C#.
 
@@ -148,10 +149,15 @@ Unverified assumptions that matter here:
 ### EconomyDemo.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // EconomyDemo - a self-contained points ledger with transfers, an audit log and persistence.
-// Framework: Oxide/uMod RustPlugin style (Carbon loads Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin style (Carbon loads Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
-// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide/uMod or Carbon.
+// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide or Carbon.
 // This plugin does not talk to any other plugin or economy API.
 using System;
 using System.Collections.Generic;
@@ -343,7 +349,7 @@ namespace Oxide.Plugins
             _lastPay.Clear();
         }
 
-        // Verified hook (B-hooks.md): void OnServerSave()
+        // Documented Oxide hook: void OnServerSave()
         private void OnServerSave()
         {
             SaveIfDirty();
@@ -671,8 +677,8 @@ namespace Oxide.Plugins
             return null;
         }
 
-        // UNVERIFIED: BasePlayer.ChatMessage(string) is widely used but was not read in the
-        // research notes (D-facepunch-rust-unity.md, R-D-49). Confirm in your IDE.
+        // UNVERIFIED: BasePlayer.ChatMessage(string) is widely used but is not confirmed by the
+        // Oxide or Carbon documentation. Confirm in your IDE.
         private void Say(BasePlayer player, string text)
         {
             if (player == null || !player.IsConnected) return;

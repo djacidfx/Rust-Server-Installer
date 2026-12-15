@@ -3,7 +3,7 @@ id: P10
 title: Command cooldowns
 summary: Intermediate plugin with a reusable per-player cooldown helper used by two demo commands and cleaned on disconnect and unload.
 level: i
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /tip
   - /callstaff
@@ -33,11 +33,11 @@ The project also shows the order that makes cooldowns fair: check the permission
 
 ## Features
 
-- `CooldownTracker` with `TryUse`, `Clear` (one player), `ClearAll` and `Prune`, no dependency on game classes.
+- `CooldownTracker` with `TryUse`, `Clear` (one player), `Release` (finished records of one player), `ClearAll` and `Prune`, no dependency on game classes.
 - A monotonic clock (`Stopwatch`) so changes to the computer's clock cannot shorten or lengthen a cooldown.
 - Per-player and per-command records: a cooldown on `/tip` does not affect `/callstaff`.
 - A bypass permission for administrators and testing.
-- Records are removed when a player disconnects, pruned every five minutes and cleared in `Unload`.
+- When a player disconnects their finished records are removed but running cooldowns are kept, so rejoining does not reset a wait. All finished records are pruned every five minutes and everything is cleared in `Unload`.
 - `/callstaff` validates its text, finds the staff who would receive it, and does not use the cooldown when nobody can receive the call.
 - Messages come from the Lang API.
 
@@ -104,7 +104,7 @@ None.
 
 ## Customization
 
-- Use the helper in your own plugin: copy the `CooldownTracker` class, create one instance, call `TryUse(playerId, "mycommand", Now, seconds, out remaining)` after your checks, call `Clear(id)` from `OnPlayerDisconnected` and `ClearAll()` from `Unload`.
+- Use the helper in your own plugin: copy the `CooldownTracker` class, create one instance, call `TryUse(playerId, "mycommand", Now, seconds, out remaining)` after your checks, call `Release(id, Now)` (or `Clear(id)` if you want leaving to reset the wait) from `OnPlayerDisconnected` and `ClearAll()` from `Unload`.
 - Give a command its own cooldown setting by adding a field to `Configuration` and a key constant.
 - Make cooldowns permission-dependent (shorter for supporters) by choosing the `seconds` argument from the player's permissions before calling `TryUse`.
 - Replace `/tip` with a reward or a teleport from another plugin; keep the same order of checks.
@@ -112,7 +112,7 @@ None.
 
 ## Expected behavior
 
-If the plugin loads, the console shows a loading line and the config and lang files appear. A permitted player typing `/tip` should see a tip; typing it again within 15 seconds should show `Please wait N more second(s) before using /tip again.`; after the time has passed it works again. `/callstaff need help at the quarry` should reach every online player with `commandcooldowns.staff` and confirm to the sender; with nobody on staff online it should say so and leave the cooldown unused. A player with the bypass permission should never be blocked. After a player disconnects, their records should be gone.
+If the plugin loads, the console shows a loading line and the config and lang files appear. A permitted player typing `/tip` should see a tip; typing it again within 15 seconds should show `Please wait N more second(s) before using /tip again.`; after the time has passed it works again. `/callstaff need help at the quarry` should reach every online player with `commandcooldowns.staff` and confirm to the sender; with nobody on staff online it should say so and leave the cooldown unused. A player with the bypass permission should never be blocked. After a player disconnects, their finished records should be gone; a cooldown still running stays until it ends and the next prune.
 
 ## Known limitations
 
@@ -129,6 +129,6 @@ Source-reviewed only; not compiled; not executed on a Rust server. Oxide status:
 
 - `OnPlayerDisconnected(BasePlayer, string)` comes from the Oxide hook notes (verified there for Oxide); Carbon behaviour is not verified.
 - `timer.Every`, `timer.Destroy(ref _pruneTimer)` and the field type `Timer` are taken from the Oxide timer notes; Carbon documents a separate timer API and its field type was not compared.
-- `System.Diagnostics.Stopwatch` and the other .NET Framework classes are assumed available in the plugin runtime (the notes say plugins target .NET Framework 4.x on Unity's runtime).
+- `System.Diagnostics.Stopwatch` and the other .NET Framework classes are assumed available in the plugin runtime (the sources used for this course say plugins target .NET Framework 4.x on Unity's runtime).
 - `BasePlayer.activePlayerList`, `IsConnected`, `displayName` and `ChatMessage` are game and base members to confirm in your IDE.
 - A nested class used as a helper is assumed to compile inside the plugin class; Oxide's loader only checks the main class declaration and file name.

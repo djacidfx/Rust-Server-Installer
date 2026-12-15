@@ -3,7 +3,7 @@ id: P23
 title: Economy demonstration
 summary: A self-contained points ledger with safe transfers, no negative balances, an audit log and saved data, using no other plugin.
 level: a
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /points
   - /pay
@@ -119,6 +119,7 @@ If the plugin loads and permissions are granted, `/points` should show 100 point
 
 ## Known limitations
 
+- The chat command `/points` is also registered by the PointsProvider plugin in P29 (P29); do not install both on one server.
 - It is a demonstration: there are no shops, no interest and no other plugin can use the balances (no API is exposed).
 - `/pay` works only for online players; admins can adjust offline accounts by SteamID.
 - The whole data file is rewritten on each save, which is fine for small servers but not for very large player counts. A database (see Database integration (L087)) would suit those.
@@ -133,9 +134,9 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `player.ChatMessage(...)` was not read in the research notes; it is used in the single `Say` helper.
-- `OnServerSave` is verified for Oxide in the notes; Carbon behaviour for this hook is unverified, which is why the timer and `Unload` also save.
-- The data API (`Interface.Oxide.DataFileSystem.ReadObject/WriteObject`) and config API are as recorded in F-advanced-apis.md for Oxide; Carbon's equivalents have the same shape according to the notes but were not run.
+- `player.ChatMessage(...)` is not confirmed by the Oxide or Carbon documentation; it is used in the single `Say` helper.
+- `OnServerSave` is documented for Oxide; Carbon behaviour for this hook is unverified, which is why the timer and `Unload` also save.
+- The data API (`Interface.Oxide.DataFileSystem.ReadObject/WriteObject`) and config API follow Oxide's published source for Oxide; Carbon's equivalents are described as having the same shape but were not run.
 - Dictionary keys of type `ulong` are expected to serialize as strings with Newtonsoft.Json; this was not run.
 - Whether the compiler accepts every language construct used was not tested; the plugin sticks to conservative C#.
 

@@ -1,8 +1,13 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 
 namespace Oxide.Plugins
 {
-    [Info("Resource Multipliers", "WildCat Academy", "1.0.0")]
+    [Info("Resource Multipliers", "WildCat Studio", "1.0.0")]
     [Description("Configurable, clamped gather and bonus multipliers with a VIP tier.")]
     public class ResourceMultipliers : RustPlugin
     {
@@ -25,8 +30,13 @@ namespace Oxide.Plugins
 
         protected override void LoadDefaultConfig()
         {
-            Config.WriteObject(new Settings(), true);
+            settings = new Settings();
             PrintWarning("Created default configuration.");
+        }
+
+        protected override void SaveConfig()
+        {
+            Config.WriteObject(settings);
         }
 
         private void Init()

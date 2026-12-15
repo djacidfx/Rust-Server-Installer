@@ -7,7 +7,7 @@
 | Module | 8 · Gameplay modifications |
 | Level | Intermediate |
 | Time | About 40 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -39,11 +39,11 @@ In earlier lessons you met the word **hook**: a named method that the game frame
 
 You will also learn the single most important rule of this lesson: what a hook returns means something different for every hook, and for `CanCraft` the value `true` does **not** mean "fine, carry on". It means "force this craft to be allowed", which can undo the rules of other plugins. A plugin that has no objection returns `null`, which means "no opinion".
 
-The example plugin, CraftingRules, reads a list of blocked item shortnames (the short internal names Rust uses, such as `rocket.launcher`) and an optional maximum amount per order from a configuration file. It is the starting point for project [CraftSpeedControl](Academy-P17-Crafting-speed-control). Changing the *speed* of crafting is a harder problem, and this lesson is honest about why: the research behind this course did not confirm the game members you would need, so we describe how to find them rather than guess.
+The example plugin, CraftingRules, reads a list of blocked item shortnames (the short internal names Rust uses, such as `rocket.launcher`) and an optional maximum amount per order from a configuration file. It is the starting point for project [CraftSpeedControl](Academy-P17-Crafting-speed-control). Changing the *speed* of crafting is a harder problem, and this lesson is honest about why: the sources used for this course did not confirm the game members you would need, so we describe how to find them rather than guess.
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod-style plugins (block namespace `Oxide.Plugins`, base class `RustPlugin`). Carbon loads Oxide-style source plugins, so the same file is expected to load on Carbon, but nothing here has been compiled or run on either framework; the example is source-reviewed only.
+This lesson targets Oxide-style plugins (block namespace `Oxide.Plugins`, base class `RustPlugin`). Carbon loads Oxide-style source plugins, so the same file is expected to load on Carbon, but nothing here has been compiled or run on either framework; the example is source-reviewed only.
 
 What is the same on both: the plugin skeleton, the configuration approach through `Config`, and the hook names. What differs: the configuration file lives in `oxide/config/CraftingRules.json` on Oxide and under `carbon/configs` on Carbon, and the reload command is `oxide.reload CraftingRules` on Oxide and `c.reload CraftingRules` on Carbon.
 
@@ -80,7 +80,7 @@ cp ./CraftingRules.cs ~/rustserver/oxide/plugins/CraftingRules.cs
 
 ## Complete example
 
-This file is an original example for Oxide/uMod (and, in principle, Carbon). It is source-reviewed only: not compiled, not executed, not runtime-qualified.
+This file is an original example for Oxide (and, in principle, Carbon). It is source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 **CraftingRules.cs** (complete file)
 
@@ -234,7 +234,7 @@ namespace Oxide.Plugins
 
 **`CanCraft`, first form.** The hook receives the crafter (the object that holds a player's queue), the blueprint (the recipe), the amount ordered, and whether the order is free. We first test the amount cap. Then we make sure the blueprint and its `targetItem` (the item the recipe makes) exist, and finally look up the shortname in the set. A refusal returns `false` through the `Deny` helper. In every other case we return `null`.
 
-**`CanCraft`, second form.** Oxide's data lists a second version of the hook with different parameters. The plugin implements both so a blocked item is refused whichever path the game uses. Which path fires for which kind of craft is not stated in the research, so having both is the careful choice.
+**`CanCraft`, second form.** Oxide's data lists a second version of the hook with different parameters. The plugin implements both so a blocked item is refused whichever path the game uses. Which path fires for which kind of craft is not stated in the sources used here, so having both is the careful choice.
 
 **`OnItemCraftFinished`.** A notification: nothing to return. We add one to a counter. We do not touch the item, so we need no game members at all in this method.
 
@@ -309,7 +309,7 @@ Do not write to the configuration file or the data folder from inside a crafting
 
 `OnItemCraftFinished` runs for every completed craft; the example only increments an integer. A method that did a database call or built a long chat message there would be felt on busy servers.
 
-**A note on crafting speed.** To make crafting faster or slower, a plugin must change something about each order, probably its remaining time. The research for this course confirms the hooks `OnItemCraft` (`object OnItemCraft(ItemCraftTask task, BasePlayer owner, Item fromTempBlueprint)`) and `OnItemCraftFinished`, but it does not confirm any member of `ItemCraftTask` that holds a duration, nor how the client displays a changed time.
+**A note on crafting speed.** To make crafting faster or slower, a plugin must change something about each order, probably its remaining time. The Oxide hook data for this course confirms the hooks `OnItemCraft` (`object OnItemCraft(ItemCraftTask task, BasePlayer owner, Item fromTempBlueprint)`) and `OnItemCraftFinished`, but it does not confirm any member of `ItemCraftTask` that holds a duration, nor how the client displays a changed time.
 
 > **Unverified:** How to change the time an order takes is not confirmed. To investigate, reference your server's assemblies in your IDE, put the cursor on `ItemCraftTask`, press F12 to read its fields, and look for time-related members. Test on a copy of your server and expect the progress bar shown to the player may disagree with the real time. Do not publish a speed plugin until you have confirmed the members yourself.
 
@@ -326,7 +326,7 @@ Do not write to the configuration file or the data folder from inside a crafting
 <details>
 <summary>Solution 1</summary>
 
-Open `oxide/config/CraftingRules.json` (Carbon: `carbon/configs`), add the names inside the list, for example `"blocked item shortnames": ["rocket.launcher", "explosive.timed"]`, keep the commas and quotation marks correct, then run `oxide.reload CraftingRules`. Each attempt to craft a listed item should print `Craft denied: <shortname> is blocked.` Names you mistype will simply never match, so no line appears.
+Open `oxide/config/CraftingRules.json` (Carbon: `carbon/configs`), add the names inside the list, for example `"Blocked item shortnames": ["rocket.launcher", "explosive.timed"]`, keep the commas and quotation marks correct, then run `oxide.reload CraftingRules`. Each attempt to craft a listed item should print `Craft denied: <shortname> is blocked.` Names you mistype will simply never match, so no line appears.
 
 </details>
 
@@ -350,7 +350,7 @@ private bool HasBypass(BasePlayer player)
 }
 ```
 
-The hard part is getting the `BasePlayer` out of `ItemCrafter`. The research does not confirm a member for that, so open `ItemCrafter` in your IDE (F12) and look for a field or property that refers to the owning player. Only after confirming it, call `HasBypass(thatPlayer)` and `return null;` when it is true. Because `CanCraft` is not an extremely hot hook, one permission lookup per craft is acceptable.
+The hard part is getting the `BasePlayer` out of `ItemCrafter`. No member for that was confirmed for this course, so open `ItemCrafter` in your IDE (F12) and look for a field or property that refers to the owning player. Only after confirming it, call `HasBypass(thatPlayer)` and `return null;` when it is true. Because `CanCraft` is not an extremely hot hook, one permission lookup per craft is acceptable.
 
 </details>
 
@@ -445,16 +445,16 @@ The check runs on every craft request on the main thread, so a constant-time loo
 **Question:** What does this course say about changing crafting speed?
 
 - It is done by returning a number from `OnItemCraftFinished`
-- The members needed to change an order's time are not confirmed in the research, so you must confirm them in your IDE and test on a private server
+- The members needed to change an order's time are not confirmed by the sources used for this course, so you must confirm them in your IDE and test on a private server
 - It cannot be done by any plugin
 - It is done by returning `true` from `CanCraft`
 
 <details>
 <summary>Show the answer</summary>
 
-**Answer:** The members needed to change an order's time are not confirmed in the research, so you must confirm them in your IDE and test on a private server
+**Answer:** The members needed to change an order's time are not confirmed by the sources used for this course, so you must confirm them in your IDE and test on a private server
 
-The notes confirm the hook names and signatures but no field of `ItemCraftTask` that holds a duration, so the lesson marks the topic unverified.
+The hook data confirms the hook names and signatures but no field of `ItemCraftTask` that holds a duration, so the lesson marks the topic unverified.
 
 </details>
 

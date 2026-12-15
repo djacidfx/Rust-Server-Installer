@@ -21,7 +21,7 @@ project: P13
 
 Everything a player carries in Rust is an **item**: a rock, a pistol, 200 wood, a bandage. The game describes each kind of item with a **definition**: a record that says what the item is called, how many fit in one stack, what it looks like and so on. Every definition has a short code name called a **shortname**, written in lower case, such as `wood`, `stones` or `rifle.ak`. Shortnames are how plugins and configuration files refer to item types, because they are easy to type and do not change when the in-game display name is translated.
 
-Creating an item happens in two steps. First the plugin asks the game to **create** an item of a given type and amount. At that point the item exists in the game's memory but is not in anyone's hands. Second, the plugin **places** it somewhere, usually in a player's inventory. In this lesson that is `ItemManager.CreateByName(shortname, amount)` followed by `player.GiveItem(item)`. Both names are listed as standard in the course rules, but, as with every game member, you confirm them in your own editor.
+Creating an item happens in two steps. First the plugin asks the game to **create** an item of a given type and amount. At that point the item exists in the game's memory but is not in anyone's hands. Second, the plugin **places** it somewhere, usually in a player's inventory. In this lesson that is `ItemManager.CreateByName(shortname, amount)` followed by `player.GiveItem(item)`. Both names are widely used in published plugins, but, as with every game member, you confirm them in your own editor.
 
 Giving items is the most exploited feature in any server plugin. A command that creates items from nothing is a printing press: if a player can influence the type, the amount, how often it runs or who receives it, they can flood the server with free items. This lesson teaches a pair of small commands built around that fact:
 
@@ -32,17 +32,17 @@ You will also meet the three failures that cause most trouble: giving to someone
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod** (Oxide-style dialect) and is expected to work on **Carbon** as well, source-reviewed only: nothing here was compiled, executed or tested on a server.
+This lesson targets **Oxide** (Oxide-style dialect) and is expected to work on **Carbon** as well, source-reviewed only: nothing here was compiled, executed or tested on a server.
 
 - Oxide plugin folder `oxide/plugins`, configuration `oxide/config/ItemGrants.json`, data file `oxide/data/ItemGrants.json`. Carbon: `carbon/plugins`, `carbon/configs`, `carbon/data`.
-- The data file uses `Interface.Oxide.DataFileSystem` (`ReadObject<T>`, `WriteObject`, `ExistsDatafile`), which is documented in the Oxide data storage guide. Carbon exposes a matching file system according to the research, but details beyond the shared method names were not compared and are **unverified**.
-- Item creation uses `ItemManager.CreateByName` and `BasePlayer.GiveItem`, which the course rules list as acceptable. The research notes did not find them in the third-party plugin that was read, so they were not independently confirmed.
+- The data file uses `Interface.Oxide.DataFileSystem` (`ReadObject<T>`, `WriteObject`, `ExistsDatafile`), which is documented in the Oxide data storage guide. Carbon's source shows a matching file system, but details beyond the shared method names were not compared and are **unverified**.
+- Item creation uses `ItemManager.CreateByName` and `BasePlayer.GiveItem`, which are widely used in published plugins. They do not appear in the published plugin used as a source for the other item expressions below, so they are not independently confirmed here.
 
 > **Unverified:** Game members such as `ItemManager.CreateByName`, `BasePlayer.GiveItem`, `Item` and `BasePlayer.activePlayerList` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** What `CreateByName` returns for an unknown shortname (the lesson assumes `null`), what `GiveItem` returns, and what it does when the inventory is full, were not confirmed by the research. The lesson therefore checks for `null`, and shows a full-inventory fallback only as a labelled fragment.
+> **Unverified:** What `CreateByName` returns for an unknown shortname (the lesson assumes `null`), what `GiveItem` returns, and what it does when the inventory is full, are not confirmed by the sources used for this course. The lesson therefore checks for `null`, and shows a full-inventory fallback only as a labelled fragment.
 
-> **Note:** The research did confirm these item-related expressions from a published plugin: `ItemManager.CreateByItemID(itemId, amount, skin)`, `ItemManager.FindItemDefinition(...)`, `item.MoveToContainer(container, position, allowStack)`, `inventory.GetAmount(id)`, `inventory.Take(null, id, amount)` and `item.Drop(player.GetDropPosition(), player.GetDropVelocity())`. [L066](lesson:L066) uses several of them.
+> **Note:** A published plugin (linked under Further reading) uses these item-related expressions: `ItemManager.CreateByItemID(itemId, amount, skin)`, `ItemManager.FindItemDefinition(...)`, `item.MoveToContainer(container, position, allowStack)`, `inventory.GetAmount(id)`, `inventory.Take(null, id, amount)` and `item.Drop(player.GetDropPosition(), player.GetDropVelocity())`. [L066](lesson:L066) uses several of them.
 
 ## Step by step
 
@@ -95,11 +95,12 @@ This lesson targets **Oxide/uMod** (Oxide-style dialect) and is expected to work
 ```csharp file=ItemGrants.cs
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("Item Grants", "WildCat Academy", "1.0.0")]
+    [Info("Item Grants", "WildCat Studio", "1.0.0")]
     [Description("Safe item grants: an admin command and a once-per-player starter pack.")]
     public class ItemGrants : RustPlugin
     {
@@ -120,6 +121,7 @@ namespace Oxide.Plugins
         private class Settings
         {
             // shortname -> largest amount an admin may grant in one command
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, int> AllowedItems = new Dictionary<string, int>
             {
                 { "wood", 5000 },
@@ -127,6 +129,7 @@ namespace Oxide.Plugins
                 { "bandage", 20 }
             };
 
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<StarterEntry> StarterPack = new List<StarterEntry>
             {
                 new StarterEntry { Shortname = "wood", Amount = 100 },
@@ -141,8 +144,13 @@ namespace Oxide.Plugins
 
         protected override void LoadDefaultConfig()
         {
-            Config.WriteObject(new Settings(), true);
+            settings = new Settings();
             PrintWarning("Created default configuration.");
+        }
+
+        protected override void SaveConfig()
+        {
+            Config.WriteObject(settings);
         }
 
         private void Init()
@@ -179,6 +187,7 @@ namespace Oxide.Plugins
 
             foreach (StarterEntry entry in settings.StarterPack)
             {
+                if (entry == null) continue;
                 if (entry.Amount < 1) entry.Amount = 1;
                 if (entry.Amount > HardMaxAmount) entry.Amount = HardMaxAmount;
             }
@@ -351,7 +360,7 @@ namespace Oxide.Plugins
 }
 ```
 
-The next fragment shows one way to handle a full inventory. The exact behaviour of `GiveItem` was not confirmed in the research, so treat it as an idea to check in your editor.
+The next fragment shows one way to handle a full inventory. The exact behaviour of `GiveItem` is not confirmed by the sources used for this course, so treat it as an idea to check in your editor.
 
 ```csharp fragment
 // UNVERIFIED: depends on what GiveItem returns and does when the inventory is full.
@@ -368,11 +377,11 @@ if (item != null && !target.GiveItem(item))
 
 ### Structure of the file
 
-The class holds three things. `Settings` is the configuration: an **allow-list** (a dictionary from shortname to the largest amount an administrator may grant) and a starter pack list. `StoredData` is the saved state: a list of ids that have already claimed the starter pack. The constants `PermAdmin`, `PermStarter` and `HardMaxAmount` are values the code never changes. `HardMaxAmount` of 10,000 is an upper limit that even a mistyped configuration cannot exceed.
+The class holds three things. `Settings` is the configuration: an **allow-list** (a dictionary from shortname to the largest amount an administrator may grant) and a starter pack list. `StoredData` is the saved state: a list of ids that have already claimed the starter pack. The constants `PermAdmin`, `PermStarter` and `HardMaxAmount` are values the code never changes. `HardMaxAmount` of 10,000 is an upper limit that even a mistyped configuration cannot exceed. Both collections in `Settings` carry `[JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]`. Without it, Newtonsoft starts from the default list or dictionary and adds the file's entries on top, so the starter pack would double at every load and an item an administrator removed from the allow-list would come back (see [Configuration classes](lesson:L054)).
 
 ### Loading and clamping
 
-`Loaded()` reads the configuration inside a `try`/`catch`, so a damaged JSON file does not stop the plugin. It then repairs missing parts (`null` lists), forces every limit into the range 1 to `HardMaxAmount`, and reads the data file the same way. Copying the keys into a new list before changing the dictionary avoids an error that C# raises when you change a collection while looping over it.
+On the first load Oxide calls `LoadDefaultConfig` (which stores a default `Settings` object) and then `SaveConfig` (which writes it to the file), as in [Default configuration generation](lesson:L055). `Loaded()` then reads the configuration inside a `try`/`catch`, so a damaged JSON file does not stop the plugin. It then repairs missing parts (`null` lists), forces every limit into the range 1 to `HardMaxAmount`, and reads the data file the same way. Copying the keys into a new list before changing the dictionary avoids an error that C# raises when you change a collection while looping over it.
 
 ### `/grant`
 
@@ -422,7 +431,7 @@ When the target's inventory is full, the plugin as written does not handle that 
 - **"That item is not on the allow-list."** Add the shortname to `AllowedItems` in the configuration file, then run `oxide.reload ItemGrants` (Carbon: `c.reload ItemGrants`).
 - **"Unknown item shortname" in the console.** The name is wrong for this game version. Look the correct shortname up in your editor or on a community item list, and remember it can change.
 - **`/starterpack` always says already claimed.** The id is in `oxide/data/ItemGrants.json`. For testing, stop the server or unload the plugin and remove the id.
-- **The configuration is overwritten with defaults.** The file contained invalid JSON; the plugin fell back to defaults and warned in the console. Repair the JSON ([L058](lesson:L058)).
+- **The plugin uses default settings although my file says otherwise.** The file contained invalid JSON; the plugin fell back to defaults in memory and warned in the console (the file itself is not rewritten). Repair the JSON ([L058](lesson:L058)).
 - **Items vanish or do not appear for a full inventory.** This depends on `GiveItem` behaviour that this course did not confirm. Test in your editor and on a development server.
 - **Compile error on `CreateByName` or `GiveItem`.** A game update may have changed the parameters. Read the current signature in your editor.
 
@@ -499,7 +508,7 @@ Create a permission `itemgrants.reset`, register it in `Init`, and add a chat co
 :::
 
 :::details Solution 4
-You would need to know how many free slots the main and belt containers have. The research did not confirm a member for that; you would look for a capacity member and a list of items on the container type in your IDE. Until you have confirmed them, keep the comment and the plain `GiveItem` call. The claim should be recorded only after the room check passes, since refusing the pack means no reward was given.
+You would need to know how many free slots the main and belt containers have. No member for that is confirmed; you would look for a capacity member and a list of items on the container type in your IDE. Until you have confirmed them, keep the comment and the plain `GiveItem` call. The claim should be recorded only after the room check passes, since refusing the pack means no reward was given.
 :::
 
 :::details Solution 5
@@ -550,5 +559,5 @@ Why: The player's state can change between the command and the reward.
 - [Oxide plugin guidelines](https://docs.oxidemod.com/guides/developers/plugin-guidelines): naming and permission conventions that this lesson follows.
 - [Oxide plugin best practices](https://docs.oxidemod.com/guides/developers/best-practices): validate input and protect data.
 - [Oxide hook index](https://docs.oxidemod.com/hooks/index): where to read the item-related hooks such as `OnItemAddedToContainer`.
-- [Published Kits plugin on uMod](https://umod.org/plugins/Kits.cs): a real plugin where the item creation and container expressions confirmed in the research appear. Read it for ideas; do not copy it.
+- [Published Kits plugin on uMod](https://umod.org/plugins/Kits.cs): a real plugin where the item creation and container expressions used in this lesson and the next appear. Read it for ideas; do not copy it.
 - [Facepunch server guidelines](https://facepunch.com/legal/servers): the rules on giving paid items; read them yourself.

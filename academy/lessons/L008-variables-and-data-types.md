@@ -42,9 +42,11 @@ Two more words you need. A **literal** is a value written directly in code, such
 
 By the end of this lesson you will store a player's name, health and a setting in variables, show them in chat and read a number that a player types, without crashing the plugin when they type nonsense.
 
+The example also uses three small pieces of grammar that [Boolean logic and conditionals](lesson:L011) teaches properly. Here is all you need for now. An `if (question) { ... }` runs the lines in its braces only when the question is true. A `!` in front of a true-or-false value flips it, so `if (!ok)` means "if this is not ok". The line `return;` leaves the current method at once, so the lines below it do not run.
+
 ## Compatibility and framework notes
 
-Variables and types are part of the C# language, so everything here is the same on Oxide/uMod and Carbon. The example is an Oxide-style plugin (`namespace Oxide.Plugins`, `RustPlugin`, folder `oxide/plugins`) and is expected to load on Carbon too (`carbon/plugins`). The Carbon-only `CarbonPlugin` style is not used.
+Variables and types are part of the C# language, so everything here is the same on Oxide and Carbon. The example is an Oxide-style plugin (`namespace Oxide.Plugins`, `RustPlugin`, folder `oxide/plugins`) and is expected to load on Carbon too (`carbon/plugins`). The Carbon-only `CarbonPlugin` style is not used.
 
 Everything below works on the conservative C# level this course teaches. Avoid these newer forms in plugins: nullable annotations (`string?`), `??=`, target-typed `new()` (writing just `new()` and letting the compiler infer the type), and tuples as variables, because they depend on a newer compiler or on library types the Rust server runtime may not supply. This is Academy guidance (inferred), not a rule published by Oxide or Carbon. The `var` keyword (let the compiler infer the type) dates from C# 3 and is safe; this lesson uses it sparingly because explicit types teach better.
 
@@ -72,7 +74,7 @@ On Ubuntu (bash):
 cp VariableTour.cs ~/rustserver/oxide/plugins/
 ```
 
-Replace the server folder with your own, and use `carbon/plugins` instead of `oxide/plugins` on Carbon. The server compiles the file by itself when it appears.
+Replace the server folder with your own, and use `carbon/plugins` instead of `oxide/plugins` on Carbon. The server compiles the file by itself when it appears. This step needs a server with Oxide or Carbon installed; [lesson L019](lesson:L019) builds one. Until then you can still read the code and the explanations.
 
 #### 3. Read the start-up lines
 
@@ -241,7 +243,7 @@ private void NaiveCommand(BasePlayer player, string command, string[] args)
 }
 ```
 
-This is unsafe for four reasons. A bare command with no argument throws `IndexOutOfRangeException`. The text `abc` throws `FormatException`. A negative number or `2000000000` is accepted, so a later calculation like `amount * 100` can **overflow**: an `int` that goes past its maximum silently wraps around to a negative number by default in C#, and a reward calculation could turn into a huge or negative payout. Finally, an exception in a command handler is caught by the framework and logged, so repeated bad input floods the console with stack traces and hides real problems.
+This is unsafe for four reasons. A bare command with no argument throws `IndexOutOfRangeException`. The text `abc` throws `FormatException`. A negative number or `2000000000` is accepted, so a later calculation like `amount * 100` can **overflow**: an `int` that goes past its maximum silently wraps around to a negative number by default in C#, and a reward calculation could turn into a huge or negative payout. Finally, an unhandled exception in a command handler stops that command, and repeated bad input can flood the console with error messages that hide real problems (how each framework reports it can differ by version).
 
 **The safer version** is the pattern in `PercentCommand`: check the length, use `TryParse`, then clamp the value to a range you choose before using it. For arithmetic on values from players, convert to a larger type first (`long`) so that the multiplication cannot wrap, then check the result.
 
@@ -256,7 +258,7 @@ More rules from this topic:
 - Local variables of simple types such as `int`, `float` and `bool` are cheap. They live on the **stack**, a fast scratch area that is cleared automatically when a method ends. There is no reason to avoid them.
 - A `string` is different. Strings cannot be changed once created, so every `+` creates a new string in memory. In a command that runs once, this is fine. In a hook that Rust fires many times per second, building strings every time creates garbage that the game's **garbage collector** (the automatic memory cleaner) must collect, which can cause frame hitches. Build messages only when you will actually send them.
 - Fields hold data for the plugin's lifetime. Do not keep ever-growing data (every command a player ever typed) in a field, because the memory is not released until the plugin unloads.
-- `float` is faster and smaller than `double` and is what Unity and Rust use for positions and health. Prefer `float` when talking to game code and avoid mixing the two types in the same calculation, because each mix forces a conversion.
+- `float` takes half the memory of `double` and is what Unity and Rust use for positions and health. Prefer `float` when talking to game code and avoid mixing the two types in the same calculation, because each mix forces a conversion.
 
 ## Practice exercises
 

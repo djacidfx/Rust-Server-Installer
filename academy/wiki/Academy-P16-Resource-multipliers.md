@@ -2,7 +2,7 @@
 
 # P16 Resource multipliers
 
-Level: Intermediate · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Intermediate · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -16,7 +16,7 @@ ResourceMultipliers changes how much a player receives when hitting trees, rocks
 - Optional multiplication of the bonus item a node gives at the end.
 - A combined ceiling, clamped settings, and a hard stack ceiling of 100000.
 - Shortnames in the configuration are checked against the game's item list at load; unknown names are ignored with a console warning.
-- A short permission cache, cleared whenever a permission or group changes, so the hot gather hook stays cheap.
+- A short permission cache, cleared whenever a user permission or a user's group membership changes, so the hot gather hook stays cheap. (Changes to a group's own permissions are not detected; see Known limitations.)
 - Messages are in the lang file, so owners can translate them.
 
 ## Commands
@@ -99,7 +99,7 @@ If the plugin loads you should see a configuration file appear. Chopping a tree 
 - Only gathering through `OnDispenserGather` and `OnDispenserBonus` is covered. Picking up collectibles, farming and mining quarry output use other hooks and are not multiplied.
 - Amounts are whole numbers. The result is rounded and never below 1, so a small multiplier cannot reduce a hit to nothing.
 - Another plugin that also edits gather amounts can stack with this one or fight it. Oxide logs conflicts only for returned values, and this plugin always returns null.
-- The tier cache can be stale for up to the cache time after a group permission is revoked, because no group-revoke hook is listed in the research.
+- The tier cache can be stale for up to the cache time after a permission is granted to or revoked from a whole group, because the plugin does not subscribe to a group-permission hook. Reloading the plugin clears the cache at once.
 - Reading `item.info.shortname`, `item.amount` and writing `item.amount` rely on game members that Oxide does not document.
 
 ## Qualification status
@@ -107,7 +107,7 @@ If the plugin loads you should see a configuration file appear. Chopping a tree 
 - Source-reviewed only; not compiled; not executed on a Rust server.
 - Oxide status: source-level compatible in intent, not run.
 - Carbon status: not run.
-- Unverified assumptions that matter here: that changing `item.amount` inside `OnDispenserGather` before returning null makes the game give the changed amount (the hook notes say the item already exists); the members `Item.info.shortname` and `Item.amount`; `ItemManager.FindItemDefinition(string)`; `BasePlayer.ChatMessage` and `BasePlayer.userID`; that Carbon fires `OnDispenserGather` and `OnDispenserBonus` with the same arguments (the Oxide docs do not mark Carbon equivalents).
+- Unverified assumptions that matter here: that changing `item.amount` inside `OnDispenserGather` before returning null makes the game give the changed amount (the Oxide hook documentation say the item already exists); the members `Item.info.shortname` and `Item.amount`; `ItemManager.FindItemDefinition(string)`; `BasePlayer.ChatMessage` and `BasePlayer.userID`; that Carbon fires `OnDispenserGather` and `OnDispenserBonus` with the same arguments (the Oxide docs do not mark Carbon equivalents).
 
 
 ## Source files
@@ -136,6 +136,11 @@ If the plugin loads you should see a configuration file appear. Chopping a tree 
 ### ResourceMultipliers.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
@@ -296,7 +301,7 @@ namespace Oxide.Plugins
 
         // ---------------------------------------------------------------- hooks
 
-        // Verified signature (B-hooks): object OnDispenserGather(ResourceDispenser, BasePlayer, Item).
+        // Signature as documented for Oxide: object OnDispenserGather(ResourceDispenser, BasePlayer, Item).
         // The item already exists; we change its amount and return null so the game hands it out.
         // Returning non-null would stop the default hand-out, so never return a value here.
         private object OnDispenserGather(ResourceDispenser dispenser, BasePlayer player, Item item)
@@ -305,7 +310,7 @@ namespace Oxide.Plugins
             return null;
         }
 
-        // Verified signature (B-hooks): object OnDispenserBonus(ResourceDispenser, BasePlayer, Item).
+        // Signature as documented for Oxide: object OnDispenserBonus(ResourceDispenser, BasePlayer, Item).
         // Returning an Item would REPLACE the bonus item. We only edit the amount and return null.
         private object OnDispenserBonus(ResourceDispenser dispenser, BasePlayer player, Item item)
         {
@@ -426,7 +431,7 @@ namespace Oxide.Plugins
         }
 
         // UNVERIFIED: ItemManager.FindItemDefinition(string) is seen in a third-party plugin
-        // (see research D-50). Confirm the exact signature in your IDE.
+        // Confirm the exact signature in your IDE.
         private static bool IsKnownItem(string shortname)
         {
             return ItemManager.FindItemDefinition(shortname) != null;

@@ -7,7 +7,7 @@
 | Module | 9 · Custom user interfaces |
 | Level | Intermediate |
 | Time | About 35 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -27,7 +27,7 @@
 
 Text is how most interfaces talk to the player, and most of the work of making an interface readable is choosing how the text looks. In the CUI the text itself lives in a `CuiTextComponent`. A **component** is one property bundle attached to an element; this one carries the words and their style. A `CuiLabel` is a shortcut for "an element with a text component and a position", and `CuiButton` also has a `Text` property of the same type, so everything in this lesson applies to button text too.
 
-The research confirms these properties on `CuiTextComponent`: `Text` (the words), `FontSize` (a whole number), `Font` (a name, as a string), `Align` (where the text sits inside its rectangle), `Color` (a string), `VerticalOverflow` (what to do when text is too tall), `FadeIn` (seconds to fade in) and `Enabled`.
+The CUI source file lists these properties on `CuiTextComponent`: `Text` (the words), `FontSize` (a whole number), `Font` (a name, as a string), `Align` (where the text sits inside its rectangle), `Color` (a string), `VerticalOverflow` (what to do when text is too tall), `FadeIn` (seconds to fade in) and `Enabled`.
 
 **Alignment.** `Align` takes a `TextAnchor`, a list of nine positions from Unity (the game engine): `UpperLeft`, `UpperCenter`, `UpperRight`, `MiddleLeft`, `MiddleCenter`, `MiddleRight`, `LowerLeft`, `LowerCenter`, `LowerRight`. Titles usually use `MiddleCenter` or `MiddleLeft`; numbers in a table often use `MiddleRight`.
 
@@ -39,14 +39,14 @@ The research confirms these properties on `CuiTextComponent`: `Text` (the words)
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod and Carbon equally. The text component, labels, `TextAnchor` and the helper calls are the same on both because Carbon reuses the Oxide CUI types.
+This lesson targets Oxide and Carbon equally. The text component, labels, `TextAnchor` and the helper calls are the same on both because Carbon reuses the Oxide CUI types.
 
 - **Carbon only:** `Carbon.Components.CUI.CreateText(...)` is a builder method for text on Carbon. It is Carbon-only and is not used here.
 - **Oxide and Carbon:** `CuiLabel`, `CuiTextComponent`, and the other classes used below.
 
 > **Unverified:** Game members such as `BasePlayer`, `player.UserIDString`, `player.displayName` and `player.health` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The research confirms that `Font` is a string but does not list valid font names, so the example leaves the font at its default. It also does not say whether text in the interface understands markup tags such as bold or color tags, so the example never relies on markup and the cleaning helper removes angle brackets from player text to be safe.
+> **Unverified:** The source shows that `Font` is a string but does not list valid font names, so the example leaves the font at its default. It is also not known from the sources used here whether text in the interface understands markup tags such as bold or color tags, so the example never relies on markup and the cleaning helper removes angle brackets from player text to be safe.
 
 ## Step by step
 
@@ -87,7 +87,7 @@ using UnityEngine;
 
 namespace Oxide.Plugins
 {
-    [Info("LabelStyles", "Academy", "1.0.0")]
+    [Info("LabelStyles", "WildCat Studio", "1.0.0")]
     [Description("Shows a panel that demonstrates label sizes, alignment and colors")]
     public class LabelStyles : RustPlugin
     {
@@ -284,7 +284,7 @@ namespace Oxide.Plugins
 - **`CleanText`** loops over each character of the text. It skips control characters (invisible characters such as line breaks and tabs), replaces `<` and `>` with `?`, and stops once the text reaches the maximum length. `StringBuilder` is a class for building text piece by piece without creating a new string each time.
 - **`AddLabel`** is a **helper method**: a small named block of code that does one job so you do not repeat it. It adds one label to a container. Because it does not use any field of the plugin, it is marked `static`.
 - **`ShowPanel`** builds five colors up front and reuses them. Naming colors (`white`, `grey`) is better than repeating `"1 1 1 1"` everywhere because you can change a color in one place.
-- **The title** uses `FadeIn = 0.3f`, a fade-in time in seconds. `FadeOut` also exists on the label itself, and it is the time to fade away when the element is removed; the research lists it but does not say how it interacts with `Close`, so the example does not use it.
+- **The title** uses `FadeIn = 0.3f`, a fade-in time in seconds. `FadeOut` also exists on the label itself, and it is the time to fade away when the element is removed; the source lists it, but how it interacts with `Close` was not checked, so the example does not use it.
 - **The three alignment labels** show the same boxes with different `Align` values. Look at where "Left", "Center" and "Right" end up.
 - **The health label** picks its color with a conditional expression: green at 60 or more, yellow at 30 or more, red otherwise. Colors that carry meaning should never be the only signal; the number is printed too, so a player who cannot tell the colors apart still gets the information.
 - **`Mathf.RoundToInt`** rounds a decimal number to a whole number. It belongs to Unity.
@@ -332,7 +332,7 @@ This is unsafe for several separate reasons. The note is not limited, so a playe
 
 **Safer version.** Build the interface from objects (`CuiLabel`, `CuiTextComponent`) and let `CuiHelper` produce the JSON. Clean the text first: drop control characters, replace characters you do not want, limit the length, and trim. Limit how often a player can trigger a display, as [L051](Academy-L051-Cooldowns-and-rate-limiting) explains, and require permission to display text to others. The complete example follows the object path and the cleaning step.
 
-> **Security:** The research confirms that `AddUi` has a string overload and a container overload, and that the string overload calls the `CanUseUI` hook. It does not document how `ToJson` escapes quotation marks, so test with your own text containing quotes before relying on it.
+> **Security:** `AddUi` has a string overload and a container overload, and the string overload calls the `CanUseUI` hook. The sources used here do not document how `ToJson` escapes quotation marks, so test with your own text containing quotes before relying on it.
 
 A different risk is spoofing. If players can set text that other players see, a player can write a note that looks like an official server message ("Admin: type this command"). Show player text in a clearly separate area with a label such as "Note from player", and never mix it into your own messages.
 
@@ -347,7 +347,7 @@ A different risk is spoofing. If players can set text that other players see, a 
 
 1. Change the title color to yellow using the `Rgba` helper and make the title size 28. Predict whether it still fits in its box.
 2. Add a label that shows the server's player count, with one color when fewer than 10 players are online and another when 10 or more.
-3. Add a `/labelstyles` note preview in a different style: the note should be shown in a smaller grey label, and a longer note should be cut at 30 characters instead of 40.
+3. Change how the note is shown: use a smaller, grey label for it, and cut a longer note at 30 characters instead of 40.
 4. Write a helper `Percent(float value, float max)` that returns whole numbers 0 to 100 and use it to show `Health: 74%`.
 5. Replace the replacement of angle brackets with a version that removes them entirely, and write down one situation where removing is better than replacing and one where it is worse.
 

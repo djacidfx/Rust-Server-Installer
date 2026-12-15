@@ -1,10 +1,16 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
 using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("Item Grants", "WildCat Academy", "1.0.0")]
+    [Info("Item Grants", "WildCat Studio", "1.0.0")]
     [Description("Safe item grants: an admin command and a once-per-player starter pack.")]
     public class ItemGrants : RustPlugin
     {
@@ -25,6 +31,7 @@ namespace Oxide.Plugins
         private class Settings
         {
             // shortname -> largest amount an admin may grant in one command
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public Dictionary<string, int> AllowedItems = new Dictionary<string, int>
             {
                 { "wood", 5000 },
@@ -32,6 +39,7 @@ namespace Oxide.Plugins
                 { "bandage", 20 }
             };
 
+            [JsonProperty(ObjectCreationHandling = ObjectCreationHandling.Replace)]
             public List<StarterEntry> StarterPack = new List<StarterEntry>
             {
                 new StarterEntry { Shortname = "wood", Amount = 100 },
@@ -46,8 +54,13 @@ namespace Oxide.Plugins
 
         protected override void LoadDefaultConfig()
         {
-            Config.WriteObject(new Settings(), true);
+            settings = new Settings();
             PrintWarning("Created default configuration.");
+        }
+
+        protected override void SaveConfig()
+        {
+            Config.WriteObject(settings);
         }
 
         private void Init()
@@ -84,6 +97,7 @@ namespace Oxide.Plugins
 
             foreach (StarterEntry entry in settings.StarterPack)
             {
+                if (entry == null) continue;
                 if (entry.Amount < 1) entry.Amount = 1;
                 if (entry.Amount > HardMaxAmount) entry.Amount = HardMaxAmount;
             }

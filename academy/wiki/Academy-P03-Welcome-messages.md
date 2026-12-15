@@ -2,7 +2,7 @@
 
 # P03 Welcome messages
 
-Level: Beginner · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Beginner · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -16,7 +16,7 @@ WelcomeMessages greets players when they join. It uses the `OnPlayerConnected` h
 - `{player}` in a line is replaced with the player's name, with angle brackets removed.
 - A delay (default 5 seconds) so the message is not lost while the player is loading.
 - Checks again that the player is still connected before sending.
-- An `Enabled` switch, limits on delay and line count, and recovery from a damaged config file.
+- An `Enabled` switch, limits on delay and line count, and recovery from a damaged config file (the file is left untouched).
 - Pending timers are stopped in `Unload`.
 
 ## Commands
@@ -48,7 +48,7 @@ The first time the plugin loads it creates `oxide/config/WelcomeMessages.json` (
 | `Delay seconds` | `5.0` | Seconds to wait after connecting. Negative values become 0; values over 60 become 60. |
 | `Welcome lines` | two lines | Each entry is one chat message. `{player}` becomes the player's name. Only the first 10 lines are used. Empty lines are skipped. |
 
-After editing the file, reload the plugin (see Installation). If the JSON is damaged, the plugin prints a warning and falls back to the defaults for that run; it then saves a valid file, replacing your damaged one, so keep a copy before experimenting.
+After editing the file, reload the plugin (see Installation). If the JSON is damaged, the plugin prints a warning and uses the defaults in memory for that run. It does not overwrite the damaged file, so you can fix it (a JSON checker helps) and reload.
 
 ## Dependencies
 
@@ -56,7 +56,7 @@ None.
 
 ## Installation
 
-1. Install Oxide/uMod or Carbon (never both).
+1. Install Oxide or Carbon (never both).
 2. Copy `WelcomeMessages.cs` into the plugins folder with the exact file name.
    - Oxide: `oxide/plugins`
    - Carbon: `carbon/plugins`
@@ -125,8 +125,13 @@ If the plugin loads, a player who connects should receive the configured lines i
 ### WelcomeMessages.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // WelcomeMessages - sends a configurable welcome to each player who connects.
-// Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
 // WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
 //
@@ -175,6 +180,7 @@ namespace Oxide.Plugins
         }
 
         private PluginConfig config;
+        private bool configReadFailed;   // true when the file could not be read; the file is then never overwritten
 
         // Called by the framework when no config file exists yet: build the default one.
         protected override void LoadDefaultConfig()
@@ -186,6 +192,7 @@ namespace Oxide.Plugins
         protected override void LoadConfig()
         {
             base.LoadConfig();
+            configReadFailed = false;
 
             try
             {
@@ -197,16 +204,26 @@ namespace Oxide.Plugins
             }
             catch (Exception)
             {
-                PrintWarning("The configuration file could not be read. Using the default settings.");
+                configReadFailed = true;
+                PrintWarning("The configuration file could not be read. Using the default settings; the file was NOT overwritten. Fix it and reload.");
                 LoadDefaultConfig();
             }
 
             Validate();
-            SaveConfig();
+            if (!configReadFailed)
+            {
+                SaveConfig();
+            }
         }
 
         protected override void SaveConfig()
         {
+            // Never overwrite a file we could not read: the administrator's edits would be lost.
+            if (config == null || configReadFailed)
+            {
+                return;
+            }
+
             Config.WriteObject(config, true);
         }
 

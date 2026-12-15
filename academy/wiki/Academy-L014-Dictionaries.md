@@ -42,7 +42,7 @@ In this lesson you will write a small plugin with a rules book (`/rule pvp`) and
 
 ## Compatibility and framework notes
 
-This lesson targets both Oxide/uMod and Carbon. The example is an Oxide-style source plugin (block `namespace Oxide.Plugins`, one-line class declaration inheriting `RustPlugin`, no constructor). Carbon loads Oxide-style source plugins, so the file is expected to load on both. `Dictionary` is plain .NET and is identical on both.
+This lesson targets both Oxide and Carbon. The example is an Oxide-style source plugin (block `namespace Oxide.Plugins`, one-line class declaration inheriting `RustPlugin`, no constructor). Carbon loads Oxide-style source plugins, so the file is expected to load on both. `Dictionary` is plain .NET and is identical on both.
 
 The place you put the file differs: `oxide/plugins` on Oxide, `carbon/plugins` on Carbon. The grant command differs too: `oxide.grant` on Oxide, `c.grant` on Carbon.
 
@@ -73,7 +73,7 @@ On Ubuntu (bash):
 cp ./RuleBook.cs /home/rust/server/oxide/plugins/RuleBook.cs
 ```
 
-Use your real server folder in place of `C:\rustserver` or `/home/rust/server`.
+The folders `C:\rustserver` and `/home/rust/server` are only placeholders. Use your real server folder in their place. If you do not have a development server yet, [Creating a development server using Rust Server Installer](Academy-L019-Creating-a-development-server-using-Rust-Server-Installer) shows where the installer puts the plugin folder.
 
 ## Complete example
 
@@ -191,7 +191,7 @@ namespace Oxide.Plugins
 
 **The join counter.** `joinCounts` maps a player's ID text to a number. The ID is `player.UserIDString`, the same text Oxide's permission calls expect. `TryGetValue` is the key tool here. It does two jobs at once: it returns `true` or `false` for "was the key there?", and when the answer is true it fills in the variable after `out` with the value. An `out` parameter is a way for a method to hand a second result back through a variable you supply. When the key exists, the code stores `count + 1` back under the same key (`joinCounts[id] = ...` replaces the old value). When it does not exist, the same line creates the pair with the value 1. So the square-bracket assignment is both "update" and "add".
 
-**`/rule` with no argument.** `rules.Keys` is a collection of just the keys. Copying it into a new `List<string>` lets `string.Join` turn it into "pvp, base, chat". You will not see the order guaranteed by anything, so do not rely on it; a dictionary is for lookup, not for order.
+**`/rule` with no argument.** `rules.Keys` is a collection of just the keys. Copying it into a new `List<string>` lets `string.Join` turn it into "pvp, base, chat". Nothing guarantees the order in which the keys come out, so do not rely on it; a dictionary is for lookup, not for order.
 
 **`/rule pvp`.** `TryGetValue(args[0], out ruleText)` reads the key the player typed. If it is missing the code shows a friendly message instead of crashing. Notice that the message does not repeat the player's text back; it prints a fixed sentence.
 

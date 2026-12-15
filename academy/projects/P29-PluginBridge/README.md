@@ -3,7 +3,7 @@ id: P29
 title: Plugin interoperability
 summary: Two cooperating plugins in one folder: PointsProvider exposes a small API and PluginBridge consumes it with null checks and load handling.
 level: a
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /points
   - pointsprovider_give
@@ -35,7 +35,7 @@ Both files are complete plugins with their own class and file name. Install both
 - Provider: balances stored in a data file, written only when something changed, and on unload.
 - Bridge: `[PluginReference]` field that can be null; every call goes through small wrapper methods that return "unknown" (-1) or false when the provider is missing.
 - Bridge: checks the provider's API version before using it.
-- Bridge: reacts to the provider being loaded or unloaded, and also stays safe if those hooks never fire.
+- Bridge: reacts to the provider being loaded or unloaded, and re-checks the provider on demand, so it recovers even if those hooks never fire.
 - Bridge: timer-based playtime award and a purchase that takes points before giving anything.
 
 ## Commands
@@ -99,7 +99,7 @@ PluginBridge needs PointsProvider for its points features but loads without it. 
 2. Watch the console. The bridge should say whether it found the provider.
 3. Grant permissions. Oxide: `oxide.grant group default pluginbridge.use` and `oxide.grant user <name or id> pointsprovider.admin`. Carbon: the same with `c.grant`.
 4. Reload after editing a configuration. Oxide: `oxide.reload PointsProvider` and `oxide.reload PluginBridge`. Carbon: `c.reload PointsProvider` and `c.reload PluginBridge`.
-5. Try the experiment: run `oxide.unload PointsProvider`, then `/mypoints` in game, then `oxide.load PointsProvider`. (Oxide commands are listed in FACTS; Carbon equivalents were not checked here, so use `c.reload` or restart there.)
+5. Try the experiment: run `oxide.unload PointsProvider`, then `/mypoints` in game, then `oxide.load PointsProvider`. (These are Oxide commands; Carbon equivalents were not checked here, so use `c.reload` or restart there.)
 
 ## Customization
 
@@ -120,6 +120,8 @@ If both plugins load, the bridge should print that the provider was found. After
 - Amounts are limited per call but the provider does not limit how often a caller may call.
 - The bridge's `OnPluginLoaded` and `OnPluginUnloaded` methods may never be called by the framework (see below); `ProviderReady` is therefore the real protection.
 - `/points` in the provider needs no permission by design.
+- Both `PointsProvider` and the economy plugin in [P23](project:P23) register the chat command `/points`. Do not install both on one server.
+- If the provider's data file contains malformed JSON the provider logs an error, refuses to add or take points and does not overwrite the file; fix or move the file and reload.
 
 ## Qualification status
 
@@ -127,8 +129,8 @@ Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status:
 
 Unverified assumptions that matter here:
 
-- `OnPluginLoaded` and `OnPluginUnloaded` as hooks that a plugin may declare (F-advanced-apis R-F-64 records them only as internal subscriptions).
+- `OnPluginLoaded` and `OnPluginUnloaded` as hooks that a plugin may declare (Oxide's published source shows them only as internal subscriptions). The bridge does not depend on them: `ProviderReady` re-checks the field itself.
 - That `Plugin.Call` reaches public methods of another plugin by name and returns their value as `object` (members confirmed; behaviour when a method is absent is not read).
-- `[PluginReference]` field naming and null-on-unload are confirmed for Oxide (R-F-58); Carbon behaviour is not run.
-- `arg.Player()` and `arg.Args` in the provider's console command.
+- `[PluginReference]` field naming and null-on-unload are described for Oxide in its published source; Carbon behaviour is not run.
+- `arg.Player()`, `arg.Args` and `arg.ReplyWith(...)` in the provider's console command (not confirmed by the Oxide or Carbon documentation).
 - Carbon behaviour of unloading one plugin while another references it.

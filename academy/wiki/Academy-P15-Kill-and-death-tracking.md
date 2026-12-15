@@ -2,7 +2,7 @@
 
 # P15 Kill and death tracking
 
-Level: Intermediate · Framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+Level: Intermediate · Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 
 
 ## Overview
@@ -75,7 +75,7 @@ None.
 
 - Switch the two `Count ...` settings to match your scoreboard rules.
 - Credit a trap owner or an explosive's owner by changing `GetKillerPlayer` (the one method that reads the damage information).
-- Ignore team kills by comparing team membership before step 4 of `OnPlayerDeath` (needs a team API not covered by the notes).
+- Ignore team kills by comparing team membership before step 4 of `OnPlayerDeath` (needs a team API not covered by the sources used for this project).
 - Announce kills by calling `Reply` for the killer.
 - Reset every record at wipe by deleting the data file while the plugin is unloaded (lesson L104).
 
@@ -85,7 +85,7 @@ If the plugin loads you should see no compile errors. When one human player kill
 
 ## Known limitations
 
-- The hook does not fire when a player is wounded instead of dying (hook notes). A player who is downed and then bleeds out may later die with no attacker information and be counted as an environmental death.
+- The hook does not fire when a player is wounded instead of dying (Oxide hook documentation). A player who is downed and then bleeds out may later die with no attacker information and be counted as an environmental death.
 - Another plugin that cancels `OnPlayerDeath` may do so after this plugin has already counted the death; plugin order is not known.
 - Whether sleeping players and players killed by traps, turrets, explosives, vehicles or helicopters are reported with a human initiator is not confirmed.
 - The NPC test is a heuristic on the player id, not a game flag.
@@ -102,7 +102,7 @@ Unverified assumptions that matter here (isolated in the region `Game-member iso
 - `HitInfo.InitiatorPlayer` exists and returns the human attacker or `null`.
 - Human players have `userID` at or above `76561197960265728` and NPC-style players do not.
 - `BasePlayer.userID`, `displayName`, `UserIDString`, `IsConnected` and `ChatMessage` come from the game assemblies, not from Oxide or Carbon documentation.
-- The `OnPlayerDeath` signature and its return behaviour come from the hook notes (verified there for Oxide); Carbon behaviour is not verified.
+- The `OnPlayerDeath` signature and its return behaviour come from the Oxide hook documentation (verified there for Oxide); Carbon behaviour is not verified.
 
 
 ## Source files
@@ -122,8 +122,13 @@ Unverified assumptions that matter here (isolated in the region `Game-member iso
 ### KillDeathTracker.cs
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // KillDeathTracker - P15 of the Rust Plugin Academy (WildCat Studio, unofficial).
-// Framework: Oxide/uMod RustPlugin. Carbon runs Oxide-style plugins; this project has not verified that.
+// Framework: Oxide RustPlugin. Carbon runs Oxide-style plugins; this project has not verified that.
 // Status: source-reviewed only. Not compiled, not executed on a Rust server, not runtime-qualified.
 //
 // What it does: counts player-versus-player kills and deaths using the OnPlayerDeath hook.
@@ -131,7 +136,7 @@ Unverified assumptions that matter here (isolated in the region `Game-member iso
 //   * Suicides (killer == victim) never give a kill. Whether they count as a death is a setting.
 //   * Deaths with no human killer (fall, animal, NPC, cold...) count as a death only if enabled.
 //   * Deaths of NPC-style players are ignored completely.
-// The parts that depend on game members the notes do not confirm are isolated at the bottom of the file.
+// The parts that depend on game members the sources used for this project do not confirm are isolated at the bottom of the file.
 
 using System;
 using System.Collections.Generic;
@@ -335,9 +340,9 @@ namespace Oxide.Plugins
 
         #region Hooks
 
-        // Signature from B-hooks (verified): object OnPlayerDeath(BasePlayer instance, HitInfo info)
+        // Signature as documented for Oxide: object OnPlayerDeath(BasePlayer instance, HitInfo info)
         // Returning non-null would CANCEL the death, so this method always returns null.
-        // Notes from B-hooks: the hook does not fire when the player is wounded instead of dying, and it
+        // Documented behaviour: the hook does not fire when the player is wounded instead of dying, and it
         // may run before or after other plugins that cancel it (order not known), so a death that another
         // plugin cancels can still be counted here.
         private object OnPlayerDeath(BasePlayer victim, HitInfo info)
@@ -484,7 +489,7 @@ namespace Oxide.Plugins
 
         #region Game-member isolation (everything below needs checking in your IDE)
 
-        // UNVERIFIED: HitInfo.InitiatorPlayer. HitInfo is named in the hook notes, but its members are not
+        // UNVERIFIED: HitInfo.InitiatorPlayer. HitInfo is named in the Oxide hook documentation, but its members are not
         // listed there. InitiatorPlayer is assumed to return the BasePlayer that dealt the damage, or null
         // when the damage came from something else. Confirm the name and what it returns for sleepers,
         // traps, explosives, helicopters and NPCs. If your server wants to credit a trap owner or a thrown
@@ -495,7 +500,7 @@ namespace Oxide.Plugins
             return info.InitiatorPlayer;
         }
 
-        // UNVERIFIED: how to tell a human from an NPC-style BasePlayer. The notes confirm BasePlayer.userID
+        // UNVERIFIED: how to tell a human from an NPC-style BasePlayer. The sources used for this project confirm BasePlayer.userID
         // (ulong) but not an NPC flag. This method assumes human SteamID64 values are at or above
         // 76561197960265728 and that NPC-style players carry smaller ids. Confirm in your IDE; a member such
         // as an "is NPC" property, if your game build has one, is a clearer test.

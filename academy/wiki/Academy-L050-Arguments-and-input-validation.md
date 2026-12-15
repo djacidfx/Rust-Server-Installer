@@ -7,7 +7,7 @@
 | Module | 6 · Permissions and commands |
 | Level | Intermediate |
 | Time | About 45 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -47,11 +47,11 @@ Two ideas deserve a careful definition.
 
 ## Compatibility and framework notes
 
-- **Targets:** Oxide/uMod-style `RustPlugin` source (`namespace Oxide.Plugins`), which Carbon also loads. Source-reviewed only: not compiled, not executed, not runtime-qualified.
+- **Targets:** Oxide-style `RustPlugin` source (`namespace Oxide.Plugins`), which Carbon also loads. Source-reviewed only: not compiled, not executed, not runtime-qualified.
 - **Same on both:** `[ChatCommand]` handlers, `permission.RegisterPermission`, `permission.UserHasPermission`, `BasePlayer.activePlayerList`.
 - **Carbon-only:** nothing in this lesson needs a Carbon attribute. Carbon's `[Permission]` and `[Cooldown]` attributes can sit above the same handler (a labelled Carbon sketch is in [Cooldowns and rate limiting](Academy-L051-Cooldowns-and-rate-limiting)); the validation inside the handler is identical.
 - **Covalence (a different API surface):** a `[Command]` handler receives `IPlayer` and the same `string[] args`. Validation of the array is identical; only the player type differs.
-- **Names of game items:** the item short names in the example (`wood`, `stones`, `metal.fragments`, `scrap`) are conventional Rust short names, but the research notes do not list them. Check them against your server before relying on them.
+- **Names of game items:** the item short names in the example (`wood`, `stones`, `metal.fragments`, `scrap`) are conventional Rust short names, but the sources used for this course do not list them. Check them against your server before relying on them.
 
 > **Unverified:** Game members such as `BasePlayer.displayName`, `BasePlayer.userID`, `ItemManager.CreateByName` and `BasePlayer.GiveItem` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies. In particular, what `CreateByName` returns for an unknown short name (the example assumes `null`) and what `GiveItem` does when the inventory is full are not confirmed.
 
@@ -89,7 +89,7 @@ using System.Globalization;
 
 namespace Oxide.Plugins
 {
-    [Info("SafeGive", "Academy", "1.0.0")]
+    [Info("SafeGive", "WildCat Studio", "1.0.0")]
     [Description("Gives allow-listed items to one clearly identified player, with every argument validated.")]
     public class SafeGive : RustPlugin
     {

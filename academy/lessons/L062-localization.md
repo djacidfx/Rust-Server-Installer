@@ -46,15 +46,15 @@ This lesson targets **Oxide** and also applies to **Carbon**, which provides a c
 
 The calls in this lesson are written the same way for both. Passing `this` and the player's id string works with both signatures.
 
-> **Unverified:** The research confirmed the Lang method names and signatures from source, but not what `GetMessage` returns when a key is missing in the player's language file. The research notes only that the key itself is returned for an empty key or a missing plugin. Do not rely on an automatic fallback to English for individual missing keys. Keep every key in every language file you ship and test by deleting one.
+> **Unverified:** Oxide's Lang source confirms the method names and signatures, but not what `GetMessage` returns when a key is missing in the player's language file. The source shows only that the key itself is returned for an empty key or a missing plugin. Do not rely on an automatic fallback to English for individual missing keys. Keep every key in every language file you ship and test by deleting one.
 
-> **Unverified:** The research did not show how a newly added language folder becomes known to a running server. This lesson tells you to reload the plugin after adding a file, which is the safe assumption.
+> **Unverified:** It is not confirmed how a newly added language folder becomes known to a running server. This lesson tells you to reload the plugin after adding a file, which is the safe assumption.
 
-> **Unverified:** The exact modifiers on the `LoadDefaultMessages` method (`protected override` here, the form used by the official examples) were not read in the base class source in this research. If the compiler complains, compare with the Oxide documentation page on data storage.
+> **Unverified:** The exact modifiers on the `LoadDefaultMessages` method (`protected override` here, the form used by the official examples) are not confirmed from the base class source. If the compiler complains, compare with the Oxide documentation page on data storage.
 
-> **Unverified:** The return type of `lang.GetLanguages(...)` is not stated in the research. The example loops over it with `foreach` and compares each item with text, which works if it is a list of language codes. Confirm the type in your IDE.
+> **Unverified:** The return type of `lang.GetLanguages(...)` is not confirmed here. The example loops over it with `foreach` and compares each item with text, which works if it is a list of language codes. Confirm the type in your IDE.
 
-> **Unverified:** Game members such as `BasePlayer`, `player.displayName`, `player.IsConnected`, `player.UserIDString` and `player.ChatMessage(...)` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
+> **Unverified:** Game members such as `BasePlayer`, `BasePlayer.activePlayerList`, `player.displayName`, `player.IsConnected`, `player.UserIDString` and `player.ChatMessage(...)` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
 Every code example here is **source-reviewed only: not compiled, not executed, not runtime-qualified**.
 
@@ -97,7 +97,7 @@ Every code example here is **source-reviewed only: not compiled, not executed, n
      "Hello": "Bonjour {0}. Il y a {1} joueur(s) en ligne.",
      "LanguageSet": "Votre langue est maintenant : {0}.",
      "LanguageUnknown": "Langue inconnue. Langues disponibles : {0}.",
-     "LanguageUsage": "Utilisation : /welcome_lang <code>"
+     "LanguageUsage": "Utilisation : /welcome_lang [code]"
    }
    ```
 
@@ -115,7 +115,7 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("Localized Welcome", "Academy", "1.0.0")]
+    [Info("Localized Welcome", "WildCat Studio", "1.0.0")]
     public class LocalizedWelcome : RustPlugin
     {
         protected override void LoadDefaultMessages()
@@ -126,7 +126,7 @@ namespace Oxide.Plugins
                 { "Hello", "Hello {0}. There are {1} player(s) online." },
                 { "LanguageSet", "Your language is now: {0}." },
                 { "LanguageUnknown", "Unknown language. Available languages: {0}." },
-                { "LanguageUsage", "Usage: /welcome_lang <code>" }
+                { "LanguageUsage", "Usage: /welcome_lang [code]" }
             }, this, "en");
         }
 
@@ -238,13 +238,13 @@ namespace Oxide.Plugins
 
 **`LoadDefaultMessages`.** Oxide calls this method when it loads the plugin if the plugin defines it. It builds a `Dictionary<string, string>`, a table of keys to values written with the braces form `{ "Key", "text" }`, and hands it to `lang.RegisterMessages` together with `this` (the plugin itself, so Oxide knows which file to use) and the language code `"en"`. According to the sources read, Oxide writes or merges `oxide/lang/en/LocalizedWelcome.json` and adds only keys that are missing. That is why editing the code later does not change a value that is already in the file.
 
-**`OnPlayerConnected`.** It copies the player's id and the cleaned name into local variables, then uses `timer.Once(5f, ...)` to wait five seconds before sending. The research notes that a player is connected at this hook but may still be loading, so an immediate chat message might not be seen. The timer's code checks `player == null || !player.IsConnected` first, because the player may have left in the meantime.
+**`OnPlayerConnected`.** It copies the player's id and the cleaned name into local variables, then uses `timer.Once(5f, ...)` to wait five seconds before sending. Oxide's hook data notes that a player is connected at this hook but may still be loading, so an immediate chat message might not be seen. The timer's code checks `player == null || !player.IsConnected` first, because the player may have left in the meantime.
 
-**`Msg`.** This one helper does all lookups. `lang.GetMessage(key, this, userId)` returns the text in that player's language. The id decides the language: each user has a language setting, falling back to the server's language. The research found no automatic detection of the player's own game language; players get the server language unless they choose another.
+**`Msg`.** This one helper does all lookups. `lang.GetMessage(key, this, userId)` returns the text in that player's language. The id decides the language: each user has a language setting, falling back to the server's language. Oxide's Lang source shows no automatic detection of the player's own game language; players get the server language unless they choose another.
 
 The next step is `string.Format(template, args)`, which replaces `{0}`, `{1}` with the arguments in order. The `params object[] args` parameter means a caller may pass any number of extra values, as in `Msg("Hello", id, name, online)`. If a translator writes `{2}` where only two arguments exist, `string.Format` throws a `FormatException`. The `try`/`catch` turns that into a console warning and returns the unformatted text, so one bad translation cannot break the command.
 
-**`Clean`.** A display name is typed by the player. Chat messages in Rust understand rich-text tags in angle brackets. A name containing `<size=...>` could distort every line it appears in. Removing `<` and `>` and capping the length is a simple defence. The exact effect of tags in chat is game behaviour that the research did not confirm, so treat this as a precaution.
+**`Clean`.** A display name is typed by the player. Chat messages in Rust understand rich-text tags in angle brackets. A name containing `<size=...>` could distort every line it appears in. Removing `<` and `>` and capping the length is a simple defence. The exact effect of tags in chat is game behaviour that is not confirmed here, so treat this as a precaution.
 
 **The `welcome_lang` command.** `lang.SetLanguage(code, userId)` stores the player's choice. Before using the typed code, the command checks its shape (`LooksLikeLanguageCode`) and that the plugin actually has that language (`IsKnownLanguage`, using `lang.GetLanguages(this)`). It lowercases the code with `ToLowerInvariant`, which gives the same result on every computer regardless of its regional settings.
 
@@ -328,7 +328,7 @@ Copy the English file to `oxide/lang/de/LocalizedWelcome.json`, translate values
 :::details Solution 3
 | File | Expected result |
 | --- | --- |
-| A key is missing | The player sees the key name or another fallback; research did not confirm a fallback to English, so check what your version does and fix the file |
+| A key is missing | The player sees the key name or another fallback; a fallback to English is not confirmed, so check what your version does and fix the file |
 | An extra placeholder such as `{2}` | `FormatException`, caught, console warning, template shown unformatted |
 | A placeholder removed | The line shows without the value; no error |
 | Invalid JSON | Oxide cannot read the file; check the console for an error, and fix the file; do not assume other languages are affected |

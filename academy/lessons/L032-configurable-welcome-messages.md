@@ -33,16 +33,16 @@ This lesson builds [project P03, Welcome messages](project:P03). Configuration i
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** (`RustPlugin`). The same file is expected to load on **Carbon**, which provides Oxide-compatible `Config`, `LoadDefaultConfig`, `timer` and the `OnPlayerConnected` hook, with one important difference in location.
+This lesson targets **Oxide-style plugins** (`RustPlugin`). The same file is expected to load on **Carbon**, which provides Oxide-compatible `Config`, `LoadDefaultConfig`, `timer` and the `OnPlayerConnected` hook, with one important difference in location.
 
 | Item | Oxide | Carbon |
 | --- | --- | --- |
 | Configuration file | `oxide/config/WelcomeMessages.json` | `carbon/configs/WelcomeMessages.json` |
 | Reload after editing | `oxide.reload WelcomeMessages` | `c.reload WelcomeMessages` |
 
-The research confirms the Oxide side: `LoadDefaultConfig` and `SaveConfig` are overridable, `Config` is a `DynamicConfigFile`, the official tutorial reads and writes a typed class with `Config.ReadObject<Configuration>()` and `Config.WriteObject(...)`, and a load exception is caught and reported by Oxide. On Carbon, the notes found a community hook named `LoadDefaultConfig` and the `DynamicConfigFile` class, but Carbon's own documentation pages for plugin configuration were not found. So the Carbon behaviour of this exact pattern is **inferred**, not confirmed.
+The sources confirm the Oxide side: `LoadDefaultConfig` and `SaveConfig` are overridable, `Config` is a `DynamicConfigFile`, the official tutorial reads and writes a typed class with `Config.ReadObject<Configuration>()` and `Config.WriteObject(...)`, and a load exception is caught and reported by Oxide. On Carbon, the sources show a community hook named `LoadDefaultConfig` and the `DynamicConfigFile` class, but Carbon's own documentation pages for plugin configuration were not found. So the Carbon behaviour of this exact pattern is **inferred**, not confirmed.
 
-`OnPlayerConnected(BasePlayer player)` is documented by Oxide, with the warning from the source notes that the player may still be loading when the hook fires. This is why the plugin waits before speaking.
+`OnPlayerConnected(BasePlayer player)` is documented by Oxide, with the warning from the sources that the player may still be loading when the hook fires. This is why the plugin waits before speaking.
 
 > **Unverified:** Everything here is source-reviewed only: not compiled, not executed, not runtime-qualified. Game members such as `BasePlayer`, `player.displayName`, `player.IsConnected` and `player.ChatMessage(...)` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -109,7 +109,7 @@ Disconnect and reconnect. A few seconds after you arrive, the welcome line shoul
 
 ### 8. Break the file on purpose
 
-Remove a comma or a quote in the JSON so it becomes invalid, then reload. A good plugin reports the problem in the console and uses defaults instead of stopping. Fix the file afterwards, or delete it to get a fresh copy.
+Remove a comma or a quote in the JSON so it becomes invalid, then reload. A good plugin reports the problem in the console and uses defaults instead of stopping. Oxide's own loading code may also print an error about the file; that is expected, and the example's warning follows it. Fix the file afterwards, or delete it to get a fresh copy.
 
 ## Complete example
 
@@ -247,7 +247,7 @@ namespace Oxide.Plugins
 
 `protected override void LoadDefaultConfig()` replaces the base class's method of the same name. `override` means "use my version instead". Oxide calls it when no file exists. Our version just creates a new `Configuration` with the default values. After it returns, Oxide's own code calls `SaveConfig()` and so writes the file. The Oxide source also tells us that `HasConfig` becomes true because we define this method, which is how Oxide knows this plugin has a configuration.
 
-`LoadConfig()` is also overridden. `base.LoadConfig()` first runs Oxide's own loading (create the file if missing, then read it). Then we read the file into our typed class with `Config.ReadObject<Configuration>()`. `Config` is the plugin's configuration file object. We wrap it in `try` and `catch` because malformed JSON raises an error; the Oxide notes say `ReadObject` has no protection of its own. If anything goes wrong, we log a warning, call `LoadDefaultConfig()` and `SaveConfig()` to restore defaults, and carry on. The last line calls `Validate()`.
+`LoadConfig()` is also overridden. `base.LoadConfig()` first runs Oxide's own loading (create the file if missing, then read it). Then we read the file into our typed class with `Config.ReadObject<Configuration>()`. `Config` is the plugin's configuration file object. We wrap it in `try` and `catch` because malformed JSON raises an error; the Oxide source shows `ReadObject` has no protection of its own. If anything goes wrong, we log a warning, call `LoadDefaultConfig()` and `SaveConfig()` to restore defaults, and carry on. The last line calls `Validate()`.
 
 `SaveConfig()` writes the in-memory settings back with `Config.WriteObject(config, true)`. The second argument `true` asks for the write to happen at once.
 
@@ -267,7 +267,7 @@ When a player connects, you should see the welcome line in their chat after abou
 
 ## Common mistakes
 
-- **Reading the configuration in `Init`.** The research says config and language files load in the background and should be read in `Loaded()` or later. Here we read it through `LoadConfig`, which Oxide calls in the right place, so the plugin does not read it by hand in `Init`.
+- **Reading the configuration in `Init`.** The sources say config and language files load in the background and should be read in `Loaded()` or later. Here we read it through `LoadConfig`, which Oxide calls in the right place, so the plugin does not read it by hand in `Init`.
 - **Changing the file but not reloading.** The plugin keeps the old values in memory. Reload after each edit.
 - **Invalid JSON.** A missing comma, a trailing comma, single quotes or comments will break the file. Use an editor that checks JSON.
 - **Different names in the file and the class.** If the JSON says `"Server Name"` but the attribute says `"Server name"`, the value is ignored and the default stays. Names must match exactly.
@@ -312,7 +312,7 @@ Do not put secrets, such as web hook addresses, passwords or tokens, in this fil
 
 ## Performance considerations
 
-`OnPlayerConnected` fires once per join, so the work is small. The timer holds a reference to the player until it fires; with a 5-second delay that is harmless, but a delay of many minutes on a server with many joins would keep many small timers alive. The validation clamps the delay to 60 seconds for this reason.
+`OnPlayerConnected` fires once per join, so the work is small. The timer holds a reference to the player until it fires; with a 5-second delay that is harmless, but a delay of many minutes on a server with many joins would keep many small timers alive. The validation clamps the delay to 60 seconds for this reason. The `timer` object belongs to the plugin; whether pending timers are cancelled when the plugin unloads is not confirmed for Carbon in the sources used here, which is one more reason to keep delays short and to re-check the player (and `config`) inside the callback.
 
 Configuration is read when the plugin loads, not on each join. Keep it that way. Reading a file in a hook that fires often would add disk work on the main thread.
 

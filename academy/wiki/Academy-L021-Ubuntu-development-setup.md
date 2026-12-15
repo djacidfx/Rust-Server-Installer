@@ -34,14 +34,14 @@ This lesson does not ask you to run the server installer. If you want it, lesson
 
 ## Compatibility and framework notes
 
-This lesson is general. The tools are the same for Oxide/uMod and Carbon plugins.
+This lesson is general. The tools are the same for Oxide and Carbon plugins.
 
 - **Ubuntu version.** The installer's Ubuntu guide targets Ubuntu 24.04 LTS x86-64 with systemd and sudo. Microsoft's .NET instructions in this lesson are for the same release.
 - **.NET feeds on 24.04.** Microsoft's page says the built-in Ubuntu feed offers .NET 10.0 and 8.0 and the `dotnet/backports` PPA offers 11.0 and 9.0. The Microsoft package repository no longer carries .NET packages for Ubuntu 24.04. Microsoft also warns against mixing several feeds. The Academy suggests the built-in feed with .NET 10, which is the current long-term-support release as of 2026-12-15 (.NET 8 and 9 reached end of support on 2026-11-10). This is Academy guidance, because Oxide and Carbon do not state an SDK version for plugin editing.
 - **Target framework.** As on Windows, your editor project targets `net48` because the Rust server runs Unity's Mono with the .NET Framework 4.x profile. Compiling `net48` code on Linux needs the NuGet package `Microsoft.NETFramework.ReferenceAssemblies` (lesson [Assemblies and project references](Academy-L023-Assemblies-and-project-references)).
-- **Linux and frameworks.** Rust servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. The installer's rc.2 guide describes installing a framework on Ubuntu but says this has not yet been qualified on a real system. The installer's rc.1 release did not automate frameworks on Ubuntu, and `docs/EXTENSIONS.md` says framework installation had only limited testing, on Windows, in 2.0.0-rc.1. Treat Ubuntu framework installation as an experiment and keep verified backups.
+- **Linux and frameworks.** Rust servers on Linux, Ubuntu included, run Oxide and Carbon. The installer's rc.2 guide describes installing a framework on Ubuntu but says this has not yet been qualified on a real system. The installer's rc.1 release did not automate frameworks on Ubuntu, and `docs/EXTENSIONS.md` says framework installation had only limited testing, on Windows, in 2.0.0-rc.1. Treat Ubuntu framework installation as an experiment and keep verified backups.
 
-> **Unverified:** The Academy did not install Visual Studio Code or any other editor on Ubuntu while researching this lesson. Use each editor's official download page, and read its Ubuntu instructions yourself. The commands below for .NET come from Microsoft's Ubuntu page; the command for Git is the ordinary Ubuntu package and is not from the research notes.
+> **Unverified:** The Academy did not install Visual Studio Code or any other editor on Ubuntu while researching this lesson. Use each editor's official download page, and read its Ubuntu instructions yourself. The commands below for .NET come from Microsoft's Ubuntu page; the command for Git is the ordinary Ubuntu package and is not taken from an official Rust or plugin-framework page.
 
 > **Unverified:** Whether a `net48` library builds on Ubuntu with only the reference-assemblies package, and whether Visual Studio Code's C# Dev Kit supports your Ubuntu architecture, have not been run by the Academy.
 
@@ -167,7 +167,7 @@ The script is run with `bash` as a program, so you do not need to change its per
 
 ## Expected behavior
 
-You should see one line per tool. With the SDK installed the `dotnet SDKs` line should begin with a `10.` version. A tool that is not installed shows MISSING. If the installer has created a plugin folder, the script prints its path and the owner, which should be `rustserver`.
+You should see one line per tool. With the SDK installed the `dotnet SDKs` line should begin with a `10.` version. A tool that is not installed shows MISSING. If the installer has created a plugin folder and your account is allowed to look at it, the script prints its path and the owner, which should be `rustserver`. The server folders belong to `rustserver`, so an ordinary account may not be able to see them. In that case no folder line appears. That is not a fault: use `sudo ls` as in step 7.
 
 ## Common mistakes
 
@@ -175,7 +175,7 @@ You should see one line per tool. With the SDK installed the `dotnet SDKs` line 
 - **Editing files in `/opt/rustserver` directly with sudo.** One slip changes the owner of a game file. Edit in your home folder and copy.
 - **Installing .NET from several feeds.** Microsoft warns of package mix-ups when feeds are combined. Use one feed.
 - **Choosing an unsupported SDK.** .NET 8 and 9 are past end of support. The 24.04 archive may still offer 8.0, but choose 10.0.
-- **Forgetting that `code` is not installed.** The check script reports it missing if only the editor's AppImage or snap is used. Open the editor from its launcher.
+- **Forgetting that `code` may not exist.** The check script reports it missing if the editor was installed in a way that does not add a `code` command. Open the editor from its launcher instead.
 - **Pasting `curl ... | sudo bash` from a blog.** Do not run an unread script as root (see Security).
 
 ## Troubleshooting
@@ -183,7 +183,7 @@ You should see one line per tool. With the SDK installed the `dotnet SDKs` line 
 | Symptom | Likely cause and fix |
 | --- | --- |
 | `Unable to locate package dotnet-sdk-10.0` | Run `sudo apt-get update`. If it persists, read Microsoft's Ubuntu page for your release. |
-| `dotnet: command not found` after install | Open a new terminal. Check `apt list --installed 2>/dev/null | grep dotnet`. |
+| `dotnet: command not found` after install | Open a new terminal. Check `apt list --installed 'dotnet*'`. |
 | `Permission denied` listing the plugin folder | The folder belongs to `rustserver`. Use `sudo ls` or `sudo install`. |
 | The server does not see a copied plugin | Check the framework folder name (`oxide` or `carbon`), the file name equals the class name, and read the logs (lesson [Reading logs and the console while developing](Academy-L103-Reading-logs-and-the-console-while-developing)). |
 | Editor warns about missing `net48` references | You need the reference-assemblies package and server DLL references (lesson [Assemblies and project references](Academy-L023-Assemblies-and-project-references)). |
@@ -205,7 +205,7 @@ You should see one line per tool. With the SDK installed the `dotnet SDKs` line 
 
 ## Performance considerations
 
-The .NET SDK and an editor with a C# language service use a few gigabytes of memory while indexing. If the Rust server runs on the same machine, give the server the memory it needs first: the installer suggests a smaller world below 12 GiB of RAM and a small player limit. Do not build a project inside `/opt/rustserver`: build output creates thousands of small files and would end up in the server's backups and snapshots. Keep the workspace in your home folder on a local disk. If memory is tight, close the editor while only restarting the server, or edit on a second computer.
+The .NET SDK and an editor with a C# language service use a few gigabytes of memory while indexing. If the Rust server runs on the same machine, give the server the memory it needs first: the installer suggests a smaller world below 12 GiB of RAM and a small player limit. Do not build a project inside `/opt/rustserver`: build output creates thousands of small files in a folder the installer manages and the server account owns. Keep the workspace in your home folder on a local disk. If memory is tight, close the editor while only restarting the server, or edit on a second computer.
 
 ## Practice exercises
 
@@ -228,7 +228,7 @@ Expect a line such as a `10.` version followed by a path in square brackets. If 
 <details>
 <summary>Solution 2</summary>
 
-The script prints one line for each tool and the workspace. If the installer's plugin folder exists, you see its path and `rustserver` as owner. A missing folder prints nothing for that line, because the script only reports folders that exist.
+The script prints one line for each tool and the workspace. If the installer's plugin folder exists, you see its path and `rustserver` as owner. A missing folder prints nothing for that line, because the script only reports folders that exist. A folder your account is not allowed to look into also prints nothing, so check it with `sudo ls`.
 
 </details>
 

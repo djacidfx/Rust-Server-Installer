@@ -69,7 +69,7 @@ Each `case` section must end with `break`, `return`, `throw` or `goto`. C# has n
 
 ## Compatibility and framework notes
 
-Conditionals are plain C#, so everything is identical on Oxide/uMod and Carbon. The example is an Oxide-style plugin (`namespace Oxide.Plugins`, `RustPlugin`). It uses the Oxide permission API from the settled course facts: `permission.RegisterPermission(name, this)` in `Init()` and `permission.UserHasPermission(player.UserIDString, name)`. On Carbon, the same Oxide-style calls are expected to work for plugins loaded from `carbon/plugins`; Carbon also offers its own `[Permission]` attribute, which is not used here and does not exist on Oxide.
+Conditionals are plain C#, so everything is identical on Oxide and Carbon. The example is an Oxide-style plugin (`namespace Oxide.Plugins`, `RustPlugin`). It uses the Oxide permission API: `permission.RegisterPermission(name, this)` in `Init()` and `permission.UserHasPermission(player.UserIDString, name)`. On Carbon, the same Oxide-style calls are expected to work for plugins loaded from `carbon/plugins`; Carbon also offers its own `[Permission]` attribute, which is not used here and does not exist on Oxide.
 
 For the permission to be usable by a player, an administrator grants it from the server console. On Oxide:
 
@@ -103,7 +103,7 @@ On Ubuntu (bash):
 cp LogicTour.cs ~/rustserver/oxide/plugins/
 ```
 
-Use your own server folder, and `carbon/plugins` on Carbon.
+Use your own server folder, and `carbon/plugins` on Carbon. This step needs a server with Oxide or Carbon installed; [lesson L019](lesson:L019) builds one. Until then you can still read the code and the explanations.
 
 #### 3. Try the commands without the permission
 

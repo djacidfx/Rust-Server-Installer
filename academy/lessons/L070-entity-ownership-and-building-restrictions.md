@@ -34,7 +34,7 @@ We will also be direct about the weaknesses of this design. A counter of *placem
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod-style plugins (block namespace `Oxide.Plugins`, base class `RustPlugin`). Carbon loads Oxide-style source plugins, so the same file is expected to load on Carbon. Nothing has been compiled or run; the example is source-reviewed only.
+This lesson targets Oxide-style plugins (block namespace `Oxide.Plugins`, base class `RustPlugin`). Carbon loads Oxide-style source plugins, so the same file is expected to load on Carbon. Nothing has been compiled or run; the example is source-reviewed only.
 
 Same on both: plugin skeleton, `[ChatCommand]`, `permission` and the data file API. Different: data files live in `oxide/data` on Oxide and `carbon/data` on Carbon, configuration in `oxide/config` or `carbon/configs`, and reload commands are `oxide.reload BuildingLimits` or `c.reload BuildingLimits`. Carbon also offers its own `[Permission]` and `[Cooldown]` attributes on commands, which do not exist on Oxide; this lesson does not use them.
 
@@ -42,7 +42,7 @@ The hook details come from Oxide's hook data. That data does not mark any hook a
 
 > **Unverified:** Game members such as `Planner`, `Construction`, `BaseEntity`, `BasePlayer` and the way to find the player behind a `Planner` (the example uses `planner.GetOwnerPlayer()`) come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** The commonly used `OwnerID` field of an entity (the id of the player who placed it) is not confirmed by the research for this course. The example does not need it. If you use it in exercises, confirm it in your IDE first.
+> **Unverified:** The commonly used `OwnerID` field of an entity (the id of the player who placed it) is not confirmed by the sources used for this course. The example does not need it. If you use it in exercises, confirm it in your IDE first.
 
 > **Unverified:** When `OnNewSave` fires relative to plugin loading at server start was not confirmed. The example therefore also provides an administrator reset command.
 
@@ -72,7 +72,7 @@ cp ./BuildingLimits.cs ~/rustserver/oxide/plugins/BuildingLimits.cs
 
 ## Complete example
 
-An original example for Oxide/uMod (and in principle Carbon). Source-reviewed only: not compiled, not executed, not runtime-qualified.
+An original example for Oxide (and in principle Carbon). Source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 ```csharp file=BuildingLimits.cs
 using System;
@@ -185,6 +185,11 @@ namespace Oxide.Plugins
         // A new map means a new wipe, so start every count again.
         private void OnNewSave(string strFilename)
         {
+            if (_data == null)
+            {
+                _data = new StoredData();
+            }
+
             _data.Counts.Clear();
             _dirty = true;
             SaveData();
@@ -350,7 +355,7 @@ private object OnCupboardAuthorize(BuildingPrivlidge privlidge, BasePlayer playe
 
 **Saving.** `SaveData` writes only when `_dirty` is true. It is called on unload, on `OnServerSave` (called at the start of an automated server save), after an administrator reset, and on `OnNewSave`. Counts are not written on every placement: file writes on the main thread are slow and placements can be frequent.
 
-**`OnNewSave`.** Called when the game creates a new save file (a new map). We clear all counts. See the Unverified note about timing; the reset command is the fallback.
+**`OnNewSave`.** Called when the game creates a new save file (a new map). We clear all counts. The null check covers the case where the hook runs before `Loaded` has read the data file. See the Unverified note about timing; the reset command is the fallback.
 
 **`CanBuild`.** The decision tree is ordered cheapest first: no limit configured means no opinion; no planner means no opinion; no player behind the planner means no opinion. Then compare the count with the limit; below it, return `null`. Only when the player is at the limit do we check the bypass permission (so the permission lookup is not done for every placement) and then tell the player and return `false`. Because the game cancels *silently*, the plugin sends its own message, and `Notify` throttles it.
 
@@ -465,11 +470,11 @@ oxide.group add builders
 oxide.grant group builders buildinglimits.bypass
 oxide.usergroup add <steamid> builders
 ```
-The exact words after `oxide.group` and `oxide.usergroup` (such as `add`) are not listed in this course's research; type the command name alone, or check the Oxide commands page, to see the syntax your version expects. On Carbon use `c.grant` for the grant (check Carbon's own documentation for the group commands). To verify, place more objects than the limit as that player, and use `oxide.show` (Carbon: `c.show`) to inspect permissions.
+The exact words after `oxide.group` and `oxide.usergroup` (such as `add`) were not confirmed for this course, so treat the three lines above as **UNVERIFIED** syntax; type the command name alone, or check the Oxide commands page, to see what your version expects. On Carbon use `c.grant` for the grant (check Carbon's own documentation for the group commands). To verify, place more objects than the limit as that player, and use `oxide.show` (Carbon: `c.show`) to inspect permissions.
 :::
 
 :::details Solution 4
-The hook is `OnEntityKill(BaseNetworkable instance)`: non-null cancels removal, so return `null`. It fires for everything, including objects already dying, so the method must begin with a quick type test and return at once for anything you do not track. You need to know who placed the entity; the commonly used `OwnerID` field is the usual place, but this course has not confirmed it, so confirm it in your IDE (F12 on `BaseEntity`). You also need to ensure you subtract only for things the plugin counted, otherwise counts drift below the truth. Test on a private server.
+The hook is `OnEntityKill(BaseNetworkable instance)`: non-null cancels removal, so return `null`. It fires for everything, including objects already dying, so the method must begin with a quick type test and return at once for anything you do not track. You need to know who placed the entity; the commonly used `OwnerID` field is the usual place, but this course did not confirm it, so confirm it in your IDE (F12 on `BaseEntity`). You also need to ensure you subtract only for things the plugin counted, otherwise counts drift below the truth. Test on a private server.
 :::
 
 :::details Solution 5

@@ -26,7 +26,7 @@ This lesson explains the installer's sequence so you know what to expect. It doe
 
 ## Compatibility and framework notes
 
-This lesson is general: it does not teach plugin code. It applies to both Oxide/uMod and Carbon, because the installer can install either one.
+This lesson is general: it does not teach plugin code. It applies to both Oxide and Carbon, because the installer can install either one.
 
 - **Oxide and Carbon cannot be installed on the same server.** Carbon's documentation says so, because Oxide ships modified copies of Facepunch's game files while Carbon patches them in memory. Pick one framework for each development server. If you want to try your plugin on both, build two development servers or switch frameworks with the installer's own command.
 - **Plugin folder names differ.** Oxide uses `oxide/plugins`, Carbon uses `carbon/plugins`. Oxide's settings folder is `oxide/config`; Carbon's is `carbon/configs`. Data is `oxide/data` and `carbon/data`.
@@ -70,9 +70,9 @@ Read the whole list first. The order follows the installer's documentation, with
 
    The script needs administrator rights to install packages, a locked service account named `rustserver` and systemd service files. Your first server then lives in `/opt/rustserver`. The guide says the setup checks connectivity, may enable the i386 package architecture and Ubuntu's multiverse source, and shows you Steam's licence terms to read.
 
-6. **Choose Quick Start and keep the world small.** The installer suggests a world size and player limit from your memory: 3000 and 25 players below 12 GiB of RAM, otherwise 3500 and 50. A **seed** is a number that decides what the terrain looks like; a **world size** is how large the map is. For a development server a small world starts faster and uses less memory. Leave the owner blank unless you know your own 17-digit Steam64 ID. An owner has full control of the server, so never copy another person's number.
+6. **Choose Quick Start and keep the world small.** The installer suggests a world size and player limit from your memory: 3000 and 25 players below 12 GiB of RAM, otherwise 3500 and 50. A **seed** is a number that decides what the terrain looks like; a **world size** is how large the map is. For a development server a small world starts faster and uses less memory. Quick Start only proposes the numbers above; to go smaller, use the installer's `presets` command (its `small` preset is 10 players and size 2500) or its `config` editor after setup. A different seed or size starts a new world, so make that change before you have anything worth keeping. Leave the owner blank unless you know your own 17-digit Steam64 ID. An owner has full control of the server, so never copy another person's number.
 
-7. **Keep the server local.** Quick Start binds the game to your own computer. For development that is what you want. The installer also tells you that remote console (RCON) is not offered and that it never opens firewall ports for you. Do not forward ports on your router for a development server.
+7. **Keep the server local.** Quick Start binds the game to your own computer. For development that is what you want. The installer also tells you that remote console (RCON) is not offered. On Windows it never opens firewall ports for you; on Ubuntu it offers firewall rules only if you choose network play, and you should decline them for a development server. Do not forward ports on your router for a development server.
 
 8. **Start the server and join it.** The first start builds a world and can take several minutes. On the same computer, start the Rust game, press <kbd>F1</kbd> to open the client console and type `client.connect 127.0.0.1:28015`. The address `127.0.0.1` always means "this computer", and 28015 is the default game port, so change it if you chose another. The installer states that a running process or an open port is not proof that a player can join, so confirm with a real client.
 
@@ -142,8 +142,8 @@ Expect the first start of a new world to be slow, and expect a large download fo
 
 - **Developing on the live server.** One typo in a plugin can kick players, spam chat or delete data. Use a separate installation.
 - **Reusing the live server's identity or ports.** The installer refuses a duplicate save folder name or port, but a hand-edited setup might not. Separate servers must have separate identities and ports.
-- **Running both frameworks.** Oxide and Carbon do not coexist on one server. Switching with the installer's `framework` command keeps your plugin files, settings and data and also copies them into the other framework's folders, but not every plugin runs on both.
-- **Adding framework files by hand.** The installer's guide says a hand-added framework makes the manager refuse `framework`, `update` and `rollback` for that server. Use the command.
+- **Running both frameworks.** Oxide and Carbon do not coexist on one server. Switching with the installer's `framework` command keeps your plugin files, settings and data. On Windows it also copies them into the other framework's folders; on Ubuntu the `plugins migrate` command does the copying. Either way, not every plugin runs on both frameworks.
+- **Adding framework files by hand.** The installer's documentation says that if you add a framework by hand, the manager refuses to change, update or roll back that server. Use the `framework` command.
 - **Switching framework in rc.1 without copying folders.** For 2.0.0-rc.1 the installer's documentation says `framework` does not carry plugins, settings or data. Copy your `oxide` or `carbon` folder somewhere safe first, then check which release you actually have.
 - **Believing the process starting means success.** A Rust server that is running may still have no framework loaded, or no open port.
 
@@ -170,7 +170,7 @@ Expect the first start of a new world to be slow, and expect a large download fo
 - Read every `.cs` file before you place it in a plugin folder. Your own code is the only code you can be sure of.
 - Treat the framework installer's downloads with the checks the guide describes (official GitHub release, SHA-256 match) but remember the installer's own statement: the hash is not a publisher signature.
 - Know the default behaviours of the framework. The installer's Ubuntu guide notes that Carbon sends usage analytics unless turned off in its config file and that Oxide downloads its plugin compiler from its own site when it first runs; the installer does not check that file.
-- Keep logs private. The installer's qualification notes say the Windows `logs` view shows the game's log, which can hold player addresses. Do not paste raw logs into public chats.
+- Keep logs private. The installer's `docs/QUALIFICATION.md` says the Windows `logs` view shows the game's log, which can hold player addresses. Do not paste raw logs into public chats.
 
 ## Performance considerations
 

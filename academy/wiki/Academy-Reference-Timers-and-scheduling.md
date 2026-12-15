@@ -3,7 +3,7 @@
 # Timers and scheduling
 
 
-**Applies to:** Oxide/uMod (verified from source and docs) and Carbon (verified for the API; unload cleanup inferred). Source-reviewed only.
+**Applies to:** Oxide (verified from source and docs) and Carbon (verified for the API; whether Carbon cleans up timers on unload is unverified). Source-reviewed only.
 
 Lessons: [Timed announcements](Academy-L033-Timed-announcements), [Timers and scheduled tasks](Academy-L083-Timers-and-scheduled-tasks), [Coroutines and asynchronous operations](Academy-L084-Coroutines-and-asynchronous-operations), [HTTP requests](Academy-L085-HTTP-requests-and-external-APIs), [Performance](Academy-L094-Performance-and-memory-management).
 

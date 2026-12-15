@@ -10,14 +10,21 @@ Use the [template generator instructions](Academy-Template-Generator) or copy a 
 The smallest useful plugin: file shape, lifecycle methods, one player hook and one chat command.
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // BasicPlugin.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: the smallest useful plugin. It shows the file shape, the lifecycle methods
 // (Init, OnServerInitialized, Unload), one player hook and one chat command.
-// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,
+// Framework:    Oxide-style RustPlugin. Carbon also loads Oxide-style source plugins,
 //               but this project has not verified that.
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //
@@ -103,14 +110,21 @@ namespace Oxide.Plugins
 Chat and console commands with argument validation and a per-player cooldown.
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // CommandsTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: chat commands and console commands, argument validation, a per-player
 // cooldown and the difference between the two command kinds.
-// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,
+// Framework:    Oxide-style RustPlugin. Carbon also loads Oxide-style source plugins,
 //               but this project has not verified that.
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //
@@ -227,14 +241,21 @@ namespace Oxide.Plugins
 Register permissions, gate chat and console commands behind them and check group membership.
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // PermissionsTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: registering permissions, checking them in chat and console commands, and
 // checking group membership.
-// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,
+// Framework:    Oxide-style RustPlugin. Carbon also loads Oxide-style source plugins,
 //               but this project has not verified that.
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //
@@ -375,14 +396,21 @@ namespace Oxide.Plugins
 A typed JSON configuration with defaults, value validation and recovery from a damaged file.
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // ConfigurationTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: a typed configuration file with defaults, readable JSON keys, validation of
 // values an owner might mistype, and a safe fallback when the file is damaged.
-// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,
+// Framework:    Oxide-style RustPlugin. Carbon also loads Oxide-style source plugins,
 //               but this project has not verified that.
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //
@@ -533,14 +561,21 @@ namespace Oxide.Plugins
 Save and load per-player records in a data file with periodic saves and damaged-file recovery.
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // PersistentDataTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: saving and loading your own data (here, a visit counter per player) in a JSON
 // file under oxide/data, with recovery from a damaged file.
-// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,
+// Framework:    Oxide-style RustPlugin. Carbon also loads Oxide-style source plugins,
 //               but this project has not verified that.
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //
@@ -687,22 +722,30 @@ namespace Oxide.Plugins
 Keep player messages in a language file so owners can reword and translate them.
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // LocalizationTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: player-facing messages stored in a language file instead of the source code,
 // so server owners can reword or translate them without recompiling.
-// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,
+// Framework:    Oxide-style RustPlugin. Carbon also loads Oxide-style source plugins,
 //               but this project has not verified that.
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //
 // Search for "CUSTOMIZE:" to find every place you are expected to change.
 //
 // The English file is written on first load to oxide/lang/en/LocalizationTemplate.json
-// (the Carbon folder is not verified by this project). To translate, copy it to oxide/lang/<code>/LocalizationTemplate.json
-// (for example oxide/lang/fr/) and edit the values. Keep the keys and the {0} markers.
+// (the Carbon folder is not verified by this project). To translate, copy it to
+// oxide/lang/<code>/LocalizationTemplate.json (for example oxide/lang/fr/) and edit the values.
+// Keep the keys and the {0} markers.
 // Players get the server language unless a language was set for them.
 
 using System;
@@ -804,14 +847,21 @@ namespace Oxide.Plugins
 Once, Every and Repeat timers, a per-player countdown and correct clean-up on unload.
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // TimersTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: the three plugin timers (Once, Every, Repeat), a per-player countdown that is
 // cancelled correctly, and clean-up in Unload.
-// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,
+// Framework:    Oxide-style RustPlugin. Carbon also loads Oxide-style source plugins,
 //               but this project has not verified that.
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //
@@ -876,7 +926,6 @@ namespace Oxide.Plugins
             // Repeat(interval, repeats, action): runs a fixed number of times, then stops.
             // The callback must NOT keep the player object. A player can disconnect while the timer
             // is waiting, so look the player up again each time.
-            
             Timer countdown = timer.Repeat(1f, CountdownFrom + 1, () =>
             {
                 BasePlayer current = FindById(userId);
@@ -943,14 +992,21 @@ namespace Oxide.Plugins
 A CUI panel with buttons whose handlers re-check permissions and validate input.
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // CuiTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: a small custom user interface (CUI) panel with a title, text and two buttons,
 // opened by a command and removed on close, disconnect and unload.
-// Framework:    Oxide/uMod-style RustPlugin using Oxide.Game.Rust.Cui. Carbon ships the same
+// Framework:    Oxide-style RustPlugin using Oxide.Game.Rust.Cui. Carbon ships the same
 //               CuiHelper namespace, but this project has not verified this template on Carbon.
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //
@@ -1117,15 +1173,22 @@ namespace Oxide.Plugins
 Use another plugin through PluginReference and keep working when it is missing or unloads.
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // DependenciesTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: talking to another plugin through [PluginReference], and still working when
 // that plugin is missing, loaded late or unloaded.
-// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,
+// Framework:    Oxide-style RustPlugin. Carbon also loads Oxide-style source plugins,
 //               but this project has not verified that (including its handling of the
 //               dependency comment line described below).
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //
@@ -1240,15 +1303,22 @@ namespace Oxide.Plugins
 Web requests with a timeout, defensive parsing and a webhook secret kept in config.
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // IntegrationsTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: calling an outside web service safely. One GET with a timeout and defensive
 // JSON parsing, and one POST to a Discord-style webhook whose URL is a secret kept in the
 // configuration file. While a URL is empty the plugin sends nothing.
-// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,
+// Framework:    Oxide-style RustPlugin. Carbon also loads Oxide-style source plugins,
 //               but this project has not verified that.
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //
@@ -1334,21 +1404,22 @@ namespace Oxide.Plugins
 
         // ----- POST: send a message to a webhook ---------------------------------------------
 
-        private void SendWebhook(string text)
+        // Returns true only when a request was really queued, so the caller can tell the truth.
+        private bool SendWebhook(string text)
         {
             // Do nothing when unset. Never log the URL itself.
-            if (string.IsNullOrWhiteSpace(config.WebhookUrl)) return;
-            if (string.IsNullOrWhiteSpace(text)) return;
+            if (string.IsNullOrWhiteSpace(config.WebhookUrl)) return false;
+            if (string.IsNullOrWhiteSpace(text)) return false;
 
             // The URL came from a file a person edited. Accept only https.
             if (!config.WebhookUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
                 PrintWarning("Webhook URL must start with https://. Nothing was sent.");
-                return;
+                return false;
             }
 
             // Simple rate limit.
-            if ((DateTime.UtcNow - lastSendUtc).TotalSeconds < config.MinSecondsBetween) return;
+            if ((DateTime.UtcNow - lastSendUtc).TotalSeconds < config.MinSecondsBetween) return false;
             lastSendUtc = DateTime.UtcNow;
 
             if (text.Length > MaxMessageLength) text = text.Substring(0, MaxMessageLength);
@@ -1369,6 +1440,7 @@ namespace Oxide.Plugins
                 if (code == 429) PrintWarning("Webhook is being rate limited. Increase the minimum seconds between messages.");
                 else PrintWarning("Webhook failed with code " + code + ".");
             }, this, RequestMethod.POST, headers, TimeoutSeconds);
+            return true;
         }
 
         // ----- GET: read a small JSON document ------------------------------------------------
@@ -1378,6 +1450,12 @@ namespace Oxide.Plugins
             if (string.IsNullOrWhiteSpace(config.StatusUrl))
             {
                 reply("No status URL is configured.");
+                return;
+            }
+            // Same rule as the webhook: the URL came from an edited file, so accept only https.
+            if (!config.StatusUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                reply("The status URL must start with https://.");
                 return;
             }
 
@@ -1445,10 +1523,12 @@ namespace Oxide.Plugins
             }
 
             // Only send text that came from a trusted admin, and send only the text, not the player's ID.
-            SendWebhook(string.Join(" ", args));
-            player.ChatMessage(string.IsNullOrWhiteSpace(config.WebhookUrl)
-                ? "No webhook is configured, nothing was sent."
-                : "Message queued.");
+            if (string.IsNullOrWhiteSpace(config.WebhookUrl))
+                player.ChatMessage("No webhook is configured, nothing was sent.");
+            else if (SendWebhook(string.Join(" ", args)))
+                player.ChatMessage("Message queued.");
+            else
+                player.ChatMessage("Nothing was sent. Wait a few seconds and check the webhook URL starts with https://.");
         }
     }
 }
@@ -1460,15 +1540,22 @@ namespace Oxide.Plugins
 A full plugin skeleton organised in regions for config, data, language, hooks, commands, UI and cleanup.
 
 ```csharp
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // ProfessionalPlugin.cs - starter template from the WildCat Studio Plugin Development Academy.
 //
 // What this is: a full plugin skeleton with the layout used in maintainable plugins: constants,
 // permissions, configuration, data, language, lifecycle, hooks, commands, helpers, user interface
 // and clean-up, each in its own region. Replace the small demo feature (a "pat" counter) with yours.
-// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,
+// Framework:    Oxide-style RustPlugin. Carbon also loads Oxide-style source plugins,
 //               but this project has not verified that.
 // Status:       source-reviewed only. Not compiled, not executed on a Rust server, not
 //               runtime-qualified.
+// UNVERIFIED: game members such as BasePlayer.UserIDString, ChatMessage and displayName come from the game's own
+// assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE.
 // WildCat Studio is an independent, unofficial resource. It is not affiliated with or
 // endorsed by Facepunch, Oxide, uMod or Carbon.
 //

@@ -31,8 +31,8 @@ This register is information for readers and for the owner. It is not legal advi
 
 | Material | Author | Status |
 | --- | --- | --- |
-| Lesson text, project READMEs, reference pages | WildCat Studio | Original. Part of the Rust Server Installer repository, so it is distributed under the repository's existing GNU GPL version 3 licence. No change has been made. |
-| Example plugins, templates and the generator's output template | WildCat Studio | Original. Same repository licence for now. See the proposal below. |
+| Lesson text, project READMEs, reference pages | WildCat Studio | Original. Part of the Rust Server Installer repository, so it is distributed under the repository's GNU GPL version 3 licence (GPL-3.0-only). No change has been made. |
+| Example plugins, templates and the generator's output template | WildCat Studio | Original. GPL-3.0-only as part of the repository for now. A separate MIT licence is proposed below and is not in effect. |
 | Build tool, CSS, JavaScript, syntax highlighter | WildCat Studio | Original code. No third-party libraries, fonts, icons or images are bundled. |
 | Website pages | WildCat Studio | Use the website's own existing theme, header and footer. |
 | Facepunch assemblies, game binaries and assets | Facepunch Studios | **Not included and never redistributed.** Lessons tell readers to reference the DLLs from their own server installation only. |
@@ -42,14 +42,41 @@ This register is information for readers and for the owner. It is not legal advi
 | Screenshots, fonts, illustrations | None | None are used. |
 | Microsoft, Discord, Unity, Git and other documentation | Their owners | Linked only; no text reproduced beyond short identifiers. |
 
+### Licensing boundaries
+
+Copyright in all original Academy material is held by WildCat Studio. Nothing here changes the licence of the installer.
+
+| Area | Paths | Licence today | Proposed (not in effect) |
+| --- | --- | --- | --- |
+| The installer and everything else in the repository | Everything outside the two Academy locations below: installer scripts, `docs/`, `tests/`, `tools/`, the handbook, README | GPL-3.0-only, unmodified `LICENSE` | No change |
+| Academy example plugins | `academy/projects/*/*.cs`, their `config.example.json` and `data.example.json`, the C# files in the downloadable project ZIPs and bundles | GPL-3.0-only (repository default) | MIT, copyright WildCat Studio |
+| Starter templates | `academy/templates/*.cs`, `templates.zip`, and the C# text produced by the template generator | GPL-3.0-only (repository default) | MIT, copyright WildCat Studio |
+| Lesson example code | The complete `file=` examples inside lessons and the `downloads/lessons/` files made from them | GPL-3.0-only (repository default) | MIT, copyright WildCat Studio |
+| Academy prose | Lessons, project READMEs, reference pages, glossary, registers | GPL-3.0-only (repository default) | Owner to decide (see below) |
+| Academy software | `academy/build/`, `academy/assets/` (generator script, CSS, JavaScript) | GPL-3.0-only | No change. The generator's output text is covered by the example row above, not the generator program |
+| Generated editions | `Plugin_Academy/`, `academy/wiki/`, the website edition | Each file follows the row of the source it was made from | Same |
+| Third-party material | None bundled | Not applicable | Not applicable |
+
+Notice wording. Example files carry a managed notice block (see `academy/licence.json`). While the proposal is unapproved it names the repository licence and points here. When approved it becomes the single line `SPDX-License-Identifier: MIT`, with the MIT text in a licence file placed in each example folder.
+
 ### Proposal awaiting owner approval (not applied)
 
-The repository is GPL-3.0. People who copy example code into their own plugins would inherit GPL terms, and Carbon itself is GPL-3.0 whose effect on plugins loaded by it is unresolved in the research notes. Two options for the owner to consider:
+Plugin authors who copy example code into their own plugins would inherit GPL-3.0 terms from the repository licence. WildCat Studio, as copyright holder, may license its own original examples separately, so the proposal is:
 
-1. **Keep GPL-3.0 for everything.** Simple and consistent with the repository. Plugin authors who want a permissive licence must write their own code.
-2. **Add a separate licence for the educational code** (for example MIT or CC0 for files under `academy/projects`, `academy/templates` and code blocks in lessons) and CC BY 4.0 for the prose. This needs a licence notice in those folders and an owner decision, and needs the owner to be the sole copyright holder of the material. Nothing has been changed.
+1. Keep the installer, the Academy software and its text under GPL-3.0-only.
+2. License only the educational plugin examples and starter templates (the rows marked MIT above) under the MIT licence with the notice "Copyright (c) 2026 WildCat Studio". The draft text is in `mit-licence-draft.md`.
+3. Leave the prose licence as it is, or choose a documentation licence in a later decision.
 
-Until the owner decides, the Academy does not state any licence other than the repository's existing one.
+Before applying, confirm:
+
+- WildCat Studio is the sole copyright holder of every example and template (no contributor assignment is recorded in the repository).
+- Nothing in the examples is derived from third-party code. None was copied, but the examples were written against the public behaviour of Oxide and Carbon.
+- Carbon is GPL-3.0. Whether that reaches a plugin loaded by Carbon is unresolved. The examples contain no Carbon source, but a lawyer should say whether permissive terms for Carbon-native examples are safe.
+- Whether the separate licence applies to files in the offline archive and the website downloads, which are built from the same sources.
+
+Applying it takes one reviewed change: set `examples.applied` to `true` and `examples.approvedBy` to the approver in `academy/licence.json`, add the licence file to the example folders, then run the build. Until the owner decides, the Academy states no licence other than the repository's.
+
+This is information for the owner, not legal advice, and no lawyer has reviewed it.
 
 
 ## Source and asset attribution register
@@ -82,12 +109,12 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### L001 What is a Rust server plugin?
 
-- the notes describe the compiler, the file watcher and the load order from documentation and source code. Nothing here was observed on a running server, and the exact console wording differs between versions. Treat the message `Loading plugin "..."` as an example of what to look for, not a promise.
+- this lesson describes the compiler, the file watcher and the load order from documentation and source code. Nothing here was observed on a running server, and the exact console wording differs between versions. Treat the message `Loading plugin "..."` as an example of what to look for, not a promise.
 
 ### L002 Vanilla versus modded servers
 
-- the wiki table lists a short code beside each tag name. Whether you type the code or the full name into `server.tags` is not spelled out in the notes. Read the live wiki page, `https://wiki.facepunch.com/rust/Server-Browser-Tags`, before you set it.
-- the notes record that the config options named `Modded` and `IsModded` exist, but not what the game or the server list does with them. Do not assume they set the browser tag. Test on your own server and read the framework's documentation.
+- the wiki table lists a short code beside each tag name. Whether you type the code or the full name into `server.tags` is not confirmed here. Read the live wiki page, `https://wiki.facepunch.com/rust/Server-Browser-Tags`, before you set it.
+- the config options named `Modded` and `IsModded` exist, but this lesson cannot confirm what the game or the server list does with them. Do not assume they set the browser tag. Test on your own server and read the framework's documentation.
 - the Oxide commands come from the Oxide owner documentation, and the Carbon command `c.version` appears there only as the target of Carbon's default alias named `carbon`. Both are source-reviewed, not run on a live server.
 
 ### L003 Understanding Oxide and uMod terminology
@@ -98,7 +125,7 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 - whether Carbon's `[Permission]` and similar attributes can be used in a plugin whose namespace is `Oxide.Plugins`. The source suggests yes, because both base classes derive from `RustPlugin`, but this was not tested.
 - On 3 December 2026 Facepunch announced a new server branch based on .NET 11 and its own engine, and Carbon published a build for it. This is news to check, not something this course teaches. Plugins written for the current Unity-based server may need to be rebuilt for it. Check the framework's own pages for the current state before you plan a server.
-- the Carbon notes record the three attributes and the command handler shape, but not whether the `[Permission]` attribute registers the permission by itself. Registering it in `Init()` is the documented way to create a permission, so the file does that.
+- the Carbon documentation shows the three attributes and the command handler shape, but does not say whether the `[Permission]` attribute registers the permission by itself. Registering it in `Init()` is the documented way to create a permission, so the file does that.
 
 ### L005 Plugins versus extensions versus client modifications
 
@@ -114,25 +141,25 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### L009 Strings and interpolation
 
-- Which rich text tags (for example `<color=...>`) the Rust client renders in chat messages sent by a plugin is not covered by the research notes for this course. The example removes angle brackets from player text as a precaution; check the behaviour on your own server.
+- Which rich text tags (for example `<color=...>`) the Rust client renders in chat messages sent by a plugin is not documented in the sources this course relies on. The example removes angle brackets from player text as a precaution; check the behaviour on your own server.
 
 ### L016 Classes, objects and inheritance
 
-- Whether Carbon enforces the same file name, one-line class and no-constructor rules as the Oxide loader is not confirmed by the notes this lesson relies on. Test a small plugin on your own Carbon server.
-- The Oxide source notes confirm the no-constructor rule for the main plugin class only. Whether a constructor in a nested helper class is accepted is ordinary C#, but it was not tested on a server; the complete example above avoids it for that reason.
+- Whether Carbon enforces the same file name, one-line class and no-constructor rules as the Oxide loader is not confirmed here. Test a small plugin on your own Carbon server.
+- Oxide's source confirms the no-constructor rule for the main plugin class only. Whether a constructor in a nested helper class is accepted is ordinary C#, but it was not tested on a server; the complete example above avoids it for that reason.
 
 ### L017 Null values and exception handling
 
-- The research notes do not document how Oxide or Carbon handles an unhandled exception thrown from an ordinary hook, chat command or timer callback. Do not rely on Oxide to contain it. Treat an escaped exception as a bug in your plugin and handle the exceptions you can predict.
+- Oxide's and Carbon's documentation does not say how they handle an unhandled exception thrown from an ordinary hook, chat command or timer callback. Do not rely on Oxide to contain it. Treat an escaped exception as a bug in your plugin and handle the exceptions you can predict.
 
 ### L018 Attributes, namespaces and access modifiers
 
-- The Oxide guides page on attributes and the source notes list the attributes above, but the notes did not test how each one behaves when misspelt or mis-parameterised on a live server. Check your console after every change.
+- The Oxide attributes guide and source list the attributes above, but this lesson did not test how each one behaves when misspelt or mis-parameterised on a live server. Check your console after every change.
 
 ### L102 Lambdas, delegates and LINQ basics
 
-- The research notes do not confirm whether pending timers are automatically destroyed when a plugin is unloaded (and for Carbon this is listed as unknown). The example therefore keeps the timer and destroys it in `Unload()`.
-- The notes confirm that `timer.Once` returns a `Timer` with a `Destroy()` method, but they do not state which namespace the `Timer` type itself lives in. The example names it as `Timer` with no extra `using` line; if your compiler reports it as unknown or ambiguous, check the type in your IDE.
+- The documentation reviewed for this course does not confirm whether pending timers are automatically destroyed when a plugin is unloaded (for Carbon this is unknown). The example therefore keeps the timer and destroys it in `Unload()`.
+- The documentation reviewed confirms that `timer.Once` returns a `Timer` with a `Destroy()` method, but it does not state which namespace the `Timer` type itself lives in. The example names it as `Timer` with no extra `using` line; if your compiler reports it as unknown or ambiguous, check the type in your IDE.
 
 ### L019 Creating a development server using Rust Server Installer
 
@@ -141,33 +168,34 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### L020 Windows development setup
 
-- The winget package ids for Visual Studio Code and Git are not in the Academy's research notes. The id for the .NET SDK (`Microsoft.DotNet.SDK.10`) is. For the others, use `winget search` to confirm the id before installing, as shown in the steps.
+- The winget package ids for Visual Studio Code and Git were not confirmed for this lesson. The id for the .NET SDK (`Microsoft.DotNet.SDK.10`) comes from Microsoft's installation page. For the others, use `winget search` to confirm the id before installing, as shown in the steps.
 - Whether a `net48` class library builds on a given machine with only the reference-assemblies package has not been run by the Academy.
 
 ### L021 Ubuntu development setup
 
-- The Academy did not install Visual Studio Code or any other editor on Ubuntu while researching this lesson. Use each editor's official download page, and read its Ubuntu instructions yourself. The commands below for .NET come from Microsoft's Ubuntu page; the command for Git is the ordinary Ubuntu package and is not from the research notes.
+- The Academy did not install Visual Studio Code or any other editor on Ubuntu while researching this lesson. Use each editor's official download page, and read its Ubuntu instructions yourself. The commands below for .NET come from Microsoft's Ubuntu page; the command for Git is the ordinary Ubuntu package and is not taken from an official Rust or plugin-framework page.
 - Whether a `net48` library builds on Ubuntu with only the reference-assemblies package, and whether Visual Studio Code's C# Dev Kit supports your Ubuntu architecture, have not been run by the Academy.
 
 ### L022 Code editor configuration
 
-- The setting names shown for VS Code (such as `editor.formatOnSave`) are VS Code's own and are not in the Academy's research notes. Confirm each in the Settings search box if your version differs.
+- The setting names shown for VS Code (such as `editor.formatOnSave`) are VS Code's own and were not checked against VS Code's documentation for this lesson. Confirm each in the Settings search box if your version differs.
 
 ### L023 Assemblies and project references
 
 - The exact folder that holds `Oxide.Core.dll` and `Oxide.Rust.dll` on an installer-managed server was not confirmed. Search for them (the steps show how) rather than trusting a path. Likewise whether the installer leaves `Carbon.targets` in the server folder is unconfirmed: it is shipped in the Carbon release archive.
+- Oxide's page lists `Oxide.Core.dll` and `Oxide.Rust.dll`, but `RustPlugin` is built on a base class (`CSharpPlugin`) that may live in another Oxide file, probably `Oxide.CSharp.dll`. If the editor reports that a base type is defined in an assembly that is not referenced, add that file from the list printed in step 2 in the same way. Which Oxide file holds which type was not confirmed.
 - Community advice also lists `Assembly-CSharp-firstpass`, `Facepunch.*`, `Rust.*`, `UnityEngine.CoreModule` and `Newtonsoft.Json` as references that fix missing-namespace errors. That advice is not official documentation and was not checked against a current server.
 - One community report claims Rust's server assemblies changed form so that some DLLs are not readable by an editor. No Facepunch source confirms it, so it is not taught here. If your editor refuses to read a server assembly, ask the framework's community and check the framework's current documentation.
 - Carbon's guide describes a .NET Framework class library created in Visual Studio 2022, with the import on the second line. Whether an SDK-style project like the one above works the same way, and whether it needs the reference-assemblies package, has not been run by the Academy. `Carbon.targets` disables the standard library references and supplies Unity's own copies from `RustDedicated_Data/Managed`, so start without the package, and add it only if the editor reports missing .NET Framework 4.8 references.
 
 ### L024 Git and version control
 
-- The research notes did not open the Git pages for branching, `git init` or remotes. The commands for those, shown below, are standard Git commands. Run `git help <command>` on your own computer for the official text for your version.
+- The Git pages for branching, `git init` and remotes were not read for this lesson. The commands for those, shown below, are standard Git commands. Run `git help <command>` on your own computer for the official text for your version.
 - Licence questions for any code you publish (which licence, what a platform requires) are covered later in lesson [Licensing and intellectual property](Academy-L097-Licensing-and-intellectual-property). Do not choose a licence from this lesson.
 
 ### L025 Plugin directories and deployment
 
-- The Academy's notes do not confirm the on-disk names of Oxide's extension and log folders beyond `oxide/logs` for errors, nor Carbon's `lang` and `logs` folder names. Look at your own server's folders to see what exists.
+- This lesson could not confirm the on-disk name of Oxide's extension folder, or that every log line is written to `oxide/logs` (the documentation names it for errors). Carbon's folder names come from its source code, not from a documentation page. Look at your own server's folders to see what exists.
 - Whether a file watcher reacts safely to a file that is only partly copied has not been confirmed. The deploy scripts below copy in one step and the lesson advises that you save only complete files.
 
 ### L103 Reading logs and the console while developing
@@ -177,19 +205,19 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### L026 Creating an empty plugin
 
-- Everything on this page is source-reviewed only: not compiled, not executed, not runtime-qualified. The loader details come from the Oxide and Carbon documentation and source as recorded in the research notes. Whether Carbon prints exactly the same log lines as Oxide is not confirmed.
+- Everything on this page is source-reviewed only: not compiled, not executed, not runtime-qualified. The loader details come from the Oxide and Carbon documentation and source as recorded in the sources used for this course. Whether Carbon prints exactly the same log lines as Oxide is not confirmed.
 
 ### L029 Console logging
 
-- The exact format of console lines (time stamps, brackets, the plugin name prefix) depends on the framework version and is not specified in the research notes. Describe what you see, do not rely on a fixed format.
+- The exact format of console lines (time stamps, brackets, the plugin name prefix) depends on the framework version and is not specified in the sources used for this course. Describe what you see, do not rely on a fixed format.
 
 ### L030 Individual player messages
 
-- Chat accepts rich text tags such as `<color=#ff8800>text</color>`. The research confirms only that language files may use Rust text tags like `<color>`. How chat renders other tags is the game's behaviour and is not covered by the sources.
+- Chat accepts rich text tags such as `<color=#ff8800>text</color>`. The sources confirm only that language files may use Rust text tags like `<color>`. How chat renders other tags is the game's behaviour and is not covered by the sources.
 
 ### L031 Server broadcasts
 
-- The exact name and behaviour of any server-wide broadcast method in the `Server` library (Oxide) or its Carbon equivalent are not confirmed by the notes. Use the loop shown here until you have confirmed a helper in your own IDE.
+- The exact name and behaviour of any server-wide broadcast method in the `Server` library (Oxide) or its Carbon equivalent are not confirmed by the sources used for this course. Use the loop shown here until you have confirmed a helper in your own IDE. For the same reason the helper in this lesson is called `BroadcastToAll`, not `Broadcast`: the sources do not list the base class's member names, so a short generic name could clash with one.
 
 ### L032 Configurable welcome messages
 
@@ -197,11 +225,11 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### L033 Timed announcements
 
-- Whether Carbon destroys a plugin's timers when the plugin unloads is not confirmed by the notes. The explicit `Destroy` in this lesson makes the plugin safe either way.
+- Whether Carbon destroys a plugin's timers when the plugin unloads is not confirmed by the sources used for this course. The explicit `Destroy` in this lesson makes the plugin safe either way.
 
 ### L034 Complete beginner utility plugin
 
-- Carbon's configuration pattern (`LoadDefaultConfig`, `Config.ReadObject`) and whether it destroys timers on unload are not confirmed by the notes. Test on Carbon before relying on them.
+- Carbon's configuration pattern (`LoadDefaultConfig`, `Config.ReadObject`) and whether it destroys timers on unload are not confirmed by the sources used for this course. Test on Carbon before relying on them.
 
 ### L037 Plugin and server lifecycle
 
@@ -209,15 +237,16 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### L038 Player connections and disconnections
 
-- The research notes do not record whether a player is fully loaded when `OnPlayerConnected` fires (the notes say the player "may still be loading" and that sleeper and respawn state varies). Do not hand out items or teleport a player in that hook without checking on your own server.
+- The sources used for this course do not record whether a player is fully loaded when `OnPlayerConnected` fires (the sources say the player "may still be loading" and that sleeper and respawn state varies). Do not hand out items or teleport a player in that hook without checking on your own server.
 
 ### L039 Death and respawning
 
-- The research notes do not say whether `OnPlayerDeath` also fires for non-human players such as scientists or bots, and do not record what happens to a wounded player who later dies. This lesson filters with `player.IsConnected`, an Academy choice, and you should observe your own server before relying on it.
+- `PrintToChat(text)` comes from the plugin base class and is used in the official Oxide tutorial, but its overloads and exact behaviour were not read for this course. Confirm the signature in your IDE; the safe alternative is the loop with `ChatMessage` from [lesson L031](Academy-L031-Server-broadcasts).
+- The sources used for this course do not say whether `OnPlayerDeath` also fires for non-human players such as scientists or bots, and do not record what happens to a wounded player who later dies. This lesson filters with `player.IsConnected`, an Academy choice, and you should observe your own server before relying on it.
 
 ### L040 Damage and combat events
 
-- Whether a plugin method declared with a `BaseCombatEntity` first parameter is also called when the target is a player is inferred from the wiki's example and from the way the framework matches arguments by type; the notes list the player variant separately. If your log shows no player hits, test the `BasePlayer` variant instead (declare only one of them).
+- Whether a plugin method declared with a `BaseCombatEntity` first parameter is also called when the target is a player is inferred from the wiki's example and from the way the framework matches arguments by type; the sources list the player variant separately. If your log shows no player hits, test the `BasePlayer` variant instead (declare only one of them).
 
 ### L041 Items and inventory events
 
@@ -225,39 +254,40 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### L042 Building and entity events
 
-- Whether each hook below exists on Carbon with the same signature was not checked in the research. Use Carbon's hook reference before depending on one.
+- Whether each hook below exists on Carbon with the same signature was not checked in the sources used for this course. Use Carbon's hook reference before depending on one.
 
 ### L043 Gathering and crafting events
 
-- Whether each hook in this lesson exists on Carbon with the same signature was not verified in the research.
-- The research notes could not confirm the exact effect of returning `true` versus `false` from `OnItemCraft` for a player craft: the injected code checks whether the return is a bool, but which value allows is not recorded. This lesson therefore does not use a return from `OnItemCraft`.
+- Whether each hook in this lesson exists on Carbon with the same signature was not verified in the sources used for this course.
+- the sources used for this course could not confirm the exact effect of returning `true` versus `false` from `OnItemCraft` for a player craft: the injected code checks whether the return is a bool, but which value allows is not recorded. This lesson therefore does not use a return from `OnItemCraft`.
 
 ### L044 Hook return values and plugin conflicts
 
-- Whether Carbon logs a conflict message, and in what wording, was not checked in the research.
+- Whether Carbon logs a conflict message, and in what wording, was not checked in the sources used for this course.
 
 ### L045 Permission registration
 
-- The research did not record whether `[Permission]` can be used in an `Oxide.Plugins` namespace plugin loaded by Carbon; the Carbon docs examples do not say.
+- the sources used for this course did not record whether `[Permission]` can be used in an `Oxide.Plugins` namespace plugin loaded by Carbon; the Carbon docs examples do not say.
 
 ### L046 Granting and revoking permissions
 
-- The exact Carbon argument forms for `c.grant`, `c.revoke` and `c.show`, and whether Carbon accepts a player name in place of an id, were not recorded in the research. Run each command without arguments on your Carbon server to see its help text.
-- Carbon introduced SQLite permission storage in August 2025 and a command `c.migrate_perms_sql` (back: `c.migrate_perms_proto`). The config key `Permissions.PermissionSerialization` defaults to `0`, but which number means SQL is not stated in the notes. Do not edit permission files by hand; use the commands.
+- The exact Carbon argument forms for `c.grant`, `c.revoke` and `c.show`, and whether Carbon accepts a player name in place of an id, were not recorded in the sources used for this course. Run each command without arguments on your Carbon server to see its help text.
+- Carbon introduced SQLite permission storage in August 2025 and a command `c.migrate_perms_sql` (back: `c.migrate_perms_proto`). The config key `Permissions.PermissionSerialization` defaults to `0`, but which number means SQL is not stated in the sources used for this course. Do not edit permission files by hand; use the commands.
 
 ### L047 Permission groups and roles
 
-- The argument forms of `c.group` and `c.usergroup` were not recorded in the research. Run each with no arguments on your Carbon server to read its help text before relying on the table's assumption that they mirror Oxide.
-- The exact result of `SetGroupParent` when a parent would create a loop (for example A is the parent of B and B the parent of A) was not documented in the notes. The method returns `bool`; check the result and log it, and do not rely on a particular outcome.
+- The argument forms of `c.group` and `c.usergroup` were not recorded in the sources used for this course. Run each with no arguments on your Carbon server to read its help text before relying on the table's assumption that they mirror Oxide.
+- The exact result of `SetGroupParent` when a parent would create a loop (for example A is the parent of B and B the parent of A) was not documented in the sources used for this course. The method returns `bool`; check the result and log it, and do not rely on a particular outcome.
 
 ### L048 Administrative commands
 
-- Some tutorials check a property such as `player.IsAdmin` to decide who is staff. The research behind this course did not confirm that member, so the lessons do not use it. If you want to read it, look it up in your IDE after referencing your server's assemblies, and treat it as a convenience, not a replacement for a named plugin permission.
+- The console commands `ownerid`, `moderatorid` and `users`, and the Oxide command `oxide.plugins`, are not recorded in the sources used for this course (Carbon's `c.plugins` is). They are widely used, but check each one on your own server (type the command without arguments, or consult Facepunch's and Oxide's documentation) before relying on its exact syntax or output.
+- Some tutorials check a property such as `player.IsAdmin` to decide who is staff. the sources used for this course behind this course did not confirm that member, so the lessons do not use it. If you want to read it, look it up in your IDE after referencing your server's assemblies, and treat it as a convenience, not a replacement for a named plugin permission.
 - Whether `[Permission]`, `[Group]` or `[AuthLevel]` may be used on a plugin declared in `namespace Oxide.Plugins` on Carbon is not confirmed. The source suggests it is possible because both base classes derive from `RustPlugin`, but no one has tested it.
 
 ### L049 Console commands and command contexts
 
-- The research behind this course confirms that `[ConsoleCommand("name")]` handlers take a `ConsoleSystem.Arg`, and that Carbon documents `arg.ReplyWith(...)`. It does not confirm `arg.Args` (the typed words), `arg.Player()` (the calling player, or null when there is none) or the exact behaviour of `arg.IsAdmin`. The example below uses `arg.Args` and `arg.Player()` because plugins commonly do, but you must confirm both in your IDE against your server's assemblies before relying on them.
+- the sources used for this course behind this course confirms that `[ConsoleCommand("name")]` handlers take a `ConsoleSystem.Arg`, and that Carbon documents `arg.ReplyWith(...)`. It does not confirm `arg.Args` (the typed words), `arg.Player()` (the calling player, or null when there is none) or the exact behaviour of `arg.IsAdmin`. The example below uses `arg.Args` and `arg.Player()` because plugins commonly do, but you must confirm both in your IDE against your server's assemblies before relying on them.
 - The Carbon documentation table marks `[ProtectedCommand]` with a warning symbol for the F1 console and does not explain the symbol. What `CreateProtectedButton` protects is also unconfirmed. Do not rely on a protected name as a security control; keep the permission check.
 
 ### L050 Arguments and input validation
@@ -266,91 +296,91 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### L105 Designing commands: names, help text and conflicts
 
-- What Oxide and Carbon do when two plugins register the same chat or console command name (both run, only one runs, an error is logged) is not documented in the notes behind this course. Test it on a private server before you depend on any behaviour, and design names so the question does not arise.
+- What Oxide and Carbon do when two plugins register the same chat or console command name (both run, only one runs, an error is logged) is not documented in the sources reviewed for this course. Test it on a private server before you depend on any behaviour, and design names so the question does not arise.
 
 ### L051 Cooldowns and rate limiting
 
-- Whether Carbon destroys a plugin's timers on unload, and what exactly `BypassAdminCooldowns` bypasses, is not confirmed in the research. Do not rely on either; clean up your own timer and keep your own bypass permission.
+- Whether Carbon destroys a plugin's timers on unload, and what exactly `BypassAdminCooldowns` bypasses, is not confirmed in the sources used for this course. Do not rely on either; clean up your own timer and keep your own bypass permission.
 
 ### L052 Complete permission-controlled administration plugin
 
-- `ConsoleSystem.Arg.Args`, `arg.Player()` and `arg.ReplyWith(...)` are not confirmed for Oxide in the research notes (Carbon documents `ReplyWith`). The example treats a null `arg.Player()` as the server console. Confirm that rule for your build before using the plugin on a live server, as described in [Console commands and command contexts](Academy-L049-Console-commands-and-command-contexts).
+- `ConsoleSystem.Arg.Args`, `arg.Player()` and `arg.ReplyWith(...)` are not confirmed for Oxide in the sources used for this course (Carbon documents `ReplyWith`). The example treats a null `arg.Player()` as the server console. Confirm that rule for your build before using the plugin on a live server, as described in [Console commands and command contexts](Academy-L049-Console-commands-and-command-contexts).
 
 ### L053 JSON fundamentals
 
-- The research notes confirm `JsonConvert.SerializeObject(obj, Formatting.Indented)` from the Newtonsoft documentation. `DeserializeObject<T>` is its documented reverse, but that page was not opened during research. The notes also do not say which Newtonsoft.Json version Oxide or Carbon bundle, so very new or very old Newtonsoft features may be missing. The example uses only long-established calls.
+- The Newtonsoft documentation listed under Further reading confirms `JsonConvert.SerializeObject(obj, Formatting.Indented)`. `DeserializeObject<T>` is its documented reverse, but its documentation page is not among the sources used for this course. None of those sources say which Newtonsoft.Json version Oxide or Carbon bundle, so very new or very old Newtonsoft features may be missing. The example uses only long-established calls.
 
 ### L054 Configuration classes
 
-- Carbon's documentation pages for plugin configuration were not found during research, so that an Oxide-style config class behaves identically on Carbon is an expectation based on the matching class names, not a confirmed statement. Test on a Carbon development server before relying on it.
-- Config loading in the source happens during plugin load before `Init()`, while Oxide's lifecycle page recommends reading config in `Loaded()`. The notes flag this ordering as an open question. The example avoids the problem by reading `config` only inside a hook that runs after the server is up.
+- Carbon's documentation pages for plugin configuration were not found among the sources used for this course, so that an Oxide-style config class behaves identically on Carbon is an expectation based on the matching class names, not a confirmed statement. Test on a Carbon development server before relying on it.
+- Config loading in the source happens during plugin load before `Init()`, while Oxide's lifecycle page recommends reading config in `Loaded()`. This ordering is an open question. The example avoids the problem by reading `config` only inside a hook that runs after the server is up.
 
 ### L055 Default configuration generation
 
-- Carbon's own plugin-configuration documentation was not found during research. That Carbon calls `LoadDefaultConfig()` and `SaveConfig()` in the order described for Oxide is an expectation, not a confirmed fact. Test on a Carbon development server.
-- Whether Oxide's file watcher reloads a plugin when the plugin itself writes its own config file is not covered by the notes. If you see a plugin reload itself right after saving, that is the likely reason.
+- Carbon's own plugin-configuration documentation was not found among the sources used for this course. That Carbon calls `LoadDefaultConfig()` and `SaveConfig()` in the order described for Oxide is an expectation, not a confirmed fact. Test on a Carbon development server.
+- Whether Oxide's file watcher reloads a plugin when the plugin itself writes its own config file is not covered by the sources used for this course. If you see a plugin reload itself right after saving, that is the likely reason.
 
 ### L056 Reading and saving settings
 
-- Whether editing a plugin's *config file* (as opposed to the plugin source file) reloads the plugin on Carbon was not confirmed. The Carbon notes document script watchers for plugin source files. After editing a config file on Carbon, run `c.reload PluginName` rather than relying on automatic reload.
-- The signature and behaviour of `OnConfigChanged` are mentioned in the notes only in one sentence. This lesson does not use it.
-- What the `sync` argument of `WriteObject` changes (blocking versus background writing) is not described in the notes. The example uses the default.
+- Whether editing a plugin's *config file* (as opposed to the plugin source file) reloads the plugin on Carbon was not confirmed. Carbon's documentation describes script watchers for plugin source files. After editing a config file on Carbon, run `c.reload PluginName` rather than relying on automatic reload.
+- The signature and behaviour of `OnConfigChanged` appear only in one sentence of Oxide's lifecycle guide, and the hook is missing from Oxide's hook index. This lesson does not use it.
+- What the `sync` argument of `WriteObject` changes (blocking versus background writing) is not described in the sources used for this course. The example uses the default.
 
 ### L057 Configuration validation
 
-- Carbon's Vault behaviour comes from a single documentation page and was not exercised; read it before relying on it. Oxide has no equivalent confirmed in the research notes, so on Oxide a secret in a config file is plain text in that file.
-- Whether writing the corrected file from inside `LoadConfig` makes Oxide's file watcher reload the plugin a second time is not covered by the notes. If you see a double load after a correction, that is the likely cause; the second load finds nothing to fix, so it does not loop.
+- Carbon's Vault behaviour comes from a single documentation page and was not exercised; read it before relying on it. No Oxide equivalent is confirmed in the sources used for this course, so on Oxide treat a secret in a config file as plain text in that file.
+- Whether writing the corrected file from inside `LoadConfig` makes Oxide's file watcher reload the plugin a second time is not covered by the sources used for this course. If you see a double load after a correction, that is the likely cause; the second load finds nothing to fix, so it does not loop.
 
 ### L058 Malformed configuration recovery
 
-- What Oxide does with the plugin after it reports a failed config load from `base.LoadConfig()` (continue loading, or mark the plugin failed) is not confirmed in the notes. The example is written so it works either way, but test it by corrupting a file on a development server.
-- Whether Oxide or Carbon restrict plugins from using `System.IO` is an open question in the notes. If your server blocks it, the compile step will tell you, and the plugin will have to leave the broken file untouched.
+- What Oxide does with the plugin after it reports a failed config load from `base.LoadConfig()` (continue loading, or mark the plugin failed) is not confirmed by the sources used for this course. The example is written so it works either way, but test it by corrupting a file on a development server.
+- Whether Oxide or Carbon restrict plugins from using `System.IO` is an open question. If your server blocks it, the compile step will tell you, and the plugin will have to leave the broken file untouched.
 - The example builds the backup path from the relative folder `oxide/config` (or `carbon/configs`), which assumes the server's working directory is the server root. Confirm on your install, or the backup will report that it could not be made, and the file will be left alone.
-- `JsonReaderException.LineNumber` and `LinePosition` are standard Newtonsoft.Json members but were not part of the research notes. Check them in your IDE.
+- `JsonReaderException.LineNumber` and `LinePosition` are standard Newtonsoft.Json members but are not covered by the sources used for this course. Check them in your IDE.
 
 ### L059 Persistent player data
 
-- The research behind this course confirmed that Carbon's `DataFileSystem` exposes the same methods as Oxide's, but it did not confirm that the `OnServerSave` hook fires on Carbon in the same way. Treat saving on `OnServerSave` as an Oxide convention and also save after important changes and in `Unload`, which keeps your data safe either way.
-- Saving plugin data on `OnServerSave` and `Unload` is a community convention. The Oxide documentation read for this course does not state it as a rule. The hook `OnServerSave` itself is a documented Oxide hook, described in the research as firing at the start of the server's automatic save.
+- Carbon's source shows that its `DataFileSystem` exposes the same methods as Oxide's, but it is not confirmed that the `OnServerSave` hook fires on Carbon in the same way. Treat saving on `OnServerSave` as an Oxide convention and also save after important changes and in `Unload`, which keeps your data safe either way.
+- Saving plugin data on `OnServerSave` and `Unload` is a community convention. Oxide's documentation does not state it as a rule. The hook `OnServerSave` itself is a documented Oxide hook that fires at the start of the server's automatic save.
 
 ### L060 Data across server restarts
 
-- Whether Carbon destroys a plugin's timers on unload, and whether `OnServerSave` fires on Carbon, were not confirmed in the research. The example destroys its timer in `Unload` and also saves from several other places so that it does not depend on either.
+- Whether Carbon destroys a plugin's timers on unload, and whether `OnServerSave` fires on Carbon, are not confirmed. The example destroys its timer in `Unload` and also saves from several other places so that it does not depend on either.
 - Whether `WriteObject` replaces the file atomically (all or nothing) is not stated in the sources read. Assume that a crash in the middle of a write can leave a damaged file. That is why [Persistent player data](Academy-L059-Persistent-player-data) keeps a backup.
 
 ### L104 Wipes and data lifetime
 
 - The exact moment `OnNewSave` fires relative to your plugin's load is not documented in the sources read. On a normal boot plugins are loaded before the server finishes starting, so a plugin that is installed should see the hook, but you must not depend on it. That is why the example has a manual command as a fallback.
-- How an administrator performs a wipe (which files in the server's identity folder are deleted) is Rust server administration and is not covered by the research. Follow Facepunch's server documentation and your host's instructions. The plugin only reacts to the result.
-- The research does not list which game updates change items, prefabs or entity names, so it cannot say what will break after a particular update. The advice below is defensive and general.
+- How an administrator performs a wipe (which files in the server's identity folder are deleted) is Rust server administration and is not covered by this course. Follow Facepunch's server documentation and your host's instructions. The plugin only reacts to the result.
+- The documentation reviewed for this course does not list which game updates change items, prefabs or entity names, so it cannot say what will break after a particular update. The advice below is defensive and general.
 
 ### L061 Configuration and data migrations
 
-- The research confirmed that `ReadObject<T>` throws on malformed JSON and creates a default file when the file is missing. It did not confirm whether unknown fields in a JSON file are ignored when reading into a class. This lesson relies on the commonly documented behaviour of the Newtonsoft JSON library, which the data system uses, that unknown properties are skipped by default. Test this with your own files before relying on it.
+- Oxide's source shows that `ReadObject<T>` throws on malformed JSON and creates a default file when the file is missing. It does not show whether unknown fields in a JSON file are ignored when reading into a class. This lesson relies on the commonly documented behaviour of the Newtonsoft JSON library, which the data system uses, that unknown properties are skipped by default. Test this with your own files before relying on it.
 - Whether `WriteObject` replaces a file atomically is not documented in the sources read. A crash during a write can in principle leave a damaged file, which is a further reason to back up before migrating.
 
 ### L062 Localization
 
-- The research confirmed the Lang method names and signatures from source, but not what `GetMessage` returns when a key is missing in the player's language file. The research notes only that the key itself is returned for an empty key or a missing plugin. Do not rely on an automatic fallback to English for individual missing keys. Keep every key in every language file you ship and test by deleting one.
-- The research did not show how a newly added language folder becomes known to a running server. This lesson tells you to reload the plugin after adding a file, which is the safe assumption.
-- The exact modifiers on the `LoadDefaultMessages` method (`protected override` here, the form used by the official examples) were not read in the base class source in this research. If the compiler complains, compare with the Oxide documentation page on data storage.
-- The return type of `lang.GetLanguages(...)` is not stated in the research. The example loops over it with `foreach` and compares each item with text, which works if it is a list of language codes. Confirm the type in your IDE.
+- Oxide's Lang source confirms the method names and signatures, but not what `GetMessage` returns when a key is missing in the player's language file. The source shows only that the key itself is returned for an empty key or a missing plugin. Do not rely on an automatic fallback to English for individual missing keys. Keep every key in every language file you ship and test by deleting one.
+- It is not confirmed how a newly added language folder becomes known to a running server. This lesson tells you to reload the plugin after adding a file, which is the safe assumption.
+- The exact modifiers on the `LoadDefaultMessages` method (`protected override` here, the form used by the official examples) are not confirmed from the base class source. If the compiler complains, compare with the Oxide documentation page on data storage.
+- The return type of `lang.GetLanguages(...)` is not confirmed here. The example loops over it with `foreach` and compares each item with text, which works if it is a list of language codes. Confirm the type in your IDE.
 
 ### L064 Health, hunger and hydration
 
-- The names of the hunger, hydration, temperature and bleeding values inside `PlayerMetabolism` were not confirmed in this course's research notes. This lesson therefore shows them only in clearly labelled fragments, never in the complete example.
+- The names of the hunger, hydration, temperature and bleeding values inside `PlayerMetabolism` are not confirmed by the sources used for this course. This lesson therefore shows them only in clearly labelled fragments, never in the complete example.
 
 ### L065 Item creation and distribution
 
-- What `CreateByName` returns for an unknown shortname (the lesson assumes `null`), what `GiveItem` returns, and what it does when the inventory is full, were not confirmed by the research. The lesson therefore checks for `null`, and shows a full-inventory fallback only as a labelled fragment.
+- What `CreateByName` returns for an unknown shortname (the lesson assumes `null`), what `GiveItem` returns, and what it does when the inventory is full, are not confirmed by the sources used for this course. The lesson therefore checks for `null`, and shows a full-inventory fallback only as a labelled fragment.
 
 ### L066 Inventory management
 
-- The research confirmed these expressions as they appear in a published plugin: `player.inventory.containerMain`, `containerBelt`, `containerWear`, `item.MoveToContainer(container, position, allowStack)`, `player.inventory.Strip()`, `inventory.GetAmount(id)`, `inventory.Take(null, id, amount)`, `ItemManager.FindItemDefinition(...)`, and `item.Drop(player.GetDropPosition(), player.GetDropVelocity())`. It did not confirm: the return types of `MoveToContainer`, `Take` and `Strip`; the parameter types of `FindItemDefinition` (this lesson passes a shortname string); the meaning of the position `-1`; and members such as an item's `amount`, its definition's `shortname`, or a container's item list and capacity. The complete example keeps its unconfirmed assumptions to the ones named here: `FindItemDefinition` taking a shortname, and `itemid` on the result.
+- A published plugin uses these expressions: `player.inventory.containerMain`, `containerBelt`, `containerWear`, `item.MoveToContainer(container, position, allowStack)`, `player.inventory.Strip()`, `inventory.GetAmount(id)`, `inventory.Take(null, id, amount)`, `ItemManager.FindItemDefinition(...)`, and `item.Drop(player.GetDropPosition(), player.GetDropVelocity())`. The sources used for this course do not confirm: the return types of `MoveToContainer`, `Take` and `Strip`; the parameter types of `FindItemDefinition` (this lesson passes a shortname string); the meaning of the position `-1`; and members such as an item's `amount`, its definition's `shortname`, or a container's item list and capacity. The complete example keeps its unconfirmed assumptions to the ones named here: `FindItemDefinition` taking a shortname, and `itemid` on the result.
 
 ### L067 Resource multipliers
 
-- The `amount` member of `Item` is used here as the commonly known number of items in a stack. The research notes did not list it. Confirm its name, type (this lesson assumes a whole number, `int`) and that it can be set, in your editor. Likewise, the definition of the item (the member that holds its shortname) is not used in the complete example because it was not confirmed; a labelled fragment shows how you would filter by resource once you confirm it.
+- The `amount` member of `Item` is used here as the commonly known number of items in a stack. No source used for this course lists it. Confirm its name, type (this lesson assumes a whole number, `int`) and that it can be set, in your editor. Likewise, the definition of the item (the member that holds its shortname) is not used in the complete example because it was not confirmed; a labelled fragment shows how you would filter by resource once you confirm it.
 
 ### L068 Crafting adjustments
 
@@ -359,11 +389,11 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### L069 Spawn and respawn behavior
 
-- When exactly `OnPlayerRespawned` fires relative to a player joining the server for the first time, or relative to waking at a sleeping bag, was not confirmed. The research states only that it is injected in the game's respawn routine. Test on a private server before you rely on it for anything other than a notification.
+- When exactly `OnPlayerRespawned` fires relative to a player joining the server for the first time, or relative to waking at a sleeping bag, was not confirmed. Oxide's hook data says only that it is injected in the game's respawn routine. Test on a private server before you rely on it for anything other than a notification.
 
 ### L070 Entity ownership and building restrictions
 
-- The commonly used `OwnerID` field of an entity (the id of the player who placed it) is not confirmed by the research for this course. The example does not need it. If you use it in exercises, confirm it in your IDE first.
+- The commonly used `OwnerID` field of an entity (the id of the player who placed it) is not confirmed by the sources used for this course. The example does not need it. If you use it in exercises, confirm it in your IDE first.
 - When `OnNewSave` fires relative to plugin loading at server start was not confirmed. The example therefore also provides an administrator reset command.
 
 ### L071 PvE protection
@@ -376,55 +406,55 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### L073 Rust CUI fundamentals
 
-- The research read the CUI source files and the Oxide basic-CUI guide; no server was run for this course. All code here is source-reviewed only: not compiled, not executed, not runtime-qualified. Facepunch changes the client and the game between monthly updates, so a layout that looks right today can need adjusting later.
-- The exact spelling and ordering of the JSON keys is not recorded in the research notes. Compare your own output with what you read here instead of expecting a particular layout.
+- The CUI source files and the Oxide basic-CUI guide were read for this course; no server was run. All code here is source-reviewed only: not compiled, not executed, not runtime-qualified. Facepunch changes the client and the game between monthly updates, so a layout that looks right today can need adjusting later.
+- The exact spelling and ordering of the JSON keys was not checked for this course. Compare your own output with what you read here instead of expecting a particular layout.
 
 ### L074 First interface panel
 
-- What the client does when two elements with the same name are added is not recorded in the research. The example destroys any old copy before adding a new one so it never has to find out. The exact effect of `CursorEnabled` is also not fully read in the source notes; the guide describes the cursor component as the thing that lets players click buttons.
-- Whether destroying a parent element also removes its children is client behaviour that the research did not read in source (the research lists it as an open question). The examples in this module rely on the common behaviour that children go with their parent. If a child remains on your client, destroy it by name as well.
+- What the client does when two elements with the same name are added was not checked for this course. The example destroys any old copy before adding a new one so it never has to find out. The exact effect of `CursorEnabled` was also not fully checked; the guide describes the cursor component as the thing that lets players click buttons.
+- Whether destroying a parent element also removes its children is client behaviour that was not checked in source for this course. The examples in this module rely on the common behaviour that children go with their parent. If a child remains on your client, destroy it by name as well.
 - None of this has been run. If something looks different on your server (position, sizes, colours), the code is the reference; adjust the numbers.
 
 ### L075 Labels, colors and typography
 
-- The research confirms that `Font` is a string but does not list valid font names, so the example leaves the font at its default. It also does not say whether text in the interface understands markup tags such as bold or color tags, so the example never relies on markup and the cleaning helper removes angle brackets from player text to be safe.
+- The source shows that `Font` is a string but does not list valid font names, so the example leaves the font at its default. It is also not known from the sources used here whether text in the interface understands markup tags such as bold or color tags, so the example never relies on markup and the cleaning helper removes angle brackets from player text to be safe.
 
 ### L076 Buttons and callbacks
 
-- The research records that `arg.Args` (the words after the command name, expected to be `null` or a string array) and `arg.Player()` (the calling player) are expected but not yet confirmed against the game's `ConsoleSystem.Arg`. The example null-checks both. Confirm them in your IDE before using them in production.
+- `arg.Args` (the words after the command name, expected to be `null` or a string array) and `arg.Player()` (the calling player) are expected to exist but were not confirmed against the game's `ConsoleSystem.Arg`. The example null-checks both. Confirm them in your IDE before using them in production.
 
 ### L077 Anchors, offsets and screen scaling
 
-- The research confirms that the four fields are strings of space-separated numbers. It does not describe pixel units. The explanation of offsets in this lesson follows Unity's rectangle behaviour, on which the game's interface is built. It also does not say whether a parent layer other than `Overlay` or `OverlayNonScaled` behaves as you would expect, so test other layers yourself. Test on at least two resolutions and two interface-scale settings.
-- Whether destroying a parent element also removes its children is client behaviour that the research did not read in source. The examples rely on the common behaviour (children go with their parent). If a child remains on your client, destroy it by name as well.
+- The CUI source shows that the four fields are strings of space-separated numbers, but the sources used here do not describe pixel units. The explanation of offsets in this lesson follows Unity's rectangle behaviour, on which the game's interface is built. They also do not say whether a parent layer other than `Overlay` or `OverlayNonScaled` behaves as you would expect, so test other layers yourself. Test on at least two resolutions and two interface-scale settings.
+- Whether destroying a parent element also removes its children is client behaviour that was not checked in source for this course. The examples rely on the common behaviour (children go with their parent). If a child remains on your client, destroy it by name as well.
 - The sizes assume pixel units as described above. If the box looks larger or smaller than 600 by 400, the cause is the layer's scaling, not an error in your code.
 
 ### L078 Interface updates and cleanup
 
-- What happens to a player's open interface when the player dies, respawns or changes server is not covered by the research. The hook `OnPlayerRespawned` exists (see the hook research), so a plugin can react, but test what you see on a real client.
-- `CuiElementContainer.Add` accepts a `destroyUi` argument, and `CuiElement` has `DestroyUi` and `Update` members. The research lists them but does not describe their behaviour. A likely use is `container.Add(label, FrameName, ValueName, ValueName)` to replace an element in one message instead of destroying it first. Do not rely on it without testing; the destroy-then-add approach used here is certain to use only confirmed calls.
+- What happens to a player's open interface when the player dies, respawns or changes server was not checked for this course. The hook `OnPlayerRespawned` exists (see the Oxide hooks index), so a plugin can react, but test what you see on a real client.
+- `CuiElementContainer.Add` accepts a `destroyUi` argument, and `CuiElement` has `DestroyUi` and `Update` members. They appear in the CUI source, but their behaviour was not checked. A likely use is `container.Add(label, FrameName, ValueName, ValueName)` to replace an element in one message instead of destroying it first. Do not rely on it without testing; the destroy-then-add approach used here is certain to use only confirmed calls.
 
 ### L079 Complete interactive player menu
 
-- The research does not say what the client does when a player presses the Escape key while a cursor-enabled panel is open, or what happens to the interface after death. Test on a real client. The plugin's callbacks are written so that a stale record cannot cause harm.
-- Whether destroying the root also removes the children is client behaviour the research did not read in source. The example relies on the common behaviour; if children remain on your client, destroy them by name.
+- It was not checked what the client does when a player presses the Escape key while a cursor-enabled panel is open, or what happens to the interface after death. Test on a real client. The plugin's callbacks are written so that a stale record cannot cause harm.
+- Whether destroying the root also removes the children is client behaviour that was not checked in source for this course. The example relies on the common behaviour; if children remain on your client, destroy them by name.
 - The layout numbers are untested. If text is cut off or tabs overlap on your client, adjust the pixel values; the structure is what the lesson teaches.
 
 ### L080 Plugin dependencies
 
 - Whether Carbon reads the `// Requires:` comment was not found in the Carbon source. Carbon's `Plugin` class has a `Requires` member, but no parser for the comment was located. On Carbon, do not rely on the comment alone; keep your own null checks.
-- Oxide's own code subscribes to plugin-loaded and plugin-unloaded events to set and clear references, and the hook documentation lists `OnPluginLoaded(Plugin)` and `OnPluginUnloaded(Plugin)`. The research did not confirm in what order a plugin's own handler runs relative to the reference update. This lesson therefore never assumes the field is already set inside those handlers.
+- Oxide's own code subscribes to plugin-loaded and plugin-unloaded events to set and clear references, and the hook documentation lists `OnPluginLoaded(Plugin)` and `OnPluginUnloaded(Plugin)`. The source review did not confirm in what order a plugin's own handler runs relative to the reference update. This lesson therefore never assumes the field is already set inside those handlers.
 
 ### L081 Inter-plugin communication
 
 - What `Plugin.Call` returns when the named method does not exist on the target plugin was not read in the source. Treat the answer as possibly null every time. Also, `Call<T>` is documented to convert the answer with `Convert.ChangeType`; this lesson avoids it because converting a null answer to a number is likely to throw. Confirm both in your IDE or by reading `Plugin.cs` before relying on them.
 - Whether Carbon delivers a custom hook fired through `Interface.CallHook` to every plugin exactly as Oxide does was not confirmed in the Carbon source read. Test custom hooks on both frameworks if you ship to both.
-- The research noted a spelling question (`Interface.CallHook` versus `Interface.Oxide.CallHook`). Use `Interface.CallHook` as Oxide's own source does, and let your IDE confirm the overload you use.
+- The source review noted a spelling question (`Interface.CallHook` versus `Interface.Oxide.CallHook`). Use `Interface.CallHook` as Oxide's own source does, and let your IDE confirm the overload you use.
 
 ### L082 Reusable plugin APIs
 
-- The research did not read how `Plugin.Call` finds its target method. The documentation describes calling a plugin's public methods, so this lesson makes API methods `public`. Whether non-public methods are also reachable, and whether Carbon dispatches in the same way, is not established. Do not rely on either.
-- `OnServerSave` as a hook for saving data was not confirmed in the documentation read. This lesson saves on a timer and in `Unload()` instead.
+- The source review did not read how `Plugin.Call` finds its target method. The documentation describes calling a plugin's public methods, so this lesson makes API methods `public`. Whether non-public methods are also reachable, and whether Carbon dispatches in the same way, is not established. Do not rely on either.
+- Whether Carbon fires `OnServerSave`, and whether Carbon destroys a plugin's timers when the plugin unloads, was not confirmed in the Carbon source read. The example therefore saves from three places (a timer, `OnServerSave` and `Unload()`), so the data is still written if one of them is missing on Carbon.
 
 ### L083 Timers and scheduled tasks
 
@@ -440,17 +470,17 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### L085 HTTP requests and external APIs
 
-- The research covers the Oxide `develop` branch. Whether released builds behave exactly the same (in particular the certificate behaviour described under Security considerations) was not checked. The Carbon `EnqueueAsync` signature was not read.
+- The source review covers the Oxide `develop` branch. Whether released builds behave exactly the same (in particular the certificate behaviour described under Security considerations) was not checked. The Carbon `EnqueueAsync` signature was not read, and neither was Carbon's certificate handling, nor on which thread Carbon runs `Enqueue` callbacks. Treat the main-thread and certificate statements below as Oxide facts and check them on Carbon before relying on them.
 
 ### L086 Discord webhook integrations
 
-- The research did not confirm whether Discord requires a `Content-Type: application/json` header on the call or what status the `wait` mode returns. The example sends the header, which is normal for JSON, and does not use `wait`. Check the Discord page before relying on either detail.
-- Whether Carbon cancels a plugin's timers when it unloads was not confirmed. The example destroys its own timer in `Unload` so it does not depend on either framework doing it.
-- Discord's mention-suppression options for messages were not researched, so the example removes the `@` character from player names itself.
+- The source review did not confirm whether Discord requires a `Content-Type: application/json` header on the call or what status the `wait` mode returns. The example sends the header, which is normal for JSON, and does not use `wait`. Check the Discord page before relying on either detail.
+- Whether Carbon cancels a plugin's timers when it unloads was not confirmed, and neither was whether the Oxide handle type `Timer` compiles as a field type on Carbon (where the library type is called `TimerInstance`). The example destroys its own timer in `Unload` so it does not depend on either framework doing it; confirm the type name in your IDE if you target Carbon.
+- Discord's mention-suppression options for messages were not reviewed, so the example removes the `@` character from player names itself.
 
 ### L087 Database integration
 
-- Whether the SQLite and MySQL extensions are part of the default Oxide or Carbon bundle was not confirmed. The Oxide docs call them "extensions" but do not say they are installed by default. Before relying on them, check your server's `oxide/extensions` folder (Carbon: `carbon/extensions`) and the extension repositories. If the extension is missing, the plugin will not compile or load.
+- Whether the SQLite and MySQL extensions are part of the default Oxide or Carbon bundle was not confirmed. The Oxide docs call them "extensions" but do not say they are installed by default. Before relying on them, search your server folder for the extension files (see Step 2) and read the extension repositories. If the extension is missing, the plugin will not compile or load.
 - The exact type of the `Query` callback parameter, the thread on which database callbacks run, and the .NET types of returned values (whole numbers may arrive as `long` or `int`) were not read. The example is written so that none of these details matter: it converts values with `Convert`, catches errors and never keeps game objects across a callback longer than needed.
 - The "never concatenate player input into SQL" rule is an inference. The Oxide documentation always passes values as separate placeholder arguments but does not warn about injection in so many words. It is nevertheless standard, essential practice.
 
@@ -463,39 +493,39 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### L089 Compiler errors
 
-- the exact layout of the lines Oxide and Carbon print for a failed compile is not recorded in the research notes. The examples below labelled "illustrative" show the general shape of a Roslyn message only. Your console will show the real text for your version.
+- the exact layout of the lines Oxide and Carbon print for a failed compile was not confirmed in the sources the Academy reviewed. The examples below labelled "illustrative" show the general shape of a Roslyn message only. Your console will show the real text for your version.
 - whether a given newer C# feature compiles and runs on your server depends on the compiler version your Oxide or Carbon build ships and on the Mono runtime, which is the .NET Framework 4.x (`net48`) profile. The Academy teaches conservative C# for that reason. That advice is the Academy's own inference, not a published rule of Oxide or Carbon.
 
 ### L090 Runtime exceptions
 
-- the exact layout of an exception entry in the Oxide console and log, and whether line numbers appear in stack traces, are not recorded in the research notes. Oxide's compiler builds in Debug or Release mode depending on whether a debugger is attached, which may affect line information. The examples below show the shape of a .NET exception only and are labelled illustrative.
+- the exact layout of an exception entry in the Oxide console and log, and whether line numbers appear in stack traces, were not confirmed in the sources the Academy reviewed. Oxide's compiler builds in Debug or Release mode depending on whether a debugger is attached, which may affect line information. The examples below show the shape of a .NET exception only and are labelled illustrative.
 
 ### L106 Manual test plans and bug reports
 
-- whether `c.show user <name>` accepts exactly the same arguments as Oxide's `oxide.show user <name>` is not recorded in the notes; check the printed help on your Carbon build.
-- the research notes give no Rust-specific automated test framework for plugins, so this lesson does not teach one. Also, nothing in this lesson has been executed on a server; it describes a method.
+- whether `c.show user <name>` accepts exactly the same arguments as Oxide's `oxide.show user <name>` is not recorded in the documentation reviewed; check the printed help on your Carbon build.
+- the documentation reviewed names no Rust-specific automated test framework for plugins, so this lesson does not teach one. Also, nothing in this lesson has been executed on a server; it describes a method.
 
 ### L091 Hook debugging and plugin conflicts
 
-- whether Carbon logs a hook-conflict message like Oxide's, or a hook timing warning, is not recorded in the research notes. Do not assume Carbon prints either. Verify on your build.
-- the hook names in the examples (`OnPlayerConnected`, `OnPlayerDisconnected`, `CanWearItem`) are taken from the hook research notes. Game members such as `BasePlayer`, `Item` and `PlayerInventory` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
-- the notes do not record the profiler's commands, its output, how to start or stop it, or its performance overhead. Read Carbon's Profiler documentation page before relying on it, and do not assume it can measure a single plugin's hook cost until you have confirmed that on your build.
+- whether Carbon logs a hook-conflict message like Oxide's, or a hook timing warning, was not confirmed. Do not assume Carbon prints either. Verify on your build.
+- the hook names in the examples (`OnPlayerConnected`, `OnPlayerDisconnected`, `CanWearItem`) are taken from the Academy's hook reference. Game members such as `BasePlayer`, `Item` and `PlayerInventory` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
+- the profiler's commands, its output, how to start or stop it, or its performance overhead were not confirmed. Read Carbon's Profiler documentation page before relying on it, and do not assume it can measure a single plugin's hook cost until you have confirmed that on your build.
 
 ### L095 Backups, rollback and safe updates
 
-- The research notes do not give the folder layout of an Ubuntu installation made by the installer. The Windows documentation names `game\oxide` and `game\carbon`. For Ubuntu, use the paths in your own platform guide, and substitute them for `<server folder>` below. Which files Carbon stores where was read from its source and documentation and was not checked on a running server.
+- The sources the Academy read do not give the folder layout of an Ubuntu installation made by the installer. The Windows documentation names `game\oxide` and `game\carbon`. For Ubuntu, use the paths in your own platform guide, and substitute them for `<server folder>` below. Which files Carbon stores where was read from its source and documentation and was not checked on a running server.
 
 ### L096 Semantic versioning and changelogs
 
-- The exact uMod and Oxide behaviour for a version with a hyphen suffix (for example `1.0.0-beta.1`) was not tested. The uMod style-guide statement about beta labels and the Oxide source warning for non-`major.minor.patch` versions are what the research notes record.
+- The exact uMod and Oxide behaviour for a version with a hyphen suffix (for example `1.0.0-beta.1`) was not tested. The uMod style-guide statement about beta labels and the Oxide source warning for non-`major.minor.patch` versions are what those sources record.
 
 ### L097 Licensing and intellectual property
 
-- uMod's terms of service, as read for this research, state no licence grant from authors to uMod and say nothing about ownership of submissions. The page text may be incomplete. A search snippet of older uMod documentation says authors must submit their own work or have the original authors' express permission, but that line was not on the page we could read. Read the current uMod terms and approval guide before you submit.
+- uMod's terms of service, as the Academy read them, state no licence grant from authors to uMod and say nothing about ownership of submissions. The page text may be incomplete. A search snippet of older uMod documentation says authors must submit their own work or have the original authors' express permission, but that line was not on the page we could read. Read the current uMod terms and approval guide before you submit.
 
 ### L098 Packaging and documentation
 
-- Carbon's handling of `// Requires:` comments was not confirmed in the research notes, and Carbon's implicit `using` list for plugins was not read directly. For a plugin meant for both frameworks, write explicit `using` lines and test the dependency behaviour on both.
+- Carbon's handling of `// Requires:` comments was not confirmed by the sources the Academy read, and Carbon's implicit `using` list for plugins was not read directly. For a plugin meant for both frameworks, write explicit `using` lines and test the dependency behaviour on both.
 
 ### L099 Publishing free and commercial plugins
 
@@ -504,9 +534,13 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### L100 Maintaining compatibility after Rust updates
 
-- For Rust, Oxide also defines further symbols (the notes expect `RUST`, a branch form such as `RUST_PUBLIC` and versioned forms), but the exact spellings were inferred from source code and not checked on a server. Read your own server's compiler log before you depend on any symbol other than `OXIDE`.
+- For Rust, Oxide also defines further symbols (`RUST` is expected, as is a branch form such as `RUST_PUBLIC` and versioned forms), but the exact spellings were inferred from source code and not checked on a server. Read your own server's compiler log before you depend on any symbol other than `OXIDE`.
 - The grammar of Carbon's dated protocol symbols is described with examples that carry dates. Read the current conditionals page before you use one, and do not copy the example names from this lesson. When exactly `STAGING` is defined was not confirmed.
 - The `+force_install_dir` and `+login anonymous` parts are standard SteamCMD usage and were not re-checked here. The Facepunch wiki page in Further reading documents the `+app_update 258550 -beta staging` part. The Facepunch wiki says no Steam account is needed to run the server.
+
+### L107 Support, issue tracking and community etiquette
+
+- The `CARBON` and `OXIDE` compile symbols come from the compiler documentation and source of each framework. They were not confirmed on a running server. If the report says "unknown framework", the symbol was not defined on your build: check your framework's compiler settings and do not rely on the label.
 
 ## Projects
 
@@ -532,7 +566,7 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### P16 Resource multipliers
 
-- Unverified assumptions that matter here: that changing `item.amount` inside `OnDispenserGather` before returning null makes the game give the changed amount (the hook notes say the item already exists); the members `Item.info.shortname` and `Item.amount`; `ItemManager.FindItemDefinition(string)`; `BasePlayer.ChatMessage` and `BasePlayer.userID`; that Carbon fires `OnDispenserGather` and `OnDispenserBonus` with the same arguments (the Oxide docs do not mark Carbon equivalents).
+- Unverified assumptions that matter here: that changing `item.amount` inside `OnDispenserGather` before returning null makes the game give the changed amount (the Oxide hook documentation say the item already exists); the members `Item.info.shortname` and `Item.amount`; `ItemManager.FindItemDefinition(string)`; `BasePlayer.ChatMessage` and `BasePlayer.userID`; that Carbon fires `OnDispenserGather` and `OnDispenserBonus` with the same arguments (the Oxide docs do not mark Carbon equivalents).
 
 ### P17 Crafting speed control
 
@@ -548,7 +582,7 @@ Names such as `BasePlayer`, `player.displayName`, `player.ChatMessage(...)`, `It
 
 ### P20 Player reports
 
-- Unverified assumptions that matter here: `BasePlayer.ChatMessage`, `displayName`, `userID`, `UserIDString` and `IsConnected`; `BasePlayer.activePlayerList` enumeration (documented in the research as the active list); that chat command arguments arrive split on spaces as the lessons assume; the JSON serialization of `DateTime` and `null` by the data file system; and Carbon's `OnServerSave`, command and data behaviour.
+- Unverified assumptions that matter here: `BasePlayer.ChatMessage`, `displayName`, `userID`, `UserIDString` and `IsConnected`; `BasePlayer.activePlayerList` enumeration (named in the sources used for this project); that chat command arguments arrive split on spaces as the lessons assume; the JSON serialization of `DateTime` and `null` by the data file system; and Carbon's `OnServerSave`, command and data behaviour.
 
 
 

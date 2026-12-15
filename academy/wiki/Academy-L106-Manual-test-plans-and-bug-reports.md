@@ -29,13 +29,13 @@
 
 Why write it down? Because memory is unreliable and plugins change. When you fix one thing you can break another. If you keep a plan and run it before every release, you notice that sort of damage before your players do. A check you run again after a change, to confirm old behaviour still holds, is a **regression test**. The word comes from "going backwards".
 
-This lesson is about people-run checks on a development server. It does not cover automated testing with test frameworks; Oxide's best-practices page mentions unit and load testing in general terms, but the notes do not give a Rust plugin test framework to teach.
+This lesson is about people-run checks on a development server. It does not cover automated testing with test frameworks; Oxide's best-practices page mentions unit and load testing in general terms, but the documentation reviewed for this course names no Rust plugin test framework to teach.
 
 This is a concept lesson. Its worked example is a test plan and a bug-report template, not a C# plugin. Your plugin under test can be any plugin from the Academy; the examples assume a small chat-command plugin with a permission, a configuration file and a saved data file.
 
 ## Compatibility and framework notes
 
-This lesson applies to Oxide/uMod and Carbon equally, because a test plan describes behaviour, not framework internals. Only the administrator commands differ.
+This lesson applies to Oxide and Carbon equally, because a test plan describes behaviour, not framework internals. Only the administrator commands differ.
 
 | Task | Oxide | Carbon |
 | --- | --- | --- |
@@ -51,9 +51,9 @@ This lesson applies to Oxide/uMod and Carbon equally, because a test plan descri
 
 Oxide's `o.` prefix is a shortcut for `oxide.`. Carbon does not recognise `o.` commands; all of its commands start with `c.`. Carbon's configuration folder is named `configs`, not `config`. Carbon's `c.show` prints its own syntax if you run it without arguments, so use that to confirm the exact form on your build.
 
-> **Unverified:** whether `c.show user <name>` accepts exactly the same arguments as Oxide's `oxide.show user <name>` is not recorded in the notes; check the printed help on your Carbon build.
+> **Unverified:** whether `c.show user <name>` accepts exactly the same arguments as Oxide's `oxide.show user <name>` is not recorded in the documentation reviewed; check the printed help on your Carbon build.
 
-> **Unverified:** the research notes give no Rust-specific automated test framework for plugins, so this lesson does not teach one. Also, nothing in this lesson has been executed on a server; it describes a method.
+> **Unverified:** the documentation reviewed names no Rust-specific automated test framework for plugins, so this lesson does not teach one. Also, nothing in this lesson has been executed on a server; it describes a method.
 
 ## Step by step
 
@@ -64,20 +64,20 @@ Oxide's `o.` prefix is a shortcut for `oxide.`. Carbon does not recognise `o.` c
    Windows (PowerShell), from the server folder:
 
    ```powershell
-   New-Item -ItemType Directory -Force .\test-baseline | Out-Null
-   Copy-Item .\oxide\config\* .\test-baseline\ -Recurse -ErrorAction SilentlyContinue
-   Copy-Item .\oxide\data\* .\test-baseline\ -Recurse -ErrorAction SilentlyContinue
+   New-Item -ItemType Directory -Force .\test-baseline\config, .\test-baseline\data | Out-Null
+   Copy-Item .\oxide\config\* .\test-baseline\config\ -Recurse -ErrorAction SilentlyContinue
+   Copy-Item .\oxide\data\* .\test-baseline\data\ -Recurse -ErrorAction SilentlyContinue
    ```
 
    Ubuntu (bash), from the server folder:
 
    ```bash
-   mkdir -p test-baseline
-   cp -r oxide/config/. test-baseline/ 2>/dev/null
-   cp -r oxide/data/. test-baseline/ 2>/dev/null
+   mkdir -p test-baseline/config test-baseline/data
+   cp -r oxide/config/. test-baseline/config/ 2>/dev/null
+   cp -r oxide/data/. test-baseline/data/ 2>/dev/null
    ```
 
-   On Carbon replace `oxide/config` with `carbon/configs` and `oxide/data` with `carbon/data`.
+   The two folders are kept apart on purpose: a plugin often has a config file and a data file with the same name (for example `StarterKit.json` in both), and copying both into one folder would overwrite one of them. On Carbon replace `oxide/config` with `carbon/configs` and `oxide/data` with `carbon/data`. The baseline copy can hold webhook addresses and passwords, so keep it private.
 
 3. **List the plugin's features.** Read your own code and write one line per command, hook, permission, configuration setting and saved value. Example: "chat command `/kit`", "permission `starterkit.use`", "config value `CooldownSeconds`", "data file `StarterKit.json`".
 
@@ -91,7 +91,21 @@ Oxide's `o.` prefix is a shortcut for `oxide.`. Carbon does not recognise `o.` c
 
 8. **Fix, then re-run.** After a fix, repeat the failing check, then the whole plan. A fix to one row can break another.
 
-9. **Reset between runs** by stopping the server and restoring the baseline copy from step 2, so each run starts equal.
+9. **Reset between runs** by stopping the server and copying the baseline files back over the live ones, so each run starts equal. On Windows (PowerShell), from the server folder:
+
+   ```powershell
+   Copy-Item .\test-baseline\config\* .\oxide\config\ -Recurse -Force
+   Copy-Item .\test-baseline\data\* .\oxide\data\ -Recurse -Force
+   ```
+
+   On Ubuntu (bash):
+
+   ```bash
+   cp -r test-baseline/config/. oxide/config/
+   cp -r test-baseline/data/. oxide/data/
+   ```
+
+   These commands overwrite files with the baseline versions but do not delete files the test run created; remove those by hand if a row needs a clean start.
 
 ### What to put in the five groups
 
@@ -196,17 +210,17 @@ On the server itself, a healthy run should show the plugin loading, replies appe
 
   ```powershell
   New-Item -ItemType Directory -Force .\bugreport-logs | Out-Null
-  Copy-Item .\oxide\logs\* .\bugreport-logs\
+  Copy-Item .\oxide\logs\* .\bugreport-logs\ -Recurse
   ```
 
   Ubuntu (bash):
 
   ```bash
   mkdir -p bugreport-logs
-  cp oxide/logs/* bugreport-logs/
+  cp -r oxide/logs/. bugreport-logs/
   ```
 
-  On Carbon the logs folder is `carbon/logs` (inferred from Carbon's source, not confirmed on a server).
+  On Carbon the logs folder is `carbon/logs` (inferred from Carbon's source, not confirmed on a server). These copies are for your own reading: they can contain player ids and addresses, so clean them as described in Security considerations before sharing any part.
 
 ## Security considerations
 

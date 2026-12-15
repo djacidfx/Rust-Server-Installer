@@ -14,7 +14,7 @@
 - Explain what null means and why using it causes a NullReferenceException
 - Guard against null with if checks, the ?. operator and the ?? operator
 - Wrap risky work in try, catch and finally and log what went wrong
-- Explain that hooks run on the main thread and what the research does and does not say about unhandled exceptions
+- Explain that hooks run on the main thread and what is and is not documented about unhandled exceptions
 
 **Before you start**
 
@@ -68,29 +68,29 @@ Think of `try` as "attempt this", `catch` as "if it fails, do this instead", and
 
 ### Hooks run on the main thread
 
-A **thread** is a line of execution through the program. A Rust server runs the game logic on one main thread, and Oxide hooks and chat commands also run there, according to the research notes (Oxide source and the guides state that hooks run on the main thread and that long work in a hook stalls the server; the notes infer the same for timer callbacks). That has two consequences you must hold in your head:
+A **thread** is a line of execution through the program. A Rust server runs the game logic on one main thread, and Oxide hooks and chat commands also run there. Oxide's source and guides state that hooks run on the main thread and that long work in a hook stalls the server; the same is inferred, not documented, for timer callbacks. That has two consequences you must hold in your head:
 
 1. **While your hook runs, nothing else in the game runs.** A slow hook makes everyone's game stutter. Oxide notices: it logs a warning when a plugin hook takes noticeable time, in the form "Calling 'hook' on 'Name vX' took Nms".
 2. **An error in your hook happens in the middle of the game's work.** Whether the error is neatly contained depends on who catches it. This is the part where you must be honest about what is known.
 
-### What the research says about unhandled exceptions
+### What is documented about unhandled exceptions
 
-Here is exactly what the source notes support, and no more:
+Here is exactly what Oxide's guides and source support, and no more:
 
 - An exception thrown from **`Init()`** or **`Loaded()`** aborts the plugin's load: the lifecycle guide says the load is rolled back and an error is emitted.
 - Oxide **catches and reports** failures when loading or saving a plugin's configuration file (the failure is raised as an error that the config file may be corrupt).
 - **`DataFileSystem.ReadObject<T>` throws** when the JSON file is damaged. It does not catch the error for you; your code must.
 - The official Oxide plugin guidelines tell developers to **use try/catch and log with `Puts`**.
 
-What the notes do **not** say is what Oxide does with an exception that escapes some other hook, a chat command or a timer callback. It may be reported in the console and the server may carry on, but this lesson cannot confirm that for every case or version.
+What the documentation does **not** say is what Oxide does with an exception that escapes some other hook, a chat command or a timer callback. It may be reported in the console and the server may carry on, but this lesson cannot confirm that for every case or version.
 
-> **Unverified:** The research notes do not document how Oxide or Carbon handles an unhandled exception thrown from an ordinary hook, chat command or timer callback. Do not rely on Oxide to contain it. Treat an escaped exception as a bug in your plugin and handle the exceptions you can predict.
+> **Unverified:** Oxide's and Carbon's documentation does not say how they handle an unhandled exception thrown from an ordinary hook, chat command or timer callback. Do not rely on Oxide to contain it. Treat an escaped exception as a bug in your plugin and handle the exceptions you can predict.
 
 ## Compatibility and framework notes
 
-This lesson targets both Oxide/uMod and Carbon. `null`, `?.`, `??`, `try`, `catch` and `finally` are plain C#, identical on both and safe on any compiler a Rust server uses. The plugin example is Oxide-style (block namespace, `RustPlugin`, one-line class, no constructor). Carbon is expected to load it because it accepts Oxide-style source plugins.
+This lesson targets both Oxide and Carbon. `null`, `?.`, `??`, `try`, `catch` and `finally` are plain C#, identical on both and safe on any compiler a Rust server uses. The plugin example is Oxide-style (block namespace, `RustPlugin`, one-line class, no constructor). Carbon is expected to load it because it accepts Oxide-style source plugins.
 
-Folder differences: Oxide data files live under `oxide/data/`, Carbon's under `carbon/data/`. The example uses `Interface.Oxide.DataFileSystem` with `ExistsDatafile`, `ReadObject<T>` and `WriteObject`, which the Oxide source notes confirm; whether Carbon provides the same API surface is covered by the Academy's data lessons rather than verified here.
+Folder differences: Oxide data files live under `oxide/data/`, Carbon's under `carbon/data/`. The example uses `Interface.Oxide.DataFileSystem` with `ExistsDatafile`, `ReadObject<T>` and `WriteObject`, which Oxide's source and guides confirm; whether Carbon provides the same API surface is covered by the Academy's data lessons rather than verified here.
 
 > **Unverified:** Game members such as `BasePlayer`, `player.displayName` and `player.UserIDString` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -106,7 +106,7 @@ All code is source-reviewed only: not compiled, not executed, not runtime-qualif
 4. Watch the console for `NoteKeeper` version `1.0.0`. If a saved data file exists from an earlier run and is intact you will see no warning; if it is damaged you should see a warning line instead, and the plugin should still load.
 5. Grant yourself the permission: Oxide `oxide.grant user YourName notekeeper.use`, Carbon `c.grant user YourName notekeeper.use`.
 6. In game: `/mynote`, then `/note Raid at dawn`, then `/mynote`, then `/note` with nothing after it.
-7. To practise recovery, unload the plugin (on Oxide type `oxide.unload NoteKeeper`; on Carbon move the file out of `carbon/plugins` for a moment), open the data file `NoteKeeper.json` in the server's data folder, damage it by deleting a closing brace, load the plugin again, and look for the warning.
+7. To practise recovery, unload the plugin (on Oxide type `oxide.unload NoteKeeper`; on Carbon move the file out of `carbon/plugins` for a moment), open the data file `NoteKeeper.json` in the server's data folder, damage it by deleting a closing brace, load the plugin again, and look for the warning. The plugin then starts with no notes, and the next unload writes an empty file over the damaged one, so keep a copy of the file first if the contents matter.
 
 On Windows (PowerShell):
 
@@ -120,7 +120,7 @@ On Ubuntu (bash):
 cp ./NoteKeeper.cs /home/rust/server/oxide/plugins/NoteKeeper.cs
 ```
 
-Use your own server folder in place of the examples.
+`C:\rustserver` and `/home/rust/server` are placeholders: use your own server folder. If you do not have a development server yet, [Creating a development server using Rust Server Installer](Academy-L019-Creating-a-development-server-using-Rust-Server-Installer) shows where the installer puts the plugin folder.
 
 ## Complete example
 
@@ -270,7 +270,7 @@ namespace Oxide.Plugins
 
 **The `notes` field** is deliberately not created on its declaration line. It starts as `null`, and the plugin guarantees that it becomes a real dictionary before any command can use it. That guarantee lives in the `finally` block.
 
-**Hooks.** `Init()` registers the permission. `Loaded()` is a hook that runs after `Init`; the notes recommend it for work that depends on loaded files. `Unload()` runs when the plugin is unloaded, so it saves the notes. `OnPlayerConnected` runs when a player connects.
+**Hooks.** `Init()` registers the permission. `Loaded()` is a hook that runs after `Init`; Oxide's lifecycle guide recommends it for work that depends on loaded files. `Unload()` runs when the plugin is unloaded, so it saves the notes. `OnPlayerConnected` runs when a player connects.
 
 **`LoadNotes`** is the heart of the lesson. Inside `try` it checks that the data file exists and then calls `ReadObject`. That call can throw if the file is damaged, so the `catch` block catches any `Exception`, writes a warning for the administrator with the real reason, and lets the plugin continue. The `finally` block runs afterwards in all cases and replaces a missing dictionary with an empty one. If the file did not exist, the `try` simply did nothing and `finally` still created the empty dictionary. Also note that `ReadObject` could return `null` for a file whose content is the word `null`; the `finally` covers that too.
 
@@ -305,7 +305,7 @@ If you damaged the file as in step 7, you should see a warning that the data fil
 - **Using `ex.Message` in chat.** See the security section.
 - **Doing the risky work outside the `try`.** Only code inside the braces is protected.
 - **Forgetting `using System;`.** The compiler cannot find the type `Exception`.
-- **Reading config or data in `Init()` and assuming it exists.** The notes say config and language files load asynchronously, so use `Loaded()` or `OnServerInitialized()` for work that depends on them.
+- **Reading config or data in `Init()` and assuming it exists.** Oxide's lifecycle guide says config and language files load asynchronously, so use `Loaded()` or `OnServerInitialized()` for work that depends on them.
 
 ## Troubleshooting
 
@@ -481,7 +481,7 @@ The `?.` operator only accesses the member when the left side is not null; other
 </details>
 
 
-**Question:** What does the research support about an unhandled exception in `Init()` or `Loaded()`?
+**Question:** What does Oxide's lifecycle guide say happens after an unhandled exception in `Init()` or `Loaded()`?
 
 - The plugin load is rolled back and an error is emitted
 - Oxide ignores it completely
@@ -493,7 +493,7 @@ The `?.` operator only accesses the member when the left side is not null; other
 
 **Answer:** The plugin load is rolled back and an error is emitted
 
-The lifecycle guide states that an exception in `Init` or `Loaded` rolls back the compile and emits an error. What happens in other hooks is not documented in the research.
+The lifecycle guide states that an exception in `Init` or `Loaded` rolls back the compile and emits an error. What happens in other hooks is not documented.
 
 </details>
 

@@ -7,7 +7,7 @@
 | Module | 6 · Permissions and commands |
 | Level | Intermediate |
 | Time | About 40 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -38,22 +38,22 @@ Both need **state**: information the plugin keeps between commands. The usual st
 Four design decisions decide whether the limit actually works:
 
 1. **The key.** Use something a player cannot change. A SteamID (`player.userID`, a 64-bit whole number called `ulong`) identifies the account. A display name can be changed in seconds, so a cooldown keyed by name is no cooldown.
-2. **The clock.** This lesson uses `DateTime.UtcNow`, the current date and time in UTC (the world standard time zone, with no daylight-saving shifts). It is plain .NET, needs no game library and compares easily with subtraction. Unity also provides game-time values such as `Time.realtimeSinceStartup` (seconds since the application started, as a single-precision number), which the research notes confirm in Unity's documentation. This lesson does not use them, because UTC dates are simpler for beginners and need no extra namespace. A trade-off: if someone changes the server's system clock, the next cooldown can end early or late.
+2. **The clock.** This lesson uses `DateTime.UtcNow`, the current date and time in UTC (the world standard time zone, with no daylight-saving shifts). It is plain .NET, needs no game library and compares easily with subtraction. Unity also provides game-time values such as `Time.realtimeSinceStartup` (seconds since the application started, as a single-precision number), which the sources used for this course confirm in Unity's documentation. This lesson does not use them, because UTC dates are simpler for beginners and need no extra namespace. A trade-off: if someone changes the server's system clock, the next cooldown can end early or late.
 3. **When to start the cooldown.** Start it after the command succeeds. A command that was refused (for bad input) should not cost the player a wait. Decide this deliberately for each command.
 4. **Cleanup.** The dictionary must not grow forever, and cleanup must not hand players a free reset.
 
 ## Compatibility and framework notes
 
-- **Targets:** Oxide/uMod-style `RustPlugin` source, also loaded by Carbon. Source-reviewed only: not compiled, not executed, not runtime-qualified.
+- **Targets:** Oxide-style `RustPlugin` source, also loaded by Carbon. Source-reviewed only: not compiled, not executed, not runtime-qualified.
 - **Same on both:** `[ChatCommand]`, `permission.*`, `timer.Every(seconds, action)`, `OnPlayerDisconnected(BasePlayer, string)`, `Unload()`.
-- **Timers:** On Oxide, a timer created through the plugin's `timer` field is destroyed automatically when the plugin unloads (the Oxide source read subscribes the timer to the owner's removal). For Carbon, the research found timers tracked per plugin but did not locate the code that destroys them on unload, so the example also destroys its timer by hand in `Unload()`.
+- **Timers:** On Oxide, a timer created through the plugin's `timer` field is destroyed automatically when the plugin unloads (the Oxide source read subscribes the timer to the owner's removal). For Carbon, the sources used for this course found timers tracked per plugin but did not locate the code that destroys them on unload, so the example also destroys its timer by hand in `Unload()`.
 - **Carbon-only:** the `[Cooldown(milliseconds)]` attribute on a command method (per player). Carbon's configuration has a `Permissions` section with a `BypassAdminCooldowns` key. It does not exist on Oxide. The attribute is described in a labelled section below.
 - **Covalence (a different API surface):** the same logic applies in a `[Command]` handler; the key is `player.Id` of the `IPlayer`, which is a string. Do not mix the two key types in one dictionary.
 - **Game members:** `BasePlayer`, `player.userID`, `player.health` and `MaxHealth()` come from the game's assemblies.
 
 > **Unverified:** Game members such as `BasePlayer.userID`, `health`, `MaxHealth()` and `BasePlayer.activePlayerList` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** Whether Carbon destroys a plugin's timers on unload, and what exactly `BypassAdminCooldowns` bypasses, is not confirmed in the research. Do not rely on either; clean up your own timer and keep your own bypass permission.
+> **Unverified:** Whether Carbon destroys a plugin's timers on unload, and what exactly `BypassAdminCooldowns` bypasses, is not confirmed in the sources used for this course. Do not rely on either; clean up your own timer and keep your own bypass permission.
 
 ### Carbon section: the Cooldown attribute
 
@@ -64,9 +64,15 @@ Carbon-native plugins (`namespace Carbon.Plugins`, `CarbonPlugin`) can add a coo
 ```csharp
 namespace Carbon.Plugins
 {
-    [Info("RescueCarbon", "Academy", "1.0.0")]
+    [Info("RescueCarbon", "WildCat Studio", "1.0.0")]
     public class RescueCarbon : CarbonPlugin
     {
+        // Registration is still needed; the attribute only performs the check.
+        private void Init()
+        {
+            permission.RegisterPermission("rescuecarbon.use", this);
+        }
+
         [ChatCommand("rescue"), Permission("rescuecarbon.use"), Cooldown(60_000)]
         private void CmdRescue(BasePlayer player, string command, string[] args)
         {
@@ -108,7 +114,7 @@ using System.Collections.Generic;
 
 namespace Oxide.Plugins
 {
-    [Info("CommandCooldowns", "Academy", "1.0.0")]
+    [Info("CommandCooldowns", "WildCat Studio", "1.0.0")]
     [Description("A per-player cooldown for /rescue and a sliding-window rate limit for /support.")]
     public class CommandCooldowns : RustPlugin
     {
@@ -159,6 +165,11 @@ namespace Oxide.Plugins
         {
             // Remove only entries that have already expired. An active cooldown must survive
             // a reconnect, otherwise leaving and rejoining would reset it.
+            if (player == null)
+            {
+                return;
+            }
+
             RemoveIfExpired(player.userID, DateTime.UtcNow);
         }
 

@@ -4,9 +4,9 @@ title: Compiler errors quick reference
 summary: Lookup table of plugin load and compile errors on Oxide and Carbon: symptom, typical cause and fix, with the loader rules and common C# diagnostics.
 ---
 
-**Applies to:** Oxide/uMod and Carbon. Oxide loader rows: verified from `develop` branch source (version-sensitive). Carbon rows: partly verified, partly inferred, as labelled. General C# rows: standard compiler behaviour, not taken from the research notes (see the callout below). Source-reviewed only; nothing here was compiled or run. For the teaching version see [Compiler errors](lesson:L089).
+**Applies to:** Oxide and Carbon. Oxide loader rows: verified from `develop` branch source (version-sensitive). Carbon rows: partly verified, partly inferred, as labelled. General C# rows: standard compiler behaviour, not taken from the Academy's source review (see the callout below). Source-reviewed only; nothing here was compiled or run. For the teaching version see [Compiler errors](lesson:L089).
 
-> **Unverified:** The exact wording of compiler messages differs between compiler versions and languages. Text shown in `code` below is either quoted from the research notes (marked "recorded") or paraphrased (marked "illustrative"). Match on the error code and the idea, not on the exact sentence.
+> **Unverified:** The exact wording of compiler messages differs between compiler versions and languages. Text shown in `code` below is either quoted from the framework source or docs that were reviewed (marked "recorded") or paraphrased (marked "illustrative"). Match on the error code and the idea, not on the exact sentence.
 
 ## How to read a plugin compile error
 
@@ -15,7 +15,7 @@ summary: Lookup table of plugin load and compile errors on Oxide and Carbon: sym
 3. Errors with a `CS` prefix and four digits come from the C# compiler (Roslyn). Messages that start with the framework name or mention "plugin" come from the Oxide or Carbon loader, which checks the source before the compiler runs.
 4. If the file is rejected before compilation, no `CS` code appears. That points at a loader rule (next table).
 
-Oxide compiles plugins in a separate Roslyn process and writes compiler logs to its log folder (`oxide/logs`; the file name pattern `oxide.compiler_<date>.log` comes from source, the folder from the owner docs). Carbon compiles on its own compilation thread; its log folder name `carbon/logs` is inferred from source method names.
+Oxide compiles plugins in a separate Roslyn process and writes compiler logs to its log directory (the file name pattern `oxide.compiler_<date>.log` comes from source; the owner docs say errors are logged under `oxide/logs`, but the exact folder for the compiler log was not confirmed). Carbon compiles on its own compilation thread; its log folder name `carbon/logs` is inferred from source method names.
 
 ## Loader rules (Oxide)
 
@@ -28,14 +28,14 @@ These checks happen on the source text before or during compilation. They are ve
 | Plugin not recognised at all, or the main class is not found | The main class declaration spans several lines, or its base type does not end in `Plugin`. The loader reads one line with the pattern `class Name : SomethingPlugin` | Put the declaration on one line: `public class HelloWorld : RustPlugin` | verified |
 | "Main plugin class should not have a constructor defined" (recorded) | A constructor was written in the main plugin class | Remove it. Do start-up work in `Init()`, `Loaded()` or `OnServerInitialized()` ([lifecycle](lesson:L037)) | verified |
 | "Info attribute missing" (recorded) | No `[Info("Title", "Author", "1.0.0")]` on the class | Add the attribute directly above the class | verified |
-| Warning that the version is not `major.minor.patch` | The third `Info` argument is not like `1.0.0` | Use three numbers: `"1.0.0"`. The wording of the warning is not recorded in the notes. | verified (behaviour) |
+| Warning that the version is not `major.minor.patch` | The third `Info` argument is not like `1.0.0` | Use three numbers: `"1.0.0"`. The wording of the warning is not recorded. | verified (behaviour) |
 | Plugin refuses to start and names another plugin | A `// Requires: PluginName` comment names a plugin that is not in the plugin folder | Install the other plugin, or remove the comment if the dependency is optional. The comment must sit on its own line ([dependencies](lesson:L080)). | verified |
 | Warning that a `// Reference:` assembly was not found | The named DLL cannot be located | Check the spelling. References to `Oxide.*`, `Newtonsoft.Json` and `protobuf-net` are already present and are ignored or warned about. | verified |
 | A `// Define:` line has no effect | Oxide.CSharp has no `// Define:` directive in the files read | Do not use it. Use the `#if` symbols or the "Preprocessor directives" option in `oxide.config.json` instead. | inferred (absence) |
 
 ## Common C# diagnostics
 
-These are general C# compiler messages that learners meet often. They are standard compiler behaviour and were not taken from the research notes; the codes are the stable part, the wording below is illustrative.
+These are general C# compiler messages that learners meet often. They are standard compiler behaviour and were not taken from the reviewed framework sources; the codes are the stable part, the wording below is illustrative.
 
 | Code and illustrative message | Typical cause | Fix |
 | --- | --- | --- |

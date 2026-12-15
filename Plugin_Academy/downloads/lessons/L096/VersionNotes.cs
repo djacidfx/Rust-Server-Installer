@@ -1,6 +1,11 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 namespace Oxide.Plugins
 {
-    [Info("VersionNotes", "Example Author", "1.2.0")]
+    [Info("VersionNotes", "WildCat Studio", "1.2.0")]
     [Description("Shows this plugin's version and its most recent changes in chat.")]
     public class VersionNotes : RustPlugin
     {
@@ -12,7 +17,7 @@ namespace Oxide.Plugins
         private static readonly string[] RecentChanges = new string[]
         {
             "1.2.0 (2026-12-10) Added: /versionnotes lists the last three releases.",
-            "1.1.1 (2026-11-20) Fixed: the permission was checked before it was registered.",
+            "1.1.1 (2026-11-20) Fixed: a spelling mistake in the chat reply.",
             "1.1.0 (2026-11-02) Added: first public chat command."
         };
 

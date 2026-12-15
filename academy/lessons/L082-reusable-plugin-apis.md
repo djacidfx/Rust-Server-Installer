@@ -27,7 +27,7 @@ Writing an API is different from writing a plugin because **other people's code 
 - it will *refuse* bad input politely;
 - when something has to change, you add a new version beside the old one.
 
-The uMod plugin site lists many plugins whose main purpose is to serve other plugins. For example, the uMod page for **Economics** describes it as a basic economics API for other plugins, with no shop of its own, and the pages for **Server Rewards**, **Image Library**, **Friends** and **Clans** describe plugins that expose an API as well. Read the page of any plugin you depend on: its author documents the API there. This lesson does not list their methods; check those pages for the current names.
+The uMod plugin site lists many plugins whose main purpose is to serve other plugins. For example, the uMod page for **Economics** describes it as a basic economics API for other plugins, with no shop of its own, and the pages for **Image Library** and **Friends** also describe an API. **Server Rewards** (reward points with a store) and **Clans** are further well-known plugins that other plugins may want to work with; read their pages to see whether and how they publish methods. Read the page of any plugin you depend on: its author documents the API there. This lesson does not list their methods; check those pages for the current names.
 
 Instead you build your own small provider, `PointsProvider`, which keeps a points balance for each player. It is the plugin that [Plugin dependencies](lesson:L080) and [Inter-plugin communication](lesson:L081) called. The data storage in it uses the same ideas as [Persistent player data](lesson:L059).
 
@@ -44,15 +44,15 @@ The plugin's contract, in plain words:
 
 ## Compatibility and framework notes
 
-This lesson targets Oxide/uMod. Carbon runs Oxide-style source plugins, so the plugin is expected to be loadable there, but cross-plugin dispatch on Carbon has not been confirmed in the research.
+This lesson targets Oxide. Carbon runs Oxide-style source plugins, so the plugin is expected to be loadable there, but cross-plugin dispatch on Carbon has not been confirmed in the sources used for this course.
 
-- Confirmed for Oxide: `plugin.Call(name, args)` is the documented way to invoke another plugin's public methods; `Interface.CallHook(name, args)` is what Oxide's own source uses to announce a hook; the data file system offers `ReadObject<T>` and `WriteObject`; timers owned by a plugin are destroyed when it unloads.
-- Confirmed for Carbon: the plugin base provides the Oxide compatibility layer (`PluginReference`, the data file system, timers).
+- Confirmed for Oxide: `plugin.Call(name, args)` is the documented way to invoke another plugin's public methods; `Interface.CallHook(name, args)` is what Oxide's own source uses to announce a hook; the data file system offers `ReadObject<T>` and `WriteObject`; timers owned by a plugin are destroyed when it unloads; `OnServerSave` is a documented hook that fires at the start of an automated save.
+- Confirmed for Carbon: the plugin base provides the Oxide compatibility layer (`PluginReference`, a data file system with the same `ReadObject<T>` and `WriteObject` shape, and a timer library).
 - Differs: the Oxide permission-name prefix rule is only a logged warning; Carbon lowercases names and does not warn. The names used here follow the convention for both.
 
-> **Unverified:** The research did not read how `Plugin.Call` finds its target method. The documentation describes calling a plugin's public methods, so this lesson makes API methods `public`. Whether non-public methods are also reachable, and whether Carbon dispatches in the same way, is not established. Do not rely on either.
+> **Unverified:** The source review did not read how `Plugin.Call` finds its target method. The documentation describes calling a plugin's public methods, so this lesson makes API methods `public`. Whether non-public methods are also reachable, and whether Carbon dispatches in the same way, is not established. Do not rely on either.
 
-> **Unverified:** `OnServerSave` as a hook for saving data was not confirmed in the documentation read. This lesson saves on a timer and in `Unload()` instead.
+> **Unverified:** Whether Carbon fires `OnServerSave`, and whether Carbon destroys a plugin's timers when the plugin unloads, was not confirmed in the Carbon source read. The example therefore saves from three places (a timer, `OnServerSave` and `Unload()`), so the data is still written if one of them is missing on Carbon.
 
 > **Unverified:** Game members such as `BasePlayer` and `player.UserIDString` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -117,6 +117,12 @@ namespace Oxide.Plugins
         private void OnServerInitialized()
         {
             timer.Every(120f, SaveIfDirty);
+        }
+
+        // Oxide calls this when the server starts an automated save.
+        private void OnServerSave()
+        {
+            SaveIfDirty();
         }
 
         private void Unload()
@@ -280,7 +286,7 @@ namespace Oxide.Plugins
 
 **`Init()`** registers the administrator permission `pointsprovider.admin`. The name starts with the lower-case plugin name and a dot, the convention that Oxide enforces with a warning. It also loads the data. `ReadObject` creates and writes a default object when the file does not exist, and throws on malformed JSON, so the call sits inside `try` and `catch` (see [Malformed configuration recovery](lesson:L058)). On a read failure the plugin logs an error and sets `loadFailed`, which stops saving so that an administrator can repair the file without having it overwritten.
 
-**`OnServerInitialized()`** starts the saving timer `timer.Every(120f, SaveIfDirty)`: every two minutes, the plugin saves if something changed. Oxide destroys a timer when its owning plugin unloads, so nothing else needs cleaning. **`Unload()`** saves once more, so a reload does not lose recent changes.
+**`OnServerInitialized()`** starts the saving timer `timer.Every(120f, SaveIfDirty)`: every two minutes, the plugin saves if something changed. Oxide destroys a timer when its owning plugin unloads, so nothing else needs cleaning (on Carbon this is not confirmed; see the callout above). **`OnServerSave()`** is a hook the server calls when it starts its own automatic save, so the points are written to disk at the same moment as the world. **`Unload()`** saves once more, so a reload does not lose recent changes.
 
 **The public methods** are the API. Each has a version in the name (`...V1`) except `PointsApiVersion()`, which is the way a consumer asks which versions are available. They return simple values only: a whole number or true/false.
 

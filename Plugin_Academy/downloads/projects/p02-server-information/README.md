@@ -3,7 +3,7 @@ id: P02
 title: Server information
 summary: /info shows the server name, current player count and uptime, using confirmed APIs and two clearly isolated unverified lines.
 level: b
-framework: Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
+framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)
 commands:
   - /info
 permissions: []
@@ -21,7 +21,7 @@ lessons:
 
 ServerInfo answers one question for players: "what is this server and how busy is it?" A player types `/info` and sees the server name, how many players are online and how long the server has been running.
 
-The project also teaches an honest habit. Some game members are not confirmed by the research behind this course, so the plugin keeps them in two tiny methods marked `UNVERIFIED:`. If one of them fails to compile on your server, you change one line and the rest keeps working.
+The project also teaches an honest habit. Some game members are not confirmed by the sources used for this course, so the plugin keeps them in two tiny methods marked `UNVERIFIED:`. If one of them fails to compile on your server, you change one line and the rest keeps working.
 
 ## Features
 
@@ -59,7 +59,7 @@ None.
 
 ## Installation
 
-1. Install Oxide/uMod or Carbon on your Rust server (never both).
+1. Install Oxide or Carbon on your Rust server (never both).
 2. Copy `ServerInfo.cs` into the plugins folder, keeping the exact file name.
    - Oxide: `oxide/plugins`
    - Carbon: `carbon/plugins`

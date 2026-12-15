@@ -1,7 +1,12 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// Licence: GPL-3.0-only as part of the Rust Server Installer repository. See the Academy licence register for any separate licence.
+// ---- end notice ----
 // TeleportRequests - player-to-player teleport requests (/tpr, /tpa, /tpd).
-// Framework: Oxide/uMod RustPlugin style (Carbon loads Oxide-style plugins; not verified by this project).
+// Framework: Oxide RustPlugin style (Carbon loads Oxide-style plugins; not verified by this project).
 // Status: source-reviewed only. Not compiled, not executed on a Rust server.
-// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide/uMod or Carbon.
+// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide or Carbon.
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json;
@@ -185,7 +190,7 @@ namespace Oxide.Plugins
             _lastRequest.Clear();
         }
 
-        // Verified hook (B-hooks): void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)
+        // Documented Oxide hook: void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
             if (player == null) return;
@@ -446,8 +451,8 @@ namespace Oxide.Plugins
         #region Helpers
 
         // A player is eligible when connected, alive and awake.
-        // UNVERIFIED: IsAlive() is confirmed in D-facepunch-rust-unity.md (R-D-48); IsSleeping()
-        // and IsConnected are widely used but come from the game assembly. Confirm in your IDE.
+        // UNVERIFIED: IsAlive() and IsConnected appear in Oxide's own source; IsSleeping() is widely
+        // used but comes from the game assembly. Confirm all three in your IDE.
         private bool IsEligible(BasePlayer player)
         {
             return player != null && player.IsConnected && player.IsAlive() && !player.IsSleeping();
@@ -461,10 +466,10 @@ namespace Oxide.Plugins
             return player.transform.position;
         }
 
-        // UNVERIFIED: the notes (R-D-49) show that Oxide's Player library has a Teleport that checks
-        // IsAlive/IsSpectating, dismounts, unparents and moves the player. The plugin base class
-        // exposes a field named Player (A-oxide-umod.md) but the exact overload
-        // Player.Teleport(BasePlayer, Vector3) was not read. Confirm the signature in your IDE.
+        // UNVERIFIED: Oxide's own Rust player library has a Teleport that checks the player is alive
+        // and not spectating, dismounts, unparents and moves the player. The plugin base class
+        // exposes a field named Player, but the exact overload Player.Teleport(BasePlayer, Vector3)
+        // is not confirmed here. Confirm the signature in your IDE.
         // All teleport logic is isolated here so only this method changes if it differs.
         private bool TryTeleport(BasePlayer player, Vector3 destination)
         {
@@ -480,8 +485,8 @@ namespace Oxide.Plugins
             }
         }
 
-        // UNVERIFIED: BasePlayer.ChatMessage(string) is widely used but was not read in the notes
-        // (D-facepunch-rust-unity.md, R-D-49). Replace with the chat call your server supports.
+        // UNVERIFIED: BasePlayer.ChatMessage(string) is widely used but is not confirmed by the
+        // Oxide or Carbon documentation. Replace with the chat call your server supports.
         private void Say(BasePlayer player, string text)
         {
             if (player == null || !player.IsConnected) return;

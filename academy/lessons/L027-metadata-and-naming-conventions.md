@@ -27,7 +27,7 @@ You will use this lesson in every plugin from now on. Make the habits automatic 
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** and applies to **Carbon** as well. Carbon's `InfoAttribute` and `DescriptionAttribute` take the same arguments as Oxide's, so a plugin written with them loads on either framework.
+This lesson targets **Oxide-style plugins** and applies to **Carbon** as well. Carbon's `InfoAttribute` and `DescriptionAttribute` take the same arguments as Oxide's, so a plugin written with them loads on either framework.
 
 What is the same: the `[Info]` and `[Description]` shapes, the one-name rule for file and class, lowercase command names, and the `pluginname.permission` pattern.
 
@@ -167,7 +167,7 @@ In the fragment, the problems are: the title and version (`"1"` is not three par
 
 If the plugin loads you should see `Registered permission namingdemo.use` in the console, and the load line showing the title and version.
 
-In game, a player without the permission who types `/naming_demo` should see the refusal line. After the permission is granted, the same command should print the three information lines. The console command `oxide.show perms` (Carbon: `c.show perms`) should list `namingdemo.use`.
+In game, a player without the permission who types `/naming_demo` should see the refusal line. After the permission is granted, the same command should print the three information lines. The console command `oxide.show perms` should list `namingdemo.use`. On Carbon, `c.show` exists, but the sources do not confirm that it accepts the `perms` word; check it on your server.
 
 If you change the version number, save and reload, the new version should appear in the load line. The Oxide plugin guidelines say the version in `Info` should be updated with each change.
 
@@ -191,7 +191,7 @@ If you change the version number, save and reload, the new version should appear
 
 **The command does nothing in chat.** Make sure you typed it with the slash prefix, `/naming_demo`, in the chat window, not in the F1 console. The default chat prefix is `/` in the Oxide configuration.
 
-**Two plugins answer the same command.** Command names are global. Search your `plugins` folder for the same name in another plugin and rename yours.
+**Two plugins answer the same command.** Two plugins that use the same command name can interfere with each other, and which one wins is not covered by the sources this course uses. Search your `plugins` folder for the same name in another plugin and rename yours. [Lesson L105](lesson:L105) covers command conflicts.
 
 ## Security considerations
 
@@ -205,7 +205,7 @@ Never put secrets such as web hook addresses or passwords in `Info`, `Descriptio
 
 Attributes are read when the plugin loads, not on every command, so metadata costs nothing while the server runs. The permission check in the command is a quick lookup, but the command handler runs on the server's main thread, so keep it short.
 
-One real cost is naming collisions. Two plugins that register the same chat command both receive it, which can double messages or give confusing results; unique names avoid wasted work and bug reports. Keep the permission text in a constant so you never build the same string again and again.
+One real cost is naming collisions. Two plugins that use the same chat command name can give confusing results (the exact behaviour is not documented in the sources used here); unique names avoid wasted work and bug reports. Keep the permission text in a constant so you never build the same string again and again.
 
 ## Practice exercises
 

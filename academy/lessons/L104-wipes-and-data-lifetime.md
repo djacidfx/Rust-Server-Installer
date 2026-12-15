@@ -17,7 +17,7 @@ project: P11
 
 ## In plain English
 
-Rust servers are **wiped** on a schedule. A *map wipe* deletes the world: buildings, items on the ground, and the map itself are replaced by a fresh one. Facepunch, the company that makes Rust, also releases a game update on a regular monthly cycle, and the research behind this course notes that this monthly update acts as a forced wipe cycle for many servers. Players expect their bases to vanish on wipe day. They do not expect every number your plugin keeps to behave the same way.
+Rust servers are **wiped** on a schedule. A *map wipe* deletes the world: buildings, items on the ground, and the map itself are replaced by a fresh one. Facepunch, the company that makes Rust, also releases a game update on a regular monthly cycle, and for many servers that monthly update acts as a forced wipe. Players expect their bases to vanish on wipe day. They do not expect every number your plugin keeps to behave the same way.
 
 That is the key question of this lesson: **how long should each piece of data live?** Some data should disappear at a wipe (for example "kills this wipe"). Some should survive (for example "how many wipes has this player joined" or a donor's permission to use a feature). Some should disappear when the plugin reloads (a cached lookup). If you do not decide, the default is whatever your code happens to do, and that gives wrong results: a leaderboard that never resets, or a reward balance that is deleted by accident.
 
@@ -37,15 +37,15 @@ This lesson targets **Oxide** and is expected to apply to **Carbon**.
 
 | Item | Oxide | Carbon |
 | --- | --- | --- |
-| Hook `OnNewSave(string strFilename)` | Documented; fires when the save file does not exist (a wipe or a new map) | Not confirmed in the research |
+| Hook `OnNewSave(string strFilename)` | Documented; fires when the save file does not exist (a wipe or a new map) | Not confirmed |
 | Data folder | `oxide/data` | `carbon/data` |
 | Permission grant | `oxide.grant user <name> wipereset.admin` | `c.grant user <name> wipereset.admin` |
 
 > **Unverified:** The exact moment `OnNewSave` fires relative to your plugin's load is not documented in the sources read. On a normal boot plugins are loaded before the server finishes starting, so a plugin that is installed should see the hook, but you must not depend on it. That is why the example has a manual command as a fallback.
 
-> **Unverified:** How an administrator performs a wipe (which files in the server's identity folder are deleted) is Rust server administration and is not covered by the research. Follow Facepunch's server documentation and your host's instructions. The plugin only reacts to the result.
+> **Unverified:** How an administrator performs a wipe (which files in the server's identity folder are deleted) is Rust server administration and is not covered by this course. Follow Facepunch's server documentation and your host's instructions. The plugin only reacts to the result.
 
-> **Unverified:** The research does not list which game updates change items, prefabs or entity names, so it cannot say what will break after a particular update. The advice below is defensive and general.
+> **Unverified:** The documentation reviewed for this course does not list which game updates change items, prefabs or entity names, so it cannot say what will break after a particular update. The advice below is defensive and general.
 
 > **Unverified:** Game members such as `BasePlayer` and `player.UserIDString` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
@@ -103,7 +103,8 @@ using Oxide.Core;
 
 namespace Oxide.Plugins
 {
-    [Info("Wipe Reset", "Academy", "1.0.0")]
+    [Info("Wipe Reset", "WildCat Studio", "1.0.0")]
+    [Description("Keeps per-wipe and lifetime player counters and archives the old wipe's data when a new wipe starts.")]
     public class WipeReset : RustPlugin
     {
         private const string DataName = "WipeReset";
@@ -389,6 +390,8 @@ The safer version in the complete example checks a permission first, asks for an
 [ChatCommand("wipe_last")]
 private void CmdWipeLast(BasePlayer player, string command, string[] args)
 {
+    if (data == null) return;
+
     string name = DataName + "_archive_" + (data.WipeNumber - 1);
     if (!Interface.Oxide.DataFileSystem.ExistsDatafile(name))
     {

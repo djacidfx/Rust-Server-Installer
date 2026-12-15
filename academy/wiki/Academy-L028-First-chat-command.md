@@ -7,7 +7,7 @@
 | Module | 4 · Your first plugins |
 | Level | Beginner |
 | Time | About 35 minutes |
-| Framework | Oxide/uMod |
+| Framework | Oxide |
 
 **What you will learn**
 
@@ -20,6 +20,8 @@
 
 - [L026 Creating an empty plugin](Academy-L026-Creating-an-empty-plugin)
 - [L027 Metadata and naming conventions](Academy-L027-Metadata-and-naming-conventions)
+- [L012 Loops](Academy-L012-Loops)
+- [L013 Arrays, lists and collections](Academy-L013-Arrays-lists-and-collections)
 - [L015 Methods, parameters and return values](Academy-L015-Methods-parameters-and-return-values)
 
 
@@ -41,7 +43,7 @@ This lesson builds [project P01, Hello World](Academy-P01-Hello-World).
 
 ## Compatibility and framework notes
 
-This lesson targets **Oxide/uMod-style plugins** (`RustPlugin`) and the same file is expected to load on **Carbon**, which documents `[ChatCommand("welcome")]` with the same three parameters `(BasePlayer player, string command, string[] args)` and says it works in chat only.
+This lesson targets **Oxide-style plugins** (`RustPlugin`) and the same file is expected to load on **Carbon**, which documents `[ChatCommand("welcome")]` with the same three parameters `(BasePlayer player, string command, string[] args)` and says it works in chat only.
 
 What differs:
 
@@ -183,7 +185,7 @@ namespace Oxide.Plugins
 
 `[ChatCommand("hello")]` is the attribute that registers the command. The name is written without a slash; players type the slash. The name is lowercase, as the guidelines ask.
 
-`private void HelloCommand(BasePlayer player, string command, string[] args)` is the handler. The method name is free; the **parameters must be exactly these three types in this order**, or the command will not be registered. `void` means it returns nothing.
+`private void HelloCommand(BasePlayer player, string command, string[] args)` is the handler. The method name is free; the **parameters must be exactly these three types in this order**, or the command will not work as intended. `void` means it returns nothing.
 
 `string name = player.displayName;` creates a variable, a named box for text. `displayName` is the name the player shows in game. We use it as the default.
 
@@ -212,7 +214,7 @@ Typing the command in the F1 console should not run it, because this is a chat c
 - **Reading `args[0]` without checking `args.Length`.** Symptom: an error in the console when a player types the command alone. Fix: test the length first, as in the example.
 - **Forgetting that counting starts at zero.** The first word is `args[0]`, not `args[1]`.
 - **Capital letters in the command name.** Convention is lowercase with underscores; players will be confused if `/Hello` and `/hello` behave differently.
-- **Using a command name another plugin already uses.** Both plugins answer. Rename yours.
+- **Using a command name another plugin already uses.** Two plugins that share a command name can interfere with each other; the exact outcome is not covered by the sources used here. Rename yours (see [lesson L105](Academy-L105-Designing-commands-names-help-text-and-conflicts)).
 - **Testing in the F1 console.** Chat commands only run from chat.
 
 ## Troubleshooting
@@ -223,7 +225,7 @@ Typing the command in the F1 console should not run it, because this is a chat c
 
 **An error mentioning "Index was outside the bounds of the array".** You read an argument that was not typed. Add the `args.Length` check.
 
-**The player name shows with strange symbols.** Display names can contain any characters the player chose. That is why the example repeats a cleaned typed word and uses `displayName` only as a default.
+**The player name shows with strange symbols.** Display names can contain any characters the player chose. That is why the example cleans any word a player types before repeating it. The `displayName` default is not cleaned, which is acceptable here only because the reply goes back to the same player; do not copy it into a message for other people without cleaning it.
 
 **The command works for you but not for others.** Nothing in this example checks permission, so it works for everyone; if others cannot use it, they are not seeing the same plugin. Check that they are on the same server and not on a different copy.
 
