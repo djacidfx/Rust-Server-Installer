@@ -167,7 +167,7 @@ MENU = (
     ('ADMIN', 'admins', 'Owners and moderators', 'List owners and moderators'),
     ('ADMIN', 'admin', 'Add an owner or moderator', 'Add an owner (full control) or moderator'),
     ('ADMIN', 'remove', 'Remove a role', 'Remove an owner or moderator'),
-    ('ADMIN', 'edit', 'Edit settings', 'Change name, description, player limit or address'),
+    ('ADMIN', 'edit', 'Edit settings', 'Open the settings editor'),
     ('ADMIN', 'startup', 'Start at boot', 'Start the server when the computer starts'),
     ('ADMIN', 'schedule', 'Daily backup', 'Back up daily while the server is stopped'),
     ('ADMIN', 'launchers', 'Command shortcuts', 'Create the command shortcuts again'),

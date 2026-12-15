@@ -97,7 +97,7 @@ function Get-ReplyLines([string]$Text) {
     $last = $null
     foreach ($raw in @($Text -split '[\r\n]+')) {
         $line = (ConvertTo-Printable $raw).TrimEnd()
-        if (-not $line -or $line -eq $last -or $line -match 'password|[a-f0-9]{64}' -or $line.StartsWith('(Filename:')) { continue }
+        if (-not $line -or $line -eq $last -or $line -match 'password|token|[a-f0-9]{64}' -or $line.StartsWith('(Filename:')) { continue }
         $last = $line
         $line
     }
