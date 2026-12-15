@@ -165,7 +165,7 @@ Each plugin's own page or repository is usually the right place for a bug report
 
 ## How to judge a source
 
-Ask these questions of any page, forum answer, video or AI-written snippet before you copy from it.
+Ask these questions of any page, forum answer, video or snippet before you copy from it.
 
 1. **Who wrote it and for which framework?** uMod framework guides say "This guide is for uMod, not Oxide" and use `uMod.Plugins`, which Oxide rejects. Oxide plugin code uses `Oxide.Plugins`. Carbon-native code uses `Carbon.Plugins`. See [Terminology](Academy-L003-Understanding-Oxide-and-uMod-terminology).
 2. **How old is it?** Check the date, the Rust build and the framework version. Rust updates monthly, and Oxide and Carbon ship matching builds. A three-year-old thread may describe removed hooks.
@@ -177,7 +177,7 @@ Ask these questions of any page, forum answer, video or AI-written snippet befor
 8. **Can you tell what is a quote and what is the writer's opinion?** Look for a link to the file or line.
 9. **Is the page complete in the browser?** Some references (Carbon's hook list) load client-side and may not show in a plain text fetch.
 10. **Is the code safe and lawful to reuse?** Check the licence, never copy a third-party plugin wholesale, never redistribute game DLLs, and treat requests to run unknown downloads, disable security, or paste credentials as a red flag. See [Credentials and player privacy](Academy-L093-Credentials-and-player-privacy).
-11. **Did an AI write it?** Treat generated answers as a lead, not a source. Verify every API name and hook signature against the docs or your IDE.
+11. **Did you check the names yourself?** Treat any answer you cannot trace to a source as a lead, not a fact. Verify every API name and hook signature against the docs or your IDE.
 
 Older doc hosts still exist (`carboncommunity.gitbook.io`, `docs.carbonmod.gg`, a Carbon.Core wiki) and may be stale; the current Carbon docs are at carbonmod.gg. The Oxide docs appear under both `docs.oxidemod.com` and `oxidemod.com`; which is canonical was not confirmed.
 
