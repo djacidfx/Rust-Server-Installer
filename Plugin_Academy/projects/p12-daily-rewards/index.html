@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P12 Daily rewards · WildCat Studio Plugin Academy</title><meta name="description" content="Let permitted players claim configured items once per interval, saving the claim time before the items are granted.">
+<link rel="stylesheet" href="../../assets/academy.css">
+<link rel="stylesheet" href="../../assets/theme-offline.css">
+<script>try{if(localStorage.getItem('ac-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>
+</head><body class="ac-page ac-offline"><a class="ac-skip" href="#main">Skip to content</a>
+<header class="ac-topbar"><a class="ac-brand" href="../../index.html">WildCat Studio <span>Plugin Development Academy</span></a><nav aria-label="Handbook"><a href="../../../Rust_Server_Administrator_Handbook.html#plugin-academy">Back to the handbook</a> <button type="button" id="ac-theme" class="ac-btn" hidden>Dark mode</button></nav></header>
+<main id="main"><div class="ac-layout"><div class="ac-side"><button type="button" class="ac-btn ac-toggle" aria-controls="ac-nav" aria-expanded="false" hidden>Course menu</button><nav id="ac-nav" class="ac-navbox" aria-label="Course navigation"><div class="ac-nav-tools"><label for="ac-search">Search the course</label><input type="search" id="ac-search" placeholder="Try hook, permission or JSON" autocomplete="off" hidden><div class="ac-filters" hidden><label>Level <select id="ac-f-diff"><option value="">All</option><option value="b">Beginner</option><option value="i">Intermediate</option><option value="a">Advanced</option></select></label><label>Framework <select id="ac-f-fw"><option value="">All</option><option value="o">Oxide/uMod</option><option value="c">Carbon</option><option value="b">Both</option><option value="g">General</option></select></label></div><p class="ac-progress-line" role="status" hidden></p><div id="ac-results" class="ac-results" hidden></div></div><ul class="ac-nav-top"><li><a href="../../index.html">Academy home</a></li><li><a href="../../learning-paths/index.html">Learning paths</a></li><li><a href="../../projects/index.html">Projects</a></li><li><a href="../../templates/index.html">Templates</a></li><li><a href="../../generator/index.html">Template generator</a></li><li><a href="../../reference/index.html">Reference library</a></li></ul><details class="ac-mod"><summary>Module 1 · Introduction to Rust modding</summary><ul><li data-id="L001" data-d="b" data-f="g"><a href="../../lessons/l001-what-is-a-rust-server-plugin/index.html">L001 What is a Rust server plugin?</a></li><li data-id="L002" data-d="b" data-f="g"><a href="../../lessons/l002-vanilla-versus-modded-servers/index.html">L002 Vanilla versus modded servers</a></li><li data-id="L003" data-d="b" data-f="o"><a href="../../lessons/l003-understanding-oxide-and-umod-terminology/index.html">L003 Understanding Oxide and uMod terminology</a></li><li data-id="L004" data-d="b" data-f="c"><a href="../../lessons/l004-understanding-carbon/index.html">L004 Understanding Carbon</a></li><li data-id="L005" data-d="b" data-f="g"><a href="../../lessons/l005-plugins-versus-extensions-versus-client-modifications/index.html">L005 Plugins versus extensions versus client modifications</a></li><li data-id="L006" data-d="b" data-f="g"><a href="../../lessons/l006-planning-your-first-plugin/index.html">L006 Planning your first plugin</a></li></ul></details><details class="ac-mod"><summary>Module 2 · C# fundamentals</summary><ul><li data-id="L007" data-d="b" data-f="g"><a href="../../lessons/l007-c-syntax/index.html">L007 C# syntax</a></li><li data-id="L008" data-d="b" data-f="g"><a href="../../lessons/l008-variables-and-data-types/index.html">L008 Variables and data types</a></li><li data-id="L009" data-d="b" data-f="g"><a href="../../lessons/l009-strings-and-interpolation/index.html">L009 Strings and interpolation</a></li><li data-id="L010" data-d="b" data-f="g"><a href="../../lessons/l010-mathematical-and-comparison-operators/index.html">L010 Mathematical and comparison operators</a></li><li data-id="L011" data-d="b" data-f="g"><a href="../../lessons/l011-boolean-logic-and-conditionals/index.html">L011 Boolean logic and conditionals</a></li><li data-id="L012" data-d="b" data-f="g"><a href="../../lessons/l012-loops/index.html">L012 Loops</a></li><li data-id="L013" data-d="b" data-f="g"><a href="../../lessons/l013-arrays-lists-and-collections/index.html">L013 Arrays, lists and collections</a></li><li data-id="L014" data-d="b" data-f="g"><a href="../../lessons/l014-dictionaries/index.html">L014 Dictionaries</a></li><li data-id="L015" data-d="b" data-f="g"><a href="../../lessons/l015-methods-parameters-and-return-values/index.html">L015 Methods, parameters and return values</a></li><li data-id="L016" data-d="b" data-f="g"><a href="../../lessons/l016-classes-objects-and-inheritance/index.html">L016 Classes, objects and inheritance</a></li><li data-id="L017" data-d="b" data-f="g"><a href="../../lessons/l017-null-values-and-exception-handling/index.html">L017 Null values and exception handling</a></li><li data-id="L018" data-d="b" data-f="g"><a href="../../lessons/l018-attributes-namespaces-and-access-modifiers/index.html">L018 Attributes, namespaces and access modifiers</a></li><li data-id="L101" data-d="b" data-f="g"><a href="../../lessons/l101-enums-constants-and-static-members/index.html">L101 Enums, constants and static members</a></li><li data-id="L102" data-d="i" data-f="g"><a href="../../lessons/l102-lambdas-delegates-and-linq-basics/index.html">L102 Lambdas, delegates and LINQ basics</a></li><li data-id="L108" data-d="b" data-f="g"><a href="../../lessons/l108-writing-readable-code-naming-comments-and-structure/index.html">L108 Writing readable code: naming, comments and structure</a></li></ul></details><details class="ac-mod"><summary>Module 3 · Development environment</summary><ul><li data-id="L019" data-d="b" data-f="g"><a href="../../lessons/l019-creating-a-development-server-using-rust-server-installer/index.html">L019 Creating a development server using Rust Server Installer</a></li><li data-id="L020" data-d="b" data-f="g"><a href="../../lessons/l020-windows-development-setup/index.html">L020 Windows development setup</a></li><li data-id="L021" data-d="b" data-f="g"><a href="../../lessons/l021-ubuntu-development-setup/index.html">L021 Ubuntu development setup</a></li><li data-id="L022" data-d="b" data-f="g"><a href="../../lessons/l022-code-editor-configuration/index.html">L022 Code editor configuration</a></li><li data-id="L023" data-d="i" data-f="b"><a href="../../lessons/l023-assemblies-and-project-references/index.html">L023 Assemblies and project references</a></li><li data-id="L024" data-d="b" data-f="g"><a href="../../lessons/l024-git-and-version-control/index.html">L024 Git and version control</a></li><li data-id="L025" data-d="b" data-f="b"><a href="../../lessons/l025-plugin-directories-and-deployment/index.html">L025 Plugin directories and deployment</a></li><li data-id="L103" data-d="b" data-f="b"><a href="../../lessons/l103-reading-logs-and-the-console-while-developing/index.html">L103 Reading logs and the console while developing</a></li></ul></details><details class="ac-mod"><summary>Module 4 · Your first plugins</summary><ul><li data-id="L026" data-d="b" data-f="o"><a href="../../lessons/l026-creating-an-empty-plugin/index.html">L026 Creating an empty plugin</a></li><li data-id="L027" data-d="b" data-f="o"><a href="../../lessons/l027-metadata-and-naming-conventions/index.html">L027 Metadata and naming conventions</a></li><li data-id="L028" data-d="b" data-f="o"><a href="../../lessons/l028-first-chat-command/index.html">L028 First chat command</a></li><li data-id="L029" data-d="b" data-f="o"><a href="../../lessons/l029-console-logging/index.html">L029 Console logging</a></li><li data-id="L030" data-d="b" data-f="o"><a href="../../lessons/l030-individual-player-messages/index.html">L030 Individual player messages</a></li><li data-id="L031" data-d="b" data-f="o"><a href="../../lessons/l031-server-broadcasts/index.html">L031 Server broadcasts</a></li><li data-id="L032" data-d="b" data-f="o"><a href="../../lessons/l032-configurable-welcome-messages/index.html">L032 Configurable welcome messages</a></li><li data-id="L033" data-d="b" data-f="o"><a href="../../lessons/l033-timed-announcements/index.html">L033 Timed announcements</a></li><li data-id="L034" data-d="b" data-f="o"><a href="../../lessons/l034-complete-beginner-utility-plugin/index.html">L034 Complete beginner utility plugin</a></li></ul></details><details class="ac-mod"><summary>Module 5 · Hooks and game events</summary><ul><li data-id="L035" data-d="b" data-f="g"><a href="../../lessons/l035-event-driven-programming/index.html">L035 Event-driven programming</a></li><li data-id="L036" data-d="i" data-f="o"><a href="../../lessons/l036-finding-and-interpreting-hook-documentation/index.html">L036 Finding and interpreting hook documentation</a></li><li data-id="L037" data-d="i" data-f="o"><a href="../../lessons/l037-plugin-and-server-lifecycle/index.html">L037 Plugin and server lifecycle</a></li><li data-id="L038" data-d="i" data-f="o"><a href="../../lessons/l038-player-connections-and-disconnections/index.html">L038 Player connections and disconnections</a></li><li data-id="L039" data-d="i" data-f="o"><a href="../../lessons/l039-death-and-respawning/index.html">L039 Death and respawning</a></li><li data-id="L040" data-d="i" data-f="o"><a href="../../lessons/l040-damage-and-combat-events/index.html">L040 Damage and combat events</a></li><li data-id="L041" data-d="i" data-f="o"><a href="../../lessons/l041-items-and-inventory-events/index.html">L041 Items and inventory events</a></li><li data-id="L042" data-d="i" data-f="o"><a href="../../lessons/l042-building-and-entity-events/index.html">L042 Building and entity events</a></li><li data-id="L043" data-d="i" data-f="o"><a href="../../lessons/l043-gathering-and-crafting-events/index.html">L043 Gathering and crafting events</a></li><li data-id="L044" data-d="i" data-f="o"><a href="../../lessons/l044-hook-return-values-and-plugin-conflicts/index.html">L044 Hook return values and plugin conflicts</a></li></ul></details><details class="ac-mod"><summary>Module 6 · Permissions and commands</summary><ul><li data-id="L045" data-d="i" data-f="o"><a href="../../lessons/l045-permission-registration/index.html">L045 Permission registration</a></li><li data-id="L046" data-d="i" data-f="o"><a href="../../lessons/l046-granting-and-revoking-permissions/index.html">L046 Granting and revoking permissions</a></li><li data-id="L047" data-d="i" data-f="o"><a href="../../lessons/l047-permission-groups-and-roles/index.html">L047 Permission groups and roles</a></li><li data-id="L048" data-d="i" data-f="o"><a href="../../lessons/l048-administrative-commands/index.html">L048 Administrative commands</a></li><li data-id="L049" data-d="i" data-f="o"><a href="../../lessons/l049-console-commands-and-command-contexts/index.html">L049 Console commands and command contexts</a></li><li data-id="L050" data-d="i" data-f="o"><a href="../../lessons/l050-arguments-and-input-validation/index.html">L050 Arguments and input validation</a></li><li data-id="L105" data-d="i" data-f="o"><a href="../../lessons/l105-designing-commands-names-help-text-and-conflicts/index.html">L105 Designing commands: names, help text and conflicts</a></li><li data-id="L051" data-d="i" data-f="o"><a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">L051 Cooldowns and rate limiting</a></li><li data-id="L052" data-d="i" data-f="o"><a href="../../lessons/l052-complete-permission-controlled-administration-plugin/index.html">L052 Complete permission-controlled administration plugin</a></li></ul></details><details class="ac-mod"><summary>Module 7 · Configuration and data storage</summary><ul><li data-id="L053" data-d="b" data-f="g"><a href="../../lessons/l053-json-fundamentals/index.html">L053 JSON fundamentals</a></li><li data-id="L054" data-d="i" data-f="o"><a href="../../lessons/l054-configuration-classes/index.html">L054 Configuration classes</a></li><li data-id="L055" data-d="i" data-f="o"><a href="../../lessons/l055-default-configuration-generation/index.html">L055 Default configuration generation</a></li><li data-id="L056" data-d="i" data-f="o"><a href="../../lessons/l056-reading-and-saving-settings/index.html">L056 Reading and saving settings</a></li><li data-id="L057" data-d="i" data-f="o"><a href="../../lessons/l057-configuration-validation/index.html">L057 Configuration validation</a></li><li data-id="L058" data-d="i" data-f="o"><a href="../../lessons/l058-malformed-configuration-recovery/index.html">L058 Malformed configuration recovery</a></li><li data-id="L059" data-d="i" data-f="o"><a href="../../lessons/l059-persistent-player-data/index.html">L059 Persistent player data</a></li><li data-id="L060" data-d="i" data-f="o"><a href="../../lessons/l060-data-across-server-restarts/index.html">L060 Data across server restarts</a></li><li data-id="L104" data-d="i" data-f="o"><a href="../../lessons/l104-wipes-and-data-lifetime/index.html">L104 Wipes and data lifetime</a></li><li data-id="L061" data-d="a" data-f="o"><a href="../../lessons/l061-configuration-and-data-migrations/index.html">L061 Configuration and data migrations</a></li><li data-id="L062" data-d="i" data-f="o"><a href="../../lessons/l062-localization/index.html">L062 Localization</a></li></ul></details><details class="ac-mod"><summary>Module 8 · Gameplay modifications</summary><ul><li data-id="L063" data-d="i" data-f="o"><a href="../../lessons/l063-player-objects/index.html">L063 Player objects</a></li><li data-id="L064" data-d="i" data-f="o"><a href="../../lessons/l064-health-hunger-and-hydration/index.html">L064 Health, hunger and hydration</a></li><li data-id="L065" data-d="i" data-f="o"><a href="../../lessons/l065-item-creation-and-distribution/index.html">L065 Item creation and distribution</a></li><li data-id="L066" data-d="i" data-f="o"><a href="../../lessons/l066-inventory-management/index.html">L066 Inventory management</a></li><li data-id="L067" data-d="i" data-f="o"><a href="../../lessons/l067-resource-multipliers/index.html">L067 Resource multipliers</a></li><li data-id="L068" data-d="i" data-f="o"><a href="../../lessons/l068-crafting-adjustments/index.html">L068 Crafting adjustments</a></li><li data-id="L069" data-d="i" data-f="o"><a href="../../lessons/l069-spawn-and-respawn-behavior/index.html">L069 Spawn and respawn behavior</a></li><li data-id="L070" data-d="i" data-f="o"><a href="../../lessons/l070-entity-ownership-and-building-restrictions/index.html">L070 Entity ownership and building restrictions</a></li><li data-id="L071" data-d="a" data-f="o"><a href="../../lessons/l071-pve-protection/index.html">L071 PvE protection</a></li><li data-id="L072" data-d="a" data-f="o"><a href="../../lessons/l072-configurable-reward-systems/index.html">L072 Configurable reward systems</a></li></ul></details><details class="ac-mod"><summary>Module 9 · Custom user interfaces</summary><ul><li data-id="L073" data-d="i" data-f="o"><a href="../../lessons/l073-rust-cui-fundamentals/index.html">L073 Rust CUI fundamentals</a></li><li data-id="L074" data-d="i" data-f="o"><a href="../../lessons/l074-first-interface-panel/index.html">L074 First interface panel</a></li><li data-id="L075" data-d="i" data-f="o"><a href="../../lessons/l075-labels-colors-and-typography/index.html">L075 Labels, colors and typography</a></li><li data-id="L076" data-d="i" data-f="o"><a href="../../lessons/l076-buttons-and-callbacks/index.html">L076 Buttons and callbacks</a></li><li data-id="L077" data-d="i" data-f="o"><a href="../../lessons/l077-anchors-offsets-and-screen-scaling/index.html">L077 Anchors, offsets and screen scaling</a></li><li data-id="L078" data-d="a" data-f="o"><a href="../../lessons/l078-interface-updates-and-cleanup/index.html">L078 Interface updates and cleanup</a></li><li data-id="L079" data-d="a" data-f="o"><a href="../../lessons/l079-complete-interactive-player-menu/index.html">L079 Complete interactive player menu</a></li></ul></details><details class="ac-mod"><summary>Module 10 · Advanced development</summary><ul><li data-id="L080" data-d="a" data-f="o"><a href="../../lessons/l080-plugin-dependencies/index.html">L080 Plugin dependencies</a></li><li data-id="L081" data-d="a" data-f="o"><a href="../../lessons/l081-inter-plugin-communication/index.html">L081 Inter-plugin communication</a></li><li data-id="L082" data-d="a" data-f="o"><a href="../../lessons/l082-reusable-plugin-apis/index.html">L082 Reusable plugin APIs</a></li><li data-id="L083" data-d="i" data-f="o"><a href="../../lessons/l083-timers-and-scheduled-tasks/index.html">L083 Timers and scheduled tasks</a></li><li data-id="L084" data-d="a" data-f="o"><a href="../../lessons/l084-coroutines-and-asynchronous-operations/index.html">L084 Coroutines and asynchronous operations</a></li><li data-id="L085" data-d="a" data-f="o"><a href="../../lessons/l085-http-requests-and-external-apis/index.html">L085 HTTP requests and external APIs</a></li><li data-id="L086" data-d="a" data-f="o"><a href="../../lessons/l086-discord-webhook-integrations/index.html">L086 Discord webhook integrations</a></li><li data-id="L087" data-d="a" data-f="o"><a href="../../lessons/l087-database-integration/index.html">L087 Database integration</a></li><li data-id="L088" data-d="a" data-f="c"><a href="../../lessons/l088-carbon-specific-features-and-compatibility/index.html">L088 Carbon-specific features and compatibility</a></li></ul></details><details class="ac-mod"><summary>Module 11 · Security and troubleshooting</summary><ul><li data-id="L089" data-d="b" data-f="b"><a href="../../lessons/l089-compiler-errors/index.html">L089 Compiler errors</a></li><li data-id="L090" data-d="i" data-f="b"><a href="../../lessons/l090-runtime-exceptions/index.html">L090 Runtime exceptions</a></li><li data-id="L106" data-d="i" data-f="g"><a href="../../lessons/l106-manual-test-plans-and-bug-reports/index.html">L106 Manual test plans and bug reports</a></li><li data-id="L091" data-d="a" data-f="o"><a href="../../lessons/l091-hook-debugging-and-plugin-conflicts/index.html">L091 Hook debugging and plugin conflicts</a></li><li data-id="L092" data-d="a" data-f="o"><a href="../../lessons/l092-secure-commands-and-permissions/index.html">L092 Secure commands and permissions</a></li><li data-id="L093" data-d="a" data-f="g"><a href="../../lessons/l093-credentials-and-player-privacy/index.html">L093 Credentials and player privacy</a></li><li data-id="L094" data-d="a" data-f="o"><a href="../../lessons/l094-performance-and-memory-management/index.html">L094 Performance and memory management</a></li><li data-id="L095" data-d="i" data-f="g"><a href="../../lessons/l095-backups-rollback-and-safe-updates/index.html">L095 Backups, rollback and safe updates</a></li></ul></details><details class="ac-mod"><summary>Module 12 · Publishing and maintenance</summary><ul><li data-id="L096" data-d="i" data-f="g"><a href="../../lessons/l096-semantic-versioning-and-changelogs/index.html">L096 Semantic versioning and changelogs</a></li><li data-id="L097" data-d="i" data-f="g"><a href="../../lessons/l097-licensing-and-intellectual-property/index.html">L097 Licensing and intellectual property</a></li><li data-id="L098" data-d="i" data-f="g"><a href="../../lessons/l098-packaging-and-documentation/index.html">L098 Packaging and documentation</a></li><li data-id="L099" data-d="i" data-f="g"><a href="../../lessons/l099-publishing-free-and-commercial-plugins/index.html">L099 Publishing free and commercial plugins</a></li><li data-id="L100" data-d="a" data-f="b"><a href="../../lessons/l100-maintaining-compatibility-after-rust-updates/index.html">L100 Maintaining compatibility after Rust updates</a></li><li data-id="L107" data-d="i" data-f="g"><a href="../../lessons/l107-support-issue-tracking-and-community-etiquette/index.html">L107 Support, issue tracking and community etiquette</a></li></ul></details></nav></div><article class="ac-article"><nav class="ac-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../../index.html">Academy</a></li><li><a href="../../projects/index.html">Projects</a></li><li><span aria-current="page">Daily rewards</span></li></ol></nav><header class="ac-lesson-head"><p class="ac-kicker">Project P12</p><h1>Daily rewards</h1><ul class="ac-meta"><li><span class="ac-badge ac-diff ac-intermediate">Intermediate</span></li><li>Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)</li><li class="ac-id">P12</li></ul><p class="ac-status">Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.</p></header><div class="ac-body"><h2 id="overview">Overview<a class="ac-anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+<p>DailyRewards lets a player type <code>/daily</code> to receive a list of items from the configuration. A player can claim again only after the configured interval (24 hours by default). The claim time is stored in a data file, so it survives restarts and reloads.</p>
+<p>The key lesson is ordering: the plugin writes the new claim time to disk first and only then creates the items. If the server stops between the two steps the player loses one reward, never gains two. If no item can be given the claim is handed back.</p>
+<h2 id="features">Features<a class="ac-anchor" href="#features" aria-label="Link to this section">#</a></h2>
+<ul><li>Rewards read from the configuration; item shortnames and amounts are validated at start-up and invalid entries are skipped with a warning.</li><li>Claim interval in hours, with a one-minute lower limit.</li><li>Inventory-space check before the claim is consumed.</li><li><code>/daily status</code> shows the remaining time without claiming.</li><li>If the data file cannot be read the plugin pauses claims instead of risking duplicates.</li><li>English messages through the Lang API.</li></ul>
+<h2 id="commands">Commands<a class="ac-anchor" href="#commands" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Command</th><th scope="col">Who can use it</th><th scope="col">What it does</th></tr></thead><tbody><tr><td><code>/daily</code></td><td>Players with <code>dailyrewards.use</code></td><td>Claims the reward if the interval has passed.</td></tr><tr><td><code>/daily status</code></td><td>Players with <code>dailyrewards.use</code></td><td>Shows whether the reward is ready and how long is left.</td></tr><tr><td><code>/dailyreset &lt;SteamID&gt;</code></td><td>Players with <code>dailyrewards.admin</code></td><td>Clears that player&#x27;s timer so they can claim again.</td></tr></tbody></table></div>
+<h2 id="permissions">Permissions<a class="ac-anchor" href="#permissions" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Permission</th><th scope="col">Purpose</th></tr></thead><tbody><tr><td><code>dailyrewards.use</code></td><td>Allows claiming and checking status.</td></tr><tr><td><code>dailyrewards.admin</code></td><td>Allows <code>/dailyreset</code>.</td></tr></tbody></table></div>
+<h2 id="configuration">Configuration<a class="ac-anchor" href="#configuration" aria-label="Link to this section">#</a></h2>
+<p>File: <code>oxide/config/DailyRewards.json</code> (Carbon: <code>carbon/configs/DailyRewards.json</code>). Generated defaults:</p>
+<figure class="ac-code" data-lang="json"><figcaption>JSON</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Claim interval (hours)&quot;</span>: <span class="t-n">24.0</span>,
+  <span class="t-p">&quot;Rewards&quot;</span>: [
+    { <span class="t-p">&quot;Item shortname&quot;</span>: <span class="t-s">&quot;scrap&quot;</span>, <span class="t-p">&quot;Amount&quot;</span>: <span class="t-n">100</span> },
+    { <span class="t-p">&quot;Item shortname&quot;</span>: <span class="t-s">&quot;wood&quot;</span>, <span class="t-p">&quot;Amount&quot;</span>: <span class="t-n">500</span> }
+  ]
+}</code></pre></figure>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Setting</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>Claim interval (hours)</code></td><td>Time between claims. Decimals are allowed (<code>0.5</code> is 30 minutes). Values below one minute are raised.</td></tr><tr><td><code>Rewards</code></td><td>List of items. Each needs <code>Item shortname</code> (for example <code>scrap</code>) and <code>Amount</code> (1 to 100000). Shortnames are lower-cased and checked against the game&#x27;s item list when the plugin starts.</td></tr></tbody></table></div>
+<p>Data file: <code>oxide/data/DailyRewards.json</code> (Carbon: <code>carbon/data/</code>). See <code>DailyRewards.data.example.json</code>.</p>
+<h2 id="dependencies">Dependencies<a class="ac-anchor" href="#dependencies" aria-label="Link to this section">#</a></h2>
+<p>None.</p>
+<h2 id="installation">Installation<a class="ac-anchor" href="#installation" aria-label="Link to this section">#</a></h2>
+<ol><li>Copy <code>DailyRewards.cs</code> to <code>oxide/plugins</code> (Carbon: <code>carbon/plugins</code>). Windows example: <code>C:\rustserver\oxide\plugins</code>; Ubuntu example: <code>/home/rust/server/oxide/plugins</code>.</li><li>Wait for the automatic load or run <code>oxide.reload DailyRewards</code> (Carbon: <code>c.reload DailyRewards</code>).</li><li>Edit <code>oxide/config/DailyRewards.json</code> and reload again to apply changes.</li><li>Grant permissions: <code>oxide.grant group default dailyrewards.use</code> and <code>oxide.grant user &lt;SteamID&gt; dailyrewards.admin</code> (Carbon: <code>c.grant ...</code>).</li><li>In game, type <code>/daily</code>.</li></ol>
+<h2 id="customization">Customization<a class="ac-anchor" href="#customization" aria-label="Link to this section">#</a></h2>
+<ul><li>Change what is given and how much in <code>Rewards</code>.</li><li>Change the interval to a weekly reward with <code>168</code>.</li><li>Give VIP groups a shorter interval: copy the plugin, rename the class and file, and change the permission prefix.</li><li>Add a streak bonus by storing a streak counter in <code>ClaimRecord</code> and scaling <code>Amount</code>.</li><li>Use <code>/dailyreset</code> from the server console by adding a <code>[ConsoleCommand]</code> wrapper.</li></ul>
+<h2 id="expected-behavior">Expected behavior<a class="ac-anchor" href="#expected-behavior" aria-label="Link to this section">#</a></h2>
+<p>If the plugin loads you should see warnings only for invalid reward entries. A permitted player typing <code>/daily</code> with free slots should receive each valid item and a confirmation message. A second <code>/daily</code> should say how long remains. After a server restart the timer should still apply. A player with a full inventory should be told how many slots are needed and keep their claim.</p>
+<h2 id="known-limitations">Known limitations<a class="ac-anchor" href="#known-limitations" aria-label="Link to this section">#</a></h2>
+<ul><li>Free-slot checking counts main and belt slots only and assumes every reward needs its own slot; it can be stricter than necessary when items would stack.</li><li>If another plugin fills the inventory between the check and the grant, what happens to the surplus items is not confirmed.</li><li>The timer is measured against the server clock in UTC; a clock change can shorten or lengthen one interval (a backwards change is capped at one interval).</li><li>Partial failure (some items granted, some not) keeps the claim consumed.</li><li>There is no wipe handling; use <code>/dailyreset</code> or delete the data file after a wipe.</li><li>Item skins and condition are not set.</li></ul>
+<h2 id="qualification-status">Qualification status<a class="ac-anchor" href="#qualification-status" aria-label="Link to this section">#</a></h2>
+<p>Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status: source-level compatible in intent, not run. Carbon status: not run.</p>
+<p>Unverified assumptions that matter here (all isolated in the region <code>Game-member isolation</code> of the code):</p>
+<ul><li><code>ItemManager.FindItemDefinition(string)</code> exists with a string overload and returns <code>null</code> for unknown names.</li><li><code>ItemManager.CreateByName(string, int)</code> and <code>BasePlayer.GiveItem(Item)</code> exist; behaviour of <code>GiveItem</code> on a full inventory is unknown.</li><li><code>ItemContainer.capacity</code> and <code>ItemContainer.itemList</code> exist as used.</li><li><code>BasePlayer.IsAlive()</code>, <code>IsSleeping()</code>, <code>IsConnected</code>, <code>ChatMessage</code> come from the game assemblies.</li><li>Carbon behaviour of all of the above is not verified.</li></ul><h2 id="source-files">Source files</h2><details class="ac-details"><summary>DailyRewards.config.example.json</summary><figure class="ac-code" data-lang="json"><figcaption>DailyRewards.config.example.json · complete file</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Claim interval (hours)&quot;</span>: <span class="t-n">24.0</span>,
+  <span class="t-p">&quot;Rewards&quot;</span>: [
+    {
+      <span class="t-p">&quot;Item shortname&quot;</span>: <span class="t-s">&quot;scrap&quot;</span>,
+      <span class="t-p">&quot;Amount&quot;</span>: <span class="t-n">100</span>
+    },
+    {
+      <span class="t-p">&quot;Item shortname&quot;</span>: <span class="t-s">&quot;wood&quot;</span>,
+      <span class="t-p">&quot;Amount&quot;</span>: <span class="t-n">500</span>
+    }
+  ]
+}
+</code></pre></figure><p><a href="../../downloads/projects/p12-daily-rewards/DailyRewards.config.example.json" download>Download DailyRewards.config.example.json</a></p></details><details class="ac-details"><summary>DailyRewards.cs</summary><figure class="ac-code" data-lang="csharp"><figcaption>DailyRewards.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// DailyRewards - P12 of the Rust Plugin Academy (WildCat Studio, unofficial).</span>
+<span class="t-c">// Framework: Oxide/uMod RustPlugin. Carbon runs Oxide-style plugins; this project has not verified that.</span>
+<span class="t-c">// Status: source-reviewed only. Not compiled, not executed on a Rust server, not runtime-qualified.</span>
+<span class="t-c">//</span>
+<span class="t-c">// What it does: a player types /daily and receives the configured items, once per interval</span>
+<span class="t-c">// (24 hours by default). The time of the claim is written to disk BEFORE the items are given,</span>
+<span class="t-c">// so a crash, a reload or a double-typed command cannot hand out the reward twice.</span>
+
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">Newtonsoft</span>.<span class="t-t">Json</span>;
+<span class="t-k">using</span> <span class="t-t">Oxide</span>.<span class="t-t">Core</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;DailyRewards&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Claim configured items once per interval, with claim times saved before items are granted.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">DailyRewards</span> : <span class="t-t">RustPlugin</span>
+    {
+        #region <span class="t-t">Constants</span> and fields
+
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermUse</span> = <span class="t-s">&quot;dailyrewards.use&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermAdmin</span> = <span class="t-s">&quot;dailyrewards.admin&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">DataName</span> = <span class="t-s">&quot;DailyRewards&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">MaxAmountPerReward</span> = <span class="t-n">100000</span>; <span class="t-c">// sanity limit on a single stack in the config</span>
+
+        <span class="t-k">private</span> <span class="t-t">Configuration</span> config;
+        <span class="t-k">private</span> <span class="t-t">StoredData</span> data;
+        <span class="t-k">private</span> <span class="t-k">bool</span> dataSafeToSave = <span class="t-k">true</span>;
+        <span class="t-k">private</span> <span class="t-k">bool</span> dirty;
+
+        <span class="t-c">// Rewards that passed validation at start-up. Only these are ever given.</span>
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">List</span>&lt;<span class="t-t">RewardEntry</span>&gt; validRewards = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-t">RewardEntry</span>&gt;();
+
+        <span class="t-c">// Players whose claim is being processed right now (extra guard against re-entry).</span>
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">HashSet</span>&lt;<span class="t-k">string</span>&gt; claimsInProgress = <span class="t-k">new</span> <span class="t-t">HashSet</span>&lt;<span class="t-k">string</span>&gt;();
+
+        #endregion
+
+        #region <span class="t-t">Configuration</span>
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">RewardEntry</span>
+        {
+            <span class="t-c">// Item shortnames look like &quot;scrap&quot; or &quot;wood&quot;. They are checked when the plugin starts.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Item shortname&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">Shortname</span> = <span class="t-s">&quot;scrap&quot;</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Amount&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">Amount</span> = <span class="t-n">100</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">Configuration</span>
+        {
+            <span class="t-c">// CUSTOMIZE: hours between two claims. 24 means once per day.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Claim interval (hours)&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">double</span> <span class="t-t">IntervalHours</span> = <span class="t-n">24</span>;
+
+            <span class="t-c">// CUSTOMIZE: the items a player receives. Add, remove or change entries.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Rewards&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-t">List</span>&lt;<span class="t-t">RewardEntry</span>&gt; <span class="t-t">Rewards</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-t">RewardEntry</span>&gt;
+            {
+                <span class="t-k">new</span> <span class="t-t">RewardEntry</span> { <span class="t-t">Shortname</span> = <span class="t-s">&quot;scrap&quot;</span>, <span class="t-t">Amount</span> = <span class="t-n">100</span> },
+                <span class="t-k">new</span> <span class="t-t">RewardEntry</span> { <span class="t-t">Shortname</span> = <span class="t-s">&quot;wood&quot;</span>, <span class="t-t">Amount</span> = <span class="t-n">500</span> }
+            };
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultConfig</span>()
+        {
+            config = <span class="t-k">new</span> <span class="t-t">Configuration</span>();
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadConfig</span>()
+        {
+            <span class="t-k">base</span>.<span class="t-t">LoadConfig</span>();
+            <span class="t-k">try</span>
+            {
+                config = <span class="t-t">Config</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">Configuration</span>&gt;();
+                <span class="t-k">if</span> (config == <span class="t-k">null</span>) <span class="t-k">throw</span> <span class="t-k">new</span> <span class="t-t">Exception</span>(<span class="t-s">&quot;Configuration file was empty.&quot;</span>);
+                <span class="t-k">if</span> (config.<span class="t-t">Rewards</span> == <span class="t-k">null</span>) config.<span class="t-t">Rewards</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-t">RewardEntry</span>&gt;();
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Configuration could not be read (&quot;</span> + ex.<span class="t-t">Message</span> + <span class="t-s">&quot;). Using defaults.&quot;</span>);
+                <span class="t-t">LoadDefaultConfig</span>();
+            }
+
+            <span class="t-c">// Never allow an interval shorter than one minute.</span>
+            <span class="t-k">if</span> (config.<span class="t-t">IntervalHours</span> &lt; <span class="t-n">1.0</span> / <span class="t-n">60.0</span>) config.<span class="t-t">IntervalHours</span> = <span class="t-n">1.0</span> / <span class="t-n">60.0</span>;
+            <span class="t-t">SaveConfig</span>();
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">SaveConfig</span>()
+        {
+            <span class="t-t">Config</span>.<span class="t-t">WriteObject</span>(config, <span class="t-k">true</span>);
+        }
+
+        #endregion
+
+        #region <span class="t-t">Data</span>
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">ClaimRecord</span>
+        {
+            <span class="t-k">public</span> <span class="t-k">long</span> <span class="t-t">LastClaim</span>;   <span class="t-c">// Unix seconds, UTC; 0 = never claimed</span>
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">TotalClaims</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">StoredData</span>
+        {
+            <span class="t-k">public</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-t">ClaimRecord</span>&gt; <span class="t-t">Claims</span> = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-t">ClaimRecord</span>&gt;();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">LoadData</span>()
+        {
+            <span class="t-k">try</span>
+            {
+                data = <span class="t-t">Interface</span>.<span class="t-t">Oxide</span>.<span class="t-t">DataFileSystem</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">StoredData</span>&gt;(<span class="t-t">DataName</span>);
+                <span class="t-k">if</span> (data == <span class="t-k">null</span> || data.<span class="t-t">Claims</span> == <span class="t-k">null</span>) data = <span class="t-k">new</span> <span class="t-t">StoredData</span>();
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-c">// Without a readable file we cannot prove who already claimed, so claims are paused.</span>
+                <span class="t-t">PrintError</span>(<span class="t-s">&quot;Data file could not be read: &quot;</span> + ex.<span class="t-t">Message</span> + <span class="t-s">&quot;. Claims are paused and the file will not be overwritten.&quot;</span>);
+                data = <span class="t-k">new</span> <span class="t-t">StoredData</span>();
+                dataSafeToSave = <span class="t-k">false</span>;
+            }
+        }
+
+        <span class="t-c">// Writes now, even if the dirty flag is false when force is true.</span>
+        <span class="t-k">private</span> <span class="t-k">bool</span> <span class="t-t">SaveData</span>(<span class="t-k">bool</span> force = <span class="t-k">false</span>)
+        {
+            <span class="t-k">if</span> (data == <span class="t-k">null</span> || !dataSafeToSave) <span class="t-k">return</span> <span class="t-k">false</span>;
+            <span class="t-k">if</span> (!dirty &amp;&amp; !force) <span class="t-k">return</span> <span class="t-k">true</span>;
+            <span class="t-t">Interface</span>.<span class="t-t">Oxide</span>.<span class="t-t">DataFileSystem</span>.<span class="t-t">WriteObject</span>(<span class="t-t">DataName</span>, data);
+            dirty = <span class="t-k">false</span>;
+            <span class="t-k">return</span> <span class="t-k">true</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">long</span> <span class="t-t">Now</span>()
+        {
+            <span class="t-k">return</span> <span class="t-t">DateTimeOffset</span>.<span class="t-t">UtcNow</span>.<span class="t-t">ToUnixTimeSeconds</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">long</span> <span class="t-t">IntervalSeconds</span>()
+        {
+            <span class="t-k">return</span> (<span class="t-k">long</span>)<span class="t-t">Math</span>.<span class="t-t">Round</span>(config.<span class="t-t">IntervalHours</span> * <span class="t-n">3600.0</span>);
+        }
+
+        <span class="t-c">// Seconds left before the player may claim again; 0 or less means &quot;now&quot;.</span>
+        <span class="t-k">private</span> <span class="t-k">long</span> <span class="t-t">SecondsRemaining</span>(<span class="t-t">ClaimRecord</span> <span class="t-k">record</span>, <span class="t-k">long</span> now)
+        {
+            <span class="t-k">if</span> (<span class="t-k">record</span> == <span class="t-k">null</span> || <span class="t-k">record</span>.<span class="t-t">LastClaim</span> &lt;= <span class="t-n">0</span>) <span class="t-k">return</span> <span class="t-n">0</span>;
+            <span class="t-k">long</span> remaining = <span class="t-k">record</span>.<span class="t-t">LastClaim</span> + <span class="t-t">IntervalSeconds</span>() - now;
+            <span class="t-c">// If the server clock moved backwards the stored time may be in the future: cap it.</span>
+            <span class="t-k">if</span> (remaining &gt; <span class="t-t">IntervalSeconds</span>()) remaining = <span class="t-t">IntervalSeconds</span>();
+            <span class="t-k">return</span> remaining;
+        }
+
+        #endregion
+
+        #region <span class="t-t">Localization</span>
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultMessages</span>()
+        {
+            lang.<span class="t-t">RegisterMessages</span>(<span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">string</span>&gt;
+            {
+                [<span class="t-s">&quot;NoPermission&quot;</span>] = <span class="t-s">&quot;You do not have permission to use this command.&quot;</span>,
+                [<span class="t-s">&quot;NotReady&quot;</span>] = <span class="t-s">&quot;Your next reward is ready in {0}.&quot;</span>,
+                [<span class="t-s">&quot;Ready&quot;</span>] = <span class="t-s">&quot;Your reward is ready. Type /daily to claim it.&quot;</span>,
+                [<span class="t-s">&quot;NeedSpace&quot;</span>] = <span class="t-s">&quot;You need at least {0} free inventory slots. Make space and try again.&quot;</span>,
+                [<span class="t-s">&quot;Claimed&quot;</span>] = <span class="t-s">&quot;Daily reward claimed: {0} item type(s). Come back in {1}.&quot;</span>,
+                [<span class="t-s">&quot;ClaimFailed&quot;</span>] = <span class="t-s">&quot;The reward could not be given. Your claim was not used.&quot;</span>,
+                [<span class="t-s">&quot;Paused&quot;</span>] = <span class="t-s">&quot;Daily rewards are paused. Please tell a server admin.&quot;</span>,
+                [<span class="t-s">&quot;Dead&quot;</span>] = <span class="t-s">&quot;You cannot claim while dead or asleep.&quot;</span>,
+                [<span class="t-s">&quot;ResetUsage&quot;</span>] = <span class="t-s">&quot;Usage: /dailyreset &lt;SteamID&gt;&quot;</span>,
+                [<span class="t-s">&quot;ResetDone&quot;</span>] = <span class="t-s">&quot;Claim timer for {0} was cleared.&quot;</span>,
+                [<span class="t-s">&quot;NoRecord&quot;</span>] = <span class="t-s">&quot;No record found.&quot;</span>
+            }, <span class="t-k">this</span>, <span class="t-s">&quot;en&quot;</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">string</span> <span class="t-t">Msg</span>(<span class="t-k">string</span> key, <span class="t-k">string</span> userId, <span class="t-k">params</span> <span class="t-k">object</span>[] args)
+        {
+            <span class="t-k">string</span> template = lang.<span class="t-t">GetMessage</span>(key, <span class="t-k">this</span>, userId);
+            <span class="t-k">return</span> args.<span class="t-t">Length</span> == <span class="t-n">0</span> ? template : <span class="t-k">string</span>.<span class="t-t">Format</span>(template, args);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Reply</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> key, <span class="t-k">params</span> <span class="t-k">object</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span> || !player.<span class="t-t">IsConnected</span>) <span class="t-k">return</span>;
+            player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(key, player.<span class="t-t">UserIDString</span>, args));
+        }
+
+        #endregion
+
+        #region <span class="t-t">Lifecycle</span>
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermUse</span>, <span class="t-k">this</span>);
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermAdmin</span>, <span class="t-k">this</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerInitialized</span>()
+        {
+            <span class="t-t">LoadData</span>();
+            <span class="t-t">ValidateRewards</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerSave</span>()
+        {
+            <span class="t-t">SaveData</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            <span class="t-t">SaveData</span>();
+            claimsInProgress.<span class="t-t">Clear</span>();
+        }
+
+        <span class="t-c">// Copies only the usable config entries into validRewards and warns about the rest.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">ValidateRewards</span>()
+        {
+            validRewards.<span class="t-t">Clear</span>();
+            <span class="t-k">foreach</span> (<span class="t-t">RewardEntry</span> entry <span class="t-k">in</span> config.<span class="t-t">Rewards</span>)
+            {
+                <span class="t-k">if</span> (entry == <span class="t-k">null</span> || <span class="t-k">string</span>.<span class="t-t">IsNullOrWhiteSpace</span>(entry.<span class="t-t">Shortname</span>))
+                {
+                    <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Skipping a reward with no item shortname.&quot;</span>);
+                    <span class="t-k">continue</span>;
+                }
+                <span class="t-k">string</span> shortname = entry.<span class="t-t">Shortname</span>.<span class="t-t">Trim</span>().<span class="t-t">ToLowerInvariant</span>();
+                <span class="t-k">if</span> (entry.<span class="t-t">Amount</span> &lt; <span class="t-n">1</span> || entry.<span class="t-t">Amount</span> &gt; <span class="t-t">MaxAmountPerReward</span>)
+                {
+                    <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Skipping &#x27;&quot;</span> + shortname + <span class="t-s">&quot;&#x27;: Amount must be between 1 and &quot;</span> + <span class="t-t">MaxAmountPerReward</span> + <span class="t-s">&quot;.&quot;</span>);
+                    <span class="t-k">continue</span>;
+                }
+                <span class="t-k">if</span> (!<span class="t-t">ItemExists</span>(shortname))
+                {
+                    <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Skipping &#x27;&quot;</span> + shortname + <span class="t-s">&quot;&#x27;: no item with that shortname.&quot;</span>);
+                    <span class="t-k">continue</span>;
+                }
+                validRewards.<span class="t-t">Add</span>(<span class="t-k">new</span> <span class="t-t">RewardEntry</span> { <span class="t-t">Shortname</span> = shortname, <span class="t-t">Amount</span> = entry.<span class="t-t">Amount</span> });
+            }
+            <span class="t-k">if</span> (validRewards.<span class="t-t">Count</span> == <span class="t-n">0</span>) <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;No valid rewards are configured. /daily will do nothing.&quot;</span>);
+        }
+
+        #endregion
+
+        #region <span class="t-t">Commands</span>
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;daily&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdDaily</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermUse</span>))
+            {
+                <span class="t-t">Reply</span>(player, <span class="t-s">&quot;NoPermission&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (data == <span class="t-k">null</span> || !dataSafeToSave || validRewards.<span class="t-t">Count</span> == <span class="t-n">0</span>)
+            {
+                <span class="t-t">Reply</span>(player, <span class="t-s">&quot;Paused&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">string</span> id = player.<span class="t-t">UserIDString</span>;
+            <span class="t-k">long</span> now = <span class="t-t">Now</span>();
+            <span class="t-t">ClaimRecord</span> <span class="t-k">record</span>;
+            data.<span class="t-t">Claims</span>.<span class="t-t">TryGetValue</span>(id, <span class="t-k">out</span> <span class="t-k">record</span>);
+
+            <span class="t-c">// &quot;/daily status&quot; only reports the timer.</span>
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> &gt; <span class="t-n">0</span> &amp;&amp; <span class="t-k">string</span>.<span class="t-t">Equals</span>(args[<span class="t-n">0</span>], <span class="t-s">&quot;status&quot;</span>, <span class="t-t">StringComparison</span>.<span class="t-t">OrdinalIgnoreCase</span>))
+            {
+                <span class="t-k">long</span> left = <span class="t-t">SecondsRemaining</span>(<span class="t-k">record</span>, now);
+                <span class="t-k">if</span> (left &gt; <span class="t-n">0</span>) <span class="t-t">Reply</span>(player, <span class="t-s">&quot;NotReady&quot;</span>, <span class="t-t">FormatDuration</span>(left));
+                <span class="t-k">else</span> <span class="t-t">Reply</span>(player, <span class="t-s">&quot;Ready&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (!player.<span class="t-t">IsConnected</span> || !player.<span class="t-t">IsAlive</span>() || player.<span class="t-t">IsSleeping</span>())
+            {
+                <span class="t-t">Reply</span>(player, <span class="t-s">&quot;Dead&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">long</span> remaining = <span class="t-t">SecondsRemaining</span>(<span class="t-k">record</span>, now);
+            <span class="t-k">if</span> (remaining &gt; <span class="t-n">0</span>)
+            {
+                <span class="t-t">Reply</span>(player, <span class="t-s">&quot;NotReady&quot;</span>, <span class="t-t">FormatDuration</span>(remaining));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (<span class="t-t">FreeSlots</span>(player) &lt; validRewards.<span class="t-t">Count</span>)
+            {
+                <span class="t-t">Reply</span>(player, <span class="t-s">&quot;NeedSpace&quot;</span>, validRewards.<span class="t-t">Count</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (!claimsInProgress.<span class="t-t">Add</span>(id)) <span class="t-k">return</span>; <span class="t-c">// already being processed</span>
+            <span class="t-k">try</span>
+            {
+                <span class="t-c">// STEP 1: record the claim and save it BEFORE any item is created.</span>
+                <span class="t-k">long</span> previousClaim = <span class="t-k">record</span> != <span class="t-k">null</span> ? <span class="t-k">record</span>.<span class="t-t">LastClaim</span> : <span class="t-n">0</span>;
+                <span class="t-k">int</span> previousTotal = <span class="t-k">record</span> != <span class="t-k">null</span> ? <span class="t-k">record</span>.<span class="t-t">TotalClaims</span> : <span class="t-n">0</span>;
+                <span class="t-k">if</span> (<span class="t-k">record</span> == <span class="t-k">null</span>)
+                {
+                    <span class="t-k">record</span> = <span class="t-k">new</span> <span class="t-t">ClaimRecord</span>();
+                    data.<span class="t-t">Claims</span>[id] = <span class="t-k">record</span>;
+                }
+                <span class="t-k">record</span>.<span class="t-t">LastClaim</span> = now;
+                <span class="t-k">record</span>.<span class="t-t">TotalClaims</span> = previousTotal + <span class="t-n">1</span>;
+                dirty = <span class="t-k">true</span>;
+                <span class="t-k">if</span> (!<span class="t-t">SaveData</span>(<span class="t-k">true</span>))
+                {
+                    <span class="t-t">Reply</span>(player, <span class="t-s">&quot;Paused&quot;</span>);
+                    <span class="t-k">return</span>;
+                }
+
+                <span class="t-c">// STEP 2: only now grant the items.</span>
+                <span class="t-k">int</span> given = <span class="t-n">0</span>;
+                <span class="t-k">foreach</span> (<span class="t-t">RewardEntry</span> reward <span class="t-k">in</span> validRewards)
+                {
+                    <span class="t-k">if</span> (<span class="t-t">GiveReward</span>(player, reward.<span class="t-t">Shortname</span>, reward.<span class="t-t">Amount</span>)) given++;
+                }
+
+                <span class="t-c">// STEP 3: if nothing could be given, return the claim so the player can retry.</span>
+                <span class="t-k">if</span> (given == <span class="t-n">0</span>)
+                {
+                    <span class="t-k">record</span>.<span class="t-t">LastClaim</span> = previousClaim;
+                    <span class="t-k">record</span>.<span class="t-t">TotalClaims</span> = previousTotal;
+                    dirty = <span class="t-k">true</span>;
+                    <span class="t-t">SaveData</span>(<span class="t-k">true</span>);
+                    <span class="t-t">Reply</span>(player, <span class="t-s">&quot;ClaimFailed&quot;</span>);
+                    <span class="t-k">return</span>;
+                }
+
+                <span class="t-t">Reply</span>(player, <span class="t-s">&quot;Claimed&quot;</span>, given, <span class="t-t">FormatDuration</span>(<span class="t-t">IntervalSeconds</span>()));
+            }
+            <span class="t-k">finally</span>
+            {
+                claimsInProgress.<span class="t-t">Remove</span>(id);
+            }
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;dailyreset&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdDailyReset</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
+            {
+                <span class="t-t">Reply</span>(player, <span class="t-s">&quot;NoPermission&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">ulong</span> parsed;
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> != <span class="t-n">1</span> || args[<span class="t-n">0</span>].<span class="t-t">Length</span> != <span class="t-n">17</span> || !<span class="t-k">ulong</span>.<span class="t-t">TryParse</span>(args[<span class="t-n">0</span>], <span class="t-k">out</span> parsed))
+            {
+                <span class="t-t">Reply</span>(player, <span class="t-s">&quot;ResetUsage&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (data != <span class="t-k">null</span> &amp;&amp; data.<span class="t-t">Claims</span>.<span class="t-t">Remove</span>(args[<span class="t-n">0</span>]))
+            {
+                dirty = <span class="t-k">true</span>;
+                <span class="t-t">SaveData</span>(<span class="t-k">true</span>);
+                <span class="t-t">Reply</span>(player, <span class="t-s">&quot;ResetDone&quot;</span>, args[<span class="t-n">0</span>]);
+            }
+            <span class="t-k">else</span>
+            {
+                <span class="t-t">Reply</span>(player, <span class="t-s">&quot;NoRecord&quot;</span>);
+            }
+        }
+
+        #endregion
+
+        #region <span class="t-t">Helpers</span>
+
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">string</span> <span class="t-t">FormatDuration</span>(<span class="t-k">long</span> seconds)
+        {
+            <span class="t-k">if</span> (seconds &lt; <span class="t-n">0</span>) seconds = <span class="t-n">0</span>;
+            <span class="t-k">long</span> hours = seconds / <span class="t-n">3600</span>;
+            <span class="t-k">long</span> minutes = (seconds % <span class="t-n">3600</span>) / <span class="t-n">60</span>;
+            <span class="t-k">if</span> (hours &gt; <span class="t-n">0</span>) <span class="t-k">return</span> hours + <span class="t-s">&quot;h &quot;</span> + minutes + <span class="t-s">&quot;m&quot;</span>;
+            <span class="t-k">if</span> (minutes &gt; <span class="t-n">0</span>) <span class="t-k">return</span> minutes + <span class="t-s">&quot;m&quot;</span>;
+            <span class="t-k">return</span> seconds + <span class="t-s">&quot;s&quot;</span>;
+        }
+
+        #endregion
+
+        #region <span class="t-t">Game</span>-member isolation (everything below needs checking <span class="t-k">in</span> your <span class="t-t">IDE</span>)
+
+        <span class="t-c">// UNVERIFIED: ItemManager.FindItemDefinition(string shortname). The notes confirm the method name</span>
+        <span class="t-c">// but not the string overload or that it returns null for an unknown name. Confirm both.</span>
+        <span class="t-k">private</span> <span class="t-k">bool</span> <span class="t-t">ItemExists</span>(<span class="t-k">string</span> shortname)
+        {
+            <span class="t-k">return</span> <span class="t-t">ItemManager</span>.<span class="t-t">FindItemDefinition</span>(shortname) != <span class="t-k">null</span>;
+        }
+
+        <span class="t-c">// UNVERIFIED: ItemManager.CreateByName(string, int) returning null for an unknown name, and</span>
+        <span class="t-c">// BasePlayer.GiveItem(Item). Confirm what GiveItem does when the inventory is full (we avoid it</span>
+        <span class="t-c">// by checking FreeSlots first, but another plugin could fill the inventory in between).</span>
+        <span class="t-k">private</span> <span class="t-k">bool</span> <span class="t-t">GiveReward</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> shortname, <span class="t-k">int</span> amount)
+        {
+            <span class="t-t">Item</span> item = <span class="t-t">ItemManager</span>.<span class="t-t">CreateByName</span>(shortname, amount);
+            <span class="t-k">if</span> (item == <span class="t-k">null</span>) <span class="t-k">return</span> <span class="t-k">false</span>;
+            player.<span class="t-t">GiveItem</span>(item);
+            <span class="t-k">return</span> <span class="t-k">true</span>;
+        }
+
+        <span class="t-c">// UNVERIFIED: player.inventory.containerMain / containerBelt exist (confirmed in the notes) but</span>
+        <span class="t-c">// their .capacity and .itemList members are not. Confirm them. Clothing slots are ignored.</span>
+        <span class="t-k">private</span> <span class="t-k">int</span> <span class="t-t">FreeSlots</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-k">int</span> free = <span class="t-n">0</span>;
+            free += player.inventory.containerMain.capacity - player.inventory.containerMain.itemList.<span class="t-t">Count</span>;
+            free += player.inventory.containerBelt.capacity - player.inventory.containerBelt.itemList.<span class="t-t">Count</span>;
+            <span class="t-k">return</span> free;
+        }
+
+        #endregion
+    }
+}
+</code></pre></figure><p><a href="../../downloads/projects/p12-daily-rewards/DailyRewards.cs" download>Download DailyRewards.cs</a></p></details><details class="ac-details"><summary>DailyRewards.data.example.json</summary><figure class="ac-code" data-lang="json"><figcaption>DailyRewards.data.example.json · complete file</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Claims&quot;</span>: {
+    <span class="t-p">&quot;76561198000000001&quot;</span>: {
+      <span class="t-p">&quot;LastClaim&quot;</span>: <span class="t-n">1765886400</span>,
+      <span class="t-p">&quot;TotalClaims&quot;</span>: <span class="t-n">5</span>
+    }
+  }
+}
+</code></pre></figure><p><a href="../../downloads/projects/p12-daily-rewards/DailyRewards.data.example.json" download>Download DailyRewards.data.example.json</a></p></details><p><a class="ac-btn" href="../../downloads/projects/p12-daily-rewards.zip" download>Download the project (ZIP)</a></p><p class="ac-related">Taught in lessons: <a href="../../lessons/l028-first-chat-command/index.html">L028</a>, <a href="../../lessons/l045-permission-registration/index.html">L045</a>, <a href="../../lessons/l050-arguments-and-input-validation/index.html">L050</a>, <a href="../../lessons/l054-configuration-classes/index.html">L054</a>, <a href="../../lessons/l056-reading-and-saving-settings/index.html">L056</a>, <a href="../../lessons/l059-persistent-player-data/index.html">L059</a>, <a href="../../lessons/l060-data-across-server-restarts/index.html">L060</a>, <a href="../../lessons/l065-item-creation-and-distribution/index.html">L065</a>, <a href="../../lessons/l066-inventory-management/index.html">L066</a></p></div><nav class="ac-pager"><a class="ac-pg" href="../../projects/index.html">All projects</a></nav></article><nav class="ac-toc" aria-label="On this page"><p class="ac-toc-title">On this page</p><ol><li><a href="#overview">Overview</a></li><li><a href="#features">Features</a></li><li><a href="#commands">Commands</a></li><li><a href="#permissions">Permissions</a></li><li><a href="#configuration">Configuration</a></li><li><a href="#dependencies">Dependencies</a></li><li><a href="#installation">Installation</a></li><li><a href="#customization">Customization</a></li><li><a href="#expected-behavior">Expected behavior</a></li><li><a href="#known-limitations">Known limitations</a></li><li><a href="#qualification-status">Qualification status</a></li><li><a href="#source-files">Source files</a></li></ol></nav></div></main>
+<footer class="ac-footer"><p>WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.</p><p>Content version 0.1.0. Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.</p></footer>
+<script src="../../assets/search-index.js" defer></script><script src="../../assets/academy.js" defer></script></body></html>

@@ -1,0 +1,1696 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starter templates · WildCat Studio Plugin Academy</title><meta name="description" content="Downloadable educational starter templates for Rust server plugins: commands, permissions, configuration, data, localization, timers and CUI.">
+<link rel="stylesheet" href="../assets/academy.css">
+<link rel="stylesheet" href="../assets/theme-offline.css">
+<script>try{if(localStorage.getItem('ac-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>
+</head><body class="ac-page ac-offline"><a class="ac-skip" href="#main">Skip to content</a>
+<header class="ac-topbar"><a class="ac-brand" href="../index.html">WildCat Studio <span>Plugin Development Academy</span></a><nav aria-label="Handbook"><a href="../../Rust_Server_Administrator_Handbook.html#plugin-academy">Back to the handbook</a> <button type="button" id="ac-theme" class="ac-btn" hidden>Dark mode</button></nav></header>
+<main id="main"><div class="ac-layout"><div class="ac-side"><button type="button" class="ac-btn ac-toggle" aria-controls="ac-nav" aria-expanded="false" hidden>Course menu</button><nav id="ac-nav" class="ac-navbox" aria-label="Course navigation"><div class="ac-nav-tools"><label for="ac-search">Search the course</label><input type="search" id="ac-search" placeholder="Try hook, permission or JSON" autocomplete="off" hidden><div class="ac-filters" hidden><label>Level <select id="ac-f-diff"><option value="">All</option><option value="b">Beginner</option><option value="i">Intermediate</option><option value="a">Advanced</option></select></label><label>Framework <select id="ac-f-fw"><option value="">All</option><option value="o">Oxide/uMod</option><option value="c">Carbon</option><option value="b">Both</option><option value="g">General</option></select></label></div><p class="ac-progress-line" role="status" hidden></p><div id="ac-results" class="ac-results" hidden></div></div><ul class="ac-nav-top"><li><a href="../index.html">Academy home</a></li><li><a href="../learning-paths/index.html">Learning paths</a></li><li><a href="../projects/index.html">Projects</a></li><li><a href="../templates/index.html">Templates</a></li><li><a href="../generator/index.html">Template generator</a></li><li><a href="../reference/index.html">Reference library</a></li></ul><details class="ac-mod"><summary>Module 1 · Introduction to Rust modding</summary><ul><li data-id="L001" data-d="b" data-f="g"><a href="../lessons/l001-what-is-a-rust-server-plugin/index.html">L001 What is a Rust server plugin?</a></li><li data-id="L002" data-d="b" data-f="g"><a href="../lessons/l002-vanilla-versus-modded-servers/index.html">L002 Vanilla versus modded servers</a></li><li data-id="L003" data-d="b" data-f="o"><a href="../lessons/l003-understanding-oxide-and-umod-terminology/index.html">L003 Understanding Oxide and uMod terminology</a></li><li data-id="L004" data-d="b" data-f="c"><a href="../lessons/l004-understanding-carbon/index.html">L004 Understanding Carbon</a></li><li data-id="L005" data-d="b" data-f="g"><a href="../lessons/l005-plugins-versus-extensions-versus-client-modifications/index.html">L005 Plugins versus extensions versus client modifications</a></li><li data-id="L006" data-d="b" data-f="g"><a href="../lessons/l006-planning-your-first-plugin/index.html">L006 Planning your first plugin</a></li></ul></details><details class="ac-mod"><summary>Module 2 · C# fundamentals</summary><ul><li data-id="L007" data-d="b" data-f="g"><a href="../lessons/l007-c-syntax/index.html">L007 C# syntax</a></li><li data-id="L008" data-d="b" data-f="g"><a href="../lessons/l008-variables-and-data-types/index.html">L008 Variables and data types</a></li><li data-id="L009" data-d="b" data-f="g"><a href="../lessons/l009-strings-and-interpolation/index.html">L009 Strings and interpolation</a></li><li data-id="L010" data-d="b" data-f="g"><a href="../lessons/l010-mathematical-and-comparison-operators/index.html">L010 Mathematical and comparison operators</a></li><li data-id="L011" data-d="b" data-f="g"><a href="../lessons/l011-boolean-logic-and-conditionals/index.html">L011 Boolean logic and conditionals</a></li><li data-id="L012" data-d="b" data-f="g"><a href="../lessons/l012-loops/index.html">L012 Loops</a></li><li data-id="L013" data-d="b" data-f="g"><a href="../lessons/l013-arrays-lists-and-collections/index.html">L013 Arrays, lists and collections</a></li><li data-id="L014" data-d="b" data-f="g"><a href="../lessons/l014-dictionaries/index.html">L014 Dictionaries</a></li><li data-id="L015" data-d="b" data-f="g"><a href="../lessons/l015-methods-parameters-and-return-values/index.html">L015 Methods, parameters and return values</a></li><li data-id="L016" data-d="b" data-f="g"><a href="../lessons/l016-classes-objects-and-inheritance/index.html">L016 Classes, objects and inheritance</a></li><li data-id="L017" data-d="b" data-f="g"><a href="../lessons/l017-null-values-and-exception-handling/index.html">L017 Null values and exception handling</a></li><li data-id="L018" data-d="b" data-f="g"><a href="../lessons/l018-attributes-namespaces-and-access-modifiers/index.html">L018 Attributes, namespaces and access modifiers</a></li><li data-id="L101" data-d="b" data-f="g"><a href="../lessons/l101-enums-constants-and-static-members/index.html">L101 Enums, constants and static members</a></li><li data-id="L102" data-d="i" data-f="g"><a href="../lessons/l102-lambdas-delegates-and-linq-basics/index.html">L102 Lambdas, delegates and LINQ basics</a></li><li data-id="L108" data-d="b" data-f="g"><a href="../lessons/l108-writing-readable-code-naming-comments-and-structure/index.html">L108 Writing readable code: naming, comments and structure</a></li></ul></details><details class="ac-mod"><summary>Module 3 · Development environment</summary><ul><li data-id="L019" data-d="b" data-f="g"><a href="../lessons/l019-creating-a-development-server-using-rust-server-installer/index.html">L019 Creating a development server using Rust Server Installer</a></li><li data-id="L020" data-d="b" data-f="g"><a href="../lessons/l020-windows-development-setup/index.html">L020 Windows development setup</a></li><li data-id="L021" data-d="b" data-f="g"><a href="../lessons/l021-ubuntu-development-setup/index.html">L021 Ubuntu development setup</a></li><li data-id="L022" data-d="b" data-f="g"><a href="../lessons/l022-code-editor-configuration/index.html">L022 Code editor configuration</a></li><li data-id="L023" data-d="i" data-f="b"><a href="../lessons/l023-assemblies-and-project-references/index.html">L023 Assemblies and project references</a></li><li data-id="L024" data-d="b" data-f="g"><a href="../lessons/l024-git-and-version-control/index.html">L024 Git and version control</a></li><li data-id="L025" data-d="b" data-f="b"><a href="../lessons/l025-plugin-directories-and-deployment/index.html">L025 Plugin directories and deployment</a></li><li data-id="L103" data-d="b" data-f="b"><a href="../lessons/l103-reading-logs-and-the-console-while-developing/index.html">L103 Reading logs and the console while developing</a></li></ul></details><details class="ac-mod"><summary>Module 4 · Your first plugins</summary><ul><li data-id="L026" data-d="b" data-f="o"><a href="../lessons/l026-creating-an-empty-plugin/index.html">L026 Creating an empty plugin</a></li><li data-id="L027" data-d="b" data-f="o"><a href="../lessons/l027-metadata-and-naming-conventions/index.html">L027 Metadata and naming conventions</a></li><li data-id="L028" data-d="b" data-f="o"><a href="../lessons/l028-first-chat-command/index.html">L028 First chat command</a></li><li data-id="L029" data-d="b" data-f="o"><a href="../lessons/l029-console-logging/index.html">L029 Console logging</a></li><li data-id="L030" data-d="b" data-f="o"><a href="../lessons/l030-individual-player-messages/index.html">L030 Individual player messages</a></li><li data-id="L031" data-d="b" data-f="o"><a href="../lessons/l031-server-broadcasts/index.html">L031 Server broadcasts</a></li><li data-id="L032" data-d="b" data-f="o"><a href="../lessons/l032-configurable-welcome-messages/index.html">L032 Configurable welcome messages</a></li><li data-id="L033" data-d="b" data-f="o"><a href="../lessons/l033-timed-announcements/index.html">L033 Timed announcements</a></li><li data-id="L034" data-d="b" data-f="o"><a href="../lessons/l034-complete-beginner-utility-plugin/index.html">L034 Complete beginner utility plugin</a></li></ul></details><details class="ac-mod"><summary>Module 5 · Hooks and game events</summary><ul><li data-id="L035" data-d="b" data-f="g"><a href="../lessons/l035-event-driven-programming/index.html">L035 Event-driven programming</a></li><li data-id="L036" data-d="i" data-f="o"><a href="../lessons/l036-finding-and-interpreting-hook-documentation/index.html">L036 Finding and interpreting hook documentation</a></li><li data-id="L037" data-d="i" data-f="o"><a href="../lessons/l037-plugin-and-server-lifecycle/index.html">L037 Plugin and server lifecycle</a></li><li data-id="L038" data-d="i" data-f="o"><a href="../lessons/l038-player-connections-and-disconnections/index.html">L038 Player connections and disconnections</a></li><li data-id="L039" data-d="i" data-f="o"><a href="../lessons/l039-death-and-respawning/index.html">L039 Death and respawning</a></li><li data-id="L040" data-d="i" data-f="o"><a href="../lessons/l040-damage-and-combat-events/index.html">L040 Damage and combat events</a></li><li data-id="L041" data-d="i" data-f="o"><a href="../lessons/l041-items-and-inventory-events/index.html">L041 Items and inventory events</a></li><li data-id="L042" data-d="i" data-f="o"><a href="../lessons/l042-building-and-entity-events/index.html">L042 Building and entity events</a></li><li data-id="L043" data-d="i" data-f="o"><a href="../lessons/l043-gathering-and-crafting-events/index.html">L043 Gathering and crafting events</a></li><li data-id="L044" data-d="i" data-f="o"><a href="../lessons/l044-hook-return-values-and-plugin-conflicts/index.html">L044 Hook return values and plugin conflicts</a></li></ul></details><details class="ac-mod"><summary>Module 6 · Permissions and commands</summary><ul><li data-id="L045" data-d="i" data-f="o"><a href="../lessons/l045-permission-registration/index.html">L045 Permission registration</a></li><li data-id="L046" data-d="i" data-f="o"><a href="../lessons/l046-granting-and-revoking-permissions/index.html">L046 Granting and revoking permissions</a></li><li data-id="L047" data-d="i" data-f="o"><a href="../lessons/l047-permission-groups-and-roles/index.html">L047 Permission groups and roles</a></li><li data-id="L048" data-d="i" data-f="o"><a href="../lessons/l048-administrative-commands/index.html">L048 Administrative commands</a></li><li data-id="L049" data-d="i" data-f="o"><a href="../lessons/l049-console-commands-and-command-contexts/index.html">L049 Console commands and command contexts</a></li><li data-id="L050" data-d="i" data-f="o"><a href="../lessons/l050-arguments-and-input-validation/index.html">L050 Arguments and input validation</a></li><li data-id="L105" data-d="i" data-f="o"><a href="../lessons/l105-designing-commands-names-help-text-and-conflicts/index.html">L105 Designing commands: names, help text and conflicts</a></li><li data-id="L051" data-d="i" data-f="o"><a href="../lessons/l051-cooldowns-and-rate-limiting/index.html">L051 Cooldowns and rate limiting</a></li><li data-id="L052" data-d="i" data-f="o"><a href="../lessons/l052-complete-permission-controlled-administration-plugin/index.html">L052 Complete permission-controlled administration plugin</a></li></ul></details><details class="ac-mod"><summary>Module 7 · Configuration and data storage</summary><ul><li data-id="L053" data-d="b" data-f="g"><a href="../lessons/l053-json-fundamentals/index.html">L053 JSON fundamentals</a></li><li data-id="L054" data-d="i" data-f="o"><a href="../lessons/l054-configuration-classes/index.html">L054 Configuration classes</a></li><li data-id="L055" data-d="i" data-f="o"><a href="../lessons/l055-default-configuration-generation/index.html">L055 Default configuration generation</a></li><li data-id="L056" data-d="i" data-f="o"><a href="../lessons/l056-reading-and-saving-settings/index.html">L056 Reading and saving settings</a></li><li data-id="L057" data-d="i" data-f="o"><a href="../lessons/l057-configuration-validation/index.html">L057 Configuration validation</a></li><li data-id="L058" data-d="i" data-f="o"><a href="../lessons/l058-malformed-configuration-recovery/index.html">L058 Malformed configuration recovery</a></li><li data-id="L059" data-d="i" data-f="o"><a href="../lessons/l059-persistent-player-data/index.html">L059 Persistent player data</a></li><li data-id="L060" data-d="i" data-f="o"><a href="../lessons/l060-data-across-server-restarts/index.html">L060 Data across server restarts</a></li><li data-id="L104" data-d="i" data-f="o"><a href="../lessons/l104-wipes-and-data-lifetime/index.html">L104 Wipes and data lifetime</a></li><li data-id="L061" data-d="a" data-f="o"><a href="../lessons/l061-configuration-and-data-migrations/index.html">L061 Configuration and data migrations</a></li><li data-id="L062" data-d="i" data-f="o"><a href="../lessons/l062-localization/index.html">L062 Localization</a></li></ul></details><details class="ac-mod"><summary>Module 8 · Gameplay modifications</summary><ul><li data-id="L063" data-d="i" data-f="o"><a href="../lessons/l063-player-objects/index.html">L063 Player objects</a></li><li data-id="L064" data-d="i" data-f="o"><a href="../lessons/l064-health-hunger-and-hydration/index.html">L064 Health, hunger and hydration</a></li><li data-id="L065" data-d="i" data-f="o"><a href="../lessons/l065-item-creation-and-distribution/index.html">L065 Item creation and distribution</a></li><li data-id="L066" data-d="i" data-f="o"><a href="../lessons/l066-inventory-management/index.html">L066 Inventory management</a></li><li data-id="L067" data-d="i" data-f="o"><a href="../lessons/l067-resource-multipliers/index.html">L067 Resource multipliers</a></li><li data-id="L068" data-d="i" data-f="o"><a href="../lessons/l068-crafting-adjustments/index.html">L068 Crafting adjustments</a></li><li data-id="L069" data-d="i" data-f="o"><a href="../lessons/l069-spawn-and-respawn-behavior/index.html">L069 Spawn and respawn behavior</a></li><li data-id="L070" data-d="i" data-f="o"><a href="../lessons/l070-entity-ownership-and-building-restrictions/index.html">L070 Entity ownership and building restrictions</a></li><li data-id="L071" data-d="a" data-f="o"><a href="../lessons/l071-pve-protection/index.html">L071 PvE protection</a></li><li data-id="L072" data-d="a" data-f="o"><a href="../lessons/l072-configurable-reward-systems/index.html">L072 Configurable reward systems</a></li></ul></details><details class="ac-mod"><summary>Module 9 · Custom user interfaces</summary><ul><li data-id="L073" data-d="i" data-f="o"><a href="../lessons/l073-rust-cui-fundamentals/index.html">L073 Rust CUI fundamentals</a></li><li data-id="L074" data-d="i" data-f="o"><a href="../lessons/l074-first-interface-panel/index.html">L074 First interface panel</a></li><li data-id="L075" data-d="i" data-f="o"><a href="../lessons/l075-labels-colors-and-typography/index.html">L075 Labels, colors and typography</a></li><li data-id="L076" data-d="i" data-f="o"><a href="../lessons/l076-buttons-and-callbacks/index.html">L076 Buttons and callbacks</a></li><li data-id="L077" data-d="i" data-f="o"><a href="../lessons/l077-anchors-offsets-and-screen-scaling/index.html">L077 Anchors, offsets and screen scaling</a></li><li data-id="L078" data-d="a" data-f="o"><a href="../lessons/l078-interface-updates-and-cleanup/index.html">L078 Interface updates and cleanup</a></li><li data-id="L079" data-d="a" data-f="o"><a href="../lessons/l079-complete-interactive-player-menu/index.html">L079 Complete interactive player menu</a></li></ul></details><details class="ac-mod"><summary>Module 10 · Advanced development</summary><ul><li data-id="L080" data-d="a" data-f="o"><a href="../lessons/l080-plugin-dependencies/index.html">L080 Plugin dependencies</a></li><li data-id="L081" data-d="a" data-f="o"><a href="../lessons/l081-inter-plugin-communication/index.html">L081 Inter-plugin communication</a></li><li data-id="L082" data-d="a" data-f="o"><a href="../lessons/l082-reusable-plugin-apis/index.html">L082 Reusable plugin APIs</a></li><li data-id="L083" data-d="i" data-f="o"><a href="../lessons/l083-timers-and-scheduled-tasks/index.html">L083 Timers and scheduled tasks</a></li><li data-id="L084" data-d="a" data-f="o"><a href="../lessons/l084-coroutines-and-asynchronous-operations/index.html">L084 Coroutines and asynchronous operations</a></li><li data-id="L085" data-d="a" data-f="o"><a href="../lessons/l085-http-requests-and-external-apis/index.html">L085 HTTP requests and external APIs</a></li><li data-id="L086" data-d="a" data-f="o"><a href="../lessons/l086-discord-webhook-integrations/index.html">L086 Discord webhook integrations</a></li><li data-id="L087" data-d="a" data-f="o"><a href="../lessons/l087-database-integration/index.html">L087 Database integration</a></li><li data-id="L088" data-d="a" data-f="c"><a href="../lessons/l088-carbon-specific-features-and-compatibility/index.html">L088 Carbon-specific features and compatibility</a></li></ul></details><details class="ac-mod"><summary>Module 11 · Security and troubleshooting</summary><ul><li data-id="L089" data-d="b" data-f="b"><a href="../lessons/l089-compiler-errors/index.html">L089 Compiler errors</a></li><li data-id="L090" data-d="i" data-f="b"><a href="../lessons/l090-runtime-exceptions/index.html">L090 Runtime exceptions</a></li><li data-id="L106" data-d="i" data-f="g"><a href="../lessons/l106-manual-test-plans-and-bug-reports/index.html">L106 Manual test plans and bug reports</a></li><li data-id="L091" data-d="a" data-f="o"><a href="../lessons/l091-hook-debugging-and-plugin-conflicts/index.html">L091 Hook debugging and plugin conflicts</a></li><li data-id="L092" data-d="a" data-f="o"><a href="../lessons/l092-secure-commands-and-permissions/index.html">L092 Secure commands and permissions</a></li><li data-id="L093" data-d="a" data-f="g"><a href="../lessons/l093-credentials-and-player-privacy/index.html">L093 Credentials and player privacy</a></li><li data-id="L094" data-d="a" data-f="o"><a href="../lessons/l094-performance-and-memory-management/index.html">L094 Performance and memory management</a></li><li data-id="L095" data-d="i" data-f="g"><a href="../lessons/l095-backups-rollback-and-safe-updates/index.html">L095 Backups, rollback and safe updates</a></li></ul></details><details class="ac-mod"><summary>Module 12 · Publishing and maintenance</summary><ul><li data-id="L096" data-d="i" data-f="g"><a href="../lessons/l096-semantic-versioning-and-changelogs/index.html">L096 Semantic versioning and changelogs</a></li><li data-id="L097" data-d="i" data-f="g"><a href="../lessons/l097-licensing-and-intellectual-property/index.html">L097 Licensing and intellectual property</a></li><li data-id="L098" data-d="i" data-f="g"><a href="../lessons/l098-packaging-and-documentation/index.html">L098 Packaging and documentation</a></li><li data-id="L099" data-d="i" data-f="g"><a href="../lessons/l099-publishing-free-and-commercial-plugins/index.html">L099 Publishing free and commercial plugins</a></li><li data-id="L100" data-d="a" data-f="b"><a href="../lessons/l100-maintaining-compatibility-after-rust-updates/index.html">L100 Maintaining compatibility after Rust updates</a></li><li data-id="L107" data-d="i" data-f="g"><a href="../lessons/l107-support-issue-tracking-and-community-etiquette/index.html">L107 Support, issue tracking and community etiquette</a></li></ul></details></nav></div><article class="ac-article"><nav class="ac-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../index.html">Academy</a></li><li><span aria-current="page">Templates</span></li></ol></nav><header class="ac-lesson-head"><h1>Starter templates</h1><p class="ac-lead">Educational starting points with meaningful comments and clearly marked customization points. Replace every <code>CUSTOMIZE</code> marker before using a template.</p><p class="ac-status">Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.</p><p><a class="ac-btn" href="../downloads/bundles/templates.zip" download>Download all templates (ZIP)</a> <a class="ac-btn" href="../generator/index.html">Template generator</a></p></header><section class="ac-box" id="basic-plugin"><h2>Basic plugin</h2><p>The smallest useful plugin: file shape, lifecycle methods, one player hook and one chat command.</p><p><a class="ac-btn" href="../downloads/templates/BasicPlugin.cs" download>Download BasicPlugin.cs</a></p><details class="ac-details"><summary>View the source</summary><figure class="ac-code" data-lang="csharp"><figcaption>BasicPlugin.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// BasicPlugin.cs - starter template from the WildCat Studio Plugin Development Academy.</span>
+<span class="t-c">//</span>
+<span class="t-c">// What this is: the smallest useful plugin. It shows the file shape, the lifecycle methods</span>
+<span class="t-c">// (Init, OnServerInitialized, Unload), one player hook and one chat command.</span>
+<span class="t-c">// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,</span>
+<span class="t-c">//               but this project has not verified that.</span>
+<span class="t-c">// Status:       source-reviewed only. Not compiled, not executed on a Rust server, not</span>
+<span class="t-c">//               runtime-qualified.</span>
+<span class="t-c">// WildCat Studio is an independent, unofficial resource. It is not affiliated with or</span>
+<span class="t-c">// endorsed by Facepunch, Oxide, uMod or Carbon.</span>
+<span class="t-c">//</span>
+<span class="t-c">// How to use it: copy this file, rename the file AND the class (they must match exactly),</span>
+<span class="t-c">// then search for &quot;CUSTOMIZE:&quot; to find every place you are expected to change.</span>
+<span class="t-c">// Put the file in oxide/plugins (Oxide) or carbon/plugins (Carbon). The server compiles it</span>
+<span class="t-c">// automatically and reloads it whenever you save the file.</span>
+
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">Oxide</span>.<span class="t-t">Core</span>;
+
+<span class="t-c">// The block-style namespace is required by the Oxide loader&#x27;s line scan. Do not change it.</span>
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    <span class="t-c">// CUSTOMIZE: title, author and version. The version must look like major.minor.patch.</span>
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;BasicPlugin&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    <span class="t-c">// CUSTOMIZE: one sentence that says what the plugin does.</span>
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Starter template: greets players when they connect and answers /basic.&quot;</span>)]
+    <span class="t-c">// The class declaration must stay on ONE line, and the class name must equal the file name.</span>
+    <span class="t-c">// The main class must not have a constructor; use Init() instead.</span>
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">BasicPlugin</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-c">// CUSTOMIZE: the text sent to a player who joins. Keep messages short.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">WelcomeText</span> = <span class="t-s">&quot;Welcome to the server!&quot;</span>;
+
+        <span class="t-c">// Init() runs first. Use it for cheap setup. Configuration and language files may not be</span>
+        <span class="t-c">// loaded yet, so do not read them here.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            <span class="t-t">Puts</span>(<span class="t-s">&quot;BasicPlugin is starting.&quot;</span>); <span class="t-c">// Puts writes a line to the server console and log.</span>
+        }
+
+        <span class="t-c">// OnServerInitialized() runs when the server has finished starting. It also runs when you</span>
+        <span class="t-c">// reload the plugin on a server that is already running.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerInitialized</span>()
+        {
+            <span class="t-t">Puts</span>(<span class="t-s">&quot;Server is ready. Players online: &quot;</span> + <span class="t-t">BasePlayer</span>.activePlayerList.<span class="t-t">Count</span>);
+        }
+
+        <span class="t-c">// Unload() runs when the plugin is unloaded or reloaded. Undo everything you started:</span>
+        <span class="t-c">// timers, user interface, stored references. This template starts nothing, so it only logs.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            <span class="t-t">Puts</span>(<span class="t-s">&quot;BasicPlugin is unloading.&quot;</span>);
+        }
+
+        <span class="t-c">// OnPlayerConnected is an Oxide hook. Oxide calls a method with this exact name and</span>
+        <span class="t-c">// parameters when a player connects. The hook has no return value that matters.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerConnected</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-c">// Always check for null: a hook can be called for a player who is already gone.</span>
+            <span class="t-k">if</span> (player == <span class="t-k">null</span> || !player.<span class="t-t">IsConnected</span>) <span class="t-k">return</span>;
+
+            <span class="t-c">// CUSTOMIZE: change what happens when a player joins.</span>
+            player.<span class="t-t">ChatMessage</span>(<span class="t-t">WelcomeText</span>);
+        }
+
+        <span class="t-c">// [ChatCommand(&quot;basic&quot;)] makes this method run when a player types /basic in chat.</span>
+        <span class="t-c">// CUSTOMIZE: command names are lowercase letters, digits and underscores.</span>
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;basic&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">BasicCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+
+            <span class="t-c">// args holds the words typed after the command. It is never null, but it can be empty.</span>
+            <span class="t-c">// Players can type anything, so never trust it blindly.</span>
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> &gt; <span class="t-n">0</span> &amp;&amp; args[<span class="t-n">0</span>].<span class="t-t">Equals</span>(<span class="t-s">&quot;online&quot;</span>, <span class="t-t">StringComparison</span>.<span class="t-t">OrdinalIgnoreCase</span>))
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Players online: &quot;</span> + <span class="t-t">BasePlayer</span>.activePlayerList.<span class="t-t">Count</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-c">// CUSTOMIZE: the reply to /basic with no argument.</span>
+            player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Hello, &quot;</span> + player.displayName + <span class="t-s">&quot;! Try /basic online.&quot;</span>);
+        }
+    }
+}
+</code></pre></figure></details></section><section class="ac-box" id="commands"><h2>Chat and console commands</h2><p>Chat and console commands with argument validation and a per-player cooldown.</p><p><a class="ac-btn" href="../downloads/templates/CommandsTemplate.cs" download>Download CommandsTemplate.cs</a></p><details class="ac-details"><summary>View the source</summary><figure class="ac-code" data-lang="csharp"><figcaption>CommandsTemplate.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// CommandsTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.</span>
+<span class="t-c">//</span>
+<span class="t-c">// What this is: chat commands and console commands, argument validation, a per-player</span>
+<span class="t-c">// cooldown and the difference between the two command kinds.</span>
+<span class="t-c">// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,</span>
+<span class="t-c">//               but this project has not verified that.</span>
+<span class="t-c">// Status:       source-reviewed only. Not compiled, not executed on a Rust server, not</span>
+<span class="t-c">//               runtime-qualified.</span>
+<span class="t-c">// WildCat Studio is an independent, unofficial resource. It is not affiliated with or</span>
+<span class="t-c">// endorsed by Facepunch, Oxide, uMod or Carbon.</span>
+<span class="t-c">//</span>
+<span class="t-c">// Search for &quot;CUSTOMIZE:&quot; to find every place you are expected to change.</span>
+<span class="t-c">// Chat commands are typed by players with a leading slash (/say_hi). Console commands are typed</span>
+<span class="t-c">// in the F1 console or the server console (commandstemplate.status).</span>
+
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;CommandsTemplate&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Starter template: chat and console commands with validated arguments and a cooldown.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">CommandsTemplate</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-c">// CUSTOMIZE: seconds a player must wait between uses of /say_hi.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">CooldownSeconds</span> = <span class="t-n">10</span>;
+
+        <span class="t-c">// CUSTOMIZE: longest name a player may ask us to repeat.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">MaxNameLength</span> = <span class="t-n">24</span>;
+
+        <span class="t-c">// The permission that guards the console command. Permissions use the lowercase plugin name</span>
+        <span class="t-c">// as a prefix. See PermissionsTemplate.cs for the full pattern.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermAdmin</span> = <span class="t-s">&quot;commandstemplate.admin&quot;</span>;
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermAdmin</span>, <span class="t-k">this</span>);
+        }
+
+        <span class="t-c">// Remember when each player last used the command. The key is the player&#x27;s Steam ID</span>
+        <span class="t-c">// as text (UserIDString); the value is the time of the last use in UTC.</span>
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-t">DateTime</span>&gt; lastUse = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-t">DateTime</span>&gt;();
+
+        <span class="t-c">// Chat command: /say_hi or /say_hi &lt;name&gt;</span>
+        <span class="t-c">// Command names are lowercase with underscores.</span>
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;say_hi&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">SayHiCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+
+            <span class="t-c">// 1. Cooldown check. TryGetValue is safe when the player has never used the command.</span>
+            <span class="t-t">DateTime</span> last;
+            <span class="t-k">if</span> (lastUse.<span class="t-t">TryGetValue</span>(player.<span class="t-t">UserIDString</span>, <span class="t-k">out</span> last))
+            {
+                <span class="t-k">double</span> waited = (<span class="t-t">DateTime</span>.<span class="t-t">UtcNow</span> - last).<span class="t-t">TotalSeconds</span>;
+                <span class="t-k">if</span> (waited &lt; <span class="t-t">CooldownSeconds</span>)
+                {
+                    <span class="t-k">int</span> remaining = (<span class="t-k">int</span>)<span class="t-t">Math</span>.<span class="t-t">Ceiling</span>(<span class="t-t">CooldownSeconds</span> - waited);
+                    player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Please wait &quot;</span> + remaining + <span class="t-s">&quot; more second(s).&quot;</span>);
+                    <span class="t-k">return</span>;
+                }
+            }
+
+            <span class="t-c">// 2. Argument validation. Players can type anything, including nothing.</span>
+            <span class="t-k">string</span> target = player.displayName;
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> &gt; <span class="t-n">0</span>)
+            {
+                target = args[<span class="t-n">0</span>].<span class="t-t">Trim</span>();
+                <span class="t-k">if</span> (target.<span class="t-t">Length</span> == <span class="t-n">0</span> || target.<span class="t-t">Length</span> &gt; <span class="t-t">MaxNameLength</span>)
+                {
+                    player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Usage: /say_hi [name] (1 to &quot;</span> + <span class="t-t">MaxNameLength</span> + <span class="t-s">&quot; characters).&quot;</span>);
+                    <span class="t-k">return</span>;
+                }
+            }
+
+            <span class="t-c">// 3. Do the work, then record the use.</span>
+            lastUse[player.<span class="t-t">UserIDString</span>] = <span class="t-t">DateTime</span>.<span class="t-t">UtcNow</span>;
+            <span class="t-c">// CUSTOMIZE: the greeting text.</span>
+            player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Hi, &quot;</span> + target + <span class="t-s">&quot;!&quot;</span>);
+        }
+
+        <span class="t-c">// Console command: typed in the F1 console by a player, or in the server console.</span>
+        <span class="t-c">// Its handler receives a ConsoleSystem.Arg instead of a player.</span>
+        <span class="t-c">// CUSTOMIZE: use your plugin name as a prefix so the command does not clash with others.</span>
+        [<span class="t-t">ConsoleCommand</span>(<span class="t-s">&quot;commandstemplate.status&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">StatusConsoleCommand</span>(<span class="t-t">ConsoleSystem</span>.<span class="t-t">Arg</span> arg)
+        {
+            <span class="t-c">// arg.Player() is expected to be null when the command comes from the server console</span>
+            <span class="t-c">// or RCON. A player typing it in F1 gives a BasePlayer. Confirm in your IDE.</span>
+            <span class="t-t">BasePlayer</span> caller = arg.<span class="t-t">Player</span>();
+
+            <span class="t-c">// Console commands can be run by anyone who can reach the console, so privileged</span>
+            <span class="t-c">// commands must check permission here. The server console itself has no player.</span>
+            <span class="t-k">if</span> (caller != <span class="t-k">null</span> &amp;&amp; !permission.<span class="t-t">UserHasPermission</span>(caller.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
+            {
+                arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;You need the &quot;</span> + <span class="t-t">PermAdmin</span> + <span class="t-s">&quot; permission.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;CommandsTemplate: &quot;</span> + lastUse.<span class="t-t">Count</span> + <span class="t-s">&quot; player(s) have used /say_hi since load.&quot;</span>);
+        }
+
+        <span class="t-c">// Housekeeping: forget a player&#x27;s cooldown when they leave so the dictionary cannot grow</span>
+        <span class="t-c">// without limit over a long-running server.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerDisconnected</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> reason)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            lastUse.<span class="t-t">Remove</span>(player.<span class="t-t">UserIDString</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            lastUse.<span class="t-t">Clear</span>();
+        }
+    }
+}
+</code></pre></figure></details></section><section class="ac-box" id="permissions"><h2>Permissions and groups</h2><p>Register permissions, gate chat and console commands behind them and check group membership.</p><p><a class="ac-btn" href="../downloads/templates/PermissionsTemplate.cs" download>Download PermissionsTemplate.cs</a></p><details class="ac-details"><summary>View the source</summary><figure class="ac-code" data-lang="csharp"><figcaption>PermissionsTemplate.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// PermissionsTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.</span>
+<span class="t-c">//</span>
+<span class="t-c">// What this is: registering permissions, checking them in chat and console commands, and</span>
+<span class="t-c">// checking group membership.</span>
+<span class="t-c">// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,</span>
+<span class="t-c">//               but this project has not verified that.</span>
+<span class="t-c">// Status:       source-reviewed only. Not compiled, not executed on a Rust server, not</span>
+<span class="t-c">//               runtime-qualified.</span>
+<span class="t-c">// WildCat Studio is an independent, unofficial resource. It is not affiliated with or</span>
+<span class="t-c">// endorsed by Facepunch, Oxide, uMod or Carbon.</span>
+<span class="t-c">//</span>
+<span class="t-c">// Search for &quot;CUSTOMIZE:&quot; to find every place you are expected to change.</span>
+<span class="t-c">//</span>
+<span class="t-c">// Grant a permission to a player or group from the server console:</span>
+<span class="t-c">//   Oxide:  oxide.grant user &lt;name or id&gt; permissionstemplate.use</span>
+<span class="t-c">//           oxide.grant group default permissionstemplate.use</span>
+<span class="t-c">//   Carbon: c.grant user &lt;name or id&gt; permissionstemplate.use</span>
+<span class="t-c">// Revoke with oxide.revoke (Carbon: c.revoke). Permission names are not case sensitive.</span>
+
+<span class="t-k">using</span> <span class="t-t">System</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;PermissionsTemplate&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Starter template: registers permissions and gates commands behind them.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">PermissionsTemplate</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-c">// Permission names: lowercase plugin name, a dot, then the action. Oxide logs a warning</span>
+        <span class="t-c">// (&quot;Missing plugin name prefix&quot;) when the prefix is missing.</span>
+        <span class="t-c">// CUSTOMIZE: rename the part after the dot and add more as needed.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermUse</span> = <span class="t-s">&quot;permissionstemplate.use&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermAdmin</span> = <span class="t-s">&quot;permissionstemplate.admin&quot;</span>;
+
+        <span class="t-c">// CUSTOMIZE: the name of a group that gets an extra command. Groups are created by the</span>
+        <span class="t-c">// server owner with oxide.group add &lt;name&gt;; this plugin never creates them.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">VipGroup</span> = <span class="t-s">&quot;vip&quot;</span>;
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            <span class="t-c">// Register every permission once, in Init, before anything checks it.</span>
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermUse</span>, <span class="t-k">this</span>);
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermAdmin</span>, <span class="t-k">this</span>);
+        }
+
+        <span class="t-c">// A reusable check. Keeping it in one place means every command behaves the same way.</span>
+        <span class="t-k">private</span> <span class="t-k">bool</span> <span class="t-t">HasUse</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-k">return</span> player != <span class="t-k">null</span> &amp;&amp; permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermUse</span>);
+        }
+
+        <span class="t-c">// Anyone may ask what they can do. This command is not privileged.</span>
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;perm_status&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">StatusCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+
+            <span class="t-k">bool</span> canUse = <span class="t-t">HasUse</span>(player);
+            <span class="t-k">bool</span> isAdmin = permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>);
+
+            <span class="t-c">// GroupExists protects us if the owner never created the group. UserHasGroup then tells</span>
+            <span class="t-c">// us whether this player is in it.</span>
+            <span class="t-k">bool</span> isVip = permission.<span class="t-t">GroupExists</span>(<span class="t-t">VipGroup</span>) &amp;&amp;
+                         permission.<span class="t-t">UserHasGroup</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">VipGroup</span>);
+
+            player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;use: &quot;</span> + canUse + <span class="t-s">&quot;, admin: &quot;</span> + isAdmin + <span class="t-s">&quot;, group &quot;</span> + <span class="t-t">VipGroup</span> + <span class="t-s">&quot;: &quot;</span> + isVip);
+        }
+
+        <span class="t-c">// A privileged command. The permission check is the first thing it does.</span>
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;perm_use&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">UseCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (!<span class="t-t">HasUse</span>(player))
+            {
+                <span class="t-c">// Tell the player which permission is missing so they can ask an admin.</span>
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;You need the &quot;</span> + <span class="t-t">PermUse</span> + <span class="t-s">&quot; permission.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-c">// CUSTOMIZE: the privileged action.</span>
+            player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Permission accepted. Privileged action done.&quot;</span>);
+        }
+
+        <span class="t-c">// An admin-only command that inspects another online player by name.</span>
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;perm_whois&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">WhoisCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;You need the &quot;</span> + <span class="t-t">PermAdmin</span> + <span class="t-s">&quot; permission.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-c">// Validate input: exactly one word, not too long.</span>
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> != <span class="t-n">1</span> || args[<span class="t-n">0</span>].<span class="t-t">Length</span> &lt; <span class="t-n">2</span> || args[<span class="t-n">0</span>].<span class="t-t">Length</span> &gt; <span class="t-n">32</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Usage: /perm_whois &lt;part of a player name&gt;&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-t">BasePlayer</span> target = <span class="t-t">FindOnlinePlayer</span>(args[<span class="t-n">0</span>]);
+            <span class="t-k">if</span> (target == <span class="t-k">null</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;No online player matches &#x27;&quot;</span> + args[<span class="t-n">0</span>] + <span class="t-s">&quot;&#x27;.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">bool</span> targetUse = permission.<span class="t-t">UserHasPermission</span>(target.<span class="t-t">UserIDString</span>, <span class="t-t">PermUse</span>);
+            player.<span class="t-t">ChatMessage</span>(target.displayName + <span class="t-s">&quot; has &quot;</span> + <span class="t-t">PermUse</span> + <span class="t-s">&quot;: &quot;</span> + targetUse);
+        }
+
+        <span class="t-c">// Console version. Console commands also need a check. The server console and RCON have</span>
+        <span class="t-c">// no player; permission.UserHasPermission returns true for the id &quot;server_console&quot;.</span>
+        [<span class="t-t">ConsoleCommand</span>(<span class="t-s">&quot;permissionstemplate.check&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CheckConsoleCommand</span>(<span class="t-t">ConsoleSystem</span>.<span class="t-t">Arg</span> arg)
+        {
+            <span class="t-t">BasePlayer</span> caller = arg.<span class="t-t">Player</span>(); <span class="t-c">// null when typed in the server console (confirm in your IDE)</span>
+            <span class="t-k">if</span> (caller != <span class="t-k">null</span> &amp;&amp; !permission.<span class="t-t">UserHasPermission</span>(caller.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
+            {
+                arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;You need the &quot;</span> + <span class="t-t">PermAdmin</span> + <span class="t-s">&quot; permission.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;Registered permissions: &quot;</span> + <span class="t-t">PermUse</span> + <span class="t-s">&quot;, &quot;</span> + <span class="t-t">PermAdmin</span>);
+        }
+
+        <span class="t-c">// Helper: finds the first online player whose name contains the text.</span>
+        <span class="t-k">private</span> <span class="t-t">BasePlayer</span> <span class="t-t">FindOnlinePlayer</span>(<span class="t-k">string</span> part)
+        {
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> candidate <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+            {
+                <span class="t-k">if</span> (candidate == <span class="t-k">null</span> || <span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(candidate.displayName)) <span class="t-k">continue</span>;
+                <span class="t-k">if</span> (candidate.displayName.<span class="t-t">IndexOf</span>(part, <span class="t-t">StringComparison</span>.<span class="t-t">OrdinalIgnoreCase</span>) &gt;= <span class="t-n">0</span>)
+                    <span class="t-k">return</span> candidate;
+            }
+            <span class="t-k">return</span> <span class="t-k">null</span>;
+        }
+    }
+}
+</code></pre></figure></details></section><section class="ac-box" id="configuration"><h2>Configuration file</h2><p>A typed JSON configuration with defaults, value validation and recovery from a damaged file.</p><p><a class="ac-btn" href="../downloads/templates/ConfigurationTemplate.cs" download>Download ConfigurationTemplate.cs</a></p><details class="ac-details"><summary>View the source</summary><figure class="ac-code" data-lang="csharp"><figcaption>ConfigurationTemplate.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// ConfigurationTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.</span>
+<span class="t-c">//</span>
+<span class="t-c">// What this is: a typed configuration file with defaults, readable JSON keys, validation of</span>
+<span class="t-c">// values an owner might mistype, and a safe fallback when the file is damaged.</span>
+<span class="t-c">// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,</span>
+<span class="t-c">//               but this project has not verified that.</span>
+<span class="t-c">// Status:       source-reviewed only. Not compiled, not executed on a Rust server, not</span>
+<span class="t-c">//               runtime-qualified.</span>
+<span class="t-c">// WildCat Studio is an independent, unofficial resource. It is not affiliated with or</span>
+<span class="t-c">// endorsed by Facepunch, Oxide, uMod or Carbon.</span>
+<span class="t-c">//</span>
+<span class="t-c">// Search for &quot;CUSTOMIZE:&quot; to find every place you are expected to change.</span>
+<span class="t-c">//</span>
+<span class="t-c">// The file is created on first load at oxide/config/ConfigurationTemplate.json (Carbon:</span>
+<span class="t-c">// carbon/configs/). Owners edit it, then run  oxide.reload ConfigurationTemplate</span>
+<span class="t-c">// (Carbon: c.reload ConfigurationTemplate). Deleting the file regenerates the defaults.</span>
+
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">Newtonsoft</span>.<span class="t-t">Json</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;ConfigurationTemplate&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Starter template: a validated JSON configuration with safe defaults.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">ConfigurationTemplate</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-c">// The loaded settings. Always replaced as a whole, never edited half-way.</span>
+        <span class="t-k">private</span> <span class="t-t">Configuration</span> config;
+
+        <span class="t-c">// The shape of the configuration file. Each field becomes one JSON key.</span>
+        <span class="t-c">// [JsonProperty(&quot;...&quot;)] gives the key a readable name for server owners.</span>
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">Configuration</span>
+        {
+            <span class="t-c">// CUSTOMIZE: add your own settings here, with a safe default for each.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Enabled&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">bool</span> <span class="t-t">Enabled</span> = <span class="t-k">true</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Chat prefix&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">ChatPrefix</span> = <span class="t-s">&quot;[Config]&quot;</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Cooldown seconds&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">CooldownSeconds</span> = <span class="t-n">30</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Maximum players listed&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">MaxListed</span> = <span class="t-n">10</span>;
+
+            <span class="t-c">// ObjectCreationHandling.Replace stops the default entries being added again to the</span>
+            <span class="t-c">// list read from the file on every load.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Blocked words&quot;</span>, <span class="t-t">ObjectCreationHandling</span> = <span class="t-t">ObjectCreationHandling</span>.<span class="t-t">Replace</span>)]
+            <span class="t-k">public</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; <span class="t-t">BlockedWords</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; { <span class="t-s">&quot;example&quot;</span>, <span class="t-s">&quot;sample&quot;</span> };
+        }
+
+        <span class="t-c">// Oxide calls LoadDefaultConfig when the file does not exist yet.</span>
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultConfig</span>()
+        {
+            config = <span class="t-k">new</span> <span class="t-t">Configuration</span>();
+        }
+
+        <span class="t-c">// LoadConfig runs when the plugin loads. We call the base version first (it opens the</span>
+        <span class="t-c">// file), then convert it to our typed class and check the values.</span>
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadConfig</span>()
+        {
+            <span class="t-k">base</span>.<span class="t-t">LoadConfig</span>();
+            <span class="t-k">try</span>
+            {
+                config = <span class="t-t">Config</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">Configuration</span>&gt;();
+                <span class="t-k">if</span> (config == <span class="t-k">null</span>) <span class="t-k">throw</span> <span class="t-k">new</span> <span class="t-t">Exception</span>(<span class="t-s">&quot;the configuration file is empty&quot;</span>);
+                <span class="t-k">if</span> (<span class="t-t">Validate</span>()) <span class="t-t">SaveConfig</span>(); <span class="t-c">// write back values we had to correct</span>
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-c">// A typo in the JSON must not take the plugin down. Fall back to defaults.</span>
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Configuration could not be read (&quot;</span> + ex.<span class="t-t">Message</span> + <span class="t-s">&quot;). Using defaults. &quot;</span>
+                    + <span class="t-s">&quot;Fix or delete the file, then reload the plugin.&quot;</span>);
+                <span class="t-t">LoadDefaultConfig</span>();
+            }
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">SaveConfig</span>()
+        {
+            <span class="t-t">Config</span>.<span class="t-t">WriteObject</span>(config, <span class="t-k">true</span>);
+        }
+
+        <span class="t-c">// Owners edit files by hand, so values can be missing, negative or nonsense.</span>
+        <span class="t-c">// Correct them and return true when anything changed.</span>
+        <span class="t-k">private</span> <span class="t-k">bool</span> <span class="t-t">Validate</span>()
+        {
+            <span class="t-k">bool</span> changed = <span class="t-k">false</span>;
+
+            <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrWhiteSpace</span>(config.<span class="t-t">ChatPrefix</span>)) { config.<span class="t-t">ChatPrefix</span> = <span class="t-s">&quot;[Config]&quot;</span>; changed = <span class="t-k">true</span>; }
+
+            <span class="t-c">// CUSTOMIZE: the limits for each numeric setting.</span>
+            <span class="t-k">if</span> (config.<span class="t-t">CooldownSeconds</span> &lt; <span class="t-n">0</span> || config.<span class="t-t">CooldownSeconds</span> &gt; <span class="t-n">3600</span>) { config.<span class="t-t">CooldownSeconds</span> = <span class="t-n">30</span>; changed = <span class="t-k">true</span>; }
+            <span class="t-k">if</span> (config.<span class="t-t">MaxListed</span> &lt; <span class="t-n">1</span> || config.<span class="t-t">MaxListed</span> &gt; <span class="t-n">100</span>) { config.<span class="t-t">MaxListed</span> = <span class="t-n">10</span>; changed = <span class="t-k">true</span>; }
+
+            <span class="t-k">if</span> (config.<span class="t-t">BlockedWords</span> == <span class="t-k">null</span>) { config.<span class="t-t">BlockedWords</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;(); changed = <span class="t-k">true</span>; }
+
+            <span class="t-k">if</span> (changed) <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Some configuration values were invalid and were reset to defaults.&quot;</span>);
+            <span class="t-k">return</span> changed;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerInitialized</span>()
+        {
+            <span class="t-t">Puts</span>(<span class="t-s">&quot;Configuration loaded. Enabled: &quot;</span> + config.<span class="t-t">Enabled</span>);
+        }
+
+        <span class="t-c">// Shows the settings in use. Typing it proves the configuration was read.</span>
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;config_show&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">ShowCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+
+            <span class="t-c">// Every command respects the Enabled switch.</span>
+            <span class="t-k">if</span> (!config.<span class="t-t">Enabled</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;This feature is switched off.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            player.<span class="t-t">ChatMessage</span>(config.<span class="t-t">ChatPrefix</span> + <span class="t-s">&quot; cooldown &quot;</span> + config.<span class="t-t">CooldownSeconds</span>
+                + <span class="t-s">&quot;s, list limit &quot;</span> + config.<span class="t-t">MaxListed</span> + <span class="t-s">&quot;, blocked words &quot;</span> + config.<span class="t-t">BlockedWords</span>.<span class="t-t">Count</span>);
+        }
+
+        <span class="t-c">// Uses a list setting: reject text that contains a blocked word.</span>
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;config_say&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">SayCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span> || !config.<span class="t-t">Enabled</span>) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> == <span class="t-n">0</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Usage: /config_say &lt;text&gt;&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">string</span> text = <span class="t-k">string</span>.<span class="t-t">Join</span>(<span class="t-s">&quot; &quot;</span>, args);
+            <span class="t-k">foreach</span> (<span class="t-k">string</span> word <span class="t-k">in</span> config.<span class="t-t">BlockedWords</span>)
+            {
+                <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(word)) <span class="t-k">continue</span>;
+                <span class="t-k">if</span> (text.<span class="t-t">IndexOf</span>(word, <span class="t-t">StringComparison</span>.<span class="t-t">OrdinalIgnoreCase</span>) &gt;= <span class="t-n">0</span>)
+                {
+                    player.<span class="t-t">ChatMessage</span>(config.<span class="t-t">ChatPrefix</span> + <span class="t-s">&quot; That text is not allowed.&quot;</span>);
+                    <span class="t-k">return</span>;
+                }
+            }
+
+            player.<span class="t-t">ChatMessage</span>(config.<span class="t-t">ChatPrefix</span> + <span class="t-s">&quot; &quot;</span> + text);
+        }
+    }
+}
+</code></pre></figure></details></section><section class="ac-box" id="persistent-data"><h2>Persistent data</h2><p>Save and load per-player records in a data file with periodic saves and damaged-file recovery.</p><p><a class="ac-btn" href="../downloads/templates/PersistentDataTemplate.cs" download>Download PersistentDataTemplate.cs</a></p><details class="ac-details"><summary>View the source</summary><figure class="ac-code" data-lang="csharp"><figcaption>PersistentDataTemplate.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// PersistentDataTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.</span>
+<span class="t-c">//</span>
+<span class="t-c">// What this is: saving and loading your own data (here, a visit counter per player) in a JSON</span>
+<span class="t-c">// file under oxide/data, with recovery from a damaged file.</span>
+<span class="t-c">// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,</span>
+<span class="t-c">//               but this project has not verified that.</span>
+<span class="t-c">// Status:       source-reviewed only. Not compiled, not executed on a Rust server, not</span>
+<span class="t-c">//               runtime-qualified.</span>
+<span class="t-c">// WildCat Studio is an independent, unofficial resource. It is not affiliated with or</span>
+<span class="t-c">// endorsed by Facepunch, Oxide, uMod or Carbon.</span>
+<span class="t-c">//</span>
+<span class="t-c">// Search for &quot;CUSTOMIZE:&quot; to find every place you are expected to change.</span>
+<span class="t-c">//</span>
+<span class="t-c">// The data file is oxide/data/PersistentDataTemplate.json (Carbon: carbon/data/). Do not edit</span>
+<span class="t-c">// it while the plugin is loaded: the plugin overwrites it on the next save.</span>
+
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">Oxide</span>.<span class="t-t">Core</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;PersistentDataTemplate&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Starter template: stores a per-player record in a data file and saves it safely.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">PersistentDataTemplate</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-c">// CUSTOMIZE: the facts you want to remember about one player.</span>
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">PlayerRecord</span>
+        {
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">LastName</span> = <span class="t-s">&quot;&quot;</span>;
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">Visits</span>;
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">LastSeenUtc</span> = <span class="t-s">&quot;&quot;</span>;
+        }
+
+        <span class="t-c">// The whole file. Keep a version number so a later release can migrate old files.</span>
+        <span class="t-c">// Classes stored with ReadObject need a parameterless constructor (the default one is fine).</span>
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">StoredData</span>
+        {
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">SchemaVersion</span> = <span class="t-n">1</span>;
+            <span class="t-c">// Key: the player&#x27;s Steam ID as text. Never key by display name, names can change.</span>
+            <span class="t-k">public</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-t">PlayerRecord</span>&gt; <span class="t-t">Players</span> = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-t">PlayerRecord</span>&gt;();
+        }
+
+        <span class="t-k">private</span> <span class="t-t">StoredData</span> stored;
+
+        <span class="t-c">// true when there are changes not yet written to disk.</span>
+        <span class="t-k">private</span> <span class="t-k">bool</span> dirty;
+
+        <span class="t-c">// CUSTOMIZE: seconds between automatic saves. Writing files is slow, so do it rarely.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">float</span> <span class="t-t">AutoSaveSeconds</span> = <span class="t-n">600f</span>;
+
+        <span class="t-k">private</span> <span class="t-t">Timer</span> saveTimer;
+
+        <span class="t-c">// Loaded() runs after Init(). Read data here.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Loaded</span>()
+        {
+            <span class="t-t">LoadData</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerInitialized</span>()
+        {
+            <span class="t-c">// Also record players who were already online when the plugin was (re)loaded.</span>
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> player <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList) <span class="t-t">Touch</span>(player);
+
+            saveTimer = timer.<span class="t-t">Every</span>(<span class="t-t">AutoSaveSeconds</span>, <span class="t-t">SaveIfDirty</span>);
+        }
+
+        <span class="t-c">// Save when the server saves its world, and when the plugin unloads.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerSave</span>()
+        {
+            <span class="t-t">SaveIfDirty</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            <span class="t-k">if</span> (saveTimer != <span class="t-k">null</span>) saveTimer.<span class="t-t">Destroy</span>();
+            saveTimer = <span class="t-k">null</span>;
+            <span class="t-t">SaveIfDirty</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerConnected</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-t">Touch</span>(player);
+        }
+
+        <span class="t-c">// Update or create the player&#x27;s record.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Touch</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span> || stored == <span class="t-k">null</span>) <span class="t-k">return</span>;
+
+            <span class="t-t">PlayerRecord</span> <span class="t-k">record</span>;
+            <span class="t-k">if</span> (!stored.<span class="t-t">Players</span>.<span class="t-t">TryGetValue</span>(player.<span class="t-t">UserIDString</span>, <span class="t-k">out</span> <span class="t-k">record</span>))
+            {
+                <span class="t-k">record</span> = <span class="t-k">new</span> <span class="t-t">PlayerRecord</span>();
+                stored.<span class="t-t">Players</span>[player.<span class="t-t">UserIDString</span>] = <span class="t-k">record</span>;
+            }
+
+            <span class="t-k">record</span>.<span class="t-t">LastName</span> = player.displayName ?? <span class="t-s">&quot;&quot;</span>;
+            <span class="t-k">record</span>.<span class="t-t">Visits</span>++;
+            <span class="t-k">record</span>.<span class="t-t">LastSeenUtc</span> = <span class="t-t">DateTime</span>.<span class="t-t">UtcNow</span>.<span class="t-t">ToString</span>(<span class="t-s">&quot;o&quot;</span>);
+            dirty = <span class="t-k">true</span>;
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;visits&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">VisitsCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span> || stored == <span class="t-k">null</span>) <span class="t-k">return</span>;
+
+            <span class="t-t">PlayerRecord</span> <span class="t-k">record</span>;
+            <span class="t-k">if</span> (!stored.<span class="t-t">Players</span>.<span class="t-t">TryGetValue</span>(player.<span class="t-t">UserIDString</span>, <span class="t-k">out</span> <span class="t-k">record</span>))
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;No record for you yet.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+            player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;You have connected &quot;</span> + <span class="t-k">record</span>.<span class="t-t">Visits</span> + <span class="t-s">&quot; time(s). Last seen (UTC): &quot;</span> + <span class="t-k">record</span>.<span class="t-t">LastSeenUtc</span>);
+        }
+
+        #region <span class="t-t">Data</span> helpers
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">LoadData</span>()
+        {
+            <span class="t-k">try</span>
+            {
+                <span class="t-c">// ReadObject creates and writes a default object when the file does not exist.</span>
+                <span class="t-c">// It throws when the file contains malformed JSON, so we catch that.</span>
+                stored = <span class="t-t">Interface</span>.<span class="t-t">Oxide</span>.<span class="t-t">DataFileSystem</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">StoredData</span>&gt;(<span class="t-t">Name</span>);
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Stored data could not be read (&quot;</span> + ex.<span class="t-t">Message</span> + <span class="t-s">&quot;). Starting empty. &quot;</span>
+                    + <span class="t-s">&quot;Copy the damaged file now if you want to repair it: the next save replaces it.&quot;</span>);
+            }
+            <span class="t-k">if</span> (stored == <span class="t-k">null</span>) stored = <span class="t-k">new</span> <span class="t-t">StoredData</span>();
+            <span class="t-k">if</span> (stored.<span class="t-t">Players</span> == <span class="t-k">null</span>) stored.<span class="t-t">Players</span> = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-t">PlayerRecord</span>&gt;();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">SaveIfDirty</span>()
+        {
+            <span class="t-k">if</span> (!dirty || stored == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-t">Interface</span>.<span class="t-t">Oxide</span>.<span class="t-t">DataFileSystem</span>.<span class="t-t">WriteObject</span>(<span class="t-t">Name</span>, stored);
+            dirty = <span class="t-k">false</span>;
+        }
+
+        #endregion
+    }
+}
+</code></pre></figure></details></section><section class="ac-box" id="localization"><h2>Localization</h2><p>Keep player messages in a language file so owners can reword and translate them.</p><p><a class="ac-btn" href="../downloads/templates/LocalizationTemplate.cs" download>Download LocalizationTemplate.cs</a></p><details class="ac-details"><summary>View the source</summary><figure class="ac-code" data-lang="csharp"><figcaption>LocalizationTemplate.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// LocalizationTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.</span>
+<span class="t-c">//</span>
+<span class="t-c">// What this is: player-facing messages stored in a language file instead of the source code,</span>
+<span class="t-c">// so server owners can reword or translate them without recompiling.</span>
+<span class="t-c">// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,</span>
+<span class="t-c">//               but this project has not verified that.</span>
+<span class="t-c">// Status:       source-reviewed only. Not compiled, not executed on a Rust server, not</span>
+<span class="t-c">//               runtime-qualified.</span>
+<span class="t-c">// WildCat Studio is an independent, unofficial resource. It is not affiliated with or</span>
+<span class="t-c">// endorsed by Facepunch, Oxide, uMod or Carbon.</span>
+<span class="t-c">//</span>
+<span class="t-c">// Search for &quot;CUSTOMIZE:&quot; to find every place you are expected to change.</span>
+<span class="t-c">//</span>
+<span class="t-c">// The English file is written on first load to oxide/lang/en/LocalizationTemplate.json</span>
+<span class="t-c">// (the Carbon folder is not verified by this project). To translate, copy it to oxide/lang/&lt;code&gt;/LocalizationTemplate.json</span>
+<span class="t-c">// (for example oxide/lang/fr/) and edit the values. Keep the keys and the {0} markers.</span>
+<span class="t-c">// Players get the server language unless a language was set for them.</span>
+
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;LocalizationTemplate&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Starter template: all player messages come from a language file.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">LocalizationTemplate</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-c">// Message keys as constants, so a typo is a compile error instead of a silent missing text.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">MsgWelcome</span> = <span class="t-s">&quot;Welcome&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">MsgUsage</span> = <span class="t-s">&quot;Usage&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">MsgGreeting</span> = <span class="t-s">&quot;Greeting&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">MsgNoPlayer</span> = <span class="t-s">&quot;NoPlayer&quot;</span>;
+
+        <span class="t-c">// Called by Oxide to learn the default (English) texts. If a key is missing from the</span>
+        <span class="t-c">// file the owner has, these defaults are added.</span>
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultMessages</span>()
+        {
+            lang.<span class="t-t">RegisterMessages</span>(<span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">string</span>&gt;
+            {
+                <span class="t-c">// CUSTOMIZE: one entry per message. {0}, {1} are filled in by Msg().</span>
+                [<span class="t-t">MsgWelcome</span>] = <span class="t-s">&quot;Welcome, {0}! Type /greet &lt;player&gt; to say hello.&quot;</span>,
+                [<span class="t-t">MsgUsage</span>] = <span class="t-s">&quot;Usage: /greet &lt;part of a player name&gt;&quot;</span>,
+                [<span class="t-t">MsgGreeting</span>] = <span class="t-s">&quot;{0} says hello to {1}.&quot;</span>,
+                [<span class="t-t">MsgNoPlayer</span>] = <span class="t-s">&quot;No online player matches &#x27;{0}&#x27;.&quot;</span>
+            }, <span class="t-k">this</span>, <span class="t-s">&quot;en&quot;</span>);
+        }
+
+        <span class="t-c">// One helper that every message goes through. userId selects the player&#x27;s language.</span>
+        <span class="t-c">// Pass null for server-console output (it then uses the server language).</span>
+        <span class="t-k">private</span> <span class="t-k">string</span> <span class="t-t">Msg</span>(<span class="t-k">string</span> key, <span class="t-k">string</span> userId = <span class="t-k">null</span>, <span class="t-k">params</span> <span class="t-k">object</span>[] args)
+        {
+            <span class="t-k">string</span> template = lang.<span class="t-t">GetMessage</span>(key, <span class="t-k">this</span>, userId);
+            <span class="t-k">try</span>
+            {
+                <span class="t-k">return</span> args.<span class="t-t">Length</span> == <span class="t-n">0</span> ? template : <span class="t-k">string</span>.<span class="t-t">Format</span>(template, args);
+            }
+            <span class="t-k">catch</span> (<span class="t-t">FormatException</span>)
+            {
+                <span class="t-c">// A translator removed or mistyped a {0}. Show the raw text rather than crash.</span>
+                <span class="t-k">return</span> template;
+            }
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerConnected</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span> || !player.<span class="t-t">IsConnected</span>) <span class="t-k">return</span>;
+            player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-t">MsgWelcome</span>, player.<span class="t-t">UserIDString</span>, player.displayName));
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;greet&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">GreetCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> != <span class="t-n">1</span> || args[<span class="t-n">0</span>].<span class="t-t">Length</span> &lt; <span class="t-n">2</span> || args[<span class="t-n">0</span>].<span class="t-t">Length</span> &gt; <span class="t-n">32</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-t">MsgUsage</span>, player.<span class="t-t">UserIDString</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-t">BasePlayer</span> target = <span class="t-k">null</span>;
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> candidate <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+            {
+                <span class="t-k">if</span> (candidate != <span class="t-k">null</span> &amp;&amp; candidate.displayName != <span class="t-k">null</span> &amp;&amp;
+                    candidate.displayName.<span class="t-t">IndexOf</span>(args[<span class="t-n">0</span>], <span class="t-t">StringComparison</span>.<span class="t-t">OrdinalIgnoreCase</span>) &gt;= <span class="t-n">0</span>)
+                {
+                    target = candidate;
+                    <span class="t-k">break</span>;
+                }
+            }
+
+            <span class="t-k">if</span> (target == <span class="t-k">null</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-t">MsgNoPlayer</span>, player.<span class="t-t">UserIDString</span>, args[<span class="t-n">0</span>]));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-c">// Each recipient gets the text in their own language.</span>
+            target.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-t">MsgGreeting</span>, target.<span class="t-t">UserIDString</span>, player.displayName, target.displayName));
+            player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-t">MsgGreeting</span>, player.<span class="t-t">UserIDString</span>, player.displayName, target.displayName));
+        }
+
+        <span class="t-c">// Developer log lines do not need localizing. Only text shown to players does.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerInitialized</span>()
+        {
+            <span class="t-t">Puts</span>(<span class="t-s">&quot;LocalizationTemplate is ready.&quot;</span>);
+        }
+    }
+}
+</code></pre></figure></details></section><section class="ac-box" id="timers"><h2>Timers</h2><p>Once, Every and Repeat timers, a per-player countdown and correct clean-up on unload.</p><p><a class="ac-btn" href="../downloads/templates/TimersTemplate.cs" download>Download TimersTemplate.cs</a></p><details class="ac-details"><summary>View the source</summary><figure class="ac-code" data-lang="csharp"><figcaption>TimersTemplate.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// TimersTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.</span>
+<span class="t-c">//</span>
+<span class="t-c">// What this is: the three plugin timers (Once, Every, Repeat), a per-player countdown that is</span>
+<span class="t-c">// cancelled correctly, and clean-up in Unload.</span>
+<span class="t-c">// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,</span>
+<span class="t-c">//               but this project has not verified that.</span>
+<span class="t-c">// Status:       source-reviewed only. Not compiled, not executed on a Rust server, not</span>
+<span class="t-c">//               runtime-qualified.</span>
+<span class="t-c">// WildCat Studio is an independent, unofficial resource. It is not affiliated with or</span>
+<span class="t-c">// endorsed by Facepunch, Oxide, uMod or Carbon.</span>
+<span class="t-c">//</span>
+<span class="t-c">// Search for &quot;CUSTOMIZE:&quot; to find every place you are expected to change.</span>
+<span class="t-c">//</span>
+<span class="t-c">// Timer callbacks run on the main server thread, like hooks. Keep them short: a slow callback</span>
+<span class="t-c">// delays the whole server for every player.</span>
+
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;TimersTemplate&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Starter template: Once, Every and Repeat timers with safe clean-up.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">TimersTemplate</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-c">// CUSTOMIZE: seconds between the repeating announcements (300 = every five minutes).</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">float</span> <span class="t-t">AnnounceIntervalSeconds</span> = <span class="t-n">300f</span>;
+
+        <span class="t-c">// CUSTOMIZE: how many seconds the /countdown command counts down from.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">CountdownFrom</span> = <span class="t-n">5</span>;
+
+        <span class="t-c">// A timer you started and want to stop later must be kept in a field.</span>
+        <span class="t-k">private</span> <span class="t-t">Timer</span> announceTimer;
+
+        <span class="t-c">// One countdown per player. Key: Steam ID as text.</span>
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-t">Timer</span>&gt; countdowns = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-t">Timer</span>&gt;();
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerInitialized</span>()
+        {
+            <span class="t-c">// Every(seconds, action): runs again and again until destroyed or the plugin unloads.</span>
+            announceTimer = timer.<span class="t-t">Every</span>(<span class="t-t">AnnounceIntervalSeconds</span>, <span class="t-t">Announce</span>);
+
+            <span class="t-c">// Once(seconds, action): runs one time. We do not need to keep this one,</span>
+            <span class="t-c">// because it ends by itself.</span>
+            timer.<span class="t-t">Once</span>(<span class="t-n">5f</span>, () =&gt; <span class="t-t">Puts</span>(<span class="t-s">&quot;Startup check finished.&quot;</span>));
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Announce</span>()
+        {
+            <span class="t-c">// CUSTOMIZE: the repeating message.</span>
+            <span class="t-t">PrintToChat</span>(<span class="t-s">&quot;TimersTemplate: this message repeats.&quot;</span>);
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;countdown&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CountdownCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+
+            <span class="t-c">// Refuse a second countdown instead of stacking timers.</span>
+            <span class="t-t">Timer</span> existing;
+            <span class="t-k">if</span> (countdowns.<span class="t-t">TryGetValue</span>(player.<span class="t-t">UserIDString</span>, <span class="t-k">out</span> existing) &amp;&amp; existing != <span class="t-k">null</span> &amp;&amp; !existing.<span class="t-t">Destroyed</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;A countdown is already running.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">string</span> userId = player.<span class="t-t">UserIDString</span>;
+            <span class="t-k">int</span> step = <span class="t-t">CountdownFrom</span>;
+
+            <span class="t-c">// Repeat(interval, repeats, action): runs a fixed number of times, then stops.</span>
+            <span class="t-c">// The callback must NOT keep the player object. A player can disconnect while the timer</span>
+            <span class="t-c">// is waiting, so look the player up again each time.</span>
+            
+            <span class="t-t">Timer</span> countdown = timer.<span class="t-t">Repeat</span>(<span class="t-n">1f</span>, <span class="t-t">CountdownFrom</span> + <span class="t-n">1</span>, () =&gt;
+            {
+                <span class="t-t">BasePlayer</span> current = <span class="t-t">FindById</span>(userId);
+                <span class="t-k">if</span> (current == <span class="t-k">null</span>)
+                {
+                    <span class="t-c">// Player left: stop and forget.</span>
+                    <span class="t-t">StopCountdown</span>(userId);
+                    <span class="t-k">return</span>;
+                }
+
+                current.<span class="t-t">ChatMessage</span>(step &gt; <span class="t-n">0</span> ? step.<span class="t-t">ToString</span>() : <span class="t-s">&quot;Go!&quot;</span>);
+                step--;
+                <span class="t-k">if</span> (step &lt; <span class="t-n">0</span>) <span class="t-t">StopCountdown</span>(userId);
+            });
+            countdowns[userId] = countdown;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">StopCountdown</span>(<span class="t-k">string</span> userId)
+        {
+            <span class="t-t">Timer</span> t;
+            <span class="t-k">if</span> (!countdowns.<span class="t-t">TryGetValue</span>(userId, <span class="t-k">out</span> t)) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (t != <span class="t-k">null</span> &amp;&amp; !t.<span class="t-t">Destroyed</span>) t.<span class="t-t">Destroy</span>();
+            countdowns.<span class="t-t">Remove</span>(userId);
+        }
+
+        <span class="t-c">// A player who leaves should not leave a timer behind.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerDisconnected</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> reason)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-t">StopCountdown</span>(player.<span class="t-t">UserIDString</span>);
+        }
+
+        <span class="t-c">// Look a player up by Steam ID text. Returns null when they are offline.</span>
+        <span class="t-k">private</span> <span class="t-t">BasePlayer</span> <span class="t-t">FindById</span>(<span class="t-k">string</span> userId)
+        {
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> candidate <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+            {
+                <span class="t-k">if</span> (candidate != <span class="t-k">null</span> &amp;&amp; candidate.<span class="t-t">UserIDString</span> == userId) <span class="t-k">return</span> candidate;
+            }
+            <span class="t-k">return</span> <span class="t-k">null</span>;
+        }
+
+        <span class="t-c">// Oxide destroys timers created through the plugin&#x27;s timer field when the plugin unloads</span>
+        <span class="t-c">// (per the Oxide source), but destroying your own is explicit, and Carbon behaviour on</span>
+        <span class="t-c">// unload is not verified. Do it anyway.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            <span class="t-k">if</span> (announceTimer != <span class="t-k">null</span> &amp;&amp; !announceTimer.<span class="t-t">Destroyed</span>) announceTimer.<span class="t-t">Destroy</span>();
+            announceTimer = <span class="t-k">null</span>;
+
+            <span class="t-k">foreach</span> (<span class="t-t">Timer</span> t <span class="t-k">in</span> countdowns.<span class="t-t">Values</span>)
+            {
+                <span class="t-k">if</span> (t != <span class="t-k">null</span> &amp;&amp; !t.<span class="t-t">Destroyed</span>) t.<span class="t-t">Destroy</span>();
+            }
+            countdowns.<span class="t-t">Clear</span>();
+        }
+    }
+}
+</code></pre></figure></details></section><section class="ac-box" id="cui"><h2>Custom user interface</h2><p>A CUI panel with buttons whose handlers re-check permissions and validate input.</p><p><a class="ac-btn" href="../downloads/templates/CuiTemplate.cs" download>Download CuiTemplate.cs</a></p><details class="ac-details"><summary>View the source</summary><figure class="ac-code" data-lang="csharp"><figcaption>CuiTemplate.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// CuiTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.</span>
+<span class="t-c">//</span>
+<span class="t-c">// What this is: a small custom user interface (CUI) panel with a title, text and two buttons,</span>
+<span class="t-c">// opened by a command and removed on close, disconnect and unload.</span>
+<span class="t-c">// Framework:    Oxide/uMod-style RustPlugin using Oxide.Game.Rust.Cui. Carbon ships the same</span>
+<span class="t-c">//               CuiHelper namespace, but this project has not verified this template on Carbon.</span>
+<span class="t-c">// Status:       source-reviewed only. Not compiled, not executed on a Rust server, not</span>
+<span class="t-c">//               runtime-qualified.</span>
+<span class="t-c">// WildCat Studio is an independent, unofficial resource. It is not affiliated with or</span>
+<span class="t-c">// endorsed by Facepunch, Oxide, uMod or Carbon.</span>
+<span class="t-c">//</span>
+<span class="t-c">// Search for &quot;CUSTOMIZE:&quot; to find every place you are expected to change.</span>
+<span class="t-c">//</span>
+<span class="t-c">// SECURITY RULE (Academy guidance): a button runs an ordinary console command. A client can send</span>
+<span class="t-c">// the same command without ever seeing the button, so hiding a button is NOT access control.</span>
+<span class="t-c">// Every button handler below looks up the caller, checks the permission and validates the</span>
+<span class="t-c">// arguments again.</span>
+
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">Oxide</span>.<span class="t-t">Game</span>.<span class="t-t">Rust</span>.<span class="t-t">Cui</span>;
+<span class="t-k">using</span> <span class="t-t">UnityEngine</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;CuiTemplate&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Starter template: a custom UI panel with safe button handlers.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">CuiTemplate</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-c">// The name of the panel. Naming it lets us remove it later. Start with the plugin name so</span>
+        <span class="t-c">// it cannot clash with another plugin&#x27;s elements.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PanelName</span> = <span class="t-s">&quot;CuiTemplate.Panel&quot;</span>;
+
+        <span class="t-c">// Console commands the buttons run. Keep the plugin name as a prefix.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">CloseCommand</span> = <span class="t-s">&quot;cuitemplate.close&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">ClickCommand</span> = <span class="t-s">&quot;cuitemplate.click&quot;</span>;
+
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermUse</span> = <span class="t-s">&quot;cuitemplate.use&quot;</span>;
+
+        <span class="t-c">// Steam IDs of the players who currently see the panel, so we can remove it for them.</span>
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">HashSet</span>&lt;<span class="t-k">string</span>&gt; open = <span class="t-k">new</span> <span class="t-t">HashSet</span>&lt;<span class="t-k">string</span>&gt;();
+
+        <span class="t-k">private</span> <span class="t-k">int</span> clicks;
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermUse</span>, <span class="t-k">this</span>);
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;cui_demo&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OpenCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermUse</span>))
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;You need the &quot;</span> + <span class="t-t">PermUse</span> + <span class="t-s">&quot; permission.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+            <span class="t-t">ShowPanel</span>(player);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">ShowPanel</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-c">// Destroy first so opening twice never stacks two panels.</span>
+            <span class="t-t">CuiHelper</span>.<span class="t-t">DestroyUi</span>(player, <span class="t-t">PanelName</span>);
+
+            <span class="t-t">CuiElementContainer</span> container = <span class="t-k">new</span> <span class="t-t">CuiElementContainer</span>();
+
+            <span class="t-c">// Background panel. Anchors are fractions of the parent from 0 (left/bottom) to 1 (right/top).</span>
+            <span class="t-c">// They are strings with two numbers. &quot;Overlay&quot; is the top layer in front of most Rust UI.</span>
+            container.<span class="t-t">Add</span>(<span class="t-k">new</span> <span class="t-t">CuiPanel</span>
+            {
+                <span class="t-c">// CUSTOMIZE: background colour as &quot;red green blue alpha&quot;, each 0 to 1.</span>
+                <span class="t-t">Image</span> = { <span class="t-t">Color</span> = <span class="t-s">&quot;0.1 0.1 0.12 0.92&quot;</span> },
+                <span class="t-t">RectTransform</span> = { <span class="t-t">AnchorMin</span> = <span class="t-s">&quot;0.35 0.35&quot;</span>, <span class="t-t">AnchorMax</span> = <span class="t-s">&quot;0.65 0.65&quot;</span> },
+                <span class="t-t">CursorEnabled</span> = <span class="t-k">true</span> <span class="t-c">// shows the mouse cursor so the player can click buttons</span>
+            }, <span class="t-s">&quot;Overlay&quot;</span>, <span class="t-t">PanelName</span>);
+
+            <span class="t-c">// Title label, a child of the panel.</span>
+            container.<span class="t-t">Add</span>(<span class="t-k">new</span> <span class="t-t">CuiLabel</span>
+            {
+                <span class="t-c">// CUSTOMIZE: the title text.</span>
+                <span class="t-t">Text</span> = { <span class="t-t">Text</span> = <span class="t-s">&quot;CuiTemplate&quot;</span>, <span class="t-t">FontSize</span> = <span class="t-n">20</span>, <span class="t-t">Align</span> = <span class="t-t">TextAnchor</span>.<span class="t-t">MiddleCenter</span> },
+                <span class="t-t">RectTransform</span> = { <span class="t-t">AnchorMin</span> = <span class="t-s">&quot;0 0.75&quot;</span>, <span class="t-t">AnchorMax</span> = <span class="t-s">&quot;1 0.95&quot;</span> }
+            }, <span class="t-t">PanelName</span>);
+
+            container.<span class="t-t">Add</span>(<span class="t-k">new</span> <span class="t-t">CuiLabel</span>
+            {
+                <span class="t-t">Text</span> = { <span class="t-t">Text</span> = <span class="t-s">&quot;Clicks so far: &quot;</span> + clicks, <span class="t-t">FontSize</span> = <span class="t-n">14</span>, <span class="t-t">Align</span> = <span class="t-t">TextAnchor</span>.<span class="t-t">MiddleCenter</span> },
+                <span class="t-t">RectTransform</span> = { <span class="t-t">AnchorMin</span> = <span class="t-s">&quot;0 0.45&quot;</span>, <span class="t-t">AnchorMax</span> = <span class="t-s">&quot;1 0.7&quot;</span> }
+            }, <span class="t-t">PanelName</span>);
+
+            <span class="t-c">// Click button: runs &quot;cuitemplate.click 1&quot; as a console command when pressed.</span>
+            container.<span class="t-t">Add</span>(<span class="t-k">new</span> <span class="t-t">CuiButton</span>
+            {
+                <span class="t-t">Button</span> = { <span class="t-t">Command</span> = <span class="t-t">ClickCommand</span> + <span class="t-s">&quot; 1&quot;</span>, <span class="t-t">Color</span> = <span class="t-s">&quot;0.2 0.45 0.25 1&quot;</span> },
+                <span class="t-t">RectTransform</span> = { <span class="t-t">AnchorMin</span> = <span class="t-s">&quot;0.1 0.08&quot;</span>, <span class="t-t">AnchorMax</span> = <span class="t-s">&quot;0.45 0.3&quot;</span> },
+                <span class="t-t">Text</span> = { <span class="t-t">Text</span> = <span class="t-s">&quot;Click&quot;</span>, <span class="t-t">FontSize</span> = <span class="t-n">14</span>, <span class="t-t">Align</span> = <span class="t-t">TextAnchor</span>.<span class="t-t">MiddleCenter</span> }
+            }, <span class="t-t">PanelName</span>);
+
+            <span class="t-c">// Close button.</span>
+            container.<span class="t-t">Add</span>(<span class="t-k">new</span> <span class="t-t">CuiButton</span>
+            {
+                <span class="t-t">Button</span> = { <span class="t-t">Command</span> = <span class="t-t">CloseCommand</span>, <span class="t-t">Color</span> = <span class="t-s">&quot;0.55 0.2 0.2 1&quot;</span> },
+                <span class="t-t">RectTransform</span> = { <span class="t-t">AnchorMin</span> = <span class="t-s">&quot;0.55 0.08&quot;</span>, <span class="t-t">AnchorMax</span> = <span class="t-s">&quot;0.9 0.3&quot;</span> },
+                <span class="t-t">Text</span> = { <span class="t-t">Text</span> = <span class="t-s">&quot;Close&quot;</span>, <span class="t-t">FontSize</span> = <span class="t-n">14</span>, <span class="t-t">Align</span> = <span class="t-t">TextAnchor</span>.<span class="t-t">MiddleCenter</span> }
+            }, <span class="t-t">PanelName</span>);
+
+            <span class="t-c">// AddUi returns false when the player is gone. Only remember players who got the panel.</span>
+            <span class="t-k">if</span> (<span class="t-t">CuiHelper</span>.<span class="t-t">AddUi</span>(player, container)) open.<span class="t-t">Add</span>(player.<span class="t-t">UserIDString</span>);
+        }
+
+        <span class="t-c">// The handlers receive a ConsoleSystem.Arg. arg.Player() gives the caller.</span>
+        <span class="t-c">// UNVERIFIED: arg.Player() and arg.Args come from the game&#x27;s own assemblies. Confirm in your IDE.</span>
+        [<span class="t-t">ConsoleCommand</span>(<span class="t-t">CloseCommand</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CloseHandler</span>(<span class="t-t">ConsoleSystem</span>.<span class="t-t">Arg</span> arg)
+        {
+            <span class="t-t">BasePlayer</span> player = arg.<span class="t-t">Player</span>();
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-t">ClosePanel</span>(player);
+        }
+
+        [<span class="t-t">ConsoleCommand</span>(<span class="t-t">ClickCommand</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">ClickHandler</span>(<span class="t-t">ConsoleSystem</span>.<span class="t-t">Arg</span> arg)
+        {
+            <span class="t-t">BasePlayer</span> player = arg.<span class="t-t">Player</span>();
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+
+            <span class="t-c">// Re-check permission: this command can be typed by hand.</span>
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermUse</span>)) <span class="t-k">return</span>;
+
+            <span class="t-c">// Re-check state: only players who were shown the panel may click.</span>
+            <span class="t-k">if</span> (!open.<span class="t-t">Contains</span>(player.<span class="t-t">UserIDString</span>)) <span class="t-k">return</span>;
+
+            <span class="t-c">// Validate the argument. Never assume it is the &quot;1&quot; our button sends.</span>
+            <span class="t-k">int</span> amount;
+            <span class="t-k">if</span> (arg.<span class="t-t">Args</span> == <span class="t-k">null</span> || arg.<span class="t-t">Args</span>.<span class="t-t">Length</span> != <span class="t-n">1</span> || !<span class="t-k">int</span>.<span class="t-t">TryParse</span>(arg.<span class="t-t">Args</span>[<span class="t-n">0</span>], <span class="t-k">out</span> amount) || amount != <span class="t-n">1</span>)
+                <span class="t-k">return</span>;
+
+            clicks += amount;
+            <span class="t-t">ShowPanel</span>(player); <span class="t-c">// redraw with the new number</span>
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">ClosePanel</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-t">CuiHelper</span>.<span class="t-t">DestroyUi</span>(player, <span class="t-t">PanelName</span>);
+            open.<span class="t-t">Remove</span>(player.<span class="t-t">UserIDString</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerDisconnected</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> reason)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            open.<span class="t-t">Remove</span>(player.<span class="t-t">UserIDString</span>);
+        }
+
+        <span class="t-c">// Leaving panels behind after a reload leaves players with a stuck cursor and a dead UI.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> player <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+            {
+                <span class="t-k">if</span> (player != <span class="t-k">null</span>) <span class="t-t">CuiHelper</span>.<span class="t-t">DestroyUi</span>(player, <span class="t-t">PanelName</span>);
+            }
+            open.<span class="t-t">Clear</span>();
+        }
+    }
+}
+</code></pre></figure></details></section><section class="ac-box" id="plugin-dependencies"><h2>Plugin dependencies</h2><p>Use another plugin through PluginReference and keep working when it is missing or unloads.</p><p><a class="ac-btn" href="../downloads/templates/DependenciesTemplate.cs" download>Download DependenciesTemplate.cs</a></p><details class="ac-details"><summary>View the source</summary><figure class="ac-code" data-lang="csharp"><figcaption>DependenciesTemplate.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// DependenciesTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.</span>
+<span class="t-c">//</span>
+<span class="t-c">// What this is: talking to another plugin through [PluginReference], and still working when</span>
+<span class="t-c">// that plugin is missing, loaded late or unloaded.</span>
+<span class="t-c">// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,</span>
+<span class="t-c">//               but this project has not verified that (including its handling of the</span>
+<span class="t-c">//               dependency comment line described below).</span>
+<span class="t-c">// Status:       source-reviewed only. Not compiled, not executed on a Rust server, not</span>
+<span class="t-c">//               runtime-qualified.</span>
+<span class="t-c">// WildCat Studio is an independent, unofficial resource. It is not affiliated with or</span>
+<span class="t-c">// endorsed by Facepunch, Oxide, uMod or Carbon.</span>
+<span class="t-c">//</span>
+<span class="t-c">// Search for &quot;CUSTOMIZE:&quot; to find every place you are expected to change.</span>
+<span class="t-c">//</span>
+<span class="t-c">// OPTIONAL versus HARD dependency:</span>
+<span class="t-c">//  - This template treats the other plugin as OPTIONAL: it works without it.</span>
+<span class="t-c">//  - To make a dependency mandatory on Oxide, put a comment line at the top of the file that</span>
+<span class="t-c">//    starts with the word Requires, a colon and the plugin name (see the Oxide attributes guide).</span>
+<span class="t-c">//    Then the plugin refuses to start when that plugin is not installed. This template does not</span>
+<span class="t-c">//    include that line on purpose.</span>
+<span class="t-c">// The example partner plugin is &quot;Economics&quot;, which exists on uMod. Its method names and</span>
+<span class="t-c">// signatures below are NOT verified by this project: see the UNVERIFIED notes.</span>
+
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">Oxide</span>.<span class="t-t">Core</span>.<span class="t-t">Plugins</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;DependenciesTemplate&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Starter template: optional use of another plugin through PluginReference.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">DependenciesTemplate</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-c">// The field name must equal the other plugin&#x27;s name. Oxide fills it in when that plugin is</span>
+        <span class="t-c">// loaded and sets it back to null when it unloads. It is null whenever the plugin is absent.</span>
+        <span class="t-c">// CUSTOMIZE: the partner plugin&#x27;s exact name.</span>
+        [<span class="t-t">PluginReference</span>]
+        <span class="t-k">private</span> <span class="t-t">Plugin</span> <span class="t-t">Economics</span>;
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerInitialized</span>()
+        {
+            <span class="t-c">// Check dependencies here or later, not in Init(): the reference may not be set yet in Init().</span>
+            <span class="t-k">if</span> (<span class="t-t">Economics</span> == <span class="t-k">null</span>)
+                <span class="t-t">Puts</span>(<span class="t-s">&quot;Economics is not loaded. Balance features are switched off until it loads.&quot;</span>);
+            <span class="t-k">else</span>
+                <span class="t-t">Puts</span>(<span class="t-s">&quot;Economics found. Balance features are on.&quot;</span>);
+        }
+
+        <span class="t-c">// Hooks fired by Oxide when ANY plugin loads or unloads. Handy for logging.</span>
+        <span class="t-c">// Note: Oxide sets or clears the [PluginReference] field itself.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPluginLoaded</span>(<span class="t-t">Plugin</span> plugin)
+        {
+            <span class="t-k">if</span> (plugin != <span class="t-k">null</span> &amp;&amp; plugin.<span class="t-t">Name</span> == <span class="t-s">&quot;Economics&quot;</span>) <span class="t-t">Puts</span>(<span class="t-s">&quot;Economics loaded.&quot;</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPluginUnloaded</span>(<span class="t-t">Plugin</span> plugin)
+        {
+            <span class="t-k">if</span> (plugin != <span class="t-k">null</span> &amp;&amp; plugin.<span class="t-t">Name</span> == <span class="t-s">&quot;Economics&quot;</span>) <span class="t-t">Puts</span>(<span class="t-s">&quot;Economics unloaded. Balance features are off.&quot;</span>);
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;mybalance&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">BalanceCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+
+            <span class="t-c">// 1. The plugin may be missing. Always test before use.</span>
+            <span class="t-k">if</span> (<span class="t-t">Economics</span> == <span class="t-k">null</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Balances are not available right now.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-c">// 2. The call may fail or return something unexpected. Be defensive.</span>
+            <span class="t-k">double</span> balance;
+            <span class="t-k">if</span> (!<span class="t-t">TryGetBalance</span>(player.<span class="t-t">UserIDString</span>, <span class="t-k">out</span> balance))
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Your balance could not be read.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+            player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Your balance: &quot;</span> + balance.<span class="t-t">ToString</span>(<span class="t-s">&quot;0.##&quot;</span>));
+        }
+
+        <span class="t-c">// All contact with the other plugin lives in ONE method, so when its API changes you fix</span>
+        <span class="t-c">// one place. Call(name, args) finds a public method by name and runs it.</span>
+        <span class="t-c">// UNVERIFIED: the method name &quot;Balance&quot;, the argument type (string id here) and the numeric</span>
+        <span class="t-c">// result type belong to the Economics plugin, not to Oxide. Read the partner plugin&#x27;s page</span>
+        <span class="t-c">// and source, then adjust. The conversion below tolerates several numeric result types.</span>
+        <span class="t-k">private</span> <span class="t-k">bool</span> <span class="t-t">TryGetBalance</span>(<span class="t-k">string</span> userId, <span class="t-k">out</span> <span class="t-k">double</span> balance)
+        {
+            balance = <span class="t-n">0</span>;
+            <span class="t-k">if</span> (<span class="t-t">Economics</span> == <span class="t-k">null</span>) <span class="t-k">return</span> <span class="t-k">false</span>;
+            <span class="t-k">try</span>
+            {
+                <span class="t-k">object</span> result = <span class="t-t">Economics</span>.<span class="t-t">Call</span>(<span class="t-s">&quot;Balance&quot;</span>, userId);
+                <span class="t-k">if</span> (result == <span class="t-k">null</span>) <span class="t-k">return</span> <span class="t-k">false</span>;
+                balance = <span class="t-t">Convert</span>.<span class="t-t">ToDouble</span>(result);
+                <span class="t-k">return</span> <span class="t-k">true</span>;
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-c">// The other plugin threw, or the result was not a number.</span>
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Economics call failed: &quot;</span> + ex.<span class="t-t">Message</span>);
+                <span class="t-k">return</span> <span class="t-k">false</span>;
+            }
+        }
+
+        <span class="t-c">// Finding a plugin by name without a field: plugins.Find returns null when it is not loaded.</span>
+        [<span class="t-t">ConsoleCommand</span>(<span class="t-s">&quot;dependenciestemplate.status&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">StatusConsoleCommand</span>(<span class="t-t">ConsoleSystem</span>.<span class="t-t">Arg</span> arg)
+        {
+            <span class="t-c">// Read-only status, so no permission is needed here; keep privileged actions out of it.</span>
+            <span class="t-t">Plugin</span> found = plugins.<span class="t-t">Find</span>(<span class="t-s">&quot;Economics&quot;</span>);
+            arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;Economics via plugins.Find: &quot;</span> + (found != <span class="t-k">null</span> ? <span class="t-s">&quot;loaded&quot;</span> : <span class="t-s">&quot;not loaded&quot;</span>));
+        }
+    }
+}
+</code></pre></figure></details></section><section class="ac-box" id="external-integrations"><h2>External integrations</h2><p>Web requests with a timeout, defensive parsing and a webhook secret kept in config.</p><p><a class="ac-btn" href="../downloads/templates/IntegrationsTemplate.cs" download>Download IntegrationsTemplate.cs</a></p><details class="ac-details"><summary>View the source</summary><figure class="ac-code" data-lang="csharp"><figcaption>IntegrationsTemplate.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// IntegrationsTemplate.cs - starter template from the WildCat Studio Plugin Development Academy.</span>
+<span class="t-c">//</span>
+<span class="t-c">// What this is: calling an outside web service safely. One GET with a timeout and defensive</span>
+<span class="t-c">// JSON parsing, and one POST to a Discord-style webhook whose URL is a secret kept in the</span>
+<span class="t-c">// configuration file. While a URL is empty the plugin sends nothing.</span>
+<span class="t-c">// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,</span>
+<span class="t-c">//               but this project has not verified that.</span>
+<span class="t-c">// Status:       source-reviewed only. Not compiled, not executed on a Rust server, not</span>
+<span class="t-c">//               runtime-qualified.</span>
+<span class="t-c">// WildCat Studio is an independent, unofficial resource. It is not affiliated with or</span>
+<span class="t-c">// endorsed by Facepunch, Oxide, uMod or Carbon.</span>
+<span class="t-c">//</span>
+<span class="t-c">// Search for &quot;CUSTOMIZE:&quot; to find every place you are expected to change.</span>
+<span class="t-c">//</span>
+<span class="t-c">// SECURITY NOTES</span>
+<span class="t-c">//  - A webhook URL contains its own token. Anyone who has it can post to your channel. Keep it</span>
+<span class="t-c">//    only in the config file. Never put it in source code, logs, chat or screenshots.</span>
+<span class="t-c">//  - Oxide&#x27;s web request library accepts all TLS certificates (seen in the develop-branch source),</span>
+<span class="t-c">//    so a network attacker could read or alter requests. Do not send secrets you would not</span>
+<span class="t-c">//    send over an untrusted link, and only call hosts you control or trust.</span>
+<span class="t-c">//  - Never put player-typed text into a URL or request without validating and limiting it.</span>
+
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">Newtonsoft</span>.<span class="t-t">Json</span>;
+<span class="t-k">using</span> <span class="t-t">Newtonsoft</span>.<span class="t-t">Json</span>.<span class="t-t">Linq</span>;
+<span class="t-k">using</span> <span class="t-t">Oxide</span>.<span class="t-t">Core</span>.<span class="t-t">Libraries</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;IntegrationsTemplate&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Starter template: web requests with timeouts, defensive parsing and a secret kept in config.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">IntegrationsTemplate</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermAdmin</span> = <span class="t-s">&quot;integrationstemplate.admin&quot;</span>;
+
+        <span class="t-c">// CUSTOMIZE: seconds before a request is given up. The library default is 30 when 0 is passed.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">float</span> <span class="t-t">TimeoutSeconds</span> = <span class="t-n">10f</span>;
+
+        <span class="t-c">// Discord limits message text to 2000 characters. Stay below it.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">MaxMessageLength</span> = <span class="t-n">1800</span>;
+
+        <span class="t-k">private</span> <span class="t-t">Configuration</span> config;
+
+        <span class="t-c">// Remember the last send so we cannot flood the service.</span>
+        <span class="t-k">private</span> <span class="t-t">DateTime</span> lastSendUtc = <span class="t-t">DateTime</span>.<span class="t-t">MinValue</span>;
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">Configuration</span>
+        {
+            <span class="t-c">// The URL stays empty by default, so the plugin does nothing until the owner sets it.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Webhook URL (keep secret)&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">WebhookUrl</span> = <span class="t-s">&quot;&quot;</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Status URL&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">StatusUrl</span> = <span class="t-s">&quot;&quot;</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Minimum seconds between webhook messages&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">MinSecondsBetween</span> = <span class="t-n">5</span>;
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultConfig</span>()
+        {
+            config = <span class="t-k">new</span> <span class="t-t">Configuration</span>();
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadConfig</span>()
+        {
+            <span class="t-k">base</span>.<span class="t-t">LoadConfig</span>();
+            <span class="t-k">try</span>
+            {
+                config = <span class="t-t">Config</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">Configuration</span>&gt;();
+                <span class="t-k">if</span> (config == <span class="t-k">null</span>) <span class="t-k">throw</span> <span class="t-k">new</span> <span class="t-t">Exception</span>(<span class="t-s">&quot;the configuration file is empty&quot;</span>);
+                <span class="t-k">if</span> (config.<span class="t-t">MinSecondsBetween</span> &lt; <span class="t-n">1</span>) config.<span class="t-t">MinSecondsBetween</span> = <span class="t-n">5</span>;
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Configuration could not be read (&quot;</span> + ex.<span class="t-t">Message</span> + <span class="t-s">&quot;). Using defaults.&quot;</span>);
+                <span class="t-t">LoadDefaultConfig</span>();
+            }
+            <span class="t-t">SaveConfig</span>();
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">SaveConfig</span>()
+        {
+            <span class="t-t">Config</span>.<span class="t-t">WriteObject</span>(config, <span class="t-k">true</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermAdmin</span>, <span class="t-k">this</span>);
+        }
+
+        <span class="t-c">// ----- POST: send a message to a webhook ---------------------------------------------</span>
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">SendWebhook</span>(<span class="t-k">string</span> text)
+        {
+            <span class="t-c">// Do nothing when unset. Never log the URL itself.</span>
+            <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrWhiteSpace</span>(config.<span class="t-t">WebhookUrl</span>)) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrWhiteSpace</span>(text)) <span class="t-k">return</span>;
+
+            <span class="t-c">// The URL came from a file a person edited. Accept only https.</span>
+            <span class="t-k">if</span> (!config.<span class="t-t">WebhookUrl</span>.<span class="t-t">StartsWith</span>(<span class="t-s">&quot;https://&quot;</span>, <span class="t-t">StringComparison</span>.<span class="t-t">OrdinalIgnoreCase</span>))
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Webhook URL must start with https://. Nothing was sent.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-c">// Simple rate limit.</span>
+            <span class="t-k">if</span> ((<span class="t-t">DateTime</span>.<span class="t-t">UtcNow</span> - lastSendUtc).<span class="t-t">TotalSeconds</span> &lt; config.<span class="t-t">MinSecondsBetween</span>) <span class="t-k">return</span>;
+            lastSendUtc = <span class="t-t">DateTime</span>.<span class="t-t">UtcNow</span>;
+
+            <span class="t-k">if</span> (text.<span class="t-t">Length</span> &gt; <span class="t-t">MaxMessageLength</span>) text = text.<span class="t-t">Substring</span>(<span class="t-n">0</span>, <span class="t-t">MaxMessageLength</span>);
+
+            <span class="t-c">// Build the JSON with a serializer, never by gluing strings, so quotes in the text</span>
+            <span class="t-c">// cannot break the body or inject fields.</span>
+            <span class="t-k">string</span> body = <span class="t-t">JsonConvert</span>.<span class="t-t">SerializeObject</span>(<span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">string</span>&gt; { { <span class="t-s">&quot;content&quot;</span>, text } });
+
+            <span class="t-c">// UNVERIFIED: that this exact Content-Type header is required for the webhook; it is</span>
+            <span class="t-c">// the usual value for a JSON body. Confirm in the service&#x27;s own documentation.</span>
+            <span class="t-k">var</span> headers = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">string</span>&gt; { { <span class="t-s">&quot;Content-Type&quot;</span>, <span class="t-s">&quot;application/json&quot;</span> } };
+
+            webrequest.<span class="t-t">Enqueue</span>(config.<span class="t-t">WebhookUrl</span>, body, (<span class="t-k">int</span> code, <span class="t-k">string</span> response) =&gt;
+            {
+                <span class="t-c">// The callback runs on the main thread. Code 0 means the network failed or timed out.</span>
+                <span class="t-c">// Codes 200 to 299 mean success; Discord answers 204 with an empty body. 429 means rate limited.</span>
+                <span class="t-k">if</span> (code &gt;= <span class="t-n">200</span> &amp;&amp; code &lt; <span class="t-n">300</span>) <span class="t-k">return</span>;
+                <span class="t-k">if</span> (code == <span class="t-n">429</span>) <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Webhook is being rate limited. Increase the minimum seconds between messages.&quot;</span>);
+                <span class="t-k">else</span> <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Webhook failed with code &quot;</span> + code + <span class="t-s">&quot;.&quot;</span>);
+            }, <span class="t-k">this</span>, <span class="t-t">RequestMethod</span>.<span class="t-t">POST</span>, headers, <span class="t-t">TimeoutSeconds</span>);
+        }
+
+        <span class="t-c">// ----- GET: read a small JSON document ------------------------------------------------</span>
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CheckStatus</span>(<span class="t-t">Action</span>&lt;<span class="t-k">string</span>&gt; reply)
+        {
+            <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrWhiteSpace</span>(config.<span class="t-t">StatusUrl</span>))
+            {
+                reply(<span class="t-s">&quot;No status URL is configured.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            webrequest.<span class="t-t">Enqueue</span>(config.<span class="t-t">StatusUrl</span>, <span class="t-k">null</span>, (<span class="t-k">int</span> code, <span class="t-k">string</span> response) =&gt;
+            {
+                <span class="t-c">// 1. Check the status code first. Any 4xx or 5xx also arrives here.</span>
+                <span class="t-k">if</span> (code != <span class="t-n">200</span> || <span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(response))
+                {
+                    reply(<span class="t-s">&quot;Status request failed (code &quot;</span> + code + <span class="t-s">&quot;).&quot;</span>);
+                    <span class="t-k">return</span>;
+                }
+
+                <span class="t-c">// 2. Parse defensively. The other side can send anything.</span>
+                <span class="t-k">try</span>
+                {
+                    <span class="t-t">JObject</span> json = <span class="t-t">JObject</span>.<span class="t-t">Parse</span>(response);
+                    <span class="t-c">// CUSTOMIZE: the field your service returns. Missing fields give null, not a crash.</span>
+                    <span class="t-k">string</span> status = (<span class="t-k">string</span>)json[<span class="t-s">&quot;status&quot;</span>];
+                    <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(status) || status.<span class="t-t">Length</span> &gt; <span class="t-n">100</span>) status = <span class="t-s">&quot;unknown&quot;</span>;
+                    reply(<span class="t-s">&quot;Service status: &quot;</span> + status);
+                }
+                <span class="t-k">catch</span> (<span class="t-t">Exception</span>)
+                {
+                    reply(<span class="t-s">&quot;Status response was not valid JSON.&quot;</span>);
+                }
+            }, <span class="t-k">this</span>, <span class="t-t">RequestMethod</span>.<span class="t-t">GET</span>, <span class="t-k">null</span>, <span class="t-t">TimeoutSeconds</span>);
+        }
+
+        <span class="t-c">// ----- Commands -----------------------------------------------------------------------</span>
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;integration_status&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">StatusCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;You need the &quot;</span> + <span class="t-t">PermAdmin</span> + <span class="t-s">&quot; permission.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">string</span> userId = player.<span class="t-t">UserIDString</span>;
+            <span class="t-t">CheckStatus</span>(message =&gt;
+            {
+                <span class="t-c">// The callback runs later. The player may be gone, so look them up again.</span>
+                <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> p <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+                {
+                    <span class="t-k">if</span> (p != <span class="t-k">null</span> &amp;&amp; p.<span class="t-t">UserIDString</span> == userId) { p.<span class="t-t">ChatMessage</span>(message); <span class="t-k">return</span>; }
+                }
+            });
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;integration_notify&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">NotifyCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;You need the &quot;</span> + <span class="t-t">PermAdmin</span> + <span class="t-s">&quot; permission.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> == <span class="t-n">0</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Usage: /integration_notify &lt;text&gt;&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-c">// Only send text that came from a trusted admin, and send only the text, not the player&#x27;s ID.</span>
+            <span class="t-t">SendWebhook</span>(<span class="t-k">string</span>.<span class="t-t">Join</span>(<span class="t-s">&quot; &quot;</span>, args));
+            player.<span class="t-t">ChatMessage</span>(<span class="t-k">string</span>.<span class="t-t">IsNullOrWhiteSpace</span>(config.<span class="t-t">WebhookUrl</span>)
+                ? <span class="t-s">&quot;No webhook is configured, nothing was sent.&quot;</span>
+                : <span class="t-s">&quot;Message queued.&quot;</span>);
+        }
+    }
+}
+</code></pre></figure></details></section><section class="ac-box" id="professional-structure"><h2>Professional structure</h2><p>A full plugin skeleton organised in regions for config, data, language, hooks, commands, UI and cleanup.</p><p><a class="ac-btn" href="../downloads/templates/ProfessionalPlugin.cs" download>Download ProfessionalPlugin.cs</a></p><details class="ac-details"><summary>View the source</summary><figure class="ac-code" data-lang="csharp"><figcaption>ProfessionalPlugin.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// ProfessionalPlugin.cs - starter template from the WildCat Studio Plugin Development Academy.</span>
+<span class="t-c">//</span>
+<span class="t-c">// What this is: a full plugin skeleton with the layout used in maintainable plugins: constants,</span>
+<span class="t-c">// permissions, configuration, data, language, lifecycle, hooks, commands, helpers, user interface</span>
+<span class="t-c">// and clean-up, each in its own region. Replace the small demo feature (a &quot;pat&quot; counter) with yours.</span>
+<span class="t-c">// Framework:    Oxide/uMod-style RustPlugin. Carbon also loads Oxide-style source plugins,</span>
+<span class="t-c">//               but this project has not verified that.</span>
+<span class="t-c">// Status:       source-reviewed only. Not compiled, not executed on a Rust server, not</span>
+<span class="t-c">//               runtime-qualified.</span>
+<span class="t-c">// WildCat Studio is an independent, unofficial resource. It is not affiliated with or</span>
+<span class="t-c">// endorsed by Facepunch, Oxide, uMod or Carbon.</span>
+<span class="t-c">//</span>
+<span class="t-c">// Search for &quot;CUSTOMIZE:&quot; to find every place you are expected to change.</span>
+<span class="t-c">// Before publishing: bump the version in [Info] on every change, keep a CHANGELOG.md, choose</span>
+<span class="t-c">// an open-source licence, and never include game or framework DLLs with your source.</span>
+
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">Newtonsoft</span>.<span class="t-t">Json</span>;
+<span class="t-k">using</span> <span class="t-t">Oxide</span>.<span class="t-t">Core</span>;
+<span class="t-k">using</span> <span class="t-t">Oxide</span>.<span class="t-t">Game</span>.<span class="t-t">Rust</span>.<span class="t-t">Cui</span>;
+<span class="t-k">using</span> <span class="t-t">UnityEngine</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;ProfessionalPlugin&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Starter template: a structured plugin with config, data, language, commands and UI.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">ProfessionalPlugin</span> : <span class="t-t">RustPlugin</span>
+    {
+        #region <span class="t-t">Constants</span>
+
+        <span class="t-c">// CUSTOMIZE: names. The prefix is the lowercase plugin name.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermUse</span> = <span class="t-s">&quot;professionalplugin.use&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermAdmin</span> = <span class="t-s">&quot;professionalplugin.admin&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PanelName</span> = <span class="t-s">&quot;ProfessionalPlugin.Panel&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">CloseCommand</span> = <span class="t-s">&quot;professionalplugin.close&quot;</span>;
+
+        <span class="t-c">// Message keys</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">MsgNoPermission</span> = <span class="t-s">&quot;NoPermission&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">MsgPatted</span> = <span class="t-s">&quot;Patted&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">MsgDisabled</span> = <span class="t-s">&quot;Disabled&quot;</span>;
+
+        #endregion
+
+        #region <span class="t-t">Configuration</span>
+
+        <span class="t-k">private</span> <span class="t-t">Configuration</span> config;
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">Configuration</span>
+        {
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Enabled&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">bool</span> <span class="t-t">Enabled</span> = <span class="t-k">true</span>;
+
+            <span class="t-c">// CUSTOMIZE: your settings.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Maximum pats per player&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">MaxPats</span> = <span class="t-n">100</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Save interval seconds&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">float</span> <span class="t-t">SaveSeconds</span> = <span class="t-n">600f</span>;
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultConfig</span>()
+        {
+            config = <span class="t-k">new</span> <span class="t-t">Configuration</span>();
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadConfig</span>()
+        {
+            <span class="t-k">base</span>.<span class="t-t">LoadConfig</span>();
+            <span class="t-k">try</span>
+            {
+                config = <span class="t-t">Config</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">Configuration</span>&gt;();
+                <span class="t-k">if</span> (config == <span class="t-k">null</span>) <span class="t-k">throw</span> <span class="t-k">new</span> <span class="t-t">Exception</span>(<span class="t-s">&quot;the configuration file is empty&quot;</span>);
+                <span class="t-k">if</span> (config.<span class="t-t">MaxPats</span> &lt; <span class="t-n">1</span> || config.<span class="t-t">MaxPats</span> &gt; <span class="t-n">100000</span>) config.<span class="t-t">MaxPats</span> = <span class="t-n">100</span>;
+                <span class="t-k">if</span> (config.<span class="t-t">SaveSeconds</span> &lt; <span class="t-n">30f</span>) config.<span class="t-t">SaveSeconds</span> = <span class="t-n">600f</span>;
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Configuration could not be read (&quot;</span> + ex.<span class="t-t">Message</span> + <span class="t-s">&quot;). Using defaults.&quot;</span>);
+                <span class="t-t">LoadDefaultConfig</span>();
+            }
+            <span class="t-t">SaveConfig</span>();
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">SaveConfig</span>()
+        {
+            <span class="t-t">Config</span>.<span class="t-t">WriteObject</span>(config, <span class="t-k">true</span>);
+        }
+
+        #endregion
+
+        #region <span class="t-t">Data</span>
+
+        <span class="t-c">// CUSTOMIZE: what you store. Keys are Steam IDs as text.</span>
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">StoredData</span>
+        {
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">SchemaVersion</span> = <span class="t-n">1</span>;
+            <span class="t-k">public</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">int</span>&gt; <span class="t-t">Pats</span> = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">int</span>&gt;();
+        }
+
+        <span class="t-k">private</span> <span class="t-t">StoredData</span> stored;
+        <span class="t-k">private</span> <span class="t-k">bool</span> dirty;
+        <span class="t-k">private</span> <span class="t-t">Timer</span> saveTimer;
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">LoadData</span>()
+        {
+            <span class="t-k">try</span>
+            {
+                stored = <span class="t-t">Interface</span>.<span class="t-t">Oxide</span>.<span class="t-t">DataFileSystem</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">StoredData</span>&gt;(<span class="t-t">Name</span>);
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Stored data could not be read (&quot;</span> + ex.<span class="t-t">Message</span> + <span class="t-s">&quot;). Starting empty.&quot;</span>);
+            }
+            <span class="t-k">if</span> (stored == <span class="t-k">null</span>) stored = <span class="t-k">new</span> <span class="t-t">StoredData</span>();
+            <span class="t-k">if</span> (stored.<span class="t-t">Pats</span> == <span class="t-k">null</span>) stored.<span class="t-t">Pats</span> = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">int</span>&gt;();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">SaveData</span>()
+        {
+            <span class="t-k">if</span> (!dirty || stored == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-t">Interface</span>.<span class="t-t">Oxide</span>.<span class="t-t">DataFileSystem</span>.<span class="t-t">WriteObject</span>(<span class="t-t">Name</span>, stored);
+            dirty = <span class="t-k">false</span>;
+        }
+
+        #endregion
+
+        #region <span class="t-t">Localization</span>
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultMessages</span>()
+        {
+            lang.<span class="t-t">RegisterMessages</span>(<span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">string</span>&gt;
+            {
+                <span class="t-c">// CUSTOMIZE: player-facing texts. {0}, {1} are filled in by Msg().</span>
+                [<span class="t-t">MsgNoPermission</span>] = <span class="t-s">&quot;You do not have permission to use this command.&quot;</span>,
+                [<span class="t-t">MsgPatted</span>] = <span class="t-s">&quot;You have patted {0} time(s). Limit: {1}.&quot;</span>,
+                [<span class="t-t">MsgDisabled</span>] = <span class="t-s">&quot;This feature is switched off.&quot;</span>
+            }, <span class="t-k">this</span>, <span class="t-s">&quot;en&quot;</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">string</span> <span class="t-t">Msg</span>(<span class="t-k">string</span> key, <span class="t-k">string</span> userId, <span class="t-k">params</span> <span class="t-k">object</span>[] args)
+        {
+            <span class="t-k">string</span> template = lang.<span class="t-t">GetMessage</span>(key, <span class="t-k">this</span>, userId);
+            <span class="t-k">try</span> { <span class="t-k">return</span> args.<span class="t-t">Length</span> == <span class="t-n">0</span> ? template : <span class="t-k">string</span>.<span class="t-t">Format</span>(template, args); }
+            <span class="t-k">catch</span> (<span class="t-t">FormatException</span>) { <span class="t-k">return</span> template; }
+        }
+
+        #endregion
+
+        #region <span class="t-t">Lifecycle</span>
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermUse</span>, <span class="t-k">this</span>);
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermAdmin</span>, <span class="t-k">this</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Loaded</span>()
+        {
+            <span class="t-t">LoadData</span>(); <span class="t-c">// config and language files are available from Loaded() onward</span>
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerInitialized</span>()
+        {
+            saveTimer = timer.<span class="t-t">Every</span>(config.<span class="t-t">SaveSeconds</span>, <span class="t-t">SaveData</span>);
+        }
+
+        #endregion
+
+        #region <span class="t-t">Hooks</span>
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerSave</span>()
+        {
+            <span class="t-t">SaveData</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerDisconnected</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> reason)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-c">// CUSTOMIZE: forget per-session state for this player here.</span>
+            <span class="t-t">DestroyUi</span>(player);
+        }
+
+        #endregion
+
+        #region <span class="t-t">Commands</span>
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;pat&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">PatCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (!config.<span class="t-t">Enabled</span>) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-t">MsgDisabled</span>, player.<span class="t-t">UserIDString</span>)); <span class="t-k">return</span>; }
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermUse</span>))
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-t">MsgNoPermission</span>, player.<span class="t-t">UserIDString</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">int</span> count = <span class="t-t">AddPat</span>(player.<span class="t-t">UserIDString</span>);
+            player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-t">MsgPatted</span>, player.<span class="t-t">UserIDString</span>, count, config.<span class="t-t">MaxPats</span>));
+            <span class="t-t">ShowPanel</span>(player, count);
+        }
+
+        <span class="t-c">// Admin console command: professionalplugin.reset &lt;steamid&gt;</span>
+        [<span class="t-t">ConsoleCommand</span>(<span class="t-s">&quot;professionalplugin.reset&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">ResetConsoleCommand</span>(<span class="t-t">ConsoleSystem</span>.<span class="t-t">Arg</span> arg)
+        {
+            <span class="t-t">BasePlayer</span> caller = arg.<span class="t-t">Player</span>(); <span class="t-c">// null from the server console (confirm in your IDE)</span>
+            <span class="t-k">if</span> (caller != <span class="t-k">null</span> &amp;&amp; !permission.<span class="t-t">UserHasPermission</span>(caller.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
+            {
+                arg.<span class="t-t">ReplyWith</span>(<span class="t-t">Msg</span>(<span class="t-t">MsgNoPermission</span>, caller.<span class="t-t">UserIDString</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-c">// Validate: exactly one argument, 17 digits like a Steam ID.</span>
+            <span class="t-k">if</span> (arg.<span class="t-t">Args</span> == <span class="t-k">null</span> || arg.<span class="t-t">Args</span>.<span class="t-t">Length</span> != <span class="t-n">1</span> || !<span class="t-t">IsSteamId</span>(arg.<span class="t-t">Args</span>[<span class="t-n">0</span>]))
+            {
+                arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;Usage: professionalplugin.reset &lt;17-digit Steam ID&gt;&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (stored != <span class="t-k">null</span> &amp;&amp; stored.<span class="t-t">Pats</span>.<span class="t-t">Remove</span>(arg.<span class="t-t">Args</span>[<span class="t-n">0</span>])) dirty = <span class="t-k">true</span>;
+            arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;Reset done.&quot;</span>);
+        }
+
+        #endregion
+
+        #region <span class="t-t">Helpers</span>
+
+        <span class="t-k">private</span> <span class="t-k">int</span> <span class="t-t">AddPat</span>(<span class="t-k">string</span> userId)
+        {
+            <span class="t-k">int</span> count;
+            stored.<span class="t-t">Pats</span>.<span class="t-t">TryGetValue</span>(userId, <span class="t-k">out</span> count);
+            <span class="t-k">if</span> (count &lt; config.<span class="t-t">MaxPats</span>) count++;
+            stored.<span class="t-t">Pats</span>[userId] = count;
+            dirty = <span class="t-k">true</span>;
+            <span class="t-k">return</span> count;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">bool</span> <span class="t-t">IsSteamId</span>(<span class="t-k">string</span> text)
+        {
+            <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(text) || text.<span class="t-t">Length</span> != <span class="t-n">17</span>) <span class="t-k">return</span> <span class="t-k">false</span>;
+            <span class="t-k">foreach</span> (<span class="t-k">char</span> c <span class="t-k">in</span> text)
+            {
+                <span class="t-k">if</span> (c &lt; <span class="t-s">&#x27;0&#x27;</span> || c &gt; <span class="t-s">&#x27;9&#x27;</span>) <span class="t-k">return</span> <span class="t-k">false</span>;
+            }
+            <span class="t-k">return</span> <span class="t-k">true</span>;
+        }
+
+        #endregion
+
+        #region <span class="t-t">User</span> <span class="t-k">interface</span>
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">ShowPanel</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">int</span> count)
+        {
+            <span class="t-t">CuiHelper</span>.<span class="t-t">DestroyUi</span>(player, <span class="t-t">PanelName</span>);
+            <span class="t-t">CuiElementContainer</span> container = <span class="t-k">new</span> <span class="t-t">CuiElementContainer</span>();
+            container.<span class="t-t">Add</span>(<span class="t-k">new</span> <span class="t-t">CuiPanel</span>
+            {
+                <span class="t-t">Image</span> = { <span class="t-t">Color</span> = <span class="t-s">&quot;0.1 0.1 0.12 0.9&quot;</span> },
+                <span class="t-t">RectTransform</span> = { <span class="t-t">AnchorMin</span> = <span class="t-s">&quot;0.4 0.45&quot;</span>, <span class="t-t">AnchorMax</span> = <span class="t-s">&quot;0.6 0.6&quot;</span> },
+                <span class="t-t">CursorEnabled</span> = <span class="t-k">true</span>
+            }, <span class="t-s">&quot;Overlay&quot;</span>, <span class="t-t">PanelName</span>);
+            container.<span class="t-t">Add</span>(<span class="t-k">new</span> <span class="t-t">CuiLabel</span>
+            {
+                <span class="t-t">Text</span> = { <span class="t-t">Text</span> = <span class="t-s">&quot;Pats: &quot;</span> + count, <span class="t-t">FontSize</span> = <span class="t-n">16</span>, <span class="t-t">Align</span> = <span class="t-t">TextAnchor</span>.<span class="t-t">MiddleCenter</span> },
+                <span class="t-t">RectTransform</span> = { <span class="t-t">AnchorMin</span> = <span class="t-s">&quot;0 0.4&quot;</span>, <span class="t-t">AnchorMax</span> = <span class="t-s">&quot;1 1&quot;</span> }
+            }, <span class="t-t">PanelName</span>);
+            container.<span class="t-t">Add</span>(<span class="t-k">new</span> <span class="t-t">CuiButton</span>
+            {
+                <span class="t-t">Button</span> = { <span class="t-t">Command</span> = <span class="t-t">CloseCommand</span>, <span class="t-t">Color</span> = <span class="t-s">&quot;0.55 0.2 0.2 1&quot;</span> },
+                <span class="t-t">RectTransform</span> = { <span class="t-t">AnchorMin</span> = <span class="t-s">&quot;0.3 0.05&quot;</span>, <span class="t-t">AnchorMax</span> = <span class="t-s">&quot;0.7 0.35&quot;</span> },
+                <span class="t-t">Text</span> = { <span class="t-t">Text</span> = <span class="t-s">&quot;Close&quot;</span>, <span class="t-t">FontSize</span> = <span class="t-n">12</span>, <span class="t-t">Align</span> = <span class="t-t">TextAnchor</span>.<span class="t-t">MiddleCenter</span> }
+            }, <span class="t-t">PanelName</span>);
+            <span class="t-t">CuiHelper</span>.<span class="t-t">AddUi</span>(player, container);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">DestroyUi</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-t">CuiHelper</span>.<span class="t-t">DestroyUi</span>(player, <span class="t-t">PanelName</span>);
+        }
+
+        <span class="t-c">// A close button needs no privilege, but it still resolves the caller and ignores nulls.</span>
+        <span class="t-c">// UNVERIFIED: arg.Player() comes from the game&#x27;s own assemblies. Confirm in your IDE.</span>
+        [<span class="t-t">ConsoleCommand</span>(<span class="t-t">CloseCommand</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CloseUiCommand</span>(<span class="t-t">ConsoleSystem</span>.<span class="t-t">Arg</span> arg)
+        {
+            <span class="t-t">BasePlayer</span> player = arg.<span class="t-t">Player</span>();
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-t">DestroyUi</span>(player);
+        }
+
+        #endregion
+
+        #region <span class="t-t">Cleanup</span>
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            <span class="t-k">if</span> (saveTimer != <span class="t-k">null</span> &amp;&amp; !saveTimer.<span class="t-t">Destroyed</span>) saveTimer.<span class="t-t">Destroy</span>();
+            saveTimer = <span class="t-k">null</span>;
+
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> player <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+            {
+                <span class="t-k">if</span> (player != <span class="t-k">null</span>) <span class="t-t">DestroyUi</span>(player);
+            }
+
+            <span class="t-t">SaveData</span>();
+            <span class="t-c">// Clear references so the old plugin instance can be collected.</span>
+            stored = <span class="t-k">null</span>;
+            config = <span class="t-k">null</span>;
+        }
+
+        #endregion
+    }
+}
+</code></pre></figure></details></section></article></div></main>
+<footer class="ac-footer"><p>WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.</p><p>Content version 0.1.0. Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.</p></footer>
+<script src="../assets/search-index.js" defer></script><script src="../assets/academy.js" defer></script></body></html>

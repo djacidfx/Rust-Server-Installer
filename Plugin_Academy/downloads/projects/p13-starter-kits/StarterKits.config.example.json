@@ -1,0 +1,18 @@
+{
+  "Kits": {
+    "starter": {
+      "Cooldown seconds (0 = once per wipe)": 0,
+      "Items": [
+        { "Item shortname": "wood", "Amount": 1000 },
+        { "Item shortname": "stones", "Amount": 500 },
+        { "Item shortname": "bandage", "Amount": 5 }
+      ]
+    },
+    "daily_supplies": {
+      "Cooldown seconds (0 = once per wipe)": 86400,
+      "Items": [
+        { "Item shortname": "scrap", "Amount": 50 }
+      ]
+    }
+  }
+}

@@ -1,0 +1,2 @@
+Plugin Development Academy content version 0.1.0
+Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.

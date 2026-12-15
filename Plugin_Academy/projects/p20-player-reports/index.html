@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P20 Player reports · WildCat Studio Plugin Academy</title><meta name="description" content="Players send /report &lt;name&gt; &lt;reason&gt;; reports are stored in a data file, rate limited and length limited, and admins list and close them.">
+<link rel="stylesheet" href="../../assets/academy.css">
+<link rel="stylesheet" href="../../assets/theme-offline.css">
+<script>try{if(localStorage.getItem('ac-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>
+</head><body class="ac-page ac-offline"><a class="ac-skip" href="#main">Skip to content</a>
+<header class="ac-topbar"><a class="ac-brand" href="../../index.html">WildCat Studio <span>Plugin Development Academy</span></a><nav aria-label="Handbook"><a href="../../../Rust_Server_Administrator_Handbook.html#plugin-academy">Back to the handbook</a> <button type="button" id="ac-theme" class="ac-btn" hidden>Dark mode</button></nav></header>
+<main id="main"><div class="ac-layout"><div class="ac-side"><button type="button" class="ac-btn ac-toggle" aria-controls="ac-nav" aria-expanded="false" hidden>Course menu</button><nav id="ac-nav" class="ac-navbox" aria-label="Course navigation"><div class="ac-nav-tools"><label for="ac-search">Search the course</label><input type="search" id="ac-search" placeholder="Try hook, permission or JSON" autocomplete="off" hidden><div class="ac-filters" hidden><label>Level <select id="ac-f-diff"><option value="">All</option><option value="b">Beginner</option><option value="i">Intermediate</option><option value="a">Advanced</option></select></label><label>Framework <select id="ac-f-fw"><option value="">All</option><option value="o">Oxide/uMod</option><option value="c">Carbon</option><option value="b">Both</option><option value="g">General</option></select></label></div><p class="ac-progress-line" role="status" hidden></p><div id="ac-results" class="ac-results" hidden></div></div><ul class="ac-nav-top"><li><a href="../../index.html">Academy home</a></li><li><a href="../../learning-paths/index.html">Learning paths</a></li><li><a href="../../projects/index.html">Projects</a></li><li><a href="../../templates/index.html">Templates</a></li><li><a href="../../generator/index.html">Template generator</a></li><li><a href="../../reference/index.html">Reference library</a></li></ul><details class="ac-mod"><summary>Module 1 · Introduction to Rust modding</summary><ul><li data-id="L001" data-d="b" data-f="g"><a href="../../lessons/l001-what-is-a-rust-server-plugin/index.html">L001 What is a Rust server plugin?</a></li><li data-id="L002" data-d="b" data-f="g"><a href="../../lessons/l002-vanilla-versus-modded-servers/index.html">L002 Vanilla versus modded servers</a></li><li data-id="L003" data-d="b" data-f="o"><a href="../../lessons/l003-understanding-oxide-and-umod-terminology/index.html">L003 Understanding Oxide and uMod terminology</a></li><li data-id="L004" data-d="b" data-f="c"><a href="../../lessons/l004-understanding-carbon/index.html">L004 Understanding Carbon</a></li><li data-id="L005" data-d="b" data-f="g"><a href="../../lessons/l005-plugins-versus-extensions-versus-client-modifications/index.html">L005 Plugins versus extensions versus client modifications</a></li><li data-id="L006" data-d="b" data-f="g"><a href="../../lessons/l006-planning-your-first-plugin/index.html">L006 Planning your first plugin</a></li></ul></details><details class="ac-mod"><summary>Module 2 · C# fundamentals</summary><ul><li data-id="L007" data-d="b" data-f="g"><a href="../../lessons/l007-c-syntax/index.html">L007 C# syntax</a></li><li data-id="L008" data-d="b" data-f="g"><a href="../../lessons/l008-variables-and-data-types/index.html">L008 Variables and data types</a></li><li data-id="L009" data-d="b" data-f="g"><a href="../../lessons/l009-strings-and-interpolation/index.html">L009 Strings and interpolation</a></li><li data-id="L010" data-d="b" data-f="g"><a href="../../lessons/l010-mathematical-and-comparison-operators/index.html">L010 Mathematical and comparison operators</a></li><li data-id="L011" data-d="b" data-f="g"><a href="../../lessons/l011-boolean-logic-and-conditionals/index.html">L011 Boolean logic and conditionals</a></li><li data-id="L012" data-d="b" data-f="g"><a href="../../lessons/l012-loops/index.html">L012 Loops</a></li><li data-id="L013" data-d="b" data-f="g"><a href="../../lessons/l013-arrays-lists-and-collections/index.html">L013 Arrays, lists and collections</a></li><li data-id="L014" data-d="b" data-f="g"><a href="../../lessons/l014-dictionaries/index.html">L014 Dictionaries</a></li><li data-id="L015" data-d="b" data-f="g"><a href="../../lessons/l015-methods-parameters-and-return-values/index.html">L015 Methods, parameters and return values</a></li><li data-id="L016" data-d="b" data-f="g"><a href="../../lessons/l016-classes-objects-and-inheritance/index.html">L016 Classes, objects and inheritance</a></li><li data-id="L017" data-d="b" data-f="g"><a href="../../lessons/l017-null-values-and-exception-handling/index.html">L017 Null values and exception handling</a></li><li data-id="L018" data-d="b" data-f="g"><a href="../../lessons/l018-attributes-namespaces-and-access-modifiers/index.html">L018 Attributes, namespaces and access modifiers</a></li><li data-id="L101" data-d="b" data-f="g"><a href="../../lessons/l101-enums-constants-and-static-members/index.html">L101 Enums, constants and static members</a></li><li data-id="L102" data-d="i" data-f="g"><a href="../../lessons/l102-lambdas-delegates-and-linq-basics/index.html">L102 Lambdas, delegates and LINQ basics</a></li><li data-id="L108" data-d="b" data-f="g"><a href="../../lessons/l108-writing-readable-code-naming-comments-and-structure/index.html">L108 Writing readable code: naming, comments and structure</a></li></ul></details><details class="ac-mod"><summary>Module 3 · Development environment</summary><ul><li data-id="L019" data-d="b" data-f="g"><a href="../../lessons/l019-creating-a-development-server-using-rust-server-installer/index.html">L019 Creating a development server using Rust Server Installer</a></li><li data-id="L020" data-d="b" data-f="g"><a href="../../lessons/l020-windows-development-setup/index.html">L020 Windows development setup</a></li><li data-id="L021" data-d="b" data-f="g"><a href="../../lessons/l021-ubuntu-development-setup/index.html">L021 Ubuntu development setup</a></li><li data-id="L022" data-d="b" data-f="g"><a href="../../lessons/l022-code-editor-configuration/index.html">L022 Code editor configuration</a></li><li data-id="L023" data-d="i" data-f="b"><a href="../../lessons/l023-assemblies-and-project-references/index.html">L023 Assemblies and project references</a></li><li data-id="L024" data-d="b" data-f="g"><a href="../../lessons/l024-git-and-version-control/index.html">L024 Git and version control</a></li><li data-id="L025" data-d="b" data-f="b"><a href="../../lessons/l025-plugin-directories-and-deployment/index.html">L025 Plugin directories and deployment</a></li><li data-id="L103" data-d="b" data-f="b"><a href="../../lessons/l103-reading-logs-and-the-console-while-developing/index.html">L103 Reading logs and the console while developing</a></li></ul></details><details class="ac-mod"><summary>Module 4 · Your first plugins</summary><ul><li data-id="L026" data-d="b" data-f="o"><a href="../../lessons/l026-creating-an-empty-plugin/index.html">L026 Creating an empty plugin</a></li><li data-id="L027" data-d="b" data-f="o"><a href="../../lessons/l027-metadata-and-naming-conventions/index.html">L027 Metadata and naming conventions</a></li><li data-id="L028" data-d="b" data-f="o"><a href="../../lessons/l028-first-chat-command/index.html">L028 First chat command</a></li><li data-id="L029" data-d="b" data-f="o"><a href="../../lessons/l029-console-logging/index.html">L029 Console logging</a></li><li data-id="L030" data-d="b" data-f="o"><a href="../../lessons/l030-individual-player-messages/index.html">L030 Individual player messages</a></li><li data-id="L031" data-d="b" data-f="o"><a href="../../lessons/l031-server-broadcasts/index.html">L031 Server broadcasts</a></li><li data-id="L032" data-d="b" data-f="o"><a href="../../lessons/l032-configurable-welcome-messages/index.html">L032 Configurable welcome messages</a></li><li data-id="L033" data-d="b" data-f="o"><a href="../../lessons/l033-timed-announcements/index.html">L033 Timed announcements</a></li><li data-id="L034" data-d="b" data-f="o"><a href="../../lessons/l034-complete-beginner-utility-plugin/index.html">L034 Complete beginner utility plugin</a></li></ul></details><details class="ac-mod"><summary>Module 5 · Hooks and game events</summary><ul><li data-id="L035" data-d="b" data-f="g"><a href="../../lessons/l035-event-driven-programming/index.html">L035 Event-driven programming</a></li><li data-id="L036" data-d="i" data-f="o"><a href="../../lessons/l036-finding-and-interpreting-hook-documentation/index.html">L036 Finding and interpreting hook documentation</a></li><li data-id="L037" data-d="i" data-f="o"><a href="../../lessons/l037-plugin-and-server-lifecycle/index.html">L037 Plugin and server lifecycle</a></li><li data-id="L038" data-d="i" data-f="o"><a href="../../lessons/l038-player-connections-and-disconnections/index.html">L038 Player connections and disconnections</a></li><li data-id="L039" data-d="i" data-f="o"><a href="../../lessons/l039-death-and-respawning/index.html">L039 Death and respawning</a></li><li data-id="L040" data-d="i" data-f="o"><a href="../../lessons/l040-damage-and-combat-events/index.html">L040 Damage and combat events</a></li><li data-id="L041" data-d="i" data-f="o"><a href="../../lessons/l041-items-and-inventory-events/index.html">L041 Items and inventory events</a></li><li data-id="L042" data-d="i" data-f="o"><a href="../../lessons/l042-building-and-entity-events/index.html">L042 Building and entity events</a></li><li data-id="L043" data-d="i" data-f="o"><a href="../../lessons/l043-gathering-and-crafting-events/index.html">L043 Gathering and crafting events</a></li><li data-id="L044" data-d="i" data-f="o"><a href="../../lessons/l044-hook-return-values-and-plugin-conflicts/index.html">L044 Hook return values and plugin conflicts</a></li></ul></details><details class="ac-mod"><summary>Module 6 · Permissions and commands</summary><ul><li data-id="L045" data-d="i" data-f="o"><a href="../../lessons/l045-permission-registration/index.html">L045 Permission registration</a></li><li data-id="L046" data-d="i" data-f="o"><a href="../../lessons/l046-granting-and-revoking-permissions/index.html">L046 Granting and revoking permissions</a></li><li data-id="L047" data-d="i" data-f="o"><a href="../../lessons/l047-permission-groups-and-roles/index.html">L047 Permission groups and roles</a></li><li data-id="L048" data-d="i" data-f="o"><a href="../../lessons/l048-administrative-commands/index.html">L048 Administrative commands</a></li><li data-id="L049" data-d="i" data-f="o"><a href="../../lessons/l049-console-commands-and-command-contexts/index.html">L049 Console commands and command contexts</a></li><li data-id="L050" data-d="i" data-f="o"><a href="../../lessons/l050-arguments-and-input-validation/index.html">L050 Arguments and input validation</a></li><li data-id="L105" data-d="i" data-f="o"><a href="../../lessons/l105-designing-commands-names-help-text-and-conflicts/index.html">L105 Designing commands: names, help text and conflicts</a></li><li data-id="L051" data-d="i" data-f="o"><a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">L051 Cooldowns and rate limiting</a></li><li data-id="L052" data-d="i" data-f="o"><a href="../../lessons/l052-complete-permission-controlled-administration-plugin/index.html">L052 Complete permission-controlled administration plugin</a></li></ul></details><details class="ac-mod"><summary>Module 7 · Configuration and data storage</summary><ul><li data-id="L053" data-d="b" data-f="g"><a href="../../lessons/l053-json-fundamentals/index.html">L053 JSON fundamentals</a></li><li data-id="L054" data-d="i" data-f="o"><a href="../../lessons/l054-configuration-classes/index.html">L054 Configuration classes</a></li><li data-id="L055" data-d="i" data-f="o"><a href="../../lessons/l055-default-configuration-generation/index.html">L055 Default configuration generation</a></li><li data-id="L056" data-d="i" data-f="o"><a href="../../lessons/l056-reading-and-saving-settings/index.html">L056 Reading and saving settings</a></li><li data-id="L057" data-d="i" data-f="o"><a href="../../lessons/l057-configuration-validation/index.html">L057 Configuration validation</a></li><li data-id="L058" data-d="i" data-f="o"><a href="../../lessons/l058-malformed-configuration-recovery/index.html">L058 Malformed configuration recovery</a></li><li data-id="L059" data-d="i" data-f="o"><a href="../../lessons/l059-persistent-player-data/index.html">L059 Persistent player data</a></li><li data-id="L060" data-d="i" data-f="o"><a href="../../lessons/l060-data-across-server-restarts/index.html">L060 Data across server restarts</a></li><li data-id="L104" data-d="i" data-f="o"><a href="../../lessons/l104-wipes-and-data-lifetime/index.html">L104 Wipes and data lifetime</a></li><li data-id="L061" data-d="a" data-f="o"><a href="../../lessons/l061-configuration-and-data-migrations/index.html">L061 Configuration and data migrations</a></li><li data-id="L062" data-d="i" data-f="o"><a href="../../lessons/l062-localization/index.html">L062 Localization</a></li></ul></details><details class="ac-mod"><summary>Module 8 · Gameplay modifications</summary><ul><li data-id="L063" data-d="i" data-f="o"><a href="../../lessons/l063-player-objects/index.html">L063 Player objects</a></li><li data-id="L064" data-d="i" data-f="o"><a href="../../lessons/l064-health-hunger-and-hydration/index.html">L064 Health, hunger and hydration</a></li><li data-id="L065" data-d="i" data-f="o"><a href="../../lessons/l065-item-creation-and-distribution/index.html">L065 Item creation and distribution</a></li><li data-id="L066" data-d="i" data-f="o"><a href="../../lessons/l066-inventory-management/index.html">L066 Inventory management</a></li><li data-id="L067" data-d="i" data-f="o"><a href="../../lessons/l067-resource-multipliers/index.html">L067 Resource multipliers</a></li><li data-id="L068" data-d="i" data-f="o"><a href="../../lessons/l068-crafting-adjustments/index.html">L068 Crafting adjustments</a></li><li data-id="L069" data-d="i" data-f="o"><a href="../../lessons/l069-spawn-and-respawn-behavior/index.html">L069 Spawn and respawn behavior</a></li><li data-id="L070" data-d="i" data-f="o"><a href="../../lessons/l070-entity-ownership-and-building-restrictions/index.html">L070 Entity ownership and building restrictions</a></li><li data-id="L071" data-d="a" data-f="o"><a href="../../lessons/l071-pve-protection/index.html">L071 PvE protection</a></li><li data-id="L072" data-d="a" data-f="o"><a href="../../lessons/l072-configurable-reward-systems/index.html">L072 Configurable reward systems</a></li></ul></details><details class="ac-mod"><summary>Module 9 · Custom user interfaces</summary><ul><li data-id="L073" data-d="i" data-f="o"><a href="../../lessons/l073-rust-cui-fundamentals/index.html">L073 Rust CUI fundamentals</a></li><li data-id="L074" data-d="i" data-f="o"><a href="../../lessons/l074-first-interface-panel/index.html">L074 First interface panel</a></li><li data-id="L075" data-d="i" data-f="o"><a href="../../lessons/l075-labels-colors-and-typography/index.html">L075 Labels, colors and typography</a></li><li data-id="L076" data-d="i" data-f="o"><a href="../../lessons/l076-buttons-and-callbacks/index.html">L076 Buttons and callbacks</a></li><li data-id="L077" data-d="i" data-f="o"><a href="../../lessons/l077-anchors-offsets-and-screen-scaling/index.html">L077 Anchors, offsets and screen scaling</a></li><li data-id="L078" data-d="a" data-f="o"><a href="../../lessons/l078-interface-updates-and-cleanup/index.html">L078 Interface updates and cleanup</a></li><li data-id="L079" data-d="a" data-f="o"><a href="../../lessons/l079-complete-interactive-player-menu/index.html">L079 Complete interactive player menu</a></li></ul></details><details class="ac-mod"><summary>Module 10 · Advanced development</summary><ul><li data-id="L080" data-d="a" data-f="o"><a href="../../lessons/l080-plugin-dependencies/index.html">L080 Plugin dependencies</a></li><li data-id="L081" data-d="a" data-f="o"><a href="../../lessons/l081-inter-plugin-communication/index.html">L081 Inter-plugin communication</a></li><li data-id="L082" data-d="a" data-f="o"><a href="../../lessons/l082-reusable-plugin-apis/index.html">L082 Reusable plugin APIs</a></li><li data-id="L083" data-d="i" data-f="o"><a href="../../lessons/l083-timers-and-scheduled-tasks/index.html">L083 Timers and scheduled tasks</a></li><li data-id="L084" data-d="a" data-f="o"><a href="../../lessons/l084-coroutines-and-asynchronous-operations/index.html">L084 Coroutines and asynchronous operations</a></li><li data-id="L085" data-d="a" data-f="o"><a href="../../lessons/l085-http-requests-and-external-apis/index.html">L085 HTTP requests and external APIs</a></li><li data-id="L086" data-d="a" data-f="o"><a href="../../lessons/l086-discord-webhook-integrations/index.html">L086 Discord webhook integrations</a></li><li data-id="L087" data-d="a" data-f="o"><a href="../../lessons/l087-database-integration/index.html">L087 Database integration</a></li><li data-id="L088" data-d="a" data-f="c"><a href="../../lessons/l088-carbon-specific-features-and-compatibility/index.html">L088 Carbon-specific features and compatibility</a></li></ul></details><details class="ac-mod"><summary>Module 11 · Security and troubleshooting</summary><ul><li data-id="L089" data-d="b" data-f="b"><a href="../../lessons/l089-compiler-errors/index.html">L089 Compiler errors</a></li><li data-id="L090" data-d="i" data-f="b"><a href="../../lessons/l090-runtime-exceptions/index.html">L090 Runtime exceptions</a></li><li data-id="L106" data-d="i" data-f="g"><a href="../../lessons/l106-manual-test-plans-and-bug-reports/index.html">L106 Manual test plans and bug reports</a></li><li data-id="L091" data-d="a" data-f="o"><a href="../../lessons/l091-hook-debugging-and-plugin-conflicts/index.html">L091 Hook debugging and plugin conflicts</a></li><li data-id="L092" data-d="a" data-f="o"><a href="../../lessons/l092-secure-commands-and-permissions/index.html">L092 Secure commands and permissions</a></li><li data-id="L093" data-d="a" data-f="g"><a href="../../lessons/l093-credentials-and-player-privacy/index.html">L093 Credentials and player privacy</a></li><li data-id="L094" data-d="a" data-f="o"><a href="../../lessons/l094-performance-and-memory-management/index.html">L094 Performance and memory management</a></li><li data-id="L095" data-d="i" data-f="g"><a href="../../lessons/l095-backups-rollback-and-safe-updates/index.html">L095 Backups, rollback and safe updates</a></li></ul></details><details class="ac-mod"><summary>Module 12 · Publishing and maintenance</summary><ul><li data-id="L096" data-d="i" data-f="g"><a href="../../lessons/l096-semantic-versioning-and-changelogs/index.html">L096 Semantic versioning and changelogs</a></li><li data-id="L097" data-d="i" data-f="g"><a href="../../lessons/l097-licensing-and-intellectual-property/index.html">L097 Licensing and intellectual property</a></li><li data-id="L098" data-d="i" data-f="g"><a href="../../lessons/l098-packaging-and-documentation/index.html">L098 Packaging and documentation</a></li><li data-id="L099" data-d="i" data-f="g"><a href="../../lessons/l099-publishing-free-and-commercial-plugins/index.html">L099 Publishing free and commercial plugins</a></li><li data-id="L100" data-d="a" data-f="b"><a href="../../lessons/l100-maintaining-compatibility-after-rust-updates/index.html">L100 Maintaining compatibility after Rust updates</a></li><li data-id="L107" data-d="i" data-f="g"><a href="../../lessons/l107-support-issue-tracking-and-community-etiquette/index.html">L107 Support, issue tracking and community etiquette</a></li></ul></details></nav></div><article class="ac-article"><nav class="ac-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../../index.html">Academy</a></li><li><a href="../../projects/index.html">Projects</a></li><li><span aria-current="page">Player reports</span></li></ol></nav><header class="ac-lesson-head"><p class="ac-kicker">Project P20</p><h1>Player reports</h1><ul class="ac-meta"><li><span class="ac-badge ac-diff ac-intermediate">Intermediate</span></li><li>Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)</li><li class="ac-id">P20</li></ul><p class="ac-status">Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.</p></header><div class="ac-body"><h2 id="overview">Overview<a class="ac-anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+<p>PlayerReports gives players a simple way to tell staff about another player. The report is stored in a data file with the reporter, the target, the reason and the time. Staff list open reports and close them. The plugin limits how often and how much a player can report so the feature cannot be used to flood the server or the data file.</p>
+<h2 id="features">Features<a class="ac-anchor" href="#features" aria-label="Link to this section">#</a></h2>
+<ul><li><code>/report &lt;name&gt; &lt;reason&gt;</code> with exact or partial name matching on online players.</li><li>Ambiguity-safe matching: if several players match, nothing is stored and up to five names are shown.</li><li>Reason length limits, control characters and angle brackets removed.</li><li>A cooldown per player, a cap on open reports per reporter and a cap on open reports in total.</li><li>Reports stored in <code>oxide/data/PlayerReports.json</code>, saved after each change, on server save and on unload; closed reports are pruned oldest first when the store grows too large.</li><li>Admin commands to list (paged) and close reports.</li><li>Messages in the lang file.</li></ul>
+<h2 id="commands">Commands<a class="ac-anchor" href="#commands" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Command</th><th scope="col">Who can use it</th><th scope="col">What it does</th></tr></thead><tbody><tr><td><code>/report &lt;name&gt; &lt;reason&gt;</code></td><td>Holders of <code>playerreports.use</code></td><td>Reports an online player. The name is the first word (no spaces); everything after it is the reason.</td></tr><tr><td><code>/reports [page]</code></td><td>Holders of <code>playerreports.admin</code></td><td>Lists open reports, eight per page.</td></tr><tr><td><code>/reports close &lt;id&gt;</code></td><td>Holders of <code>playerreports.admin</code></td><td>Marks a report closed.</td></tr></tbody></table></div>
+<h2 id="permissions">Permissions<a class="ac-anchor" href="#permissions" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Permission</th><th scope="col">Purpose</th></tr></thead><tbody><tr><td><code>playerreports.use</code></td><td>May send reports. Grant it to your default group.</td></tr><tr><td><code>playerreports.admin</code></td><td>May list and close reports.</td></tr></tbody></table></div>
+<h2 id="configuration">Configuration<a class="ac-anchor" href="#configuration" aria-label="Link to this section">#</a></h2>
+<p>File: <code>oxide/config/PlayerReports.json</code> (Carbon: <code>carbon/configs/PlayerReports.json</code>). All numbers are clamped at load.</p>
+<ul><li><strong>Seconds between reports per player</strong>: 0 to 3600.</li><li><strong>Minimum reason length</strong> (1 to 100) and <strong>Maximum reason length</strong> (up to 500, never below the minimum).</li><li><strong>Maximum open reports per reporter</strong>: 1 to 100.</li><li><strong>Maximum open reports in total</strong>: 1 to 10000. When reached, new reports are refused.</li><li><strong>Maximum stored reports</strong>: 10 to 20000. Above this, the oldest closed reports are deleted.</li></ul>
+<figure class="ac-code" data-lang="json"><figcaption>PlayerReports.config.example.json · complete file</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Seconds between reports per player&quot;</span>: <span class="t-n">60</span>,
+  <span class="t-p">&quot;Minimum reason length&quot;</span>: <span class="t-n">5</span>,
+  <span class="t-p">&quot;Maximum reason length&quot;</span>: <span class="t-n">200</span>,
+  <span class="t-p">&quot;Maximum open reports per reporter&quot;</span>: <span class="t-n">5</span>,
+  <span class="t-p">&quot;Maximum open reports in total&quot;</span>: <span class="t-n">500</span>,
+  <span class="t-p">&quot;Maximum stored reports&quot;</span>: <span class="t-n">2000</span>
+}</code></pre></figure>
+<p>Data file <code>oxide/data/PlayerReports.json</code> (Carbon: <code>carbon/data/PlayerReports.json</code>); see <code>PlayerReports.data.example.json</code>:</p>
+<figure class="ac-code" data-lang="json"><figcaption>PlayerReports.data.example.json · complete file</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;NextId&quot;</span>: <span class="t-n">3</span>,
+  <span class="t-p">&quot;Reports&quot;</span>: [
+    {
+      <span class="t-p">&quot;Id&quot;</span>: <span class="t-n">1</span>,
+      <span class="t-p">&quot;ReporterId&quot;</span>: <span class="t-s">&quot;76561198000000001&quot;</span>,
+      <span class="t-p">&quot;ReporterName&quot;</span>: <span class="t-s">&quot;Alice&quot;</span>,
+      <span class="t-p">&quot;TargetId&quot;</span>: <span class="t-s">&quot;76561198000000002&quot;</span>,
+      <span class="t-p">&quot;TargetName&quot;</span>: <span class="t-s">&quot;Bob&quot;</span>,
+      <span class="t-p">&quot;Reason&quot;</span>: <span class="t-s">&quot;Used offensive language in global chat&quot;</span>,
+      <span class="t-p">&quot;ClosedBy&quot;</span>: <span class="t-s">&quot;76561198000000009&quot;</span>,
+      <span class="t-p">&quot;CreatedUtc&quot;</span>: <span class="t-s">&quot;2026-12-15T18:30:00Z&quot;</span>,
+      <span class="t-p">&quot;Closed&quot;</span>: <span class="t-k">true</span>
+    },
+    {
+      <span class="t-p">&quot;Id&quot;</span>: <span class="t-n">2</span>,
+      <span class="t-p">&quot;ReporterId&quot;</span>: <span class="t-s">&quot;76561198000000003&quot;</span>,
+      <span class="t-p">&quot;ReporterName&quot;</span>: <span class="t-s">&quot;Carol&quot;</span>,
+      <span class="t-p">&quot;TargetId&quot;</span>: <span class="t-s">&quot;76561198000000002&quot;</span>,
+      <span class="t-p">&quot;TargetName&quot;</span>: <span class="t-s">&quot;Bob&quot;</span>,
+      <span class="t-p">&quot;Reason&quot;</span>: <span class="t-s">&quot;Blocking my door with foundations&quot;</span>,
+      <span class="t-p">&quot;ClosedBy&quot;</span>: <span class="t-k">null</span>,
+      <span class="t-p">&quot;CreatedUtc&quot;</span>: <span class="t-s">&quot;2026-12-15T19:05:00Z&quot;</span>,
+      <span class="t-p">&quot;Closed&quot;</span>: <span class="t-k">false</span>
+    }
+  ]
+}</code></pre></figure>
+<p>The data file contains player ids and names. Treat it as personal data: keep it off public web servers and back-ups you share, and delete old reports when you no longer need them.</p>
+<h2 id="dependencies">Dependencies<a class="ac-anchor" href="#dependencies" aria-label="Link to this section">#</a></h2>
+<p>None.</p>
+<h2 id="installation">Installation<a class="ac-anchor" href="#installation" aria-label="Link to this section">#</a></h2>
+<ol><li>Copy <code>PlayerReports.cs</code> into <code>oxide/plugins</code> (Carbon: <code>carbon/plugins</code>).<ul><li>Windows (PowerShell): <code>Copy-Item .\PlayerReports.cs &quot;C:\rustserver\oxide\plugins\PlayerReports.cs&quot;</code></li><li>Ubuntu (bash): <code>cp ./PlayerReports.cs ~/rustserver/oxide/plugins/PlayerReports.cs</code></li></ul></li><li>Check the console for the load message or a compiler error.</li><li>Grant permissions: <code>oxide.grant group default playerreports.use</code> and <code>oxide.grant group admin playerreports.admin</code> (Carbon: <code>c.grant group ...</code>).</li><li>Reload after configuration changes: <code>oxide.reload PlayerReports</code> (Carbon: <code>c.reload PlayerReports</code>).</li></ol>
+<p>Replace the example paths with your own server folder.</p>
+<h2 id="customization">Customization<a class="ac-anchor" href="#customization" aria-label="Link to this section">#</a></h2>
+<ul><li>Raise or lower the cooldown and the caps in the configuration.</li><li>Change message texts in <code>oxide/lang/en/PlayerReports.json</code>.</li><li>Send new reports to a Discord webhook by combining this plugin with the webhook lessons; the webhook URL must stay a secret setting that does nothing when empty.</li><li>Restrict <code>playerreports.use</code> to a group if you only want trusted players to report.</li></ul>
+<h2 id="expected-behavior">Expected behavior<a class="ac-anchor" href="#expected-behavior" aria-label="Link to this section">#</a></h2>
+<p>If the plugin loads you should see a configuration file. A player with <code>playerreports.use</code> typing <code>/report Bob he was teaming in solo</code> should see a thank-you with a report number if exactly one online player matches <code>Bob</code>. A second report within 60 seconds should be refused with the time left. If two players match a partial name, the player should be asked to type more and no report is stored. An admin typing <code>/reports</code> should see the open reports; <code>/reports close 2</code> should close report 2. The data file should appear after the first report.</p>
+<h2 id="known-limitations">Known limitations<a class="ac-anchor" href="#known-limitations" aria-label="Link to this section">#</a></h2>
+<ul><li>Only online players can be reported, and the name cannot contain spaces (use a part of the name). Reporting by id works if the id is of an online player.</li><li>Chat input is limited by the game; very long reasons may be cut before the plugin sees them.</li><li>The data file grows until closed reports are pruned by the store cap; there is no export or search.</li><li>There is no appeal, mute or ban action; staff act outside the plugin.</li><li>Cooldowns reset on reload and when a player disconnects.</li><li>Display names are cleaned of angle brackets, which may alter unusual names in the stored copy.</li></ul>
+<h2 id="qualification-status">Qualification status<a class="ac-anchor" href="#qualification-status" aria-label="Link to this section">#</a></h2>
+<ul><li>Source-reviewed only; not compiled; not executed on a Rust server.</li><li>Oxide status: source-level compatible in intent, not run.</li><li>Carbon status: not run.</li><li>Unverified assumptions that matter here: <code>BasePlayer.ChatMessage</code>, <code>displayName</code>, <code>userID</code>, <code>UserIDString</code> and <code>IsConnected</code>; <code>BasePlayer.activePlayerList</code> enumeration (documented in the research as the active list); that chat command arguments arrive split on spaces as the lessons assume; the JSON serialization of <code>DateTime</code> and <code>null</code> by the data file system; and Carbon&#x27;s <code>OnServerSave</code>, command and data behaviour.</li></ul><h2 id="source-files">Source files</h2><details class="ac-details"><summary>PlayerReports.config.example.json</summary><figure class="ac-code" data-lang="json"><figcaption>PlayerReports.config.example.json · complete file</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Seconds between reports per player&quot;</span>: <span class="t-n">60</span>,
+  <span class="t-p">&quot;Minimum reason length&quot;</span>: <span class="t-n">5</span>,
+  <span class="t-p">&quot;Maximum reason length&quot;</span>: <span class="t-n">200</span>,
+  <span class="t-p">&quot;Maximum open reports per reporter&quot;</span>: <span class="t-n">5</span>,
+  <span class="t-p">&quot;Maximum open reports in total&quot;</span>: <span class="t-n">500</span>,
+  <span class="t-p">&quot;Maximum stored reports&quot;</span>: <span class="t-n">2000</span>
+}
+</code></pre></figure><p><a href="../../downloads/projects/p20-player-reports/PlayerReports.config.example.json" download>Download PlayerReports.config.example.json</a></p></details><details class="ac-details"><summary>PlayerReports.cs</summary><figure class="ac-code" data-lang="csharp"><figcaption>PlayerReports.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Text</span>;
+<span class="t-k">using</span> <span class="t-t">Newtonsoft</span>.<span class="t-t">Json</span>;
+<span class="t-k">using</span> <span class="t-t">Oxide</span>.<span class="t-t">Core</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    <span class="t-c">// PlayerReports by WildCat Studio (unofficial; not made by or endorsed by Facepunch).</span>
+    <span class="t-c">// Source-reviewed only: not compiled, not executed on a Rust server.</span>
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;PlayerReports&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Players report others with /report; admins list and close reports. Rate limited and length limited.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">PlayerReports</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermUse</span> = <span class="t-s">&quot;playerreports.use&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermAdmin</span> = <span class="t-s">&quot;playerreports.admin&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">DataName</span> = <span class="t-s">&quot;PlayerReports&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">PageSize</span> = <span class="t-n">8</span>;
+
+        <span class="t-k">private</span> <span class="t-t">PluginConfig</span> _config;
+        <span class="t-k">private</span> <span class="t-t">StoredData</span> _data;
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-t">DateTime</span>&gt; _lastReport = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-t">DateTime</span>&gt;();
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">PluginConfig</span>
+        {
+            <span class="t-c">// CUSTOMIZE: seconds a player must wait between two reports.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Seconds between reports per player&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">CooldownSeconds</span> = <span class="t-n">60</span>;
+
+            <span class="t-c">// CUSTOMIZE: shortest and longest allowed reason (characters).</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Minimum reason length&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">MinReason</span> = <span class="t-n">5</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Maximum reason length&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">MaxReason</span> = <span class="t-n">200</span>;
+
+            <span class="t-c">// CUSTOMIZE: how many open reports one player may have at once.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Maximum open reports per reporter&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">MaxOpenPerReporter</span> = <span class="t-n">5</span>;
+
+            <span class="t-c">// CUSTOMIZE: stop accepting reports when this many are open on the server.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Maximum open reports in total&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">MaxOpenTotal</span> = <span class="t-n">500</span>;
+
+            <span class="t-c">// CUSTOMIZE: closed reports beyond this many stored are dropped, oldest first.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Maximum stored reports&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">MaxStored</span> = <span class="t-n">2000</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">Report</span>
+        {
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">Id</span>;
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">ReporterId</span>, <span class="t-t">ReporterName</span>, <span class="t-t">TargetId</span>, <span class="t-t">TargetName</span>, <span class="t-t">Reason</span>, <span class="t-t">ClosedBy</span>;
+            <span class="t-k">public</span> <span class="t-t">DateTime</span> <span class="t-t">CreatedUtc</span>;
+            <span class="t-k">public</span> <span class="t-k">bool</span> <span class="t-t">Closed</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">StoredData</span>
+        {
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">NextId</span> = <span class="t-n">1</span>;
+            <span class="t-k">public</span> <span class="t-t">List</span>&lt;<span class="t-t">Report</span>&gt; <span class="t-t">Reports</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-t">Report</span>&gt;();
+        }
+
+        <span class="t-c">// ---------------------------------------------------------------- lifecycle</span>
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultConfig</span>()
+        {
+            _config = <span class="t-k">new</span> <span class="t-t">PluginConfig</span>();
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">SaveConfig</span>()
+        {
+            <span class="t-k">if</span> (_config != <span class="t-k">null</span>) { <span class="t-t">Config</span>.<span class="t-t">WriteObject</span>(_config, <span class="t-k">true</span>); }
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultMessages</span>()
+        {
+            lang.<span class="t-t">RegisterMessages</span>(<span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">string</span>&gt;
+            {
+                [<span class="t-s">&quot;NoPermission&quot;</span>] = <span class="t-s">&quot;You do not have permission to use this command.&quot;</span>,
+                [<span class="t-s">&quot;ReportUsage&quot;</span>] = <span class="t-s">&quot;Usage: /report &lt;player name&gt; &lt;reason&gt;&quot;</span>,
+                [<span class="t-s">&quot;ReasonLength&quot;</span>] = <span class="t-s">&quot;The reason must be between {0} and {1} characters.&quot;</span>,
+                [<span class="t-s">&quot;Cooldown&quot;</span>] = <span class="t-s">&quot;Please wait {0} seconds before sending another report.&quot;</span>,
+                [<span class="t-s">&quot;TooManyOpen&quot;</span>] = <span class="t-s">&quot;You already have {0} open reports. Wait for staff to handle them.&quot;</span>,
+                [<span class="t-s">&quot;Full&quot;</span>] = <span class="t-s">&quot;Reports cannot be accepted right now. Please ask staff directly.&quot;</span>,
+                [<span class="t-s">&quot;NotFound&quot;</span>] = <span class="t-s">&quot;No online player matches &#x27;{0}&#x27;.&quot;</span>,
+                [<span class="t-s">&quot;Ambiguous&quot;</span>] = <span class="t-s">&quot;More than one player matches &#x27;{0}&#x27;: {1}. Type more of the name.&quot;</span>,
+                [<span class="t-s">&quot;Self&quot;</span>] = <span class="t-s">&quot;You cannot report yourself.&quot;</span>,
+                [<span class="t-s">&quot;Sent&quot;</span>] = <span class="t-s">&quot;Thank you. Your report #{0} about {1} was sent to the staff.&quot;</span>,
+                [<span class="t-s">&quot;AdminUsage&quot;</span>] = <span class="t-s">&quot;Usage: /reports [page] | /reports close &lt;id&gt;&quot;</span>,
+                [<span class="t-s">&quot;ListHeader&quot;</span>] = <span class="t-s">&quot;Open reports (page {0} of {1}, {2} open):&quot;</span>,
+                [<span class="t-s">&quot;ListNone&quot;</span>] = <span class="t-s">&quot;There are no open reports.&quot;</span>,
+                [<span class="t-s">&quot;ListLine&quot;</span>] = <span class="t-s">&quot;#{0} {1} -&gt; {2}: {3}&quot;</span>,
+                [<span class="t-s">&quot;BadId&quot;</span>] = <span class="t-s">&quot;&#x27;{0}&#x27; is not a report number.&quot;</span>,
+                [<span class="t-s">&quot;NoSuchReport&quot;</span>] = <span class="t-s">&quot;There is no report #{0}.&quot;</span>,
+                [<span class="t-s">&quot;AlreadyClosed&quot;</span>] = <span class="t-s">&quot;Report #{0} is already closed.&quot;</span>,
+                [<span class="t-s">&quot;Closed&quot;</span>] = <span class="t-s">&quot;Closed report #{0}.&quot;</span>
+            }, <span class="t-k">this</span>, <span class="t-s">&quot;en&quot;</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermUse</span>, <span class="t-k">this</span>);
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermAdmin</span>, <span class="t-k">this</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Loaded</span>()
+        {
+            <span class="t-k">try</span>
+            {
+                _config = <span class="t-t">Config</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">PluginConfig</span>&gt;();
+                <span class="t-k">if</span> (_config == <span class="t-k">null</span>) { <span class="t-k">throw</span> <span class="t-k">new</span> <span class="t-t">InvalidOperationException</span>(<span class="t-s">&quot;The configuration file was empty.&quot;</span>); }
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Could not read the configuration, using defaults: &quot;</span> + ex.<span class="t-t">Message</span>);
+                <span class="t-t">LoadDefaultConfig</span>();
+                <span class="t-t">SaveConfig</span>();
+            }
+
+            _config.<span class="t-t">CooldownSeconds</span> = <span class="t-t">Clamp</span>(_config.<span class="t-t">CooldownSeconds</span>, <span class="t-n">0</span>, <span class="t-n">3600</span>);
+            _config.<span class="t-t">MinReason</span> = <span class="t-t">Clamp</span>(_config.<span class="t-t">MinReason</span>, <span class="t-n">1</span>, <span class="t-n">100</span>);
+            _config.<span class="t-t">MaxReason</span> = <span class="t-t">Clamp</span>(_config.<span class="t-t">MaxReason</span>, _config.<span class="t-t">MinReason</span>, <span class="t-n">500</span>);
+            _config.<span class="t-t">MaxOpenPerReporter</span> = <span class="t-t">Clamp</span>(_config.<span class="t-t">MaxOpenPerReporter</span>, <span class="t-n">1</span>, <span class="t-n">100</span>);
+            _config.<span class="t-t">MaxOpenTotal</span> = <span class="t-t">Clamp</span>(_config.<span class="t-t">MaxOpenTotal</span>, <span class="t-n">1</span>, <span class="t-n">10000</span>);
+            _config.<span class="t-t">MaxStored</span> = <span class="t-t">Clamp</span>(_config.<span class="t-t">MaxStored</span>, <span class="t-n">10</span>, <span class="t-n">20000</span>);
+
+            <span class="t-k">try</span>
+            {
+                _data = <span class="t-t">Interface</span>.<span class="t-t">Oxide</span>.<span class="t-t">DataFileSystem</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">StoredData</span>&gt;(<span class="t-t">DataName</span>);
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Could not read the data file, starting with no reports: &quot;</span> + ex.<span class="t-t">Message</span>);
+                _data = <span class="t-k">null</span>;
+            }
+
+            <span class="t-k">if</span> (_data == <span class="t-k">null</span> || _data.<span class="t-t">Reports</span> == <span class="t-k">null</span>) { _data = <span class="t-k">new</span> <span class="t-t">StoredData</span>(); }
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            <span class="t-t">SaveData</span>();
+            _lastReport.<span class="t-t">Clear</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerSave</span>()
+        {
+            <span class="t-t">SaveData</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerDisconnected</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> reason)
+        {
+            <span class="t-k">if</span> (player != <span class="t-k">null</span>) { _lastReport.<span class="t-t">Remove</span>(player.userID); }
+        }
+
+        <span class="t-c">// ---------------------------------------------------------------- /report</span>
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;report&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdReport</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) { <span class="t-k">return</span>; }
+
+            <span class="t-k">string</span> id = player.<span class="t-t">UserIDString</span>;
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(id, <span class="t-t">PermUse</span>)) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;NoPermission&quot;</span>, id)); <span class="t-k">return</span>; }
+
+            <span class="t-k">if</span> (args == <span class="t-k">null</span> || args.<span class="t-t">Length</span> &lt; <span class="t-n">2</span> || args[<span class="t-n">0</span>].<span class="t-t">Length</span> &gt; <span class="t-n">64</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;ReportUsage&quot;</span>, id));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-c">// Everything after the name is the reason.</span>
+            <span class="t-k">string</span> reason = <span class="t-t">Clean</span>(<span class="t-k">string</span>.<span class="t-t">Join</span>(<span class="t-s">&quot; &quot;</span>, args, <span class="t-n">1</span>, args.<span class="t-t">Length</span> - <span class="t-n">1</span>));
+            <span class="t-k">if</span> (reason.<span class="t-t">Length</span> &lt; _config.<span class="t-t">MinReason</span> || reason.<span class="t-t">Length</span> &gt; _config.<span class="t-t">MaxReason</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;ReasonLength&quot;</span>, id, _config.<span class="t-t">MinReason</span>, _config.<span class="t-t">MaxReason</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-t">DateTime</span> now = <span class="t-t">DateTime</span>.<span class="t-t">UtcNow</span>;
+            <span class="t-t">DateTime</span> last;
+            <span class="t-k">if</span> (_lastReport.<span class="t-t">TryGetValue</span>(player.userID, <span class="t-k">out</span> last))
+            {
+                <span class="t-k">int</span> wait = _config.<span class="t-t">CooldownSeconds</span> - (<span class="t-k">int</span>)(now - last).<span class="t-t">TotalSeconds</span>;
+                <span class="t-k">if</span> (wait &gt; <span class="t-n">0</span>) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;Cooldown&quot;</span>, id, wait)); <span class="t-k">return</span>; }
+            }
+
+            <span class="t-k">int</span> openMine = <span class="t-n">0</span>;
+            <span class="t-k">int</span> openAll = <span class="t-n">0</span>;
+            <span class="t-k">foreach</span> (<span class="t-t">Report</span> existing <span class="t-k">in</span> _data.<span class="t-t">Reports</span>)
+            {
+                <span class="t-k">if</span> (existing.<span class="t-t">Closed</span>) { <span class="t-k">continue</span>; }
+
+                openAll++;
+                <span class="t-k">if</span> (existing.<span class="t-t">ReporterId</span> == id) { openMine++; }
+            }
+
+            <span class="t-k">if</span> (openMine &gt;= _config.<span class="t-t">MaxOpenPerReporter</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;TooManyOpen&quot;</span>, id, openMine));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (openAll &gt;= _config.<span class="t-t">MaxOpenTotal</span>) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;Full&quot;</span>, id)); <span class="t-k">return</span>; }
+
+            <span class="t-k">string</span> query = <span class="t-t">Clean</span>(args[<span class="t-n">0</span>]);
+            <span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt; matches = <span class="t-t">FindOnline</span>(query);
+            <span class="t-k">if</span> (matches.<span class="t-t">Count</span> == <span class="t-n">0</span>) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;NotFound&quot;</span>, id, query)); <span class="t-k">return</span>; }
+
+            <span class="t-k">if</span> (matches.<span class="t-t">Count</span> &gt; <span class="t-n">1</span>) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;Ambiguous&quot;</span>, id, query, <span class="t-t">NameList</span>(matches))); <span class="t-k">return</span>; }
+
+            <span class="t-t">BasePlayer</span> target = matches[<span class="t-n">0</span>];
+            <span class="t-k">if</span> (target.userID == player.userID) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;Self&quot;</span>, id)); <span class="t-k">return</span>; }
+
+            <span class="t-t">Report</span> report = <span class="t-k">new</span> <span class="t-t">Report</span>
+            {
+                <span class="t-t">Id</span> = _data.<span class="t-t">NextId</span>++,
+                <span class="t-t">ReporterId</span> = id,
+                <span class="t-t">ReporterName</span> = <span class="t-t">Clean</span>(player.displayName),
+                <span class="t-t">TargetId</span> = target.<span class="t-t">UserIDString</span>,
+                <span class="t-t">TargetName</span> = <span class="t-t">Clean</span>(target.displayName),
+                <span class="t-t">Reason</span> = reason,
+                <span class="t-t">CreatedUtc</span> = now,
+                <span class="t-t">Closed</span> = <span class="t-k">false</span>,
+                <span class="t-t">ClosedBy</span> = <span class="t-k">null</span>
+            };
+
+            _data.<span class="t-t">Reports</span>.<span class="t-t">Add</span>(report);
+            <span class="t-t">PruneStored</span>();
+            <span class="t-t">SaveData</span>();
+            _lastReport[player.userID] = now;
+
+            player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;Sent&quot;</span>, id, report.<span class="t-t">Id</span>, report.<span class="t-t">TargetName</span>));
+        }
+
+        <span class="t-c">// ---------------------------------------------------------------- /reports (admin)</span>
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;reports&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdReports</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) { <span class="t-k">return</span>; }
+
+            <span class="t-k">string</span> id = player.<span class="t-t">UserIDString</span>;
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(id, <span class="t-t">PermAdmin</span>)) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;NoPermission&quot;</span>, id)); <span class="t-k">return</span>; }
+
+            <span class="t-k">if</span> (args == <span class="t-k">null</span> || args.<span class="t-t">Length</span> == <span class="t-n">0</span>) { <span class="t-t">ShowPage</span>(player, <span class="t-n">1</span>); <span class="t-k">return</span>; }
+
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> &gt; <span class="t-n">2</span>) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;AdminUsage&quot;</span>, id)); <span class="t-k">return</span>; }
+
+            <span class="t-k">string</span> action = args[<span class="t-n">0</span>].<span class="t-t">ToLowerInvariant</span>();
+            <span class="t-k">int</span> number;
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> == <span class="t-n">1</span> &amp;&amp; <span class="t-k">int</span>.<span class="t-t">TryParse</span>(action, <span class="t-k">out</span> number)) { <span class="t-t">ShowPage</span>(player, number); <span class="t-k">return</span>; }
+
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> != <span class="t-n">2</span> || action != <span class="t-s">&quot;close&quot;</span>) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;AdminUsage&quot;</span>, id)); <span class="t-k">return</span>; }
+
+            <span class="t-k">int</span> reportId;
+            <span class="t-k">if</span> (!<span class="t-k">int</span>.<span class="t-t">TryParse</span>(args[<span class="t-n">1</span>], <span class="t-k">out</span> reportId)) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;BadId&quot;</span>, id, <span class="t-t">Clean</span>(args[<span class="t-n">1</span>]))); <span class="t-k">return</span>; }
+
+            <span class="t-t">Report</span> report = _data.<span class="t-t">Reports</span>.<span class="t-t">Find</span>(r =&gt; r.<span class="t-t">Id</span> == reportId);
+            <span class="t-k">if</span> (report == <span class="t-k">null</span>) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;NoSuchReport&quot;</span>, id, reportId)); <span class="t-k">return</span>; }
+
+            <span class="t-k">if</span> (report.<span class="t-t">Closed</span>) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;AlreadyClosed&quot;</span>, id, report.<span class="t-t">Id</span>)); <span class="t-k">return</span>; }
+
+            report.<span class="t-t">Closed</span> = <span class="t-k">true</span>;
+            report.<span class="t-t">ClosedBy</span> = id;
+            <span class="t-t">SaveData</span>();
+            player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;Closed&quot;</span>, id, report.<span class="t-t">Id</span>));
+        }
+
+        <span class="t-c">// ---------------------------------------------------------------- helpers</span>
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">ShowPage</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">int</span> page)
+        {
+            <span class="t-k">string</span> id = player.<span class="t-t">UserIDString</span>;
+            <span class="t-t">List</span>&lt;<span class="t-t">Report</span>&gt; open = _data.<span class="t-t">Reports</span>.<span class="t-t">FindAll</span>(r =&gt; !r.<span class="t-t">Closed</span>);
+            <span class="t-k">if</span> (open.<span class="t-t">Count</span> == <span class="t-n">0</span>) { player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;ListNone&quot;</span>, id)); <span class="t-k">return</span>; }
+
+            <span class="t-k">int</span> pages = (open.<span class="t-t">Count</span> + <span class="t-t">PageSize</span> - <span class="t-n">1</span>) / <span class="t-t">PageSize</span>;
+            page = <span class="t-t">Clamp</span>(page, <span class="t-n">1</span>, pages);
+            player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;ListHeader&quot;</span>, id, page, pages, open.<span class="t-t">Count</span>));
+
+            <span class="t-k">int</span> start = (page - <span class="t-n">1</span>) * <span class="t-t">PageSize</span>;
+            <span class="t-k">for</span> (<span class="t-k">int</span> i = start; i &lt; open.<span class="t-t">Count</span> &amp;&amp; i &lt; start + <span class="t-t">PageSize</span>; i++)
+            {
+                <span class="t-t">Report</span> item = open[i];
+                <span class="t-k">string</span> shortReason = item.<span class="t-t">Reason</span>.<span class="t-t">Length</span> &gt; <span class="t-n">60</span> ? item.<span class="t-t">Reason</span>.<span class="t-t">Substring</span>(<span class="t-n">0</span>, <span class="t-n">60</span>) + <span class="t-s">&quot;...&quot;</span> : item.<span class="t-t">Reason</span>;
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;ListLine&quot;</span>, id, item.<span class="t-t">Id</span>, item.<span class="t-t">ReporterName</span>, item.<span class="t-t">TargetName</span>, shortReason));
+            }
+        }
+
+        <span class="t-c">// Keeps the data file bounded: when too many are stored, drop the oldest CLOSED reports first.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">PruneStored</span>()
+        {
+            <span class="t-k">while</span> (_data.<span class="t-t">Reports</span>.<span class="t-t">Count</span> &gt; _config.<span class="t-t">MaxStored</span>)
+            {
+                <span class="t-k">int</span> index = _data.<span class="t-t">Reports</span>.<span class="t-t">FindIndex</span>(r =&gt; r.<span class="t-t">Closed</span>);
+                <span class="t-k">if</span> (index &lt; <span class="t-n">0</span>) { <span class="t-k">break</span>; }
+
+                _data.<span class="t-t">Reports</span>.<span class="t-t">RemoveAt</span>(index);
+            }
+        }
+
+        <span class="t-c">// Exact name (or id) first, then &quot;contains&quot;. Never picks one of several matches.</span>
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt; <span class="t-t">FindOnline</span>(<span class="t-k">string</span> query)
+        {
+            <span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt; exact = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt;();
+            <span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt; <span class="t-k">partial</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt;();
+            <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrWhiteSpace</span>(query)) { <span class="t-k">return</span> exact; }
+
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> candidate <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+            {
+                <span class="t-k">if</span> (candidate == <span class="t-k">null</span> || <span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(candidate.displayName)) { <span class="t-k">continue</span>; }
+
+                <span class="t-k">if</span> (candidate.<span class="t-t">UserIDString</span> == query || <span class="t-k">string</span>.<span class="t-t">Equals</span>(candidate.displayName, query, <span class="t-t">StringComparison</span>.<span class="t-t">OrdinalIgnoreCase</span>))
+                {
+                    exact.<span class="t-t">Add</span>(candidate);
+                }
+                <span class="t-k">else</span> <span class="t-k">if</span> (candidate.displayName.<span class="t-t">IndexOf</span>(query, <span class="t-t">StringComparison</span>.<span class="t-t">OrdinalIgnoreCase</span>) &gt;= <span class="t-n">0</span>)
+                {
+                    <span class="t-k">partial</span>.<span class="t-t">Add</span>(candidate);
+                }
+            }
+
+            <span class="t-k">return</span> exact.<span class="t-t">Count</span> &gt; <span class="t-n">0</span> ? exact : <span class="t-k">partial</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">string</span> <span class="t-t">NameList</span>(<span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt; players)
+        {
+            <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; names = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;();
+            <span class="t-k">for</span> (<span class="t-k">int</span> i = <span class="t-n">0</span>; i &lt; players.<span class="t-t">Count</span> &amp;&amp; i &lt; <span class="t-n">5</span>; i++)
+            {
+                names.<span class="t-t">Add</span>(<span class="t-t">Clean</span>(players[i].displayName));
+            }
+
+            <span class="t-k">return</span> <span class="t-k">string</span>.<span class="t-t">Join</span>(<span class="t-s">&quot;, &quot;</span>, names.<span class="t-t">ToArray</span>());
+        }
+
+        <span class="t-c">// Removes control characters and angle brackets (so players cannot inject chat formatting</span>
+        <span class="t-c">// tags) and trims. Safe to call with null.</span>
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">string</span> <span class="t-t">Clean</span>(<span class="t-k">string</span> text)
+        {
+            <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(text)) { <span class="t-k">return</span> <span class="t-k">string</span>.<span class="t-t">Empty</span>; }
+
+            <span class="t-t">StringBuilder</span> builder = <span class="t-k">new</span> <span class="t-t">StringBuilder</span>(text.<span class="t-t">Length</span>);
+            <span class="t-k">foreach</span> (<span class="t-k">char</span> c <span class="t-k">in</span> text)
+            {
+                <span class="t-k">if</span> (!<span class="t-k">char</span>.<span class="t-t">IsControl</span>(c) &amp;&amp; c != <span class="t-s">&#x27;&lt;&#x27;</span> &amp;&amp; c != <span class="t-s">&#x27;&gt;&#x27;</span>) { builder.<span class="t-t">Append</span>(c); }
+            }
+
+            <span class="t-k">return</span> builder.<span class="t-t">ToString</span>().<span class="t-t">Trim</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">SaveData</span>()
+        {
+            <span class="t-k">if</span> (_data != <span class="t-k">null</span>) { <span class="t-t">Interface</span>.<span class="t-t">Oxide</span>.<span class="t-t">DataFileSystem</span>.<span class="t-t">WriteObject</span>(<span class="t-t">DataName</span>, _data); }
+        }
+
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">int</span> <span class="t-t">Clamp</span>(<span class="t-k">int</span> <span class="t-k">value</span>, <span class="t-k">int</span> min, <span class="t-k">int</span> max)
+        {
+            <span class="t-k">return</span> <span class="t-t">Math</span>.<span class="t-t">Max</span>(min, <span class="t-t">Math</span>.<span class="t-t">Min</span>(max, <span class="t-k">value</span>));
+        }
+
+        <span class="t-k">private</span> <span class="t-k">string</span> <span class="t-t">Msg</span>(<span class="t-k">string</span> key, <span class="t-k">string</span> userId, <span class="t-k">params</span> <span class="t-k">object</span>[] args)
+        {
+            <span class="t-k">string</span> text = lang.<span class="t-t">GetMessage</span>(key, <span class="t-k">this</span>, userId);
+            <span class="t-k">return</span> args.<span class="t-t">Length</span> == <span class="t-n">0</span> ? text : <span class="t-k">string</span>.<span class="t-t">Format</span>(text, args);
+        }
+    }
+}
+</code></pre></figure><p><a href="../../downloads/projects/p20-player-reports/PlayerReports.cs" download>Download PlayerReports.cs</a></p></details><details class="ac-details"><summary>PlayerReports.data.example.json</summary><figure class="ac-code" data-lang="json"><figcaption>PlayerReports.data.example.json · complete file</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;NextId&quot;</span>: <span class="t-n">3</span>,
+  <span class="t-p">&quot;Reports&quot;</span>: [
+    {
+      <span class="t-p">&quot;Id&quot;</span>: <span class="t-n">1</span>,
+      <span class="t-p">&quot;ReporterId&quot;</span>: <span class="t-s">&quot;76561198000000001&quot;</span>,
+      <span class="t-p">&quot;ReporterName&quot;</span>: <span class="t-s">&quot;Alice&quot;</span>,
+      <span class="t-p">&quot;TargetId&quot;</span>: <span class="t-s">&quot;76561198000000002&quot;</span>,
+      <span class="t-p">&quot;TargetName&quot;</span>: <span class="t-s">&quot;Bob&quot;</span>,
+      <span class="t-p">&quot;Reason&quot;</span>: <span class="t-s">&quot;Used offensive language in global chat&quot;</span>,
+      <span class="t-p">&quot;ClosedBy&quot;</span>: <span class="t-s">&quot;76561198000000009&quot;</span>,
+      <span class="t-p">&quot;CreatedUtc&quot;</span>: <span class="t-s">&quot;2026-12-15T18:30:00Z&quot;</span>,
+      <span class="t-p">&quot;Closed&quot;</span>: <span class="t-k">true</span>
+    },
+    {
+      <span class="t-p">&quot;Id&quot;</span>: <span class="t-n">2</span>,
+      <span class="t-p">&quot;ReporterId&quot;</span>: <span class="t-s">&quot;76561198000000003&quot;</span>,
+      <span class="t-p">&quot;ReporterName&quot;</span>: <span class="t-s">&quot;Carol&quot;</span>,
+      <span class="t-p">&quot;TargetId&quot;</span>: <span class="t-s">&quot;76561198000000002&quot;</span>,
+      <span class="t-p">&quot;TargetName&quot;</span>: <span class="t-s">&quot;Bob&quot;</span>,
+      <span class="t-p">&quot;Reason&quot;</span>: <span class="t-s">&quot;Blocking my door with foundations&quot;</span>,
+      <span class="t-p">&quot;ClosedBy&quot;</span>: <span class="t-k">null</span>,
+      <span class="t-p">&quot;CreatedUtc&quot;</span>: <span class="t-s">&quot;2026-12-15T19:05:00Z&quot;</span>,
+      <span class="t-p">&quot;Closed&quot;</span>: <span class="t-k">false</span>
+    }
+  ]
+}
+</code></pre></figure><p><a href="../../downloads/projects/p20-player-reports/PlayerReports.data.example.json" download>Download PlayerReports.data.example.json</a></p></details><p><a class="ac-btn" href="../../downloads/projects/p20-player-reports.zip" download>Download the project (ZIP)</a></p><p class="ac-related">Taught in lessons: <a href="../../lessons/l048-administrative-commands/index.html">L048</a>, <a href="../../lessons/l050-arguments-and-input-validation/index.html">L050</a>, <a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">L051</a>, <a href="../../lessons/l054-configuration-classes/index.html">L054</a>, <a href="../../lessons/l059-persistent-player-data/index.html">L059</a>, <a href="../../lessons/l060-data-across-server-restarts/index.html">L060</a>, <a href="../../lessons/l062-localization/index.html">L062</a>, <a href="../../lessons/l092-secure-commands-and-permissions/index.html">L092</a>, <a href="../../lessons/l093-credentials-and-player-privacy/index.html">L093</a></p></div><nav class="ac-pager"><a class="ac-pg" href="../../projects/index.html">All projects</a></nav></article><nav class="ac-toc" aria-label="On this page"><p class="ac-toc-title">On this page</p><ol><li><a href="#overview">Overview</a></li><li><a href="#features">Features</a></li><li><a href="#commands">Commands</a></li><li><a href="#permissions">Permissions</a></li><li><a href="#configuration">Configuration</a></li><li><a href="#dependencies">Dependencies</a></li><li><a href="#installation">Installation</a></li><li><a href="#customization">Customization</a></li><li><a href="#expected-behavior">Expected behavior</a></li><li><a href="#known-limitations">Known limitations</a></li><li><a href="#qualification-status">Qualification status</a></li><li><a href="#source-files">Source files</a></li></ol></nav></div></main>
+<footer class="ac-footer"><p>WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.</p><p>Content version 0.1.0. Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.</p></footer>
+<script src="../../assets/search-index.js" defer></script><script src="../../assets/academy.js" defer></script></body></html>

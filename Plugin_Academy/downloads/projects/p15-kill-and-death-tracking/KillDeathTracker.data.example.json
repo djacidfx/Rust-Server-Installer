@@ -1,0 +1,11 @@
+{
+  "Players": {
+    "76561198000000001": {
+      "Name": "ExamplePlayer",
+      "Kills": 12,
+      "Deaths": 7,
+      "Streak": 2,
+      "BestStreak": 5
+    }
+  }
+}

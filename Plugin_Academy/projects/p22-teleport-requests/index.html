@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P22 Teleport requests · WildCat Studio Plugin Academy</title><meta name="description" content="Players ask to teleport to each other with /tpr, answer with /tpa or /tpd, under timeouts, cooldowns, warmups and safety checks.">
+<link rel="stylesheet" href="../../assets/academy.css">
+<link rel="stylesheet" href="../../assets/theme-offline.css">
+<script>try{if(localStorage.getItem('ac-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>
+</head><body class="ac-page ac-offline"><a class="ac-skip" href="#main">Skip to content</a>
+<header class="ac-topbar"><a class="ac-brand" href="../../index.html">WildCat Studio <span>Plugin Development Academy</span></a><nav aria-label="Handbook"><a href="../../../Rust_Server_Administrator_Handbook.html#plugin-academy">Back to the handbook</a> <button type="button" id="ac-theme" class="ac-btn" hidden>Dark mode</button></nav></header>
+<main id="main"><div class="ac-layout"><div class="ac-side"><button type="button" class="ac-btn ac-toggle" aria-controls="ac-nav" aria-expanded="false" hidden>Course menu</button><nav id="ac-nav" class="ac-navbox" aria-label="Course navigation"><div class="ac-nav-tools"><label for="ac-search">Search the course</label><input type="search" id="ac-search" placeholder="Try hook, permission or JSON" autocomplete="off" hidden><div class="ac-filters" hidden><label>Level <select id="ac-f-diff"><option value="">All</option><option value="b">Beginner</option><option value="i">Intermediate</option><option value="a">Advanced</option></select></label><label>Framework <select id="ac-f-fw"><option value="">All</option><option value="o">Oxide/uMod</option><option value="c">Carbon</option><option value="b">Both</option><option value="g">General</option></select></label></div><p class="ac-progress-line" role="status" hidden></p><div id="ac-results" class="ac-results" hidden></div></div><ul class="ac-nav-top"><li><a href="../../index.html">Academy home</a></li><li><a href="../../learning-paths/index.html">Learning paths</a></li><li><a href="../../projects/index.html">Projects</a></li><li><a href="../../templates/index.html">Templates</a></li><li><a href="../../generator/index.html">Template generator</a></li><li><a href="../../reference/index.html">Reference library</a></li></ul><details class="ac-mod"><summary>Module 1 · Introduction to Rust modding</summary><ul><li data-id="L001" data-d="b" data-f="g"><a href="../../lessons/l001-what-is-a-rust-server-plugin/index.html">L001 What is a Rust server plugin?</a></li><li data-id="L002" data-d="b" data-f="g"><a href="../../lessons/l002-vanilla-versus-modded-servers/index.html">L002 Vanilla versus modded servers</a></li><li data-id="L003" data-d="b" data-f="o"><a href="../../lessons/l003-understanding-oxide-and-umod-terminology/index.html">L003 Understanding Oxide and uMod terminology</a></li><li data-id="L004" data-d="b" data-f="c"><a href="../../lessons/l004-understanding-carbon/index.html">L004 Understanding Carbon</a></li><li data-id="L005" data-d="b" data-f="g"><a href="../../lessons/l005-plugins-versus-extensions-versus-client-modifications/index.html">L005 Plugins versus extensions versus client modifications</a></li><li data-id="L006" data-d="b" data-f="g"><a href="../../lessons/l006-planning-your-first-plugin/index.html">L006 Planning your first plugin</a></li></ul></details><details class="ac-mod"><summary>Module 2 · C# fundamentals</summary><ul><li data-id="L007" data-d="b" data-f="g"><a href="../../lessons/l007-c-syntax/index.html">L007 C# syntax</a></li><li data-id="L008" data-d="b" data-f="g"><a href="../../lessons/l008-variables-and-data-types/index.html">L008 Variables and data types</a></li><li data-id="L009" data-d="b" data-f="g"><a href="../../lessons/l009-strings-and-interpolation/index.html">L009 Strings and interpolation</a></li><li data-id="L010" data-d="b" data-f="g"><a href="../../lessons/l010-mathematical-and-comparison-operators/index.html">L010 Mathematical and comparison operators</a></li><li data-id="L011" data-d="b" data-f="g"><a href="../../lessons/l011-boolean-logic-and-conditionals/index.html">L011 Boolean logic and conditionals</a></li><li data-id="L012" data-d="b" data-f="g"><a href="../../lessons/l012-loops/index.html">L012 Loops</a></li><li data-id="L013" data-d="b" data-f="g"><a href="../../lessons/l013-arrays-lists-and-collections/index.html">L013 Arrays, lists and collections</a></li><li data-id="L014" data-d="b" data-f="g"><a href="../../lessons/l014-dictionaries/index.html">L014 Dictionaries</a></li><li data-id="L015" data-d="b" data-f="g"><a href="../../lessons/l015-methods-parameters-and-return-values/index.html">L015 Methods, parameters and return values</a></li><li data-id="L016" data-d="b" data-f="g"><a href="../../lessons/l016-classes-objects-and-inheritance/index.html">L016 Classes, objects and inheritance</a></li><li data-id="L017" data-d="b" data-f="g"><a href="../../lessons/l017-null-values-and-exception-handling/index.html">L017 Null values and exception handling</a></li><li data-id="L018" data-d="b" data-f="g"><a href="../../lessons/l018-attributes-namespaces-and-access-modifiers/index.html">L018 Attributes, namespaces and access modifiers</a></li><li data-id="L101" data-d="b" data-f="g"><a href="../../lessons/l101-enums-constants-and-static-members/index.html">L101 Enums, constants and static members</a></li><li data-id="L102" data-d="i" data-f="g"><a href="../../lessons/l102-lambdas-delegates-and-linq-basics/index.html">L102 Lambdas, delegates and LINQ basics</a></li><li data-id="L108" data-d="b" data-f="g"><a href="../../lessons/l108-writing-readable-code-naming-comments-and-structure/index.html">L108 Writing readable code: naming, comments and structure</a></li></ul></details><details class="ac-mod"><summary>Module 3 · Development environment</summary><ul><li data-id="L019" data-d="b" data-f="g"><a href="../../lessons/l019-creating-a-development-server-using-rust-server-installer/index.html">L019 Creating a development server using Rust Server Installer</a></li><li data-id="L020" data-d="b" data-f="g"><a href="../../lessons/l020-windows-development-setup/index.html">L020 Windows development setup</a></li><li data-id="L021" data-d="b" data-f="g"><a href="../../lessons/l021-ubuntu-development-setup/index.html">L021 Ubuntu development setup</a></li><li data-id="L022" data-d="b" data-f="g"><a href="../../lessons/l022-code-editor-configuration/index.html">L022 Code editor configuration</a></li><li data-id="L023" data-d="i" data-f="b"><a href="../../lessons/l023-assemblies-and-project-references/index.html">L023 Assemblies and project references</a></li><li data-id="L024" data-d="b" data-f="g"><a href="../../lessons/l024-git-and-version-control/index.html">L024 Git and version control</a></li><li data-id="L025" data-d="b" data-f="b"><a href="../../lessons/l025-plugin-directories-and-deployment/index.html">L025 Plugin directories and deployment</a></li><li data-id="L103" data-d="b" data-f="b"><a href="../../lessons/l103-reading-logs-and-the-console-while-developing/index.html">L103 Reading logs and the console while developing</a></li></ul></details><details class="ac-mod"><summary>Module 4 · Your first plugins</summary><ul><li data-id="L026" data-d="b" data-f="o"><a href="../../lessons/l026-creating-an-empty-plugin/index.html">L026 Creating an empty plugin</a></li><li data-id="L027" data-d="b" data-f="o"><a href="../../lessons/l027-metadata-and-naming-conventions/index.html">L027 Metadata and naming conventions</a></li><li data-id="L028" data-d="b" data-f="o"><a href="../../lessons/l028-first-chat-command/index.html">L028 First chat command</a></li><li data-id="L029" data-d="b" data-f="o"><a href="../../lessons/l029-console-logging/index.html">L029 Console logging</a></li><li data-id="L030" data-d="b" data-f="o"><a href="../../lessons/l030-individual-player-messages/index.html">L030 Individual player messages</a></li><li data-id="L031" data-d="b" data-f="o"><a href="../../lessons/l031-server-broadcasts/index.html">L031 Server broadcasts</a></li><li data-id="L032" data-d="b" data-f="o"><a href="../../lessons/l032-configurable-welcome-messages/index.html">L032 Configurable welcome messages</a></li><li data-id="L033" data-d="b" data-f="o"><a href="../../lessons/l033-timed-announcements/index.html">L033 Timed announcements</a></li><li data-id="L034" data-d="b" data-f="o"><a href="../../lessons/l034-complete-beginner-utility-plugin/index.html">L034 Complete beginner utility plugin</a></li></ul></details><details class="ac-mod"><summary>Module 5 · Hooks and game events</summary><ul><li data-id="L035" data-d="b" data-f="g"><a href="../../lessons/l035-event-driven-programming/index.html">L035 Event-driven programming</a></li><li data-id="L036" data-d="i" data-f="o"><a href="../../lessons/l036-finding-and-interpreting-hook-documentation/index.html">L036 Finding and interpreting hook documentation</a></li><li data-id="L037" data-d="i" data-f="o"><a href="../../lessons/l037-plugin-and-server-lifecycle/index.html">L037 Plugin and server lifecycle</a></li><li data-id="L038" data-d="i" data-f="o"><a href="../../lessons/l038-player-connections-and-disconnections/index.html">L038 Player connections and disconnections</a></li><li data-id="L039" data-d="i" data-f="o"><a href="../../lessons/l039-death-and-respawning/index.html">L039 Death and respawning</a></li><li data-id="L040" data-d="i" data-f="o"><a href="../../lessons/l040-damage-and-combat-events/index.html">L040 Damage and combat events</a></li><li data-id="L041" data-d="i" data-f="o"><a href="../../lessons/l041-items-and-inventory-events/index.html">L041 Items and inventory events</a></li><li data-id="L042" data-d="i" data-f="o"><a href="../../lessons/l042-building-and-entity-events/index.html">L042 Building and entity events</a></li><li data-id="L043" data-d="i" data-f="o"><a href="../../lessons/l043-gathering-and-crafting-events/index.html">L043 Gathering and crafting events</a></li><li data-id="L044" data-d="i" data-f="o"><a href="../../lessons/l044-hook-return-values-and-plugin-conflicts/index.html">L044 Hook return values and plugin conflicts</a></li></ul></details><details class="ac-mod"><summary>Module 6 · Permissions and commands</summary><ul><li data-id="L045" data-d="i" data-f="o"><a href="../../lessons/l045-permission-registration/index.html">L045 Permission registration</a></li><li data-id="L046" data-d="i" data-f="o"><a href="../../lessons/l046-granting-and-revoking-permissions/index.html">L046 Granting and revoking permissions</a></li><li data-id="L047" data-d="i" data-f="o"><a href="../../lessons/l047-permission-groups-and-roles/index.html">L047 Permission groups and roles</a></li><li data-id="L048" data-d="i" data-f="o"><a href="../../lessons/l048-administrative-commands/index.html">L048 Administrative commands</a></li><li data-id="L049" data-d="i" data-f="o"><a href="../../lessons/l049-console-commands-and-command-contexts/index.html">L049 Console commands and command contexts</a></li><li data-id="L050" data-d="i" data-f="o"><a href="../../lessons/l050-arguments-and-input-validation/index.html">L050 Arguments and input validation</a></li><li data-id="L105" data-d="i" data-f="o"><a href="../../lessons/l105-designing-commands-names-help-text-and-conflicts/index.html">L105 Designing commands: names, help text and conflicts</a></li><li data-id="L051" data-d="i" data-f="o"><a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">L051 Cooldowns and rate limiting</a></li><li data-id="L052" data-d="i" data-f="o"><a href="../../lessons/l052-complete-permission-controlled-administration-plugin/index.html">L052 Complete permission-controlled administration plugin</a></li></ul></details><details class="ac-mod"><summary>Module 7 · Configuration and data storage</summary><ul><li data-id="L053" data-d="b" data-f="g"><a href="../../lessons/l053-json-fundamentals/index.html">L053 JSON fundamentals</a></li><li data-id="L054" data-d="i" data-f="o"><a href="../../lessons/l054-configuration-classes/index.html">L054 Configuration classes</a></li><li data-id="L055" data-d="i" data-f="o"><a href="../../lessons/l055-default-configuration-generation/index.html">L055 Default configuration generation</a></li><li data-id="L056" data-d="i" data-f="o"><a href="../../lessons/l056-reading-and-saving-settings/index.html">L056 Reading and saving settings</a></li><li data-id="L057" data-d="i" data-f="o"><a href="../../lessons/l057-configuration-validation/index.html">L057 Configuration validation</a></li><li data-id="L058" data-d="i" data-f="o"><a href="../../lessons/l058-malformed-configuration-recovery/index.html">L058 Malformed configuration recovery</a></li><li data-id="L059" data-d="i" data-f="o"><a href="../../lessons/l059-persistent-player-data/index.html">L059 Persistent player data</a></li><li data-id="L060" data-d="i" data-f="o"><a href="../../lessons/l060-data-across-server-restarts/index.html">L060 Data across server restarts</a></li><li data-id="L104" data-d="i" data-f="o"><a href="../../lessons/l104-wipes-and-data-lifetime/index.html">L104 Wipes and data lifetime</a></li><li data-id="L061" data-d="a" data-f="o"><a href="../../lessons/l061-configuration-and-data-migrations/index.html">L061 Configuration and data migrations</a></li><li data-id="L062" data-d="i" data-f="o"><a href="../../lessons/l062-localization/index.html">L062 Localization</a></li></ul></details><details class="ac-mod"><summary>Module 8 · Gameplay modifications</summary><ul><li data-id="L063" data-d="i" data-f="o"><a href="../../lessons/l063-player-objects/index.html">L063 Player objects</a></li><li data-id="L064" data-d="i" data-f="o"><a href="../../lessons/l064-health-hunger-and-hydration/index.html">L064 Health, hunger and hydration</a></li><li data-id="L065" data-d="i" data-f="o"><a href="../../lessons/l065-item-creation-and-distribution/index.html">L065 Item creation and distribution</a></li><li data-id="L066" data-d="i" data-f="o"><a href="../../lessons/l066-inventory-management/index.html">L066 Inventory management</a></li><li data-id="L067" data-d="i" data-f="o"><a href="../../lessons/l067-resource-multipliers/index.html">L067 Resource multipliers</a></li><li data-id="L068" data-d="i" data-f="o"><a href="../../lessons/l068-crafting-adjustments/index.html">L068 Crafting adjustments</a></li><li data-id="L069" data-d="i" data-f="o"><a href="../../lessons/l069-spawn-and-respawn-behavior/index.html">L069 Spawn and respawn behavior</a></li><li data-id="L070" data-d="i" data-f="o"><a href="../../lessons/l070-entity-ownership-and-building-restrictions/index.html">L070 Entity ownership and building restrictions</a></li><li data-id="L071" data-d="a" data-f="o"><a href="../../lessons/l071-pve-protection/index.html">L071 PvE protection</a></li><li data-id="L072" data-d="a" data-f="o"><a href="../../lessons/l072-configurable-reward-systems/index.html">L072 Configurable reward systems</a></li></ul></details><details class="ac-mod"><summary>Module 9 · Custom user interfaces</summary><ul><li data-id="L073" data-d="i" data-f="o"><a href="../../lessons/l073-rust-cui-fundamentals/index.html">L073 Rust CUI fundamentals</a></li><li data-id="L074" data-d="i" data-f="o"><a href="../../lessons/l074-first-interface-panel/index.html">L074 First interface panel</a></li><li data-id="L075" data-d="i" data-f="o"><a href="../../lessons/l075-labels-colors-and-typography/index.html">L075 Labels, colors and typography</a></li><li data-id="L076" data-d="i" data-f="o"><a href="../../lessons/l076-buttons-and-callbacks/index.html">L076 Buttons and callbacks</a></li><li data-id="L077" data-d="i" data-f="o"><a href="../../lessons/l077-anchors-offsets-and-screen-scaling/index.html">L077 Anchors, offsets and screen scaling</a></li><li data-id="L078" data-d="a" data-f="o"><a href="../../lessons/l078-interface-updates-and-cleanup/index.html">L078 Interface updates and cleanup</a></li><li data-id="L079" data-d="a" data-f="o"><a href="../../lessons/l079-complete-interactive-player-menu/index.html">L079 Complete interactive player menu</a></li></ul></details><details class="ac-mod"><summary>Module 10 · Advanced development</summary><ul><li data-id="L080" data-d="a" data-f="o"><a href="../../lessons/l080-plugin-dependencies/index.html">L080 Plugin dependencies</a></li><li data-id="L081" data-d="a" data-f="o"><a href="../../lessons/l081-inter-plugin-communication/index.html">L081 Inter-plugin communication</a></li><li data-id="L082" data-d="a" data-f="o"><a href="../../lessons/l082-reusable-plugin-apis/index.html">L082 Reusable plugin APIs</a></li><li data-id="L083" data-d="i" data-f="o"><a href="../../lessons/l083-timers-and-scheduled-tasks/index.html">L083 Timers and scheduled tasks</a></li><li data-id="L084" data-d="a" data-f="o"><a href="../../lessons/l084-coroutines-and-asynchronous-operations/index.html">L084 Coroutines and asynchronous operations</a></li><li data-id="L085" data-d="a" data-f="o"><a href="../../lessons/l085-http-requests-and-external-apis/index.html">L085 HTTP requests and external APIs</a></li><li data-id="L086" data-d="a" data-f="o"><a href="../../lessons/l086-discord-webhook-integrations/index.html">L086 Discord webhook integrations</a></li><li data-id="L087" data-d="a" data-f="o"><a href="../../lessons/l087-database-integration/index.html">L087 Database integration</a></li><li data-id="L088" data-d="a" data-f="c"><a href="../../lessons/l088-carbon-specific-features-and-compatibility/index.html">L088 Carbon-specific features and compatibility</a></li></ul></details><details class="ac-mod"><summary>Module 11 · Security and troubleshooting</summary><ul><li data-id="L089" data-d="b" data-f="b"><a href="../../lessons/l089-compiler-errors/index.html">L089 Compiler errors</a></li><li data-id="L090" data-d="i" data-f="b"><a href="../../lessons/l090-runtime-exceptions/index.html">L090 Runtime exceptions</a></li><li data-id="L106" data-d="i" data-f="g"><a href="../../lessons/l106-manual-test-plans-and-bug-reports/index.html">L106 Manual test plans and bug reports</a></li><li data-id="L091" data-d="a" data-f="o"><a href="../../lessons/l091-hook-debugging-and-plugin-conflicts/index.html">L091 Hook debugging and plugin conflicts</a></li><li data-id="L092" data-d="a" data-f="o"><a href="../../lessons/l092-secure-commands-and-permissions/index.html">L092 Secure commands and permissions</a></li><li data-id="L093" data-d="a" data-f="g"><a href="../../lessons/l093-credentials-and-player-privacy/index.html">L093 Credentials and player privacy</a></li><li data-id="L094" data-d="a" data-f="o"><a href="../../lessons/l094-performance-and-memory-management/index.html">L094 Performance and memory management</a></li><li data-id="L095" data-d="i" data-f="g"><a href="../../lessons/l095-backups-rollback-and-safe-updates/index.html">L095 Backups, rollback and safe updates</a></li></ul></details><details class="ac-mod"><summary>Module 12 · Publishing and maintenance</summary><ul><li data-id="L096" data-d="i" data-f="g"><a href="../../lessons/l096-semantic-versioning-and-changelogs/index.html">L096 Semantic versioning and changelogs</a></li><li data-id="L097" data-d="i" data-f="g"><a href="../../lessons/l097-licensing-and-intellectual-property/index.html">L097 Licensing and intellectual property</a></li><li data-id="L098" data-d="i" data-f="g"><a href="../../lessons/l098-packaging-and-documentation/index.html">L098 Packaging and documentation</a></li><li data-id="L099" data-d="i" data-f="g"><a href="../../lessons/l099-publishing-free-and-commercial-plugins/index.html">L099 Publishing free and commercial plugins</a></li><li data-id="L100" data-d="a" data-f="b"><a href="../../lessons/l100-maintaining-compatibility-after-rust-updates/index.html">L100 Maintaining compatibility after Rust updates</a></li><li data-id="L107" data-d="i" data-f="g"><a href="../../lessons/l107-support-issue-tracking-and-community-etiquette/index.html">L107 Support, issue tracking and community etiquette</a></li></ul></details></nav></div><article class="ac-article"><nav class="ac-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../../index.html">Academy</a></li><li><a href="../../projects/index.html">Projects</a></li><li><span aria-current="page">Teleport requests</span></li></ol></nav><header class="ac-lesson-head"><p class="ac-kicker">Project P22</p><h1>Teleport requests</h1><ul class="ac-meta"><li><span class="ac-badge ac-diff ac-advanced">Advanced</span></li><li>Oxide/uMod RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)</li><li class="ac-id">P22</li></ul><p class="ac-status">Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.</p></header><div class="ac-body"><h2 id="overview">Overview<a class="ac-anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+<p>TeleportRequests lets one player ask another to be teleported to them. The target must agree. A request expires after a timeout, a successful teleport starts a cooldown, a short warmup runs between agreeing and moving, and the state of both players is checked again at the moment of teleporting. The plugin is self-contained and uses no other plugin.</p>
+<p>It is an advanced example because several timers, several lookup tables and a game action with side effects have to stay consistent when players disconnect, die or leave in the middle of a request.</p>
+<h2 id="features">Features<a class="ac-anchor" href="#features" aria-label="Link to this section">#</a></h2>
+<ul><li><code>/tpr &lt;name&gt;</code> sends a request; names are matched case-insensitively, exact match first, then a unique partial match. Ambiguous names are refused.</li><li>The target answers with <code>/tpa</code> (accept) or <code>/tpd</code> (decline). The requester can also cancel with <code>/tpd</code>.</li><li>One open request per requester and one per target, so players cannot be flooded.</li><li>Configurable request timeout, warmup, post-teleport cooldown, minimum gap between requests and optional maximum distance.</li><li>Safety checks: both players must be connected, alive and awake when the request is sent and again when the teleport happens.</li><li>All timers are destroyed on unload; a disconnecting player&#x27;s requests and warmups are cancelled.</li><li>Messages are in the Oxide lang system (<code>oxide/lang/en/TeleportRequests.json</code>).</li></ul>
+<h2 id="commands">Commands<a class="ac-anchor" href="#commands" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Command</th><th scope="col">Who can use it</th><th scope="col">What it does</th></tr></thead><tbody><tr><td><code>/tpr &lt;name&gt;</code></td><td>Players with <code>teleportrequests.use</code></td><td>Sends a request to teleport to the named online player.</td></tr><tr><td><code>/tpa</code></td><td>Players with <code>teleportrequests.use</code></td><td>Accepts the request waiting for you; the requester teleports after the warmup.</td></tr><tr><td><code>/tpd</code></td><td>Players with <code>teleportrequests.use</code></td><td>Declines a request sent to you, or cancels your own request or warmup.</td></tr></tbody></table></div>
+<h2 id="permissions">Permissions<a class="ac-anchor" href="#permissions" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Permission</th><th scope="col">Purpose</th></tr></thead><tbody><tr><td><code>teleportrequests.use</code></td><td>Required for all three commands.</td></tr><tr><td><code>teleportrequests.bypass</code></td><td>Skips the post-teleport cooldown for the requester. Give it only to trusted ranks.</td></tr></tbody></table></div>
+<h2 id="configuration">Configuration<a class="ac-anchor" href="#configuration" aria-label="Link to this section">#</a></h2>
+<p>The file <code>oxide/config/TeleportRequests.json</code> (Carbon: <code>carbon/configs/TeleportRequests.json</code>) is created on first load. Out-of-range values are clamped when the plugin loads.</p>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Setting</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>Request timeout (seconds)</code></td><td>How long the target has to answer (5 to 600).</td></tr><tr><td><code>Teleport warmup (seconds)</code></td><td>Delay between <code>/tpa</code> and the move (0 to 60); 0 teleports at once.</td></tr><tr><td><code>Cooldown after teleport (seconds)</code></td><td>Wait before the same requester can ask again (0 to 86400).</td></tr><tr><td><code>Minimum seconds between requests</code></td><td>Anti-spam gap between two <code>/tpr</code> commands (0 to 600).</td></tr><tr><td><code>Maximum distance in meters (0 = unlimited)</code></td><td>Refuses requests when the players are farther apart.</td></tr><tr><td><code>Arrival height offset (meters)</code></td><td>Added to the target&#x27;s height so the player does not arrive inside the ground (0 to 5).</td></tr></tbody></table></div>
+<p>Default file:</p>
+<figure class="ac-code" data-lang="json"><figcaption>TeleportRequests.config.json · complete file</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Request timeout (seconds)&quot;</span>: <span class="t-n">30</span>,
+  <span class="t-p">&quot;Teleport warmup (seconds)&quot;</span>: <span class="t-n">5</span>,
+  <span class="t-p">&quot;Cooldown after teleport (seconds)&quot;</span>: <span class="t-n">300</span>,
+  <span class="t-p">&quot;Minimum seconds between requests&quot;</span>: <span class="t-n">10</span>,
+  <span class="t-p">&quot;Maximum distance in meters (0 = unlimited)&quot;</span>: <span class="t-n">0</span>,
+  <span class="t-p">&quot;Arrival height offset (meters)&quot;</span>: <span class="t-n">0.5</span>
+}</code></pre></figure>
+<p>If the file contains malformed JSON the plugin logs a warning and runs with defaults in memory without overwriting your file, so you can fix it.</p>
+<h2 id="dependencies">Dependencies<a class="ac-anchor" href="#dependencies" aria-label="Link to this section">#</a></h2>
+<p>None. The plugin uses only Oxide libraries, Unity and game types.</p>
+<h2 id="installation">Installation<a class="ac-anchor" href="#installation" aria-label="Link to this section">#</a></h2>
+<ol><li>Copy <code>TeleportRequests.cs</code> into the plugin folder (plugins hot-load; no restart is needed).<ul><li>Oxide, Windows: <code>&lt;server&gt;\oxide\plugins\</code></li><li>Oxide, Ubuntu: <code>&lt;server&gt;/oxide/plugins/</code></li><li>Carbon, Windows: <code>&lt;server&gt;\carbon\plugins\</code></li><li>Carbon, Ubuntu: <code>&lt;server&gt;/carbon/plugins/</code></li></ul></li><li>Watch the server console for a compile message. Fix any error before continuing (see <a href="../../lessons/l089-compiler-errors/index.html">Compiler errors</a>).</li><li>Grant the permission to a group or user. Oxide: <code>oxide.grant group default teleportrequests.use</code>. Carbon: <code>c.grant group default teleportrequests.use</code>.</li><li>Optionally grant <code>teleportrequests.bypass</code> to a trusted group the same way.</li><li>Reload after changing the code or config: Oxide <code>oxide.reload TeleportRequests</code>, Carbon <code>c.reload TeleportRequests</code>.</li></ol>
+<h2 id="customization">Customization<a class="ac-anchor" href="#customization" aria-label="Link to this section">#</a></h2>
+<ul><li>Lengthen the warmup to 10 seconds and the cooldown to 900 to make teleporting costly.</li><li>Set <code>Maximum distance in meters</code> to limit requests to a region.</li><li>Edit the English messages in <code>oxide/lang/en/TeleportRequests.json</code> or add another language folder.</li><li>Add a rule inside <code>IsEligible</code> to block teleporting in specific situations once you have confirmed the game members you need in your IDE.</li><li>Add a combat check by recording the time of the last damage a player took and refusing in <code>IsEligible</code> (this is not included because it needs a damage hook).</li></ul>
+<h2 id="expected-behavior">Expected behavior<a class="ac-anchor" href="#expected-behavior" aria-label="Link to this section">#</a></h2>
+<p>If the plugin loads and the permission is granted, <code>/tpr Alex</code> should tell you the request was sent and tell Alex how to answer. If Alex types <code>/tpa</code>, both players should see a countdown message and, after the warmup, the requester should arrive near Alex. If nobody answers, both should see an expiry message after the timeout. Asking again during the cooldown should show the remaining seconds.</p>
+<h2 id="known-limitations">Known limitations<a class="ac-anchor" href="#known-limitations" aria-label="Link to this section">#</a></h2>
+<ul><li>Requests are held in memory only. A reload, restart or wipe clears pending requests and cooldowns.</li><li>Only the requester travels (to the target). There is no &quot;teleport you to me&quot; form and no home or warp system.</li><li>There is no combat, building-privilege, monument or water check. Teleporting into the target&#x27;s position plus the height offset can place a player inside an object on some terrain.</li><li>Names are matched by display name; two players with similar names require typing more letters.</li><li>Cooldown starts only after a successful teleport, so a player can repeatedly start requests (limited by the minimum gap).</li></ul>
+<h2 id="qualification-status">Qualification status<a class="ac-anchor" href="#qualification-status" aria-label="Link to this section">#</a></h2>
+<p>Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status: source-level compatible in intent, not run. Carbon status: not run.</p>
+<p>Unverified assumptions that matter here:</p>
+<ul><li><code>TryTeleport</code> calls <code>Player.Teleport(player, destination)</code>. The research notes describe the behaviour of Oxide&#x27;s player library Teleport but do not give its signature. Confirm in your IDE; only that method needs changing.</li><li><code>PositionOf</code> reads <code>player.transform.position</code>; confirm that <code>BasePlayer</code> exposes it.</li><li><code>Say</code> uses <code>player.ChatMessage(...)</code>; the research notes did not read it.</li><li><code>IsSleeping()</code>, <code>IsConnected</code> and <code>IsAlive()</code> come from the game assemblies and can change with Rust updates.</li><li><code>BasePlayer.activePlayerList</code> is used as in the research notes (R-D-46).</li><li>Carbon behaviour for timers on unload was not verified; the plugin destroys its timers itself.</li></ul>
+<aside class="ac-callout ac-unverified" role="note"><p class="ac-callout-title">Unverified</p><p>Game members such as <code>BasePlayer</code> members come from the game&#x27;s own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server&#x27;s assemblies.</p></aside><h2 id="source-files">Source files</h2><details class="ac-details"><summary>TeleportRequests.config.example.json</summary><figure class="ac-code" data-lang="json"><figcaption>TeleportRequests.config.example.json · complete file</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Request timeout (seconds)&quot;</span>: <span class="t-n">30</span>,
+  <span class="t-p">&quot;Teleport warmup (seconds)&quot;</span>: <span class="t-n">5</span>,
+  <span class="t-p">&quot;Cooldown after teleport (seconds)&quot;</span>: <span class="t-n">300</span>,
+  <span class="t-p">&quot;Minimum seconds between requests&quot;</span>: <span class="t-n">10</span>,
+  <span class="t-p">&quot;Maximum distance in meters (0 = unlimited)&quot;</span>: <span class="t-n">0</span>,
+  <span class="t-p">&quot;Arrival height offset (meters)&quot;</span>: <span class="t-n">0.5</span>
+}
+</code></pre></figure><p><a href="../../downloads/projects/p22-teleport-requests/TeleportRequests.config.example.json" download>Download TeleportRequests.config.example.json</a></p></details><details class="ac-details"><summary>TeleportRequests.cs</summary><figure class="ac-code" data-lang="csharp"><figcaption>TeleportRequests.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// TeleportRequests - player-to-player teleport requests (/tpr, /tpa, /tpd).</span>
+<span class="t-c">// Framework: Oxide/uMod RustPlugin style (Carbon loads Oxide-style plugins; not verified by this project).</span>
+<span class="t-c">// Status: source-reviewed only. Not compiled, not executed on a Rust server.</span>
+<span class="t-c">// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide/uMod or Carbon.</span>
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">Newtonsoft</span>.<span class="t-t">Json</span>;
+<span class="t-k">using</span> <span class="t-t">UnityEngine</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;TeleportRequests&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Teleport requests between players with timeouts, cooldowns and safety checks.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">TeleportRequests</span> : <span class="t-t">RustPlugin</span>
+    {
+        #region <span class="t-t">Constants</span> and state
+
+        <span class="t-c">// Permission names must start with the lower-case plugin name and a dot.</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermUse</span> = <span class="t-s">&quot;teleportrequests.use&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermBypass</span> = <span class="t-s">&quot;teleportrequests.bypass&quot;</span>; <span class="t-c">// skips the cooldown</span>
+
+        <span class="t-k">private</span> <span class="t-t">ConfigData</span> _config;
+
+        <span class="t-c">// One pending request. Both ids are SteamIDs (ulong), never BasePlayer references,</span>
+        <span class="t-c">// because a BasePlayer object can become invalid when a player disconnects.</span>
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">Request</span>
+        {
+            <span class="t-k">public</span> <span class="t-k">ulong</span> <span class="t-t">From</span>;
+            <span class="t-k">public</span> <span class="t-k">ulong</span> <span class="t-t">To</span>;
+            <span class="t-k">public</span> <span class="t-t">Timer</span> <span class="t-t">Expire</span>;
+        }
+
+        <span class="t-c">// Pending requests keyed by the TARGET (the player who must answer).</span>
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-t">Request</span>&gt; _byTarget = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-t">Request</span>&gt;();
+        <span class="t-c">// Requester id -&gt; target id, so a requester can only have one open request.</span>
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-k">ulong</span>&gt; _byRequester = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-k">ulong</span>&gt;();
+        <span class="t-c">// Requester id -&gt; running warmup timer (after /tpa, before the teleport).</span>
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-t">Timer</span>&gt; _warmups = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-t">Timer</span>&gt;();
+        <span class="t-c">// Requester id -&gt; Time.realtimeSinceStartup when the cooldown ends.</span>
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-k">float</span>&gt; _cooldownUntil = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-k">float</span>&gt;();
+        <span class="t-c">// Requester id -&gt; time of the last request, to stop request spam.</span>
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-k">float</span>&gt; _lastRequest = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-k">float</span>&gt;();
+
+        #endregion
+
+        #region <span class="t-t">Configuration</span>
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">ConfigData</span>
+        {
+            <span class="t-c">// CUSTOMIZE: every value below can be changed in oxide/config/TeleportRequests.json.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Request timeout (seconds)&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">RequestTimeoutSeconds</span> = <span class="t-n">30</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Teleport warmup (seconds)&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">WarmupSeconds</span> = <span class="t-n">5</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Cooldown after teleport (seconds)&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">CooldownSeconds</span> = <span class="t-n">300</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Minimum seconds between requests&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">MinSecondsBetweenRequests</span> = <span class="t-n">10</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Maximum distance in meters (0 = unlimited)&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">MaxDistanceMeters</span> = <span class="t-n">0</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Arrival height offset (meters)&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">float</span> <span class="t-t">ArrivalHeightOffset</span> = <span class="t-n">0.5f</span>;
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultConfig</span>()
+        {
+            _config = <span class="t-k">new</span> <span class="t-t">ConfigData</span>();
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">SaveConfig</span>()
+        {
+            <span class="t-t">Config</span>.<span class="t-t">WriteObject</span>(_config, <span class="t-k">true</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">LoadSettings</span>()
+        {
+            <span class="t-k">bool</span> parsed = <span class="t-k">true</span>;
+            <span class="t-k">try</span>
+            {
+                _config = <span class="t-t">Config</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">ConfigData</span>&gt;();
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-c">// Malformed JSON throws, so recover with defaults and do NOT overwrite the file.</span>
+                parsed = <span class="t-k">false</span>;
+                _config = <span class="t-k">null</span>;
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Could not read the config file: &quot;</span> + ex.<span class="t-t">Message</span>);
+            }
+
+            <span class="t-k">if</span> (_config == <span class="t-k">null</span>)
+            {
+                _config = <span class="t-k">new</span> <span class="t-t">ConfigData</span>();
+                parsed = <span class="t-k">false</span>;
+            }
+
+            <span class="t-c">// Clamp values so a typo in the file cannot create a broken or abusable setup.</span>
+            _config.<span class="t-t">RequestTimeoutSeconds</span> = <span class="t-t">Mathf</span>.<span class="t-t">Clamp</span>(_config.<span class="t-t">RequestTimeoutSeconds</span>, <span class="t-n">5</span>, <span class="t-n">600</span>);
+            _config.<span class="t-t">WarmupSeconds</span> = <span class="t-t">Mathf</span>.<span class="t-t">Clamp</span>(_config.<span class="t-t">WarmupSeconds</span>, <span class="t-n">0</span>, <span class="t-n">60</span>);
+            _config.<span class="t-t">CooldownSeconds</span> = <span class="t-t">Mathf</span>.<span class="t-t">Clamp</span>(_config.<span class="t-t">CooldownSeconds</span>, <span class="t-n">0</span>, <span class="t-n">86400</span>);
+            _config.<span class="t-t">MinSecondsBetweenRequests</span> = <span class="t-t">Mathf</span>.<span class="t-t">Clamp</span>(_config.<span class="t-t">MinSecondsBetweenRequests</span>, <span class="t-n">0</span>, <span class="t-n">600</span>);
+            _config.<span class="t-t">MaxDistanceMeters</span> = <span class="t-t">Mathf</span>.<span class="t-t">Clamp</span>(_config.<span class="t-t">MaxDistanceMeters</span>, <span class="t-n">0</span>, <span class="t-n">20000</span>);
+            _config.<span class="t-t">ArrivalHeightOffset</span> = <span class="t-t">Mathf</span>.<span class="t-t">Clamp</span>(_config.<span class="t-t">ArrivalHeightOffset</span>, <span class="t-n">0f</span>, <span class="t-n">5f</span>);
+
+            <span class="t-k">if</span> (parsed)
+            {
+                <span class="t-t">SaveConfig</span>(); <span class="t-c">// writes new keys and corrected values back to the file</span>
+            }
+        }
+
+        #endregion
+
+        #region <span class="t-t">Localization</span>
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultMessages</span>()
+        {
+            lang.<span class="t-t">RegisterMessages</span>(<span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">string</span>&gt;
+            {
+                [<span class="t-s">&quot;NoPermission&quot;</span>] = <span class="t-s">&quot;You do not have permission to use this command.&quot;</span>,
+                [<span class="t-s">&quot;UsageTpr&quot;</span>] = <span class="t-s">&quot;Usage: /tpr &lt;player name&gt;&quot;</span>,
+                [<span class="t-s">&quot;NotFound&quot;</span>] = <span class="t-s">&quot;No online player matches &#x27;{0}&#x27;.&quot;</span>,
+                [<span class="t-s">&quot;Ambiguous&quot;</span>] = <span class="t-s">&quot;More than one player matches &#x27;{0}&#x27;. Type more of the name.&quot;</span>,
+                [<span class="t-s">&quot;Self&quot;</span>] = <span class="t-s">&quot;You cannot send a request to yourself.&quot;</span>,
+                [<span class="t-s">&quot;NotAllowedNow&quot;</span>] = <span class="t-s">&quot;A teleport is not possible right now (dead, asleep or disconnected).&quot;</span>,
+                [<span class="t-s">&quot;Cooldown&quot;</span>] = <span class="t-s">&quot;Teleport cooldown: wait {0} more seconds.&quot;</span>,
+                [<span class="t-s">&quot;TooFast&quot;</span>] = <span class="t-s">&quot;Please wait {0} seconds before sending another request.&quot;</span>,
+                [<span class="t-s">&quot;AlreadyPending&quot;</span>] = <span class="t-s">&quot;You already have a pending request. Use /tpd to cancel it.&quot;</span>,
+                [<span class="t-s">&quot;TargetBusy&quot;</span>] = <span class="t-s">&quot;{0} already has a pending request. Try again later.&quot;</span>,
+                [<span class="t-s">&quot;TooFar&quot;</span>] = <span class="t-s">&quot;That player is farther away than the {0} m limit.&quot;</span>,
+                [<span class="t-s">&quot;RequestSent&quot;</span>] = <span class="t-s">&quot;Request sent to {0}. It expires in {1} seconds.&quot;</span>,
+                [<span class="t-s">&quot;RequestReceived&quot;</span>] = <span class="t-s">&quot;{0} wants to teleport to you. Type /tpa to accept or /tpd to decline ({1} seconds).&quot;</span>,
+                [<span class="t-s">&quot;NothingPending&quot;</span>] = <span class="t-s">&quot;You have no pending teleport request.&quot;</span>,
+                [<span class="t-s">&quot;Accepted&quot;</span>] = <span class="t-s">&quot;Request accepted. Teleporting in {0} seconds.&quot;</span>,
+                [<span class="t-s">&quot;AcceptedNotify&quot;</span>] = <span class="t-s">&quot;{0} accepted your request. Teleporting in {1} seconds.&quot;</span>,
+                [<span class="t-s">&quot;Denied&quot;</span>] = <span class="t-s">&quot;{0} declined your request.&quot;</span>,
+                [<span class="t-s">&quot;DeniedSelf&quot;</span>] = <span class="t-s">&quot;Request declined.&quot;</span>,
+                [<span class="t-s">&quot;Cancelled&quot;</span>] = <span class="t-s">&quot;Your teleport request was cancelled.&quot;</span>,
+                [<span class="t-s">&quot;Expired&quot;</span>] = <span class="t-s">&quot;The teleport request expired.&quot;</span>,
+                [<span class="t-s">&quot;Failed&quot;</span>] = <span class="t-s">&quot;The teleport was cancelled because it is no longer safe or possible.&quot;</span>,
+                [<span class="t-s">&quot;Done&quot;</span>] = <span class="t-s">&quot;You have been teleported.&quot;</span>
+            }, <span class="t-k">this</span>, <span class="t-s">&quot;en&quot;</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">string</span> <span class="t-t">Msg</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> key, <span class="t-k">params</span> <span class="t-k">object</span>[] args)
+        {
+            <span class="t-k">string</span> text = lang.<span class="t-t">GetMessage</span>(key, <span class="t-k">this</span>, player != <span class="t-k">null</span> ? player.<span class="t-t">UserIDString</span> : <span class="t-k">null</span>);
+            <span class="t-k">return</span> args != <span class="t-k">null</span> &amp;&amp; args.<span class="t-t">Length</span> &gt; <span class="t-n">0</span> ? <span class="t-k">string</span>.<span class="t-t">Format</span>(text, args) : text;
+        }
+
+        #endregion
+
+        #region <span class="t-t">Lifecycle</span>
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermUse</span>, <span class="t-k">this</span>);
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermBypass</span>, <span class="t-k">this</span>);
+        }
+
+        <span class="t-c">// Config and lang files load asynchronously, so read settings in Loaded(), not Init().</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Loaded</span>()
+        {
+            <span class="t-t">LoadSettings</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            <span class="t-c">// Destroy every timer we created so nothing runs after the plugin is gone.</span>
+            <span class="t-k">foreach</span> (<span class="t-t">Request</span> request <span class="t-k">in</span> _byTarget.<span class="t-t">Values</span>)
+            {
+                <span class="t-k">if</span> (request.<span class="t-t">Expire</span> != <span class="t-k">null</span>) request.<span class="t-t">Expire</span>.<span class="t-t">Destroy</span>();
+            }
+            <span class="t-k">foreach</span> (<span class="t-t">Timer</span> warmup <span class="t-k">in</span> _warmups.<span class="t-t">Values</span>)
+            {
+                <span class="t-k">if</span> (warmup != <span class="t-k">null</span>) warmup.<span class="t-t">Destroy</span>();
+            }
+            _byTarget.<span class="t-t">Clear</span>();
+            _byRequester.<span class="t-t">Clear</span>();
+            _warmups.<span class="t-t">Clear</span>();
+            _cooldownUntil.<span class="t-t">Clear</span>();
+            _lastRequest.<span class="t-t">Clear</span>();
+        }
+
+        <span class="t-c">// Verified hook (B-hooks): void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerDisconnected</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> reason)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-k">ulong</span> id = player.userID;
+            <span class="t-t">CancelEverythingFor</span>(id);
+            _lastRequest.<span class="t-t">Remove</span>(id);
+        }
+
+        #endregion
+
+        #region <span class="t-t">Commands</span>
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;tpr&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdRequest</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermUse</span>))
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;NoPermission&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (args == <span class="t-k">null</span> || args.<span class="t-t">Length</span> != <span class="t-n">1</span> || <span class="t-k">string</span>.<span class="t-t">IsNullOrWhiteSpace</span>(args[<span class="t-n">0</span>]) || args[<span class="t-n">0</span>].<span class="t-t">Length</span> &gt; <span class="t-n">32</span>)
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;UsageTpr&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-t">BasePlayer</span> target;
+            <span class="t-k">string</span> findError = <span class="t-t">FindOnline</span>(args[<span class="t-n">0</span>], <span class="t-k">out</span> target);
+            <span class="t-k">if</span> (findError != <span class="t-k">null</span>)
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, findError, args[<span class="t-n">0</span>]));
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (target.userID == player.userID)
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;Self&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (!<span class="t-t">IsEligible</span>(player) || !<span class="t-t">IsEligible</span>(target))
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;NotAllowedNow&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">float</span> now = <span class="t-t">Time</span>.realtimeSinceStartup;
+            <span class="t-k">float</span> until;
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermBypass</span>)
+                &amp;&amp; _cooldownUntil.<span class="t-t">TryGetValue</span>(player.userID, <span class="t-k">out</span> until) &amp;&amp; until &gt; now)
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;Cooldown&quot;</span>, <span class="t-t">Mathf</span>.<span class="t-t">CeilToInt</span>(until - now)));
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">float</span> last;
+            <span class="t-k">if</span> (_lastRequest.<span class="t-t">TryGetValue</span>(player.userID, <span class="t-k">out</span> last)
+                &amp;&amp; now - last &lt; _config.<span class="t-t">MinSecondsBetweenRequests</span>)
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;TooFast&quot;</span>, <span class="t-t">Mathf</span>.<span class="t-t">CeilToInt</span>(_config.<span class="t-t">MinSecondsBetweenRequests</span> - (now - last))));
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (_byRequester.<span class="t-t">ContainsKey</span>(player.userID) || _warmups.<span class="t-t">ContainsKey</span>(player.userID))
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;AlreadyPending&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (_byTarget.<span class="t-t">ContainsKey</span>(target.userID))
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;TargetBusy&quot;</span>, target.displayName));
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (_config.<span class="t-t">MaxDistanceMeters</span> &gt; <span class="t-n">0</span>
+                &amp;&amp; <span class="t-t">Vector3</span>.<span class="t-t">Distance</span>(<span class="t-t">PositionOf</span>(player), <span class="t-t">PositionOf</span>(target)) &gt; _config.<span class="t-t">MaxDistanceMeters</span>)
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;TooFar&quot;</span>, _config.<span class="t-t">MaxDistanceMeters</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">ulong</span> targetId = target.userID;
+            <span class="t-k">var</span> request = <span class="t-k">new</span> <span class="t-t">Request</span> { <span class="t-t">From</span> = player.userID, <span class="t-t">To</span> = targetId };
+            <span class="t-c">// The timer callback captures only the target id, not a BasePlayer.</span>
+            request.<span class="t-t">Expire</span> = timer.<span class="t-t">Once</span>(_config.<span class="t-t">RequestTimeoutSeconds</span>, () =&gt; <span class="t-t">ExpireRequest</span>(targetId));
+            _byTarget[targetId] = request;
+            _byRequester[player.userID] = targetId;
+            _lastRequest[player.userID] = now;
+
+            <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;RequestSent&quot;</span>, target.displayName, _config.<span class="t-t">RequestTimeoutSeconds</span>));
+            <span class="t-t">Say</span>(target, <span class="t-t">Msg</span>(target, <span class="t-s">&quot;RequestReceived&quot;</span>, player.displayName, _config.<span class="t-t">RequestTimeoutSeconds</span>));
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;tpa&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdAccept</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermUse</span>))
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;NoPermission&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-t">Request</span> request;
+            <span class="t-k">if</span> (!_byTarget.<span class="t-t">TryGetValue</span>(player.userID, <span class="t-k">out</span> request))
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;NothingPending&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">ulong</span> requesterId = request.<span class="t-t">From</span>;
+            <span class="t-t">RemoveRequest</span>(player.userID);
+
+            <span class="t-t">BasePlayer</span> requester = <span class="t-t">FindOnlineById</span>(requesterId);
+            <span class="t-k">if</span> (requester == <span class="t-k">null</span> || !<span class="t-t">IsEligible</span>(requester) || !<span class="t-t">IsEligible</span>(player))
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;Failed&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">ulong</span> targetId = player.userID;
+            <span class="t-k">int</span> warmup = _config.<span class="t-t">WarmupSeconds</span>;
+            <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;Accepted&quot;</span>, warmup));
+            <span class="t-t">Say</span>(requester, <span class="t-t">Msg</span>(requester, <span class="t-s">&quot;AcceptedNotify&quot;</span>, player.displayName, warmup));
+
+            <span class="t-k">if</span> (warmup &lt;= <span class="t-n">0</span>)
+            {
+                <span class="t-t">CompleteTeleport</span>(requesterId, targetId);
+                <span class="t-k">return</span>;
+            }
+            _warmups[requesterId] = timer.<span class="t-t">Once</span>(warmup, () =&gt; <span class="t-t">CompleteTeleport</span>(requesterId, targetId));
+        }
+
+        <span class="t-c">// /tpd works for both sides: the target declines, the requester cancels.</span>
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;tpd&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdDeny</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermUse</span>))
+            {
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;NoPermission&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-t">Request</span> request;
+            <span class="t-k">if</span> (_byTarget.<span class="t-t">TryGetValue</span>(player.userID, <span class="t-k">out</span> request))
+            {
+                <span class="t-k">ulong</span> requesterId = request.<span class="t-t">From</span>;
+                <span class="t-t">RemoveRequest</span>(player.userID);
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;DeniedSelf&quot;</span>));
+                <span class="t-t">BasePlayer</span> requester = <span class="t-t">FindOnlineById</span>(requesterId);
+                <span class="t-k">if</span> (requester != <span class="t-k">null</span>) <span class="t-t">Say</span>(requester, <span class="t-t">Msg</span>(requester, <span class="t-s">&quot;Denied&quot;</span>, player.displayName));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">ulong</span> targetId;
+            <span class="t-k">if</span> (_byRequester.<span class="t-t">TryGetValue</span>(player.userID, <span class="t-k">out</span> targetId))
+            {
+                <span class="t-t">RemoveRequest</span>(targetId);
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;Cancelled&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-t">Timer</span> warmup;
+            <span class="t-k">if</span> (_warmups.<span class="t-t">TryGetValue</span>(player.userID, <span class="t-k">out</span> warmup))
+            {
+                <span class="t-k">if</span> (warmup != <span class="t-k">null</span>) warmup.<span class="t-t">Destroy</span>();
+                _warmups.<span class="t-t">Remove</span>(player.userID);
+                <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;Cancelled&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-t">Say</span>(player, <span class="t-t">Msg</span>(player, <span class="t-s">&quot;NothingPending&quot;</span>));
+        }
+
+        #endregion
+
+        #region <span class="t-t">Request</span> handling
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">ExpireRequest</span>(<span class="t-k">ulong</span> targetId)
+        {
+            <span class="t-t">Request</span> request;
+            <span class="t-k">if</span> (!_byTarget.<span class="t-t">TryGetValue</span>(targetId, <span class="t-k">out</span> request)) <span class="t-k">return</span>;
+
+            <span class="t-k">ulong</span> requesterId = request.<span class="t-t">From</span>;
+            <span class="t-t">RemoveRequest</span>(targetId, <span class="t-k">false</span>); <span class="t-c">// the timer that called us is already finished</span>
+
+            <span class="t-t">BasePlayer</span> requester = <span class="t-t">FindOnlineById</span>(requesterId);
+            <span class="t-t">BasePlayer</span> target = <span class="t-t">FindOnlineById</span>(targetId);
+            <span class="t-k">if</span> (requester != <span class="t-k">null</span>) <span class="t-t">Say</span>(requester, <span class="t-t">Msg</span>(requester, <span class="t-s">&quot;Expired&quot;</span>));
+            <span class="t-k">if</span> (target != <span class="t-k">null</span>) <span class="t-t">Say</span>(target, <span class="t-t">Msg</span>(target, <span class="t-s">&quot;Expired&quot;</span>));
+        }
+
+        <span class="t-c">// Removes the pending request for a target and clears both lookup tables.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">RemoveRequest</span>(<span class="t-k">ulong</span> targetId, <span class="t-k">bool</span> destroyTimer = <span class="t-k">true</span>)
+        {
+            <span class="t-t">Request</span> request;
+            <span class="t-k">if</span> (!_byTarget.<span class="t-t">TryGetValue</span>(targetId, <span class="t-k">out</span> request)) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (destroyTimer &amp;&amp; request.<span class="t-t">Expire</span> != <span class="t-k">null</span>) request.<span class="t-t">Expire</span>.<span class="t-t">Destroy</span>();
+            _byTarget.<span class="t-t">Remove</span>(targetId);
+            _byRequester.<span class="t-t">Remove</span>(request.<span class="t-t">From</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CancelEverythingFor</span>(<span class="t-k">ulong</span> id)
+        {
+            <span class="t-c">// Requests where this player is the target.</span>
+            <span class="t-t">RemoveRequest</span>(id);
+
+            <span class="t-c">// Requests where this player is the requester.</span>
+            <span class="t-k">ulong</span> targetId;
+            <span class="t-k">if</span> (_byRequester.<span class="t-t">TryGetValue</span>(id, <span class="t-k">out</span> targetId)) <span class="t-t">RemoveRequest</span>(targetId);
+
+            <span class="t-c">// A warmup this player started. (A warmup heading to a player who left is handled by the</span>
+            <span class="t-c">// re-check in CompleteTeleport.)</span>
+            <span class="t-k">var</span> stale = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">ulong</span>&gt;();
+            <span class="t-k">foreach</span> (<span class="t-t">KeyValuePair</span>&lt;<span class="t-k">ulong</span>, <span class="t-t">Timer</span>&gt; pair <span class="t-k">in</span> _warmups)
+            {
+                <span class="t-k">if</span> (pair.<span class="t-t">Key</span> == id) stale.<span class="t-t">Add</span>(pair.<span class="t-t">Key</span>);
+            }
+            <span class="t-k">foreach</span> (<span class="t-k">ulong</span> key <span class="t-k">in</span> stale)
+            {
+                <span class="t-t">Timer</span> warmup = _warmups[key];
+                <span class="t-k">if</span> (warmup != <span class="t-k">null</span>) warmup.<span class="t-t">Destroy</span>();
+                _warmups.<span class="t-t">Remove</span>(key);
+            }
+        }
+
+        <span class="t-c">// Runs after the warmup. Everything is re-checked because time has passed.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CompleteTeleport</span>(<span class="t-k">ulong</span> requesterId, <span class="t-k">ulong</span> targetId)
+        {
+            _warmups.<span class="t-t">Remove</span>(requesterId);
+
+            <span class="t-t">BasePlayer</span> requester = <span class="t-t">FindOnlineById</span>(requesterId);
+            <span class="t-t">BasePlayer</span> target = <span class="t-t">FindOnlineById</span>(targetId);
+            <span class="t-k">if</span> (requester == <span class="t-k">null</span>) <span class="t-k">return</span>; <span class="t-c">// the requester left: nothing to do</span>
+
+            <span class="t-k">if</span> (target == <span class="t-k">null</span> || !<span class="t-t">IsEligible</span>(requester) || !<span class="t-t">IsEligible</span>(target))
+            {
+                <span class="t-t">Say</span>(requester, <span class="t-t">Msg</span>(requester, <span class="t-s">&quot;Failed&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (_config.<span class="t-t">MaxDistanceMeters</span> &gt; <span class="t-n">0</span>
+                &amp;&amp; <span class="t-t">Vector3</span>.<span class="t-t">Distance</span>(<span class="t-t">PositionOf</span>(requester), <span class="t-t">PositionOf</span>(target)) &gt; _config.<span class="t-t">MaxDistanceMeters</span>)
+            {
+                <span class="t-t">Say</span>(requester, <span class="t-t">Msg</span>(requester, <span class="t-s">&quot;TooFar&quot;</span>, _config.<span class="t-t">MaxDistanceMeters</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-t">Vector3</span> destination = <span class="t-t">PositionOf</span>(target) + <span class="t-t">Vector3</span>.up * _config.<span class="t-t">ArrivalHeightOffset</span>;
+            <span class="t-k">if</span> (!<span class="t-t">TryTeleport</span>(requester, destination))
+            {
+                <span class="t-t">Say</span>(requester, <span class="t-t">Msg</span>(requester, <span class="t-s">&quot;Failed&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+
+            _cooldownUntil[requesterId] = <span class="t-t">Time</span>.realtimeSinceStartup + _config.<span class="t-t">CooldownSeconds</span>;
+            <span class="t-t">Say</span>(requester, <span class="t-t">Msg</span>(requester, <span class="t-s">&quot;Done&quot;</span>));
+        }
+
+        #endregion
+
+        #region <span class="t-t">Helpers</span>
+
+        <span class="t-c">// A player is eligible when connected, alive and awake.</span>
+        <span class="t-c">// UNVERIFIED: IsAlive() is confirmed in D-facepunch-rust-unity.md (R-D-48); IsSleeping()</span>
+        <span class="t-c">// and IsConnected are widely used but come from the game assembly. Confirm in your IDE.</span>
+        <span class="t-k">private</span> <span class="t-k">bool</span> <span class="t-t">IsEligible</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-k">return</span> player != <span class="t-k">null</span> &amp;&amp; player.<span class="t-t">IsConnected</span> &amp;&amp; player.<span class="t-t">IsAlive</span>() &amp;&amp; !player.<span class="t-t">IsSleeping</span>();
+        }
+
+        <span class="t-c">// UNVERIFIED: reading the world position through player.transform.position uses the Unity</span>
+        <span class="t-c">// Transform of the game object. Confirm in your IDE that BasePlayer exposes it (some</span>
+        <span class="t-c">// plugins use a server-side position property instead).</span>
+        <span class="t-k">private</span> <span class="t-t">Vector3</span> <span class="t-t">PositionOf</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-k">return</span> player.transform.position;
+        }
+
+        <span class="t-c">// UNVERIFIED: the notes (R-D-49) show that Oxide&#x27;s Player library has a Teleport that checks</span>
+        <span class="t-c">// IsAlive/IsSpectating, dismounts, unparents and moves the player. The plugin base class</span>
+        <span class="t-c">// exposes a field named Player (A-oxide-umod.md) but the exact overload</span>
+        <span class="t-c">// Player.Teleport(BasePlayer, Vector3) was not read. Confirm the signature in your IDE.</span>
+        <span class="t-c">// All teleport logic is isolated here so only this method changes if it differs.</span>
+        <span class="t-k">private</span> <span class="t-k">bool</span> <span class="t-t">TryTeleport</span>(<span class="t-t">BasePlayer</span> player, <span class="t-t">Vector3</span> destination)
+        {
+            <span class="t-k">try</span>
+            {
+                <span class="t-t">Player</span>.<span class="t-t">Teleport</span>(player, destination);
+                <span class="t-k">return</span> <span class="t-k">true</span>;
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Teleport failed: &quot;</span> + ex.<span class="t-t">Message</span>);
+                <span class="t-k">return</span> <span class="t-k">false</span>;
+            }
+        }
+
+        <span class="t-c">// UNVERIFIED: BasePlayer.ChatMessage(string) is widely used but was not read in the notes</span>
+        <span class="t-c">// (D-facepunch-rust-unity.md, R-D-49). Replace with the chat call your server supports.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Say</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> text)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span> || !player.<span class="t-t">IsConnected</span>) <span class="t-k">return</span>;
+            player.<span class="t-t">ChatMessage</span>(text);
+        }
+
+        <span class="t-c">// Finds one online player by name: exact match first, then partial match.</span>
+        <span class="t-c">// Returns null on success, or the lang key of the error.</span>
+        <span class="t-k">private</span> <span class="t-k">string</span> <span class="t-t">FindOnline</span>(<span class="t-k">string</span> name, <span class="t-k">out</span> <span class="t-t">BasePlayer</span> found)
+        {
+            found = <span class="t-k">null</span>;
+            <span class="t-t">BasePlayer</span> <span class="t-k">partial</span> = <span class="t-k">null</span>;
+            <span class="t-k">int</span> partialCount = <span class="t-n">0</span>;
+
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> candidate <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+            {
+                <span class="t-k">if</span> (candidate == <span class="t-k">null</span> || <span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(candidate.displayName)) <span class="t-k">continue</span>;
+                <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">Equals</span>(candidate.displayName, name, <span class="t-t">StringComparison</span>.<span class="t-t">OrdinalIgnoreCase</span>))
+                {
+                    found = candidate;
+                    <span class="t-k">return</span> <span class="t-k">null</span>;
+                }
+                <span class="t-k">if</span> (candidate.displayName.<span class="t-t">IndexOf</span>(name, <span class="t-t">StringComparison</span>.<span class="t-t">OrdinalIgnoreCase</span>) &gt;= <span class="t-n">0</span>)
+                {
+                    <span class="t-k">partial</span> = candidate;
+                    partialCount++;
+                }
+            }
+
+            <span class="t-k">if</span> (partialCount == <span class="t-n">1</span>)
+            {
+                found = <span class="t-k">partial</span>;
+                <span class="t-k">return</span> <span class="t-k">null</span>;
+            }
+            <span class="t-k">return</span> partialCount == <span class="t-n">0</span> ? <span class="t-s">&quot;NotFound&quot;</span> : <span class="t-s">&quot;Ambiguous&quot;</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-t">BasePlayer</span> <span class="t-t">FindOnlineById</span>(<span class="t-k">ulong</span> id)
+        {
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> candidate <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+            {
+                <span class="t-k">if</span> (candidate != <span class="t-k">null</span> &amp;&amp; candidate.userID == id) <span class="t-k">return</span> candidate;
+            }
+            <span class="t-k">return</span> <span class="t-k">null</span>;
+        }
+
+        #endregion
+    }
+}
+</code></pre></figure><p><a href="../../downloads/projects/p22-teleport-requests/TeleportRequests.cs" download>Download TeleportRequests.cs</a></p></details><p><a class="ac-btn" href="../../downloads/projects/p22-teleport-requests.zip" download>Download the project (ZIP)</a></p><p class="ac-related">Taught in lessons: <a href="../../lessons/l028-first-chat-command/index.html">L028</a>, <a href="../../lessons/l038-player-connections-and-disconnections/index.html">L038</a>, <a href="../../lessons/l045-permission-registration/index.html">L045</a>, <a href="../../lessons/l050-arguments-and-input-validation/index.html">L050</a>, <a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">L051</a>, <a href="../../lessons/l083-timers-and-scheduled-tasks/index.html">L083</a></p></div><nav class="ac-pager"><a class="ac-pg" href="../../projects/index.html">All projects</a></nav></article><nav class="ac-toc" aria-label="On this page"><p class="ac-toc-title">On this page</p><ol><li><a href="#overview">Overview</a></li><li><a href="#features">Features</a></li><li><a href="#commands">Commands</a></li><li><a href="#permissions">Permissions</a></li><li><a href="#configuration">Configuration</a></li><li><a href="#dependencies">Dependencies</a></li><li><a href="#installation">Installation</a></li><li><a href="#customization">Customization</a></li><li><a href="#expected-behavior">Expected behavior</a></li><li><a href="#known-limitations">Known limitations</a></li><li><a href="#qualification-status">Qualification status</a></li><li><a href="#source-files">Source files</a></li></ol></nav></div></main>
+<footer class="ac-footer"><p>WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.</p><p>Content version 0.1.0. Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.</p></footer>
+<script src="../../assets/search-index.js" defer></script><script src="../../assets/academy.js" defer></script></body></html>

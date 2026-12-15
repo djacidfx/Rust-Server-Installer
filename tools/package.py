@@ -53,6 +53,11 @@ def images(commit):
     return git('ls-tree', '-r', '--name-only', commit, '--', 'img').decode().split()
 
 
+def academy(commit):
+    """The Plugin Development Academy, an offline site of plain files beside the handbook."""
+    return git('ls-tree', '-r', '--name-only', commit, '--', 'Plugin_Academy').decode().split()
+
+
 def linked(commit, name, blob, files):
     """Point links that leave this archive at the published copy; refuse links to nothing."""
     def rewrite(match):
@@ -70,10 +75,10 @@ def linked(commit, name, blob, files):
 
 
 def archive(output, commit, platform, stamp):
-    files = {name: content(commit, name) for name in COMMON + images(commit) + PLATFORMS[platform]}
+    files = {name: content(commit, name) for name in COMMON + images(commit) + academy(commit) + PLATFORMS[platform]}
     files['READ-ME-FIRST.txt'] = content(commit, f'{platform}/READ-ME-FIRST.txt')
     for name, blob in files.items():
-        if name.endswith('.md'):
+        if name.endswith('.md') and not name.startswith('Plugin_Academy/'):
             files[name] = linked(commit, name, blob, files)
         elif name.endswith(('.bat', '.txt')) and platform == 'windows':
             # cmd can miss labels in LF files, and the archive carries raw repository bytes.

@@ -1,0 +1,13 @@
+{
+  "Claim interval (hours)": 24.0,
+  "Rewards": [
+    {
+      "Item shortname": "scrap",
+      "Amount": 100
+    },
+    {
+      "Item shortname": "wood",
+      "Amount": 500
+    }
+  ]
+}

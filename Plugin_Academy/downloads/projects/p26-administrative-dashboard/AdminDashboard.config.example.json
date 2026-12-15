@@ -1,0 +1,8 @@
+{
+  "Players per page": 8,
+  "Seconds between actions": 1.0,
+  "Heal amount": 25.0,
+  "Kick reason": "Removed by an administrator",
+  "Notice text": "An administrator would like your attention. Please check the server rules.",
+  "Audit entries to keep": 200
+}

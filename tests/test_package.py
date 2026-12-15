@@ -60,7 +60,7 @@ class ReleaseArchives(unittest.TestCase):
             manifest = dict(line.split('  ')[::-1] for line in files.pop('MANIFEST.sha256').decode().splitlines())
             self.assertEqual(manifest, {n: hashlib.sha256(b).hexdigest() for n, b in files.items()})
             for name, blob in files.items():
-                if name.endswith('.md'):
+                if name.endswith('.md') and not name.startswith('Plugin_Academy/'):
                     for target in re.findall(r'\]\(([^)\s]+)\)', blob.decode()):
                         if not target.startswith(('https://', '#')):
                             local = posixpath.normpath(posixpath.join(posixpath.dirname(name), target.split('#')[0]))

@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L093 Credentials and player privacy · WildCat Studio Plugin Academy</title><meta name="description" content="Keep webhook addresses and keys out of code, logs and shared files, collect the least player data, set retention and honour deletion requests.">
+<link rel="stylesheet" href="../../assets/academy.css">
+<link rel="stylesheet" href="../../assets/theme-offline.css">
+<script>try{if(localStorage.getItem('ac-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>
+</head><body class="ac-page ac-offline"><a class="ac-skip" href="#main">Skip to content</a>
+<header class="ac-topbar"><a class="ac-brand" href="../../index.html">WildCat Studio <span>Plugin Development Academy</span></a><nav aria-label="Handbook"><a href="../../../Rust_Server_Administrator_Handbook.html#plugin-academy">Back to the handbook</a> <button type="button" id="ac-theme" class="ac-btn" hidden>Dark mode</button></nav></header>
+<main id="main"><div class="ac-layout"><div class="ac-side"><button type="button" class="ac-btn ac-toggle" aria-controls="ac-nav" aria-expanded="false" hidden>Course menu</button><nav id="ac-nav" class="ac-navbox" aria-label="Course navigation"><div class="ac-nav-tools"><label for="ac-search">Search the course</label><input type="search" id="ac-search" placeholder="Try hook, permission or JSON" autocomplete="off" hidden><div class="ac-filters" hidden><label>Level <select id="ac-f-diff"><option value="">All</option><option value="b">Beginner</option><option value="i">Intermediate</option><option value="a">Advanced</option></select></label><label>Framework <select id="ac-f-fw"><option value="">All</option><option value="o">Oxide/uMod</option><option value="c">Carbon</option><option value="b">Both</option><option value="g">General</option></select></label></div><p class="ac-progress-line" role="status" hidden></p><div id="ac-results" class="ac-results" hidden></div></div><ul class="ac-nav-top"><li><a href="../../index.html">Academy home</a></li><li><a href="../../learning-paths/index.html">Learning paths</a></li><li><a href="../../projects/index.html">Projects</a></li><li><a href="../../templates/index.html">Templates</a></li><li><a href="../../generator/index.html">Template generator</a></li><li><a href="../../reference/index.html">Reference library</a></li></ul><details class="ac-mod"><summary>Module 1 · Introduction to Rust modding</summary><ul><li data-id="L001" data-d="b" data-f="g"><a href="../../lessons/l001-what-is-a-rust-server-plugin/index.html">L001 What is a Rust server plugin?</a></li><li data-id="L002" data-d="b" data-f="g"><a href="../../lessons/l002-vanilla-versus-modded-servers/index.html">L002 Vanilla versus modded servers</a></li><li data-id="L003" data-d="b" data-f="o"><a href="../../lessons/l003-understanding-oxide-and-umod-terminology/index.html">L003 Understanding Oxide and uMod terminology</a></li><li data-id="L004" data-d="b" data-f="c"><a href="../../lessons/l004-understanding-carbon/index.html">L004 Understanding Carbon</a></li><li data-id="L005" data-d="b" data-f="g"><a href="../../lessons/l005-plugins-versus-extensions-versus-client-modifications/index.html">L005 Plugins versus extensions versus client modifications</a></li><li data-id="L006" data-d="b" data-f="g"><a href="../../lessons/l006-planning-your-first-plugin/index.html">L006 Planning your first plugin</a></li></ul></details><details class="ac-mod"><summary>Module 2 · C# fundamentals</summary><ul><li data-id="L007" data-d="b" data-f="g"><a href="../../lessons/l007-c-syntax/index.html">L007 C# syntax</a></li><li data-id="L008" data-d="b" data-f="g"><a href="../../lessons/l008-variables-and-data-types/index.html">L008 Variables and data types</a></li><li data-id="L009" data-d="b" data-f="g"><a href="../../lessons/l009-strings-and-interpolation/index.html">L009 Strings and interpolation</a></li><li data-id="L010" data-d="b" data-f="g"><a href="../../lessons/l010-mathematical-and-comparison-operators/index.html">L010 Mathematical and comparison operators</a></li><li data-id="L011" data-d="b" data-f="g"><a href="../../lessons/l011-boolean-logic-and-conditionals/index.html">L011 Boolean logic and conditionals</a></li><li data-id="L012" data-d="b" data-f="g"><a href="../../lessons/l012-loops/index.html">L012 Loops</a></li><li data-id="L013" data-d="b" data-f="g"><a href="../../lessons/l013-arrays-lists-and-collections/index.html">L013 Arrays, lists and collections</a></li><li data-id="L014" data-d="b" data-f="g"><a href="../../lessons/l014-dictionaries/index.html">L014 Dictionaries</a></li><li data-id="L015" data-d="b" data-f="g"><a href="../../lessons/l015-methods-parameters-and-return-values/index.html">L015 Methods, parameters and return values</a></li><li data-id="L016" data-d="b" data-f="g"><a href="../../lessons/l016-classes-objects-and-inheritance/index.html">L016 Classes, objects and inheritance</a></li><li data-id="L017" data-d="b" data-f="g"><a href="../../lessons/l017-null-values-and-exception-handling/index.html">L017 Null values and exception handling</a></li><li data-id="L018" data-d="b" data-f="g"><a href="../../lessons/l018-attributes-namespaces-and-access-modifiers/index.html">L018 Attributes, namespaces and access modifiers</a></li><li data-id="L101" data-d="b" data-f="g"><a href="../../lessons/l101-enums-constants-and-static-members/index.html">L101 Enums, constants and static members</a></li><li data-id="L102" data-d="i" data-f="g"><a href="../../lessons/l102-lambdas-delegates-and-linq-basics/index.html">L102 Lambdas, delegates and LINQ basics</a></li><li data-id="L108" data-d="b" data-f="g"><a href="../../lessons/l108-writing-readable-code-naming-comments-and-structure/index.html">L108 Writing readable code: naming, comments and structure</a></li></ul></details><details class="ac-mod"><summary>Module 3 · Development environment</summary><ul><li data-id="L019" data-d="b" data-f="g"><a href="../../lessons/l019-creating-a-development-server-using-rust-server-installer/index.html">L019 Creating a development server using Rust Server Installer</a></li><li data-id="L020" data-d="b" data-f="g"><a href="../../lessons/l020-windows-development-setup/index.html">L020 Windows development setup</a></li><li data-id="L021" data-d="b" data-f="g"><a href="../../lessons/l021-ubuntu-development-setup/index.html">L021 Ubuntu development setup</a></li><li data-id="L022" data-d="b" data-f="g"><a href="../../lessons/l022-code-editor-configuration/index.html">L022 Code editor configuration</a></li><li data-id="L023" data-d="i" data-f="b"><a href="../../lessons/l023-assemblies-and-project-references/index.html">L023 Assemblies and project references</a></li><li data-id="L024" data-d="b" data-f="g"><a href="../../lessons/l024-git-and-version-control/index.html">L024 Git and version control</a></li><li data-id="L025" data-d="b" data-f="b"><a href="../../lessons/l025-plugin-directories-and-deployment/index.html">L025 Plugin directories and deployment</a></li><li data-id="L103" data-d="b" data-f="b"><a href="../../lessons/l103-reading-logs-and-the-console-while-developing/index.html">L103 Reading logs and the console while developing</a></li></ul></details><details class="ac-mod"><summary>Module 4 · Your first plugins</summary><ul><li data-id="L026" data-d="b" data-f="o"><a href="../../lessons/l026-creating-an-empty-plugin/index.html">L026 Creating an empty plugin</a></li><li data-id="L027" data-d="b" data-f="o"><a href="../../lessons/l027-metadata-and-naming-conventions/index.html">L027 Metadata and naming conventions</a></li><li data-id="L028" data-d="b" data-f="o"><a href="../../lessons/l028-first-chat-command/index.html">L028 First chat command</a></li><li data-id="L029" data-d="b" data-f="o"><a href="../../lessons/l029-console-logging/index.html">L029 Console logging</a></li><li data-id="L030" data-d="b" data-f="o"><a href="../../lessons/l030-individual-player-messages/index.html">L030 Individual player messages</a></li><li data-id="L031" data-d="b" data-f="o"><a href="../../lessons/l031-server-broadcasts/index.html">L031 Server broadcasts</a></li><li data-id="L032" data-d="b" data-f="o"><a href="../../lessons/l032-configurable-welcome-messages/index.html">L032 Configurable welcome messages</a></li><li data-id="L033" data-d="b" data-f="o"><a href="../../lessons/l033-timed-announcements/index.html">L033 Timed announcements</a></li><li data-id="L034" data-d="b" data-f="o"><a href="../../lessons/l034-complete-beginner-utility-plugin/index.html">L034 Complete beginner utility plugin</a></li></ul></details><details class="ac-mod"><summary>Module 5 · Hooks and game events</summary><ul><li data-id="L035" data-d="b" data-f="g"><a href="../../lessons/l035-event-driven-programming/index.html">L035 Event-driven programming</a></li><li data-id="L036" data-d="i" data-f="o"><a href="../../lessons/l036-finding-and-interpreting-hook-documentation/index.html">L036 Finding and interpreting hook documentation</a></li><li data-id="L037" data-d="i" data-f="o"><a href="../../lessons/l037-plugin-and-server-lifecycle/index.html">L037 Plugin and server lifecycle</a></li><li data-id="L038" data-d="i" data-f="o"><a href="../../lessons/l038-player-connections-and-disconnections/index.html">L038 Player connections and disconnections</a></li><li data-id="L039" data-d="i" data-f="o"><a href="../../lessons/l039-death-and-respawning/index.html">L039 Death and respawning</a></li><li data-id="L040" data-d="i" data-f="o"><a href="../../lessons/l040-damage-and-combat-events/index.html">L040 Damage and combat events</a></li><li data-id="L041" data-d="i" data-f="o"><a href="../../lessons/l041-items-and-inventory-events/index.html">L041 Items and inventory events</a></li><li data-id="L042" data-d="i" data-f="o"><a href="../../lessons/l042-building-and-entity-events/index.html">L042 Building and entity events</a></li><li data-id="L043" data-d="i" data-f="o"><a href="../../lessons/l043-gathering-and-crafting-events/index.html">L043 Gathering and crafting events</a></li><li data-id="L044" data-d="i" data-f="o"><a href="../../lessons/l044-hook-return-values-and-plugin-conflicts/index.html">L044 Hook return values and plugin conflicts</a></li></ul></details><details class="ac-mod"><summary>Module 6 · Permissions and commands</summary><ul><li data-id="L045" data-d="i" data-f="o"><a href="../../lessons/l045-permission-registration/index.html">L045 Permission registration</a></li><li data-id="L046" data-d="i" data-f="o"><a href="../../lessons/l046-granting-and-revoking-permissions/index.html">L046 Granting and revoking permissions</a></li><li data-id="L047" data-d="i" data-f="o"><a href="../../lessons/l047-permission-groups-and-roles/index.html">L047 Permission groups and roles</a></li><li data-id="L048" data-d="i" data-f="o"><a href="../../lessons/l048-administrative-commands/index.html">L048 Administrative commands</a></li><li data-id="L049" data-d="i" data-f="o"><a href="../../lessons/l049-console-commands-and-command-contexts/index.html">L049 Console commands and command contexts</a></li><li data-id="L050" data-d="i" data-f="o"><a href="../../lessons/l050-arguments-and-input-validation/index.html">L050 Arguments and input validation</a></li><li data-id="L105" data-d="i" data-f="o"><a href="../../lessons/l105-designing-commands-names-help-text-and-conflicts/index.html">L105 Designing commands: names, help text and conflicts</a></li><li data-id="L051" data-d="i" data-f="o"><a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">L051 Cooldowns and rate limiting</a></li><li data-id="L052" data-d="i" data-f="o"><a href="../../lessons/l052-complete-permission-controlled-administration-plugin/index.html">L052 Complete permission-controlled administration plugin</a></li></ul></details><details class="ac-mod"><summary>Module 7 · Configuration and data storage</summary><ul><li data-id="L053" data-d="b" data-f="g"><a href="../../lessons/l053-json-fundamentals/index.html">L053 JSON fundamentals</a></li><li data-id="L054" data-d="i" data-f="o"><a href="../../lessons/l054-configuration-classes/index.html">L054 Configuration classes</a></li><li data-id="L055" data-d="i" data-f="o"><a href="../../lessons/l055-default-configuration-generation/index.html">L055 Default configuration generation</a></li><li data-id="L056" data-d="i" data-f="o"><a href="../../lessons/l056-reading-and-saving-settings/index.html">L056 Reading and saving settings</a></li><li data-id="L057" data-d="i" data-f="o"><a href="../../lessons/l057-configuration-validation/index.html">L057 Configuration validation</a></li><li data-id="L058" data-d="i" data-f="o"><a href="../../lessons/l058-malformed-configuration-recovery/index.html">L058 Malformed configuration recovery</a></li><li data-id="L059" data-d="i" data-f="o"><a href="../../lessons/l059-persistent-player-data/index.html">L059 Persistent player data</a></li><li data-id="L060" data-d="i" data-f="o"><a href="../../lessons/l060-data-across-server-restarts/index.html">L060 Data across server restarts</a></li><li data-id="L104" data-d="i" data-f="o"><a href="../../lessons/l104-wipes-and-data-lifetime/index.html">L104 Wipes and data lifetime</a></li><li data-id="L061" data-d="a" data-f="o"><a href="../../lessons/l061-configuration-and-data-migrations/index.html">L061 Configuration and data migrations</a></li><li data-id="L062" data-d="i" data-f="o"><a href="../../lessons/l062-localization/index.html">L062 Localization</a></li></ul></details><details class="ac-mod"><summary>Module 8 · Gameplay modifications</summary><ul><li data-id="L063" data-d="i" data-f="o"><a href="../../lessons/l063-player-objects/index.html">L063 Player objects</a></li><li data-id="L064" data-d="i" data-f="o"><a href="../../lessons/l064-health-hunger-and-hydration/index.html">L064 Health, hunger and hydration</a></li><li data-id="L065" data-d="i" data-f="o"><a href="../../lessons/l065-item-creation-and-distribution/index.html">L065 Item creation and distribution</a></li><li data-id="L066" data-d="i" data-f="o"><a href="../../lessons/l066-inventory-management/index.html">L066 Inventory management</a></li><li data-id="L067" data-d="i" data-f="o"><a href="../../lessons/l067-resource-multipliers/index.html">L067 Resource multipliers</a></li><li data-id="L068" data-d="i" data-f="o"><a href="../../lessons/l068-crafting-adjustments/index.html">L068 Crafting adjustments</a></li><li data-id="L069" data-d="i" data-f="o"><a href="../../lessons/l069-spawn-and-respawn-behavior/index.html">L069 Spawn and respawn behavior</a></li><li data-id="L070" data-d="i" data-f="o"><a href="../../lessons/l070-entity-ownership-and-building-restrictions/index.html">L070 Entity ownership and building restrictions</a></li><li data-id="L071" data-d="a" data-f="o"><a href="../../lessons/l071-pve-protection/index.html">L071 PvE protection</a></li><li data-id="L072" data-d="a" data-f="o"><a href="../../lessons/l072-configurable-reward-systems/index.html">L072 Configurable reward systems</a></li></ul></details><details class="ac-mod"><summary>Module 9 · Custom user interfaces</summary><ul><li data-id="L073" data-d="i" data-f="o"><a href="../../lessons/l073-rust-cui-fundamentals/index.html">L073 Rust CUI fundamentals</a></li><li data-id="L074" data-d="i" data-f="o"><a href="../../lessons/l074-first-interface-panel/index.html">L074 First interface panel</a></li><li data-id="L075" data-d="i" data-f="o"><a href="../../lessons/l075-labels-colors-and-typography/index.html">L075 Labels, colors and typography</a></li><li data-id="L076" data-d="i" data-f="o"><a href="../../lessons/l076-buttons-and-callbacks/index.html">L076 Buttons and callbacks</a></li><li data-id="L077" data-d="i" data-f="o"><a href="../../lessons/l077-anchors-offsets-and-screen-scaling/index.html">L077 Anchors, offsets and screen scaling</a></li><li data-id="L078" data-d="a" data-f="o"><a href="../../lessons/l078-interface-updates-and-cleanup/index.html">L078 Interface updates and cleanup</a></li><li data-id="L079" data-d="a" data-f="o"><a href="../../lessons/l079-complete-interactive-player-menu/index.html">L079 Complete interactive player menu</a></li></ul></details><details class="ac-mod"><summary>Module 10 · Advanced development</summary><ul><li data-id="L080" data-d="a" data-f="o"><a href="../../lessons/l080-plugin-dependencies/index.html">L080 Plugin dependencies</a></li><li data-id="L081" data-d="a" data-f="o"><a href="../../lessons/l081-inter-plugin-communication/index.html">L081 Inter-plugin communication</a></li><li data-id="L082" data-d="a" data-f="o"><a href="../../lessons/l082-reusable-plugin-apis/index.html">L082 Reusable plugin APIs</a></li><li data-id="L083" data-d="i" data-f="o"><a href="../../lessons/l083-timers-and-scheduled-tasks/index.html">L083 Timers and scheduled tasks</a></li><li data-id="L084" data-d="a" data-f="o"><a href="../../lessons/l084-coroutines-and-asynchronous-operations/index.html">L084 Coroutines and asynchronous operations</a></li><li data-id="L085" data-d="a" data-f="o"><a href="../../lessons/l085-http-requests-and-external-apis/index.html">L085 HTTP requests and external APIs</a></li><li data-id="L086" data-d="a" data-f="o"><a href="../../lessons/l086-discord-webhook-integrations/index.html">L086 Discord webhook integrations</a></li><li data-id="L087" data-d="a" data-f="o"><a href="../../lessons/l087-database-integration/index.html">L087 Database integration</a></li><li data-id="L088" data-d="a" data-f="c"><a href="../../lessons/l088-carbon-specific-features-and-compatibility/index.html">L088 Carbon-specific features and compatibility</a></li></ul></details><details class="ac-mod" open><summary>Module 11 · Security and troubleshooting</summary><ul><li data-id="L089" data-d="b" data-f="b"><a href="../../lessons/l089-compiler-errors/index.html">L089 Compiler errors</a></li><li data-id="L090" data-d="i" data-f="b"><a href="../../lessons/l090-runtime-exceptions/index.html">L090 Runtime exceptions</a></li><li data-id="L106" data-d="i" data-f="g"><a href="../../lessons/l106-manual-test-plans-and-bug-reports/index.html">L106 Manual test plans and bug reports</a></li><li data-id="L091" data-d="a" data-f="o"><a href="../../lessons/l091-hook-debugging-and-plugin-conflicts/index.html">L091 Hook debugging and plugin conflicts</a></li><li data-id="L092" data-d="a" data-f="o"><a href="../../lessons/l092-secure-commands-and-permissions/index.html">L092 Secure commands and permissions</a></li><li data-id="L093" data-d="a" data-f="g"><a href="../../lessons/l093-credentials-and-player-privacy/index.html" aria-current="page">L093 Credentials and player privacy</a></li><li data-id="L094" data-d="a" data-f="o"><a href="../../lessons/l094-performance-and-memory-management/index.html">L094 Performance and memory management</a></li><li data-id="L095" data-d="i" data-f="g"><a href="../../lessons/l095-backups-rollback-and-safe-updates/index.html">L095 Backups, rollback and safe updates</a></li></ul></details><details class="ac-mod"><summary>Module 12 · Publishing and maintenance</summary><ul><li data-id="L096" data-d="i" data-f="g"><a href="../../lessons/l096-semantic-versioning-and-changelogs/index.html">L096 Semantic versioning and changelogs</a></li><li data-id="L097" data-d="i" data-f="g"><a href="../../lessons/l097-licensing-and-intellectual-property/index.html">L097 Licensing and intellectual property</a></li><li data-id="L098" data-d="i" data-f="g"><a href="../../lessons/l098-packaging-and-documentation/index.html">L098 Packaging and documentation</a></li><li data-id="L099" data-d="i" data-f="g"><a href="../../lessons/l099-publishing-free-and-commercial-plugins/index.html">L099 Publishing free and commercial plugins</a></li><li data-id="L100" data-d="a" data-f="b"><a href="../../lessons/l100-maintaining-compatibility-after-rust-updates/index.html">L100 Maintaining compatibility after Rust updates</a></li><li data-id="L107" data-d="i" data-f="g"><a href="../../lessons/l107-support-issue-tracking-and-community-etiquette/index.html">L107 Support, issue tracking and community etiquette</a></li></ul></details></nav></div><article class="ac-article"><nav class="ac-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../../index.html">Academy</a></li><li><span aria-current="page">Lesson L093</span></li></ol></nav><header class="ac-lesson-head"><p class="ac-kicker">Module 11 · Security and troubleshooting · Lesson L093</p><h1>Credentials and player privacy</h1><ul class="ac-meta"><li><span class="ac-badge ac-diff ac-advanced">Advanced</span></li><li>About 45 minutes</li><li><span class="ac-badge ac-fw ac-general">General</span></li><li class="ac-id">L093</li></ul><p class="ac-status">Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.</p></header><section class="ac-box ac-objectives" aria-labelledby="obj-h"><h2 id="obj-h">What you will learn</h2><ul><li>Recognise where secrets leak from a plugin, its configuration, its logs and a support request</li><li>Store a webhook address in configuration, validate it and keep it out of every log line</li><li>Decide which player data a plugin needs, how long to keep it and how to delete it</li><li>Write log messages that identify what happened without exposing more than necessary</li><li>Describe the steps for answering a request to delete a player&#x27;s stored data</li></ul><h3>Before you start</h3><ul><li><a href="../../lessons/l054-configuration-classes/index.html">L054 Configuration classes</a></li><li><a href="../../lessons/l059-persistent-player-data/index.html">L059 Persistent player data</a></li><li><a href="../../lessons/l085-http-requests-and-external-apis/index.html">L085 HTTP requests and external APIs</a></li><li><a href="../../lessons/l086-discord-webhook-integrations/index.html">L086 Discord webhook integrations</a></li><li><a href="../../lessons/l092-secure-commands-and-permissions/index.html">L092 Secure commands and permissions</a></li></ul></section><p class="ac-downloads"><strong>Download:</strong> <a href="../../downloads/lessons/L093/PrivacyLog.cs" download>PrivacyLog.cs</a></p><p class="ac-related">Related project: <a href="../../projects/p27-discord-notifications/index.html">P27 Discord notifications</a></p><div class="ac-body"><h2 id="in-plain-english">In plain English<a class="ac-anchor" href="#in-plain-english" aria-label="Link to this section">#</a></h2>
+<p>A <strong>secret</strong> is a piece of text that proves you are allowed to do something. A Discord <strong>webhook address</strong> is one: it is a web link, and anyone who holds the link can post messages into your channel, with no password asked. An <strong>API key</strong> is a similar text issued by an online service to say &quot;this request comes from the account that paid for it&quot;. A <strong>password</strong> is the same idea again. The common rule is simple. If a secret is copied somewhere that other people can read, it is no longer a secret, and you must replace it.</p>
+<p><strong>Player privacy</strong> is the other half of this lesson. A Rust server sees a lot about the people on it: their Steam number (a long number that identifies a Steam account), their display name, their network address (the <strong>IP address</strong>, a number that identifies the connection they are using), what they typed in chat and where they were. The European Commission lists an IP address as an example of personal data, meaning information about an identifiable living person. A Steam number is a permanent identifier tied to a public profile, so treating it as personal data is the careful choice (this is the Academy&#x27;s inference, not a statement from the Commission). If you store such data, you are responsible for it.</p>
+<p>This lesson gives you five habits:</p>
+<ol><li>Keep secrets in configuration, never in code, never in logs, never in a screenshot.</li><li>Collect the least data that does the job. This is called <strong>data minimisation</strong>.</li><li>Decide how long you keep it (<strong>retention</strong>) and delete it when that time is up.</li><li>Write logs that help you find problems without recording more than needed.</li><li>Know the steps for a player who asks you to delete what you hold about them.</li></ol>
+<aside class="ac-callout ac-note" role="note"><p class="ac-callout-title">Note</p><p>This lesson gives general information, not legal advice. Laws about personal data differ between countries, and whether a hobby server operator counts as a &quot;controller&quot; under a given law was not settled by the sources the Academy read. If you run a public community, a paid service or a server for people under 18, ask a qualified person.</p></aside>
+<h2 id="compatibility-and-framework-notes">Compatibility and framework notes<a class="ac-anchor" href="#compatibility-and-framework-notes" aria-label="Link to this section">#</a></h2>
+<p>The habits apply to every framework. The code is Oxide-style and also loads on Carbon in principle; it is source-reviewed only, not compiled, not executed and not runtime-qualified.</p>
+<ul><li>Oxide: configuration lives in <code>oxide/config/&lt;Plugin&gt;.json</code>, data in <code>oxide/data/</code>, logs in <code>oxide/logs</code>.</li><li>Carbon: configuration lives in <code>carbon/configs/</code>, data in <code>carbon/data/</code>, logs in <code>carbon/logs</code>. The <code>logs</code> and <code>lang</code> folder names are inferred from Carbon&#x27;s source and not confirmed by a documentation page.</li><li>Carbon only: the <strong>Vault</strong> stores encrypted strings in a local file named <code>carbon.vault</code>. A configuration value written as <code>{global:pwd}</code> is resolved from the Vault when the property is marked with a converter attribute, and the Carbon documentation says to wrap this in <code>#if CARBON</code> for plugins that also run on Oxide. This lesson mentions the Vault but does not use it, because the exact attribute use was not verified.</li><li>Oxide only (as read in the develop branch source): the web request library accepts every TLS certificate. Whether released builds still do so was not confirmed. The consequence is covered under Security considerations.</li><li>Carbon&#x27;s default configuration has an <code>Analytics.Enabled</code> key set to true, which the documentation describes as anonymous. If you tell your players what data your server collects, include this, and read Carbon&#x27;s page so that you know what it sends.</li></ul>
+<aside class="ac-callout ac-unverified" role="note"><p class="ac-callout-title">Unverified</p><p>Game members such as <code>BasePlayer</code> and <code>player.UserIDString</code> come from the game&#x27;s own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server&#x27;s assemblies. The Discord requirement that a request carries a <code>Content-Type</code> header was not confirmed in the Academy research; the example sends it, which is the usual practice.</p></aside>
+<h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
+<ol><li>Create a file named <code>PrivacyLog.cs</code> in your development server&#x27;s plugin folder (<code>oxide/plugins</code> or <code>carbon/plugins</code>). The file name must match the class name.</li><li>Paste in the complete example below and save. The framework compiles it.</li><li>Open the configuration file it creates: <code>oxide/config/PrivacyLog.json</code> on Oxide, <code>carbon/configs/PrivacyLog.json</code> on Carbon. The <code>WebhookUrl</code> value is empty. Leave it empty for now, which turns the webhook off.</li><li>Grant yourself the administrator permission from the server console (Oxide, with your own Steam number):</li></ol>
+<figure class="ac-code" data-lang="text"><figcaption>Text</figcaption><pre tabindex="0"><code class="language-text">oxide.grant user 76561190000000000 privacylog.admin</code></pre></figure>
+<p>On Carbon use <code>c.grant user 76561190000000000 privacylog.admin</code>.</p>
+<ol start="5"><li>Join the server. You should see a &quot;welcome back&quot; message the second time you join, and the data file <code>oxide/data/PrivacyLog.json</code> (Carbon: <code>carbon/data/PrivacyLog.json</code>) should contain one line with your id and a time.</li><li>Type <code>/mydata</code>, then <code>/forgetme</code>, then <code>/mydata</code> again. The record should disappear.</li><li>To try the webhook, create a webhook in a private test channel in Discord, paste the address into the configuration file (never into the plugin source), and reload with <code>oxide.reload PrivacyLog</code> (Carbon: <code>c.reload PrivacyLog</code>). Use a channel you can delete later.</li><li>Before you put any configuration file into Git, add it to the ignore list. In a repository folder:</li></ol>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell">Add-Content .gitignore <span class="t-s">&quot;oxide/config/&quot;</span>
+Add-Content .gitignore <span class="t-s">&quot;carbon/configs/&quot;</span></code></pre></figure>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">printf <span class="t-s">&#x27;oxide/config/\ncarbon/configs/\n&#x27;</span> &gt;&gt; .gitignore</code></pre></figure>
+<ol start="9"><li>Last, search your own plugin folder and logs for a short, unique part of the address you used, to confirm that it appears only in the configuration file. On Windows (PowerShell), with your own text in place of <code>UNIQUE-PART</code>:</li></ol>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell">Select-String -Path .\oxide\logs\*,.\oxide\plugins\* -Pattern <span class="t-s">&quot;UNIQUE-PART&quot;</span></code></pre></figure>
+<p>On Ubuntu (bash):</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">grep -r <span class="t-s">&quot;UNIQUE-PART&quot;</span> oxide/logs oxide/plugins</code></pre></figure>
+<p>Use <code>carbon</code> in place of <code>oxide</code> on Carbon. No line should be listed. If one is, remove the secret from that file and replace the secret at its provider.</p>
+<h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>
+<p><code>PrivacyLog</code> stores one thing per player, the time of their last visit, so that it can greet returning players. It deletes records older than a retention period, lets a player delete their own record, lets an administrator delete a record by id, and posts a fixed message to a webhook without any player information in it.</p>
+<figure class="ac-code" data-lang="csharp"><figcaption>PrivacyLog.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">Oxide</span>.<span class="t-t">Core</span>;
+<span class="t-k">using</span> <span class="t-t">Oxide</span>.<span class="t-t">Core</span>.<span class="t-t">Libraries</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;PrivacyLog&quot;</span>, <span class="t-s">&quot;Academy&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Teaching example: a webhook address kept out of logs, minimal player data, retention and deletion&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">PrivacyLog</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">AdminPermission</span> = <span class="t-s">&quot;privacylog.admin&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">DataName</span> = <span class="t-s">&quot;PrivacyLog&quot;</span>;
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">StoredData</span>
+        {
+            <span class="t-k">public</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">long</span>&gt; <span class="t-t">LastSeen</span> = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">long</span>&gt;();
+        }
+
+        <span class="t-k">private</span> <span class="t-t">StoredData</span> data = <span class="t-k">new</span> <span class="t-t">StoredData</span>();
+        <span class="t-k">private</span> <span class="t-k">string</span> webhookUrl = <span class="t-k">string</span>.<span class="t-t">Empty</span>;
+        <span class="t-k">private</span> <span class="t-k">bool</span> webhookEnabled;
+        <span class="t-k">private</span> <span class="t-k">int</span> retentionDays = <span class="t-n">30</span>;
+        <span class="t-k">private</span> <span class="t-k">int</span> minSecondsBetweenMessages = <span class="t-n">10</span>;
+        <span class="t-k">private</span> <span class="t-k">float</span> lastSend = -<span class="t-n">1000f</span>;
+        <span class="t-k">private</span> <span class="t-t">Timer</span> purgeTimer;
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultConfig</span>()
+        {
+            <span class="t-t">Config</span>[<span class="t-s">&quot;WebhookUrl&quot;</span>] = <span class="t-k">string</span>.<span class="t-t">Empty</span>;
+            <span class="t-t">Config</span>[<span class="t-s">&quot;RetentionDays&quot;</span>] = <span class="t-n">30</span>;
+            <span class="t-t">Config</span>[<span class="t-s">&quot;MinSecondsBetweenMessages&quot;</span>] = <span class="t-n">10</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">AdminPermission</span>, <span class="t-k">this</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Loaded</span>()
+        {
+            retentionDays = <span class="t-t">ReadInt</span>(<span class="t-s">&quot;RetentionDays&quot;</span>, <span class="t-n">30</span>, <span class="t-n">1</span>, <span class="t-n">3650</span>);
+            minSecondsBetweenMessages = <span class="t-t">ReadInt</span>(<span class="t-s">&quot;MinSecondsBetweenMessages&quot;</span>, <span class="t-n">10</span>, <span class="t-n">1</span>, <span class="t-n">3600</span>);
+
+            <span class="t-k">string</span> rawUrl = <span class="t-t">Config</span>[<span class="t-s">&quot;WebhookUrl&quot;</span>] <span class="t-k">as</span> <span class="t-k">string</span>;
+            webhookUrl = rawUrl == <span class="t-k">null</span> ? <span class="t-k">string</span>.<span class="t-t">Empty</span> : rawUrl.<span class="t-t">Trim</span>();
+            webhookEnabled = <span class="t-k">false</span>;
+            <span class="t-k">if</span> (webhookUrl.<span class="t-t">Length</span> &gt; <span class="t-n">0</span>)
+            {
+                <span class="t-k">if</span> (webhookUrl.<span class="t-t">StartsWith</span>(<span class="t-s">&quot;https://&quot;</span>, <span class="t-t">StringComparison</span>.<span class="t-t">OrdinalIgnoreCase</span>))
+                {
+                    webhookEnabled = <span class="t-k">true</span>;
+                }
+                <span class="t-k">else</span>
+                {
+                    <span class="t-c">// Never print the address itself.</span>
+                    <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;WebhookUrl must start with https://. The webhook is switched off.&quot;</span>);
+                }
+            }
+
+            <span class="t-t">LoadData</span>();
+            <span class="t-k">int</span> removed = <span class="t-t">PurgeOld</span>();
+            <span class="t-k">if</span> (removed &gt; <span class="t-n">0</span>)
+            {
+                <span class="t-t">SaveData</span>();
+            }
+            purgeTimer = timer.<span class="t-t">Every</span>(<span class="t-n">21600f</span>, <span class="t-t">PurgeTick</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            <span class="t-t">SaveData</span>();
+            timer.<span class="t-t">Destroy</span>(<span class="t-k">ref</span> purgeTimer);
+            webhookUrl = <span class="t-k">string</span>.<span class="t-t">Empty</span>;
+            webhookEnabled = <span class="t-k">false</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">int</span> <span class="t-t">ReadInt</span>(<span class="t-k">string</span> key, <span class="t-k">int</span> fallback, <span class="t-k">int</span> min, <span class="t-k">int</span> max)
+        {
+            <span class="t-k">object</span> raw = <span class="t-t">Config</span>[key];
+            <span class="t-k">if</span> (raw == <span class="t-k">null</span>)
+            {
+                <span class="t-k">return</span> fallback;
+            }
+            <span class="t-k">try</span>
+            {
+                <span class="t-k">int</span> <span class="t-k">value</span> = <span class="t-t">Convert</span>.<span class="t-t">ToInt32</span>(raw);
+                <span class="t-k">if</span> (<span class="t-k">value</span> &gt;= min &amp;&amp; <span class="t-k">value</span> &lt;= max)
+                {
+                    <span class="t-k">return</span> <span class="t-k">value</span>;
+                }
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span>)
+            {
+                <span class="t-c">// fall through to the warning below</span>
+            }
+            <span class="t-t">PrintWarning</span>(<span class="t-s">$&quot;Config key {key} is invalid, using {fallback}.&quot;</span>);
+            <span class="t-k">return</span> fallback;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">LoadData</span>()
+        {
+            <span class="t-k">try</span>
+            {
+                data = <span class="t-t">Interface</span>.<span class="t-t">Oxide</span>.<span class="t-t">DataFileSystem</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">StoredData</span>&gt;(<span class="t-t">DataName</span>);
+                <span class="t-k">if</span> (data == <span class="t-k">null</span> || data.<span class="t-t">LastSeen</span> == <span class="t-k">null</span>)
+                {
+                    data = <span class="t-k">new</span> <span class="t-t">StoredData</span>();
+                }
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-c">// Losing last-visit times is harmless here, so start empty and say so.</span>
+                data = <span class="t-k">new</span> <span class="t-t">StoredData</span>();
+                <span class="t-t">PrintWarning</span>(<span class="t-s">$&quot;Could not read the data file ({ex.Message}). Starting with no records.&quot;</span>);
+            }
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">SaveData</span>()
+        {
+            <span class="t-t">Interface</span>.<span class="t-t">Oxide</span>.<span class="t-t">DataFileSystem</span>.<span class="t-t">WriteObject</span>(<span class="t-t">DataName</span>, data);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">int</span> <span class="t-t">PurgeOld</span>()
+        {
+            <span class="t-k">long</span> cutoff = <span class="t-t">DateTime</span>.<span class="t-t">UtcNow</span>.<span class="t-t">AddDays</span>(-retentionDays).<span class="t-t">Ticks</span>;
+            <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; expired = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;();
+            <span class="t-k">foreach</span> (<span class="t-t">KeyValuePair</span>&lt;<span class="t-k">string</span>, <span class="t-k">long</span>&gt; pair <span class="t-k">in</span> data.<span class="t-t">LastSeen</span>)
+            {
+                <span class="t-k">if</span> (pair.<span class="t-t">Value</span> &lt; cutoff)
+                {
+                    expired.<span class="t-t">Add</span>(pair.<span class="t-t">Key</span>);
+                }
+            }
+            <span class="t-k">foreach</span> (<span class="t-k">string</span> id <span class="t-k">in</span> expired)
+            {
+                data.<span class="t-t">LastSeen</span>.<span class="t-t">Remove</span>(id);
+            }
+            <span class="t-k">return</span> expired.<span class="t-t">Count</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">PurgeTick</span>()
+        {
+            <span class="t-k">if</span> (<span class="t-t">PurgeOld</span>() &gt; <span class="t-n">0</span>)
+            {
+                <span class="t-t">SaveData</span>();
+            }
+        }
+
+        <span class="t-c">// Shows only the last four characters of an id, for log lines.</span>
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">string</span> <span class="t-t">Mask</span>(<span class="t-k">string</span> id)
+        {
+            <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(id) || id.<span class="t-t">Length</span> &lt;= <span class="t-n">4</span>)
+            {
+                <span class="t-k">return</span> <span class="t-s">&quot;****&quot;</span>;
+            }
+            <span class="t-k">return</span> <span class="t-s">&quot;...&quot;</span> + id.<span class="t-t">Substring</span>(id.<span class="t-t">Length</span> - <span class="t-n">4</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">bool</span> <span class="t-t">LooksLikeSteamId</span>(<span class="t-k">string</span> text)
+        {
+            <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(text) || text.<span class="t-t">Length</span> != <span class="t-n">17</span>)
+            {
+                <span class="t-k">return</span> <span class="t-k">false</span>;
+            }
+            <span class="t-k">foreach</span> (<span class="t-k">char</span> c <span class="t-k">in</span> text)
+            {
+                <span class="t-k">if</span> (c &lt; <span class="t-s">&#x27;0&#x27;</span> || c &gt; <span class="t-s">&#x27;9&#x27;</span>)
+                {
+                    <span class="t-k">return</span> <span class="t-k">false</span>;
+                }
+            }
+            <span class="t-k">return</span> <span class="t-k">true</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Notify</span>(<span class="t-k">string</span> fixedText)
+        {
+            <span class="t-k">if</span> (!webhookEnabled)
+            {
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">float</span> now = <span class="t-t">UnityEngine</span>.<span class="t-t">Time</span>.realtimeSinceStartup;
+            <span class="t-k">if</span> (now - lastSend &lt; minSecondsBetweenMessages)
+            {
+                <span class="t-k">return</span>;
+            }
+            lastSend = now;
+
+            <span class="t-c">// The text is a constant written by the plugin author, so it needs no JSON escaping.</span>
+            <span class="t-c">// Never put player-supplied text here without escaping it first.</span>
+            <span class="t-k">string</span> body = <span class="t-s">&quot;{\&quot;content\&quot;:\&quot;&quot;</span> + fixedText + <span class="t-s">&quot;\&quot;}&quot;</span>;
+            <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">string</span>&gt; headers = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">string</span>&gt;();
+            headers[<span class="t-s">&quot;Content-Type&quot;</span>] = <span class="t-s">&quot;application/json&quot;</span>;
+
+            webrequest.<span class="t-t">Enqueue</span>(webhookUrl, body, (<span class="t-k">int</span> code, <span class="t-k">string</span> response) =&gt;
+            {
+                <span class="t-k">if</span> (code &gt;= <span class="t-n">200</span> &amp;&amp; code &lt; <span class="t-n">300</span>)
+                {
+                    <span class="t-k">return</span>;
+                }
+                <span class="t-k">if</span> (code == <span class="t-n">404</span>)
+                {
+                    webhookEnabled = <span class="t-k">false</span>;
+                    <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;The webhook no longer exists (status 404). It is switched off until the plugin reloads.&quot;</span>);
+                    <span class="t-k">return</span>;
+                }
+                <span class="t-c">// Do not print the response. For a network failure it holds the error text,</span>
+                <span class="t-c">// and that text can include the address.</span>
+                <span class="t-t">PrintWarning</span>(<span class="t-s">$&quot;The webhook message failed with status {code}.&quot;</span>);
+            }, <span class="t-k">this</span>, <span class="t-t">RequestMethod</span>.<span class="t-t">POST</span>, headers);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerConnected</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>)
+            {
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">string</span> id = player.<span class="t-t">UserIDString</span>;
+            <span class="t-k">long</span> previous;
+            <span class="t-k">if</span> (data.<span class="t-t">LastSeen</span>.<span class="t-t">TryGetValue</span>(id, <span class="t-k">out</span> previous))
+            {
+                <span class="t-k">int</span> days = (<span class="t-k">int</span>)(<span class="t-t">DateTime</span>.<span class="t-t">UtcNow</span> - <span class="t-k">new</span> <span class="t-t">DateTime</span>(previous, <span class="t-t">DateTimeKind</span>.<span class="t-t">Utc</span>)).<span class="t-t">TotalDays</span>;
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">$&quot;Welcome back. Your last visit was {days} day(s) ago.&quot;</span>);
+            }
+
+            data.<span class="t-t">LastSeen</span>[id] = <span class="t-t">DateTime</span>.<span class="t-t">UtcNow</span>.<span class="t-t">Ticks</span>;
+            <span class="t-t">SaveData</span>();
+            <span class="t-t">Notify</span>(<span class="t-s">&quot;A player joined the server.&quot;</span>);
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;mydata&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdMyData</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>)
+            {
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">long</span> stored;
+            <span class="t-k">if</span> (data.<span class="t-t">LastSeen</span>.<span class="t-t">TryGetValue</span>(player.<span class="t-t">UserIDString</span>, <span class="t-k">out</span> stored))
+            {
+                <span class="t-k">string</span> <span class="t-k">when</span> = <span class="t-k">new</span> <span class="t-t">DateTime</span>(stored, <span class="t-t">DateTimeKind</span>.<span class="t-t">Utc</span>).<span class="t-t">ToString</span>(<span class="t-s">&quot;yyyy-MM-dd&quot;</span>);
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">$&quot;This server stores one thing about you: the date of your last visit ({when}). It is deleted after {retentionDays} days. Type /forgetme to delete it now.&quot;</span>);
+            }
+            <span class="t-k">else</span>
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;This server stores nothing about you in this plugin.&quot;</span>);
+            }
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;forgetme&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdForgetMe</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>)
+            {
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (data.<span class="t-t">LastSeen</span>.<span class="t-t">Remove</span>(player.<span class="t-t">UserIDString</span>))
+            {
+                <span class="t-t">SaveData</span>();
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Your stored record was deleted.&quot;</span>);
+                <span class="t-t">Puts</span>(<span class="t-s">$&quot;A player ({Mask(player.UserIDString)}) deleted their own record.&quot;</span>);
+            }
+            <span class="t-k">else</span>
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;There was nothing to delete.&quot;</span>);
+            }
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;forgetplayer&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdForgetPlayer</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>)
+            {
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">AdminPermission</span>))
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;You do not have permission to use this command.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (args == <span class="t-k">null</span> || args.<span class="t-t">Length</span> != <span class="t-n">1</span> || !<span class="t-t">LooksLikeSteamId</span>(args[<span class="t-n">0</span>]))
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;Usage: /forgetplayer &lt;17-digit Steam number&gt;&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (data.<span class="t-t">LastSeen</span>.<span class="t-t">Remove</span>(args[<span class="t-n">0</span>]))
+            {
+                <span class="t-t">SaveData</span>();
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;The record was deleted.&quot;</span>);
+                <span class="t-t">Puts</span>(<span class="t-s">$&quot;Admin {Mask(player.UserIDString)} deleted the record for {Mask(args[0])}.&quot;</span>);
+            }
+            <span class="t-k">else</span>
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;No record was found for that number.&quot;</span>);
+            }
+        }
+    }
+}</code></pre></figure>
+<h2 id="how-the-code-works">How the code works<a class="ac-anchor" href="#how-the-code-works" aria-label="Link to this section">#</a></h2>
+<p><strong>Fields and settings.</strong> <code>webhookUrl</code> holds the address only in memory. <code>webhookEnabled</code> is false until the address passes a check. <code>retentionDays</code> says how long a record may live. <code>lastSend</code> is the time of the last webhook message, used to limit how often messages go out.</p>
+<p><strong><code>LoadDefaultConfig</code> and <code>Loaded</code>.</strong> The default <code>WebhookUrl</code> is an empty text. A plugin that ships a real address in its default configuration publishes that address to everyone who downloads it. <code>Loaded()</code> reads the numbers through <code>ReadInt</code>, which refuses values out of range, then checks that the address starts with <code>https://</code>. If it does not, the warning says so without printing the address.</p>
+<p><strong>Data.</strong> <code>LoadData()</code> reads the saved file. Compare this with the previous lesson: there a broken file made the plugin refuse claims (fail closed), because a lost record would let people claim twice. Here a lost record only means &quot;no welcome back message&quot;, so starting empty is acceptable. Choose the failure behaviour by asking what the loss would cost.</p>
+<p><strong><code>OnPlayerConnected</code>.</strong> A <strong>hook</strong> is a method the framework calls when something happens; this one is called when a player connects. The plugin reads the old time (if any) to greet the player, writes the new time, saves, and sends a fixed message that contains no name, no number and no network address. Notice what is not stored: no name, no IP, no chat.</p>
+<p><strong>Deleting.</strong> <code>/mydata</code> tells the player what is stored, <code>/forgetme</code> deletes it, and <code>/forgetplayer</code> lets an administrator delete a record by Steam number. The number is checked to be exactly 17 digits using plain comparisons with <code>&#x27;0&#x27;</code> and <code>&#x27;9&#x27;</code>, because the library method <code>char.IsDigit</code> also accepts digits from other writing systems.</p>
+<p><strong>Retention.</strong> <code>PurgeOld()</code> builds a list of expired ids and removes them afterwards. It does not remove them during the loop, because changing a dictionary while looping over it causes an error. <code>PurgeTick</code> runs it every six hours (21600 seconds).</p>
+<p><strong>Logging.</strong> Every log line uses <code>Mask</code>, which keeps only the last four characters of an id. The plugin never prints the address, never prints the web response and never prints names or IPs.</p>
+<p><strong>The web request.</strong> <code>webrequest.Enqueue(...)</code> sends the request on a helper thread and runs the callback on the main thread. The callback receives a status code and the text of the response. A code in the 200s is success. Discord documents that a webhook returns 204 (no content) on success and that a missing webhook (404) should not be used again, so the plugin switches itself off on 404.</p>
+<h2 id="expected-behavior">Expected behavior<a class="ac-anchor" href="#expected-behavior" aria-label="Link to this section">#</a></h2>
+<p>If the plugin loads you should see:</p>
+<ul><li>No webhook activity while <code>WebhookUrl</code> is empty.</li><li>On your first join: no greeting, and a new line in <code>oxide/data/PrivacyLog.json</code>.</li><li>On later joins: a &quot;welcome back&quot; chat message.</li><li><code>/mydata</code> printing the date of your last visit, and <code>/forgetme</code> removing the record.</li><li><code>/forgetplayer</code> printing the &quot;no permission&quot; message for a player without <code>privacylog.admin</code>, and the usage line for any input that is not exactly 17 digits.</li><li>With a valid webhook address, one short message per join in the Discord channel, at most one per ten seconds, with no player information in it.</li><li>A warning that does not contain the address if the address is not <code>https://</code>.</li></ul>
+<h2 id="common-mistakes">Common mistakes<a class="ac-anchor" href="#common-mistakes" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Pasting the real address into the <code>.cs</code> file.</strong> The source is copied, uploaded and shared. Keep the address in the configuration file and leave the default empty.</li><li><strong>Printing a configuration object while debugging.</strong> <code>Puts(Config[&quot;WebhookUrl&quot;])</code> writes the secret into the console, into the log files and possibly into screenshots.</li><li><strong>Posting the whole configuration file in a support request.</strong> Remove or blank every secret first.</li><li><strong>Logging &quot;player X (name, id, IP) joined&quot; by default.</strong> It feels useful, but the log file then holds data you must protect and eventually delete.</li><li><strong>Keeping data for ever on the chance it is needed.</strong> Without a retention rule the file only grows.</li><li><strong>Writing player text straight into a JSON body.</strong> A quotation mark or backslash in a player&#x27;s name breaks the message, and the plugin author is responsible for escaping. The example sends only constant text to avoid this.</li><li><strong>Forgetting that backups hold the data too.</strong> A deletion from the live file does not reach older backups (see the lesson on backups, <a href="../../lessons/l095-backups-rollback-and-safe-updates/index.html">Backups, rollback and safe updates</a>).</li></ul>
+<h2 id="troubleshooting">Troubleshooting<a class="ac-anchor" href="#troubleshooting" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Symptom</th><th scope="col">Likely cause and fix</th></tr></thead><tbody><tr><td>No message arrives in Discord</td><td>The address is empty, not <code>https://</code>, or switched off after a 404. Read the console warning.</td></tr><tr><td>Warning &quot;failed with status 0&quot;</td><td>A network failure or timeout. Status 0 means no HTTP answer arrived. Check the server&#x27;s internet connection.</td></tr><tr><td>Warning &quot;failed with status 429&quot;</td><td>Discord is limiting requests. Raise <code>MinSecondsBetweenMessages</code>.</td></tr><tr><td>Warning &quot;status 401&quot; or &quot;403&quot;</td><td>The address is wrong or was revoked. Create a new webhook and replace it in the configuration file.</td></tr><tr><td>Data file keeps its old records</td><td><code>RetentionDays</code> is larger than you think, or the purge has not run yet. It runs at load and every six hours.</td></tr><tr><td><code>/forgetplayer</code> always says usage</td><td>The argument must be exactly 17 digits with no spaces or letters.</td></tr></tbody></table></div>
+<h2 id="security-considerations">Security considerations<a class="ac-anchor" href="#security-considerations" aria-label="Link to this section">#</a></h2>
+<p><strong>Secrets in configuration.</strong> Naive: the address as a constant in the source.</p>
+<figure class="ac-code" data-lang="csharp"><figcaption>Fragment · not a complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">Webhook</span> = <span class="t-s">&quot;&lt;the real webhook address pasted here&gt;&quot;</span>;</code></pre></figure>
+<p>This is unsafe because the source is shared, posted for help and sometimes published on a plugin site. Safe: an empty default in configuration, filled by the owner on their own server, and a <code>.gitignore</code> entry so the file never enters version control. A webhook leaked once must be replaced at the provider. Deleting it from a file does not make it secret again. Replace it, then update your configuration.</p>
+<p><strong>Secrets in logs.</strong> Naive:</p>
+<figure class="ac-code" data-lang="csharp"><figcaption>Fragment · not a complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-t">Puts</span>(<span class="t-s">$&quot;Sending to {webhookUrl}: {body}&quot;</span>);
+webrequest.<span class="t-t">Enqueue</span>(webhookUrl, body, (code, response) =&gt; <span class="t-t">Puts</span>(<span class="t-s">$&quot;Reply: {code} {response}&quot;</span>), <span class="t-k">this</span>, <span class="t-t">RequestMethod</span>.<span class="t-t">POST</span>);</code></pre></figure>
+<p>Unsafe because both lines can place the address in the console log, and for a failed request the response text is an exception message that may repeat the address. Safe: log the outcome (status code), not the input and not the response. When you must show something, show a mask such as the last four characters.</p>
+<p><strong>Where the secret travels.</strong> The address is the only credential, and it is sent with every request. The Oxide web request library, as read in the develop branch, accepts all certificates, which means a person who can sit on the network path between your server and the service could read and copy it. Reduce the damage: use one webhook per purpose, point it at a low-value channel, give it a name you can recognise, and know how to replace it. Never send a credential that can do serious damage through this library.</p>
+<p><strong>API keys for other services.</strong> The same rules hold: configuration only, one key per purpose, the smallest rights the service offers, replace on any doubt. Do not put keys in lang files, chat messages, data files that are backed up to many places, or the plugin name.</p>
+<p><strong>Secrets in backups and exports.</strong> The installer&#x27;s own documentation says that backup copies contain passwords and player data and must be kept private. Treat plugin configuration inside a backup the same way.</p>
+<p><strong>Personal data.</strong> Naive: log every connection with name, number and network address, &quot;for security&quot;, and never delete it. Why unsafe: the file is personal data; if it leaks, players are exposed. If you cannot say why you need each item, you do not need it. Safe: store only the items the feature needs, say what they are, set a retention period, and give players a way to see and delete their record, as the example does.</p>
+<p><strong>Data minimisation checklist.</strong></p>
+<ol><li>Write one sentence per stored item: &quot;I store X so that Y&quot;.</li><li>If Y can be done without X, drop X.</li><li>Prefer storing a time or a count over storing a name or a message.</li><li>Never store the network address unless you can explain why you cannot do without it.</li><li>Never send player data to a service you do not control unless the player knows. A plugin that quietly sends player data to an outside server is unacceptable on any plugin site and may break laws. The uMod approval guide the Academy read does not list data collection by name, so reviewer behaviour on this is not confirmed; do not rely on that gap.</li></ol>
+<p><strong>Deletion requests.</strong> If a player asks you to delete data you hold about them, a sensible procedure is:</p>
+<ol><li>Make sure the request is from the account owner. The strongest proof is that they type a command (such as <code>/forgetme</code>) from that account in game, since only the account owner can do that.</li><li>List every place the data lives: plugin data files, logs, backups, outside services.</li><li>Delete from the live data and from logs you control. Record that you did, with the date, but do not record the data you deleted.</li><li>Say plainly what you cannot delete at once (older backups) and when those expire (your backup retention rule).</li><li>Never promise a legal outcome you cannot guarantee.</li></ol>
+<p>General information on what counts as personal data, minimisation, breach notice and the right to erasure is on the European Commission&#x27;s and gdpr.eu&#x27;s pages in Further reading. The gdpr.eu site is informational and is not an authority.</p>
+<p><strong>Reporting problems.</strong> If you find a leaked credential in someone else&#x27;s plugin or configuration, tell the owner privately. The installer&#x27;s security policy asks reporters not to post credentials or personal server data publicly. Follow the same rule.</p>
+<h2 id="performance-considerations">Performance considerations<a class="ac-anchor" href="#performance-considerations" aria-label="Link to this section">#</a></h2>
+<p><code>SaveData()</code> writes the data file on every join. That is fine for a few hundred players a day. On a very busy server, write at most every few minutes and in <code>Unload</code>, and accept that a crash can lose the last few minutes of last-visit times. The purge runs over every record, so it is cheap while the file holds thousands of entries and slow if it holds millions, which is another reason to keep little data and delete it.</p>
+<p>Web requests are not free: each one allocates, starts a worker thread and queues a callback onto the main thread. The <code>lastSend</code> limit stops a burst of joins from turning into a burst of requests, and it keeps you inside Discord&#x27;s own limits, which are per webhook and are returned in response headers. Do not hard-code Discord&#x27;s limit numbers; handle a 429 answer by waiting.</p>
+<p>Logging has a cost too. A log line per event on a hot hook (see <a href="../../lessons/l094-performance-and-memory-management/index.html">Performance and memory management</a>) fills the disk and slows the main thread. Minimal logging is both a privacy habit and a performance habit.</p>
+<h2 id="practice-exercises">Practice exercises<a class="ac-anchor" href="#practice-exercises" aria-label="Link to this section">#</a></h2>
+<ol><li>Easy: change <code>RetentionDays</code> to 1 in the configuration, reload the plugin and explain, without joining, what happens to a record from three days ago.</li><li>Easy: write down, for each of these, whether it is a secret: a webhook address, a server name, a player&#x27;s Steam number shown on their public profile, an RCON password, the plugin&#x27;s version number.</li><li>Medium: add a configuration switch <code>NotifyWebhook</code> (true or false) and make <code>Notify</code> do nothing when it is false.</li><li>Medium: rewrite this log line so it is safe: <code>Puts($&quot;{player.displayName} ({player.UserIDString}) joined from {ip}&quot;);</code>.</li><li>Hard: write a short privacy note (six to ten lines) for your own server that states what each of your plugins stores, why, for how long, and how to delete it.</li></ol>
+<h2 id="exercise-solutions">Exercise solutions<a class="ac-anchor" href="#exercise-solutions" aria-label="Link to this section">#</a></h2>
+<details class="ac-details"><summary>Solution 1</summary><p>At load, <code>PurgeOld()</code> computes a cutoff of &quot;now minus one day&quot; and removes every record older than that, so the three-day-old record is deleted and the data file is saved because the removed count is above zero. The check runs again every six hours.</p></details>
+<details class="ac-details"><summary>Solution 2</summary><p>Secrets: the webhook address (anyone holding it can post) and the RCON password (it grants control). Not secrets: the server name (public by design) and the plugin version (public). The Steam number on a public profile is not secret, but it is still personal data, because it identifies a person. &quot;Not secret&quot; and &quot;no care needed&quot; are different things.</p></details>
+<details class="ac-details"><summary>Solution 3</summary><p>Read it in <code>Loaded()</code> with <code>Config[&quot;NotifyWebhook&quot;]</code>, for example <code>bool notify = Config[&quot;NotifyWebhook&quot;] is bool &amp;&amp; (bool)Config[&quot;NotifyWebhook&quot;];</code>, store it in a field, add the key with <code>true</code> in <code>LoadDefaultConfig</code>, and begin <code>Notify</code> with <code>if (!webhookEnabled || !notify) return;</code>. A missing key should mean &quot;off&quot;, which is the safer default.</p></details>
+<details class="ac-details"><summary>Solution 4</summary><p>For example: <code>Puts($&quot;A player ({Mask(player.UserIDString)}) joined.&quot;);</code>. It drops the name and the network address, which are not needed to diagnose a join, and masks the number. If you need to link a log line to a person during an investigation, keep the full number in the data file where the retention rule applies, not in free-text logs.</p></details>
+<details class="ac-details"><summary>Solution 5</summary><p>A good note covers: what each plugin stores (for PrivacyLog: the date of a player&#x27;s last visit), why (the welcome-back message), how long (30 days), how to see it (<code>/mydata</code>), how to delete it (<code>/forgetme</code>, or ask an administrator), and where backups fit (&quot;copies older than N days are removed on a schedule&quot;). It should be plain and short enough that a player reads it.</p></details>
+<h2 id="knowledge-check">Knowledge check<a class="ac-anchor" href="#knowledge-check" aria-label="Link to this section">#</a></h2>
+<form class="ac-check" data-check><fieldset><legend>Where should a Discord webhook address be stored?</legend><ul><li><label><input type="radio" name="q1" value="0" data-correct="0"> As a constant in the plugin source</label></li><li><label><input type="radio" name="q1" value="1" data-correct="1"> In the plugin&#x27;s configuration file, with an empty default in the plugin</label></li><li><label><input type="radio" name="q1" value="2" data-correct="0"> In a chat message to the other administrators</label></li><li><label><input type="radio" name="q1" value="3" data-correct="0"> In the plugin&#x27;s description attribute</label></li></ul><button type="button" class="ac-btn ac-check-btn" hidden>Check answer</button><p class="ac-check-result" role="status"></p><details class="ac-details"><summary>Show the answer and explanation</summary><p>The source is shared and published, while the configuration file stays on the owner&#x27;s server and can be kept out of version control.</p></details></fieldset></form>
+<form class="ac-check" data-check><fieldset><legend>A web request to your webhook fails with status 0. What should the callback log?</legend><ul><li><label><input type="radio" name="q2" value="0" data-correct="0"> The full response text, to help debugging</label></li><li><label><input type="radio" name="q2" value="1" data-correct="0"> The address and the body</label></li><li><label><input type="radio" name="q2" value="2" data-correct="1"> A short message with the status code only</label></li></ul><button type="button" class="ac-btn ac-check-btn" hidden>Check answer</button><p class="ac-check-result" role="status"></p><details class="ac-details"><summary>Show the answer and explanation</summary><p>For a network failure the response text is the exception message, which can contain the address, so logging only the code keeps the secret out of the logs.</p></details></fieldset></form>
+<form class="ac-check" data-check><fieldset><legend>Which design follows data minimisation best?</legend><ul><li><label><input type="radio" name="q3" value="0" data-correct="0"> Store name, Steam number and IP on every join, in case it is useful later</label></li><li><label><input type="radio" name="q3" value="1" data-correct="1"> Store only the last-visit time that the welcome-back feature needs, and delete it after a set period</label></li><li><label><input type="radio" name="q3" value="2" data-correct="0"> Store everything and rely on players not asking</label></li><li><label><input type="radio" name="q3" value="3" data-correct="0"> Store nothing but print everything to the log</label></li></ul><button type="button" class="ac-btn ac-check-btn" hidden>Check answer</button><p class="ac-check-result" role="status"></p><details class="ac-details"><summary>Show the answer and explanation</summary><p>Each stored item needs a stated purpose, and the safest data is the data you never collected.</p></details></fieldset></form>
+<form class="ac-check" data-check><fieldset><legend>A player asks you to delete their data. What is a good first step?</legend><ul><li><label><input type="radio" name="q4" value="0" data-correct="0"> Delete the whole data file for everyone</label></li><li><label><input type="radio" name="q4" value="1" data-correct="0"> Ignore it unless they are an administrator</label></li><li><label><input type="radio" name="q4" value="2" data-correct="1"> Confirm the request comes from the account owner, then list every place the data lives</label></li></ul><button type="button" class="ac-btn ac-check-btn" hidden>Check answer</button><p class="ac-check-result" role="status"></p><details class="ac-details"><summary>Show the answer and explanation</summary><p>Deleting the wrong record helps nobody, and you cannot delete what you have not located, including logs and backups.</p></details></fieldset></form>
+<h2 id="further-reading">Further reading<a class="ac-anchor" href="#further-reading" aria-label="Link to this section">#</a></h2>
+<ul><li><a href="https://docs.discord.com/developers/resources/webhook" rel="noopener noreferrer" target="_blank">Discord webhook resource</a>: shows that the address contains the token that is the only credential.</li><li><a href="https://docs.discord.com/developers/topics/rate-limits" rel="noopener noreferrer" target="_blank">Discord rate limits</a>: why a plugin should handle a 429 answer and avoid bursts.</li><li><a href="https://github.com/OxideMod/Oxide.Docs/tree/main/docs/guides/developers/webrequests.md" rel="noopener noreferrer" target="_blank">Oxide web requests guide</a>: the callback signature and the default timeout.</li><li><a href="https://commission.europa.eu/law/law-topic/data-protection/reform/what-personal-data_en" rel="noopener noreferrer" target="_blank">European Commission: what is personal data</a>: the definition, with IP addresses given as an example.</li><li><a href="https://gdpr.eu/what-is-gdpr/" rel="noopener noreferrer" target="_blank">gdpr.eu: what is the GDPR</a>: an informational summary of minimisation, security, breach notice and erasure rights.</li><li><a href="https://carbonmod.gg/devs/features/vault" rel="noopener noreferrer" target="_blank">Carbon Vault</a>: Carbon&#x27;s encrypted storage for secret strings.</li></ul></div><div class="ac-done"><button type="button" class="ac-btn ac-mark" data-id="L093" hidden>Mark this lesson complete</button></div><nav class="ac-pager" aria-label="Lesson navigation"><a class="ac-pg ac-prev" href="../../lessons/l092-secure-commands-and-permissions/index.html"><small>Previous lesson</small>L092 Secure commands and permissions</a><a class="ac-pg ac-next" href="../../lessons/l094-performance-and-memory-management/index.html"><small>Next lesson</small>L094 Performance and memory management</a></nav></article><nav class="ac-toc" aria-label="On this page"><p class="ac-toc-title">On this page</p><ol><li><a href="#in-plain-english">In plain English</a></li><li><a href="#compatibility-and-framework-notes">Compatibility and framework notes</a></li><li><a href="#step-by-step">Step by step</a></li><li><a href="#complete-example">Complete example</a></li><li><a href="#how-the-code-works">How the code works</a></li><li><a href="#expected-behavior">Expected behavior</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#troubleshooting">Troubleshooting</a></li><li><a href="#security-considerations">Security considerations</a></li><li><a href="#performance-considerations">Performance considerations</a></li><li><a href="#practice-exercises">Practice exercises</a></li><li><a href="#exercise-solutions">Exercise solutions</a></li><li><a href="#knowledge-check">Knowledge check</a></li><li><a href="#further-reading">Further reading</a></li></ol></nav></div></main>
+<footer class="ac-footer"><p>WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.</p><p>Content version 0.1.0. Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server.</p></footer>
+<script src="../../assets/search-index.js" defer></script><script src="../../assets/academy.js" defer></script></body></html>
