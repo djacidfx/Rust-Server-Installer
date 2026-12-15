@@ -13,12 +13,14 @@ Set-StrictMode -Version Latest
 $Rest = @($Rest | Where-Object { $null -ne $_ })
 try {
     if (-not $Command) {
-        Write-Host 'setup (asks questions) | add NAME TYPE KEY=VALUE ... | key NAME | list | remove NAME | NAME ACTION [WORDS]'
+        Write-Host 'menu (pick from lists) | setup (asks questions) | add NAME TYPE KEY=VALUE ... | key NAME | list | remove NAME | NAME ACTION [WORDS]'
     } elseif ($Command -ceq 'setup' -and -not $Rest.Count) {
         exit (Start-RemoteSetup)
+    } elseif ($Command -ceq 'menu' -and -not $Rest.Count) {
+        exit (Show-RemoteMenu)
     } elseif ($Command -ceq 'list') {
         foreach ($entry in (Read-RemoteProfiles).GetEnumerator()) {
-            $place = if ($entry.Value.type -ceq 'pterodactyl') { $entry.Value.url } else { "$($entry.Value.user)@$($entry.Value.host)" }
+            $place = if ($entry.Value.Contains('url')) { $entry.Value.url } else { "$($entry.Value.user)@$($entry.Value.host)" }
             Write-Host "$($entry.Key) | $($entry.Value.type) | $place"
         }
     } elseif ($Command -ceq 'add' -and $Rest.Count -ge 2) {
@@ -35,7 +37,7 @@ try {
     } elseif ($Rest.Count -ge 1) {
         exit (Invoke-RemoteAction $Command $Rest[0] @($Rest | Select-Object -Skip 1))
     } else {
-        Write-Host 'setup (asks questions) | add NAME TYPE KEY=VALUE ... | key NAME | list | remove NAME | NAME ACTION [WORDS]'
+        Write-Host 'menu (pick from lists) | setup (asks questions) | add NAME TYPE KEY=VALUE ... | key NAME | list | remove NAME | NAME ACTION [WORDS]'
     }
 } catch {
     [Console]::Error.WriteLine("Stopped: $($_.Exception.Message)")

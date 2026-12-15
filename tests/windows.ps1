@@ -1503,6 +1503,23 @@ Write-Host 'Uninstall all checks passed.'
         foreach ($action in 'files','download','wipe','backup-restore','plugins') { $script:answers.Clear(); $script:answers.Enqueue('CHANGE amp1'); Reject { Invoke-RemoteAction 'amp1' $action @() } }
         Require ($script:asked -eq 0) 'A refused AMP action asked for the password.'
         ${function:Invoke-AmpCall} = $realAmp; ${function:Read-AmpPassword} = $realPwd
+        # The menu offers only what a profile can do and goes through Invoke-RemoteAction.
+        $names = @((Read-RemoteProfiles).Keys | Sort-Object)
+        $fi = [string]([array]::IndexOf($names,'files') + 1); $vi = [string]([array]::IndexOf($names,'vps') + 1)
+        Require ($fi -ne '0' -and $vi -ne '0') 'Menu test profiles missing.'
+        Reject { $null = Get-RemoteProfile 'sftp' @{host='h.example.com'; user='rust'}; Add-RemoteProfile menu sftp @{host='h.example.com'; user='rust'} }
+        $realRun = ${function:Invoke-RemoteAction}
+        $script:seen = @()
+        function Invoke-RemoteAction([string]$Name,[string]$Action,[string[]]$Words) { $script:seen += ,@($Name,$Action,($Words -join ' ')); return 0 }
+        $script:answers.Clear()
+        foreach ($line in @('99',$fi,'x','2','/server','','b',$fi,'1','','','b',$vi,'b','q')) { $script:answers.Enqueue($line) }
+        $menuText = Show-RemoteMenu 6>&1 | Out-String
+        Require ($script:seen.Count -eq 2 -and $script:seen[0][0] -ceq 'files' -and $script:seen[0][1] -ceq 'files' -and $script:seen[0][2] -ceq '/server' -and $script:seen[1][1] -ceq 'download') "Menu actions: $($script:seen | ForEach-Object { $_ -join ',' })"
+        Require ($menuText.Contains('Choose one of the numbers, S or Q.') -and $menuText.Contains('Choose one of the numbers or B.') -and $menuText.Contains('List a folder')) 'Menu text.'
+        $sftpPart = ($menuText -split 'Remote servers')[2]
+        Require ($sftpPart.Contains('Send a plugin file  (asks you to confirm)') -and -not $sftpPart.Contains('List plugin files  (asks') -and -not $sftpPart.Contains('Start the server') -and $menuText.Contains('Start the server  (asks you to confirm)')) 'Menu confirm markers.'
+        ${function:Invoke-RemoteAction} = $realRun
+        $script:answers.Clear()
         ${function:Receive-SignedFile} = $realReceive
         foreach ($address in 'http://node.example.com/x','https://u:p@node.example.com/x','ftp://node.example.com/x') { Reject { Receive-SignedFile $address 100 $env:RUST_REMOTE_HOME 'f' } }
         $script:answers.Clear()

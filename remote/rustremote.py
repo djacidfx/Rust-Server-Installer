@@ -55,7 +55,7 @@ NAME = re.compile(r'[a-z]([a-z0-9-]{0,22}[a-z0-9])?')
 HOST = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}')
 USER = re.compile(r'[a-z_][a-z0-9_-]{0,31}')
 WINUSER = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.@\\-]{0,63}')
-RESERVED = {'list', 'add', 'remove', 'key', 'setup'}
+RESERVED = {'list', 'add', 'remove', 'key', 'setup', 'menu'}
 WORD = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
 WINPATH = re.compile(r'[A-Za-z]:(\\[A-Za-z0-9_.-]([A-Za-z0-9 _.-]{0,100}[A-Za-z0-9_.-])?){1,10}')
 SERVER = re.compile(r'[a-z0-9]{8}')
@@ -610,7 +610,7 @@ def run(name, action, words=(), ask=input, ssh=subprocess.run, secret=None):
 def usage():
     return ('remote add NAME TYPE KEY=VALUE ...   TYPE is ssh-linux (host user [port instance]), ssh-windows '
             '(host user [port] root) or pterodactyl (url server)\n'
-            'remote setup (asks questions) | key NAME | list | remove NAME | NAME ACTION [WORDS]')
+            'remote menu (pick from lists) | setup (asks questions) | key NAME | list | remove NAME | NAME ACTION [WORDS]')
 
 
 def setup(ask=input, secret=None, test=None):
@@ -666,6 +666,70 @@ def setup(ask=input, secret=None, test=None):
     return 0
 
 
+# What the menu shows for each action: a plain description and, when the action needs more, what to type.
+ACTION_TEXT = {
+    'status': ('Show whether the server is running', None), 'logs': ('Show recent log lines', None),
+    'start': ('Start the server', None), 'stop': ('Stop the server', None), 'restart': ('Restart the server', None),
+    'backup': ('Make a backup now', None), 'backups': ('List the backups', None), 'snapshots': ('List the saved snapshots', None),
+    'verify': ('Verify the server files', None), 'check': ('Run the manager\'s checks', None), 'doctor': ('Look for problems', None),
+    'network': ('Check ports and the firewall', None), 'players': ('Show who is playing', None), 'update': ('Update the server', None),
+    'cleanup': ('Remove leftovers of failed changes', None), 'wipe': ('Wipe the map', None), 'restore': ('Restore a snapshot', None),
+    'config': ('Show or change settings', 'Words after config, for example: show'), 'map': ('Show or change the map', 'Words after map, or leave empty'),
+    'plugins': ('List plugin files', None), 'framework': ('Show or change the plugin framework', 'Words after framework, or leave empty'),
+    'console': ('Send one console line', 'The line to send'), 'files': ('List a folder', 'Folder such as /server, or leave empty'),
+    'download': ('Download one file', 'File such as /server/cfg/users.cfg'), 'plugin-put': ('Send a plugin file', 'Path of the .cs file here'),
+    'plugin-delete': ('Delete a plugin file', 'Plugin file name such as MyPlugin.cs'),
+    'backup-download': ('Download a backup', 'Backup id (shown by: list the backups)'),
+    'backup-restore': ('Restore a backup', 'Backup id (shown by: list the backups)'),
+}
+
+
+def menu(ask=input, runner=None):
+    """Pick a server, then something to do with it. Every choice goes through run(), with all its checks and phrases."""
+    runner = runner or run
+    while True:
+        profiles = sorted(load())
+        print('\nRemote servers')
+        for number, name in enumerate(profiles, 1):
+            print(f'  {number}  {name} ({load()[name]["type"]})')
+        print('  S  Set up a new server\n  Q  Quit')
+        choice = ask('Choose: ').strip().lower()
+        if choice in ('q', 'quit', ''):
+            return 0
+        if choice == 's':
+            try:
+                setup(ask)
+            except (ValueError, ConnectionError, OSError, KeyError) as error:
+                print('Stopped:', printable(error))
+            continue
+        if not (re.fullmatch('[0-9]{1,3}', choice) and 1 <= int(choice) <= len(profiles)):
+            print('Choose one of the numbers, S or Q.')
+            continue
+        name = profiles[int(choice) - 1]
+        kind = load()[name]['type']
+        changes = CHANGES - {'plugins'} if kind in NO_SHELL else CHANGES
+        actions = sorted(CAPABILITIES[kind], key=lambda action: (action in changes, action))
+        while True:
+            print(f'\n{name}')
+            for number, action in enumerate(actions, 1):
+                print(f'  {number:>2}  {ACTION_TEXT.get(action, (action, None))[0]}{"  (asks you to confirm)" if action in changes else ""}')
+            print('   B  Back')
+            pick = ask('Choose: ').strip().lower()
+            if pick in ('b', 'back', ''):
+                break
+            if not (re.fullmatch('[0-9]{1,3}', pick) and 1 <= int(pick) <= len(actions)):
+                print('Choose one of the numbers or B.')
+                continue
+            action = actions[int(pick) - 1]
+            prompt = ACTION_TEXT.get(action, (action, None))[1]
+            try:
+                words = ask(prompt + ': ').split() if prompt else []
+                runner(name, action, words, ask)
+            except (ValueError, ConnectionError, OSError, KeyError) as error:
+                print('Stopped:', printable(error))
+            ask('Press Enter to go on. ')
+
+
 def main(argv, ask=input):
     if not argv:
         print(usage())
@@ -678,6 +742,8 @@ def main(argv, ask=input):
                 print(f'{name} | {profile["type"]} | {place}')
         elif word == 'setup' and not rest:
             return setup(ask)
+        elif word == 'menu' and not rest:
+            return menu(ask)
         elif word == 'add' and len(rest) >= 2:
             fields = dict(item.split('=', 1) for item in rest[2:] if '=' in item)
             add(rest[0], rest[1], fields)
