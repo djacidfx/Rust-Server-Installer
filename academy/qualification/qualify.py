@@ -291,7 +291,7 @@ def cmd_runtime(a):
                 dst.unlink(missing_ok=True)
             results.append(row)
             print(row["status"], entry["id"], target)
-    (Path(a.out) / "runtime.json").write_text(json.dumps(results, indent=1), encoding="utf-8", newline="\n")
+    (Path(a.out) / ("runtime-%s.json" % a.target)).write_text(json.dumps(results, indent=1), encoding="utf-8", newline="\n")
     print("Scenarios marked with a note in plan.json still need their manual or scripted steps; see README.md.")
     return 1 if any(r["status"] in ("failed", "driver-error") for r in results) else 0
 
@@ -301,8 +301,8 @@ def cmd_report(a):
     items = json.loads(read(out / "manifest.json"))["items"]
     comp = {r["id"]: r for r in json.loads(read(out / "compile" / "compile.json"))} if (out / "compile" / "compile.json").exists() else {}
     runt = {}
-    if (out / "runtime.json").exists():
-        for r in json.loads(read(out / "runtime.json")):
+    for f in sorted(out.glob("runtime-*.json")):
+        for r in json.loads(read(f)):
             runt.setdefault(r["id"], []).append(r)
     rows, summary = [], {t: 0 for t in TIERS}
     for i in items:
