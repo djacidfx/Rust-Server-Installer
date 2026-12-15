@@ -172,4 +172,12 @@ Read the [contribution guide](CONTRIBUTING.md), [license](LICENSE), [attribution
 
 This is an independent community utility and is not affiliated with or endorsed by Facepunch Studios or Valve.
 
-This software is completely free. Donations are voluntary and never change features. Visit [Support WildCat Studio](https://wildcatstudio.us/support/) to choose a contribution method on the website. The installer never processes payments or tracks whether you donate.
+## Acknowledgments and Support
+
+WildCat Studio develops and maintains this project. If you find it useful or build upon our work, I would appreciate acknowledgment of WildCat Studio as the original project creator.
+
+If you would like to support continued development, voluntary donations are always appreciated but never required. The installer never processes payments or tracks whether you donate.
+
+Support: <https://wildcatstudio.us/support/>
+
+These requests are voluntary and do not impose additional conditions on the applicable software licenses. All existing copyright notices and third-party licensing obligations remain applicable.
