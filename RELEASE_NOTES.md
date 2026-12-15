@@ -29,7 +29,7 @@ Based on 2.0.1-beta.1, with the changes below. Everything listed for 2.0.1-beta.
 ### What has been tested, and what has not
 
 - Done: the automated test suites on Windows (PowerShell 5.1 and 7) and Ubuntu 24.04 (under WSL2), with stand-ins for the game, Steam, system services, hosts and panels; an independent review; reproducible archives.
-- Not done: any run of this version against a real Rust server, remote host or hosting panel. See rows 9.5 to 9.13 of the [qualification procedure](docs/QUALIFICATION.md), in addition to everything outstanding for the two versions above.
+- Not done: any run of this version against a real Rust server, remote host or hosting panel. See rows 9.5 to 9.13 of the [qualification procedure](https://github.com/djacidfx/Rust-Server-Installer/blob/develop/2.1.0/docs/QUALIFICATION.md), in addition to everything outstanding for the two versions above.
 
 ### Reporting a bug
 
