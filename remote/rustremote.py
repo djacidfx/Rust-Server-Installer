@@ -697,9 +697,12 @@ def menu(ask=input, runner=None):
         if choice in ('q', 'quit', ''):
             return 0
         if choice == 's':
-            setup(ask)
+            try:
+                setup(ask)
+            except (ValueError, ConnectionError, OSError, KeyError) as error:
+                print('Stopped:', printable(error))
             continue
-        if not (choice.isdigit() and 1 <= int(choice) <= len(profiles)):
+        if not (re.fullmatch('[0-9]{1,3}', choice) and 1 <= int(choice) <= len(profiles)):
             print('Choose one of the numbers, S or Q.')
             continue
         name = profiles[int(choice) - 1]
@@ -714,7 +717,7 @@ def menu(ask=input, runner=None):
             pick = ask('Choose: ').strip().lower()
             if pick in ('b', 'back', ''):
                 break
-            if not (pick.isdigit() and 1 <= int(pick) <= len(actions)):
+            if not (re.fullmatch('[0-9]{1,3}', pick) and 1 <= int(pick) <= len(actions)):
                 print('Choose one of the numbers or B.')
                 continue
             action = actions[int(pick) - 1]
