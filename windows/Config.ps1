@@ -21,6 +21,9 @@ $SettingRows = @(
     'Network|rcon|RconPort|Reserved local port|Kept for local administration. It is not opened to anyone.'
     'Backups|backupkeep|BackupKeep|Backups kept|0 keeps all, or 3 to 999. Older ones go after a new backup.'
     'Backups|backupbeforestart|BackupBeforeStart|Backup before start|true makes a verified backup at every managed start.'
+    'Game rules|radiation|Radiation|Radiation|false turns radiation off everywhere. true is normal Rust.'
+    'Game rules|stability|Stability|Building stability|false lets buildings stand without support. true is normal Rust.'
+    'Game rules|decayscale|DecayScale|Decay speed|0 stops buildings decaying, 1 is normal Rust, up to 9.99.'
 )
 # What a saved configuration holds: nothing that ties it to one server or its network.
 $PortableKeys = @('Hostname','Description','MaxPlayers','Seed','WorldSize','MapUrl') + @($GameOptions.get_Keys())
@@ -328,6 +331,20 @@ function Show-Config($Config,$Changed) {
     if (Get-MapUrl $Changed) { Write-Host 'A custom map is in use, so seed and size have no effect. See map.' }
 }
 
+# The settings whose group, name, label or explanation hold every word typed.
+function Search-Settings([string]$Term) {
+    $words = @(($Term -replace '[^\x20-\x7e]','').ToLowerInvariant() -split '\s+' | Where-Object { $_ })
+    $fields = @(Get-SettingFields)
+    $found = 0
+    for ($i = 0; $i -lt $fields.Count -and $words.Count; $i++) {
+        $text = ($fields[$i].Group,$fields[$i].Name,$fields[$i].Label,$fields[$i].Help -join ' ').ToLowerInvariant()
+        if (@($words | Where-Object { -not $text.Contains($_) }).Count) { continue }
+        $found++
+        Write-Host ('  [{0,2}] {1} ({2}): {3}' -f ($i+1),$fields[$i].Label,$fields[$i].Group,$fields[$i].Help)
+    }
+    if (-not $found) { Write-Host 'Nothing matches. Try one word, such as port, map, players or backup.' }
+}
+
 function Edit-OneSetting($Draft,[int]$Number) {
     $field = @(Get-SettingFields)[$Number-1]
     Write-Host "$($field.Label). $($field.Help)"
@@ -350,12 +367,15 @@ function Open-ConfigEditor([string]$Root,[string]$File) {
     $draft = Copy-Settings (Read-ServerConfig $File)
     Show-Screen 'SERVER SETTINGS'
     if (Get-ServerProcess) { Write-Host 'You can look and try values now. To save them, stop the server first.' }
+    $listed = $true
     while ($true) {
         $current = Read-ServerConfig $File
-        Show-Config $current $draft
-        $pick = "$(Read-Host 'Number to change, h history, u undo to an earlier one, s save as a named configuration, l load one, or Enter when done')".Trim()
+        if ($listed) { Show-Config $current $draft }
+        $listed = $true
+        $pick = "$(Read-Host 'Number to change, / word to search, h history, u undo to an earlier one, s save as a named configuration, l load one, or Enter when done')".Trim()
         if (-not $pick) { break }
         try {
+            if ($pick.StartsWith('/')) { Search-Settings $pick.Substring(1); $listed = $false; continue }
             if ($pick -match '\A[1-9][0-9]?\z' -and [int]$pick -le $count) { $draft = Edit-OneSetting $draft ([int]$pick) }
             elseif ($pick -eq 'h') { Show-ConfigHistory $Root }
             elseif ($pick -eq 's') { Save-NamedConfiguration $Root $current "$(Read-Host 'Name for the settings now saved (lowercase letters, digits, hyphens)')".Trim() }

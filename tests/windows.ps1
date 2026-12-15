@@ -1430,6 +1430,23 @@ Write-Host 'Custom map wipe scope checks passed.'
 }
 Write-Host 'Management upgrade checks passed.'
 
+& {
+    . "$PSScriptRoot/../windows/Config.ps1"
+    $base = [pscustomobject]@{Hostname='S'; Description='d'; MaxPlayers=50; Seed=1; WorldSize=3500; Bind='127.0.0.1'; GamePort=28015; QueryPort=28017; RconPort=28016; BackupKeep=0; BackupBeforeStart=$false; MapUrl=''}
+    foreach ($case in @(@('radiation','false'),@('stability','false'),@('decayscale','0.5'),@('decayscale','9.99'))) {
+        $name = @{radiation='Radiation'; stability='Stability'; decayscale='DecayScale'}[$case[0]]
+        Require ((Get-ChangedSettings $base $case[0] $case[1]).$name -ceq $case[1]) "Setting $($case[0]) not stored."
+    }
+    foreach ($case in @(@('saveinterval','300'),@('radiation','maybe'),@('stability','1'),@('decayscale','10'),@('decayscale','1.234'),@('decayscale','-1'))) {
+        Reject { $null = Get-ChangedSettings $base $case[0] $case[1] }
+    }
+    $set = Get-ChangedSettings $base 'decayscale' '2'
+    Require (-not (Get-ChangedSettings $set 'decayscale' $null).PSObject.Properties['DecayScale']) 'Decay speed not returned to the default.'
+    $withDecay = $c.Clone(); $withDecay.DecayScale = '2'
+    Require ((Get-LaunchLine $withDecay 'C:\x.txt').Contains('"+decay.scale" "2"')) 'Decay speed not passed to the game.'
+}
+Write-Host 'More game settings checks passed.'
+
 if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     # The check runner's limits: output and exit codes come back, and a step that never ends is stopped with its children.
     & {
@@ -2675,6 +2692,43 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         }
         Require ((Run doctor $fresh).Contains('A restore did not finish')) 'Doctor misses the interrupted restore.'
         Remove-Item -LiteralPath "$fresh/restore-pending.json"
+
+        # restore undo puts back what a cut-off restore moved, sets the rest aside and deletes nothing.
+        $cutWork = "$fresh/backups/cut-restore"
+        New-Item -ItemType Directory -Path "$cutWork/previous","$fresh/undo-live","$fresh/undo-made" | Out-Null
+        Set-Content -LiteralPath "$cutWork/previous/world.txt" -Value 'before'
+        Set-Content -LiteralPath "$fresh/undo-live/world.txt" -Value 'half restored'
+        Set-Content -LiteralPath "$fresh/undo-made/new.txt" -Value 'put there by the restore'
+        function Write-CutNote($Moves) {
+            @{Snapshot=$name; Safety='x'; Work=$cutWork; Moves=$Moves} | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$fresh/restore-pending.json"
+        }
+        Write-CutNote @(@{Live="$fresh/undo-live"; Old="$cutWork/previous"; Existed=$true},
+            @{Live="$fresh/undo-made"; Old="$cutWork/previous-none"; Existed=$false})
+        Say @('wrong phrase'); $message = ''
+        try { $null = Run restore $fresh @{Words=@('undo')} } catch { $message = $_.Exception.Message }
+        Require ($message -eq 'Cancelled.' -and (Test-Path -LiteralPath "$fresh/restore-pending.json")) "A wrong phrase was accepted: $message"
+        Require ((Get-Content -LiteralPath "$fresh/undo-live/world.txt") -ceq 'half restored') 'The cancelled undo moved files.'
+        Say @('UNDO RESTORE alpha')
+        $said = Run restore $fresh @{Words=@('undo')}
+        Require ($said.Contains('are back')) "Undo said: $said"
+        Require (-not (Test-Path -LiteralPath "$fresh/restore-pending.json")) 'The undo left its note.'
+        Require ((Get-Content -LiteralPath "$fresh/undo-live/world.txt") -ceq 'before') 'The earlier files are not back.'
+        Require (-not (Test-Path -LiteralPath "$fresh/undo-made")) 'What the restore made was left in place.'
+        Require ((@(Get-ChildItem -LiteralPath "$cutWork/undone" -Recurse -File | Where-Object Name -EQ 'world.txt') | Get-Content) -ceq 'half restored') 'The half-restored files were deleted.'
+        # Running it again after an interruption changes nothing more.
+        Write-CutNote @(@{Live="$fresh/undo-live"; Old="$cutWork/previous"; Existed=$true},
+            @{Live="$fresh/undo-made"; Old="$cutWork/previous-none"; Existed=$false})
+        Say @('UNDO RESTORE alpha'); $null = Run restore $fresh @{Words=@('undo')}
+        Require ((Get-Content -LiteralPath "$fresh/undo-live/world.txt") -ceq 'before' -and -not (Test-Path -LiteralPath "$fresh/restore-pending.json")) 'A second undo changed the files.'
+        # A note that points outside the server folder is refused.
+        Write-CutNote @(@{Live="$base/outside"; Old="$cutWork/previous"; Existed=$true})
+        Say @('UNDO RESTORE alpha'); $message = ''
+        try { $null = Run restore $fresh @{Words=@('undo')} } catch { $message = $_.Exception.Message }
+        Require ($message.Contains('cannot be read')) "A note pointing outside was accepted: $message"
+        Remove-Item -LiteralPath "$fresh/restore-pending.json"
+        $message = ''
+        try { $null = Run restore $fresh @{Words=@('undo')} } catch { $message = $_.Exception.Message }
+        Require ($message.Contains('No restore is waiting')) "Undo without a note: $message"
 
         # A power cut between the two moves of an update leaves no game folder. rollback puts it back.
         $cut = New-Server 'Cut' 'cut' 28045
