@@ -1,0 +1,20 @@
+{
+  "Players": {
+    "76561198000000001": {
+      "FirstSeenUtc": "2026-12-01 18:00Z",
+      "LastSeenUtc": "2026-12-15 20:30Z",
+      "Visits": 7,
+      "MinutesPlayed": 412.5
+    }
+  },
+  "Reports": [
+    {
+      "TimeUtc": "2026-12-15 19:12Z",
+      "ReporterId": "76561198000000001",
+      "ReporterName": "ExampleReporter",
+      "TargetId": "76561198000000002",
+      "TargetName": "ExampleTarget",
+      "Reason": "Example reason text."
+    }
+  ]
+}

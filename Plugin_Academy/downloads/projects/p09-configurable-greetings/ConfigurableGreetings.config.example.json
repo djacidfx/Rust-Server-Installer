@@ -1,0 +1,18 @@
+{
+  "Greet players when they connect": true,
+  "Delay in seconds": 5.0,
+  "Maximum greeting length": 200,
+  "Default greeting": "Welcome, {name}! Have a great time on the server.",
+  "Permission greetings": [
+    {
+      "Permission": "configurablegreetings.vip",
+      "Message": "Welcome back, {name}. Thank you for supporting the server!"
+    }
+  ],
+  "Group greetings": [
+    {
+      "Group": "admin",
+      "Message": "Administrator {name} is online."
+    }
+  ]
+}

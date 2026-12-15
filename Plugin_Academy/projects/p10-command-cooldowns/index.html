@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P10 Command cooldowns · WildCat Studio Plugin Academy</title><meta name="description" content="Intermediate plugin with a reusable per-player cooldown helper used by two demo commands and cleaned on disconnect and unload.">
+<link rel="stylesheet" href="../../assets/academy.css">
+<link rel="stylesheet" href="../../assets/theme-offline.css">
+<script>try{if(localStorage.getItem('ac-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>
+</head><body class="ac-page ac-offline"><a class="ac-skip" href="#main">Skip to content</a>
+<header class="ac-topbar"><a class="ac-brand" href="../../index.html">WildCat Studio <span>Plugin Development Academy</span></a><nav aria-label="Handbook"><a href="../../../Rust_Server_Administrator_Handbook.html">Back to the handbook</a> <button type="button" id="ac-theme" class="ac-btn" hidden>Dark mode</button></nav></header>
+<main id="main"><div class="ac-layout"><div class="ac-side"><button type="button" class="ac-btn ac-toggle" aria-controls="ac-nav" aria-expanded="false" hidden>Course menu</button><nav id="ac-nav" class="ac-navbox" aria-label="Course navigation"><div class="ac-nav-tools"><label for="ac-search">Search the course</label><input type="search" id="ac-search" placeholder="Try hook, permission or JSON" autocomplete="off" hidden><div class="ac-filters" hidden><label>Level <select id="ac-f-diff"><option value="">All</option><option value="b">Beginner</option><option value="i">Intermediate</option><option value="a">Advanced</option></select></label><label>Framework <select id="ac-f-fw"><option value="">All</option><option value="o">Oxide</option><option value="c">Carbon</option><option value="b">Both</option><option value="g">General</option></select></label></div><p class="ac-progress-line" role="status" hidden></p><div id="ac-results" class="ac-results" hidden></div></div><ul class="ac-nav-top"><li><a href="../../index.html">Academy home</a></li><li><a href="../../learning-paths/index.html">Learning paths</a></li><li><a href="../../projects/index.html">Projects</a></li><li><a href="../../templates/index.html">Templates</a></li><li><a href="../../generator/index.html">Template generator</a></li><li><a href="../../reference/index.html">Reference library</a></li></ul><details class="ac-mod"><summary>Module 1 · Introduction to Rust modding</summary><ul><li data-id="L001" data-d="b" data-f="g"><a href="../../lessons/l001-what-is-a-rust-server-plugin/index.html">L001 What is a Rust server plugin?</a></li><li data-id="L002" data-d="b" data-f="g"><a href="../../lessons/l002-vanilla-versus-modded-servers/index.html">L002 Vanilla versus modded servers</a></li><li data-id="L003" data-d="b" data-f="o"><a href="../../lessons/l003-understanding-oxide-and-umod-terminology/index.html">L003 Understanding Oxide and uMod terminology</a></li><li data-id="L004" data-d="b" data-f="c"><a href="../../lessons/l004-understanding-carbon/index.html">L004 Understanding Carbon</a></li><li data-id="L005" data-d="b" data-f="g"><a href="../../lessons/l005-plugins-versus-extensions-versus-client-modifications/index.html">L005 Plugins versus extensions versus client modifications</a></li><li data-id="L006" data-d="b" data-f="g"><a href="../../lessons/l006-planning-your-first-plugin/index.html">L006 Planning your first plugin</a></li></ul></details><details class="ac-mod"><summary>Module 2 · C# fundamentals</summary><ul><li data-id="L007" data-d="b" data-f="g"><a href="../../lessons/l007-c-syntax/index.html">L007 C# syntax</a></li><li data-id="L008" data-d="b" data-f="g"><a href="../../lessons/l008-variables-and-data-types/index.html">L008 Variables and data types</a></li><li data-id="L009" data-d="b" data-f="g"><a href="../../lessons/l009-strings-and-interpolation/index.html">L009 Strings and interpolation</a></li><li data-id="L010" data-d="b" data-f="g"><a href="../../lessons/l010-mathematical-and-comparison-operators/index.html">L010 Mathematical and comparison operators</a></li><li data-id="L011" data-d="b" data-f="g"><a href="../../lessons/l011-boolean-logic-and-conditionals/index.html">L011 Boolean logic and conditionals</a></li><li data-id="L012" data-d="b" data-f="g"><a href="../../lessons/l012-loops/index.html">L012 Loops</a></li><li data-id="L013" data-d="b" data-f="g"><a href="../../lessons/l013-arrays-lists-and-collections/index.html">L013 Arrays, lists and collections</a></li><li data-id="L014" data-d="b" data-f="g"><a href="../../lessons/l014-dictionaries/index.html">L014 Dictionaries</a></li><li data-id="L015" data-d="b" data-f="g"><a href="../../lessons/l015-methods-parameters-and-return-values/index.html">L015 Methods, parameters and return values</a></li><li data-id="L016" data-d="b" data-f="g"><a href="../../lessons/l016-classes-objects-and-inheritance/index.html">L016 Classes, objects and inheritance</a></li><li data-id="L017" data-d="b" data-f="g"><a href="../../lessons/l017-null-values-and-exception-handling/index.html">L017 Null values and exception handling</a></li><li data-id="L018" data-d="b" data-f="g"><a href="../../lessons/l018-attributes-namespaces-and-access-modifiers/index.html">L018 Attributes, namespaces and access modifiers</a></li><li data-id="L101" data-d="b" data-f="g"><a href="../../lessons/l101-enums-constants-and-static-members/index.html">L101 Enums, constants and static members</a></li><li data-id="L102" data-d="i" data-f="g"><a href="../../lessons/l102-lambdas-delegates-and-linq-basics/index.html">L102 Lambdas, delegates and LINQ basics</a></li><li data-id="L108" data-d="b" data-f="g"><a href="../../lessons/l108-writing-readable-code-naming-comments-and-structure/index.html">L108 Writing readable code: naming, comments and structure</a></li></ul></details><details class="ac-mod"><summary>Module 3 · Development environment</summary><ul><li data-id="L019" data-d="b" data-f="g"><a href="../../lessons/l019-creating-a-development-server-using-rust-server-installer/index.html">L019 Creating a development server using Rust Server Installer</a></li><li data-id="L020" data-d="b" data-f="g"><a href="../../lessons/l020-windows-development-setup/index.html">L020 Windows development setup</a></li><li data-id="L021" data-d="b" data-f="g"><a href="../../lessons/l021-ubuntu-development-setup/index.html">L021 Ubuntu development setup</a></li><li data-id="L022" data-d="b" data-f="g"><a href="../../lessons/l022-code-editor-configuration/index.html">L022 Code editor configuration</a></li><li data-id="L023" data-d="i" data-f="b"><a href="../../lessons/l023-assemblies-and-project-references/index.html">L023 Assemblies and project references</a></li><li data-id="L024" data-d="b" data-f="g"><a href="../../lessons/l024-git-and-version-control/index.html">L024 Git and version control</a></li><li data-id="L025" data-d="b" data-f="b"><a href="../../lessons/l025-plugin-directories-and-deployment/index.html">L025 Plugin directories and deployment</a></li><li data-id="L103" data-d="b" data-f="b"><a href="../../lessons/l103-reading-logs-and-the-console-while-developing/index.html">L103 Reading logs and the console while developing</a></li></ul></details><details class="ac-mod"><summary>Module 4 · Your first plugins</summary><ul><li data-id="L026" data-d="b" data-f="o"><a href="../../lessons/l026-creating-an-empty-plugin/index.html">L026 Creating an empty plugin</a></li><li data-id="L027" data-d="b" data-f="o"><a href="../../lessons/l027-metadata-and-naming-conventions/index.html">L027 Metadata and naming conventions</a></li><li data-id="L028" data-d="b" data-f="o"><a href="../../lessons/l028-first-chat-command/index.html">L028 First chat command</a></li><li data-id="L029" data-d="b" data-f="o"><a href="../../lessons/l029-console-logging/index.html">L029 Console logging</a></li><li data-id="L030" data-d="b" data-f="o"><a href="../../lessons/l030-individual-player-messages/index.html">L030 Individual player messages</a></li><li data-id="L031" data-d="b" data-f="o"><a href="../../lessons/l031-server-broadcasts/index.html">L031 Server broadcasts</a></li><li data-id="L032" data-d="b" data-f="o"><a href="../../lessons/l032-configurable-welcome-messages/index.html">L032 Configurable welcome messages</a></li><li data-id="L033" data-d="b" data-f="o"><a href="../../lessons/l033-timed-announcements/index.html">L033 Timed announcements</a></li><li data-id="L034" data-d="b" data-f="o"><a href="../../lessons/l034-complete-beginner-utility-plugin/index.html">L034 Complete beginner utility plugin</a></li></ul></details><details class="ac-mod"><summary>Module 5 · Hooks and game events</summary><ul><li data-id="L035" data-d="b" data-f="g"><a href="../../lessons/l035-event-driven-programming/index.html">L035 Event-driven programming</a></li><li data-id="L036" data-d="i" data-f="o"><a href="../../lessons/l036-finding-and-interpreting-hook-documentation/index.html">L036 Finding and interpreting hook documentation</a></li><li data-id="L037" data-d="i" data-f="o"><a href="../../lessons/l037-plugin-and-server-lifecycle/index.html">L037 Plugin and server lifecycle</a></li><li data-id="L038" data-d="i" data-f="o"><a href="../../lessons/l038-player-connections-and-disconnections/index.html">L038 Player connections and disconnections</a></li><li data-id="L039" data-d="i" data-f="o"><a href="../../lessons/l039-death-and-respawning/index.html">L039 Death and respawning</a></li><li data-id="L040" data-d="i" data-f="o"><a href="../../lessons/l040-damage-and-combat-events/index.html">L040 Damage and combat events</a></li><li data-id="L041" data-d="i" data-f="o"><a href="../../lessons/l041-items-and-inventory-events/index.html">L041 Items and inventory events</a></li><li data-id="L042" data-d="i" data-f="o"><a href="../../lessons/l042-building-and-entity-events/index.html">L042 Building and entity events</a></li><li data-id="L043" data-d="i" data-f="o"><a href="../../lessons/l043-gathering-and-crafting-events/index.html">L043 Gathering and crafting events</a></li><li data-id="L044" data-d="i" data-f="o"><a href="../../lessons/l044-hook-return-values-and-plugin-conflicts/index.html">L044 Hook return values and plugin conflicts</a></li></ul></details><details class="ac-mod"><summary>Module 6 · Permissions and commands</summary><ul><li data-id="L045" data-d="i" data-f="o"><a href="../../lessons/l045-permission-registration/index.html">L045 Permission registration</a></li><li data-id="L046" data-d="i" data-f="o"><a href="../../lessons/l046-granting-and-revoking-permissions/index.html">L046 Granting and revoking permissions</a></li><li data-id="L047" data-d="i" data-f="o"><a href="../../lessons/l047-permission-groups-and-roles/index.html">L047 Permission groups and roles</a></li><li data-id="L048" data-d="i" data-f="o"><a href="../../lessons/l048-administrative-commands/index.html">L048 Administrative commands</a></li><li data-id="L049" data-d="i" data-f="o"><a href="../../lessons/l049-console-commands-and-command-contexts/index.html">L049 Console commands and command contexts</a></li><li data-id="L050" data-d="i" data-f="o"><a href="../../lessons/l050-arguments-and-input-validation/index.html">L050 Arguments and input validation</a></li><li data-id="L105" data-d="i" data-f="o"><a href="../../lessons/l105-designing-commands-names-help-text-and-conflicts/index.html">L105 Designing commands: names, help text and conflicts</a></li><li data-id="L051" data-d="i" data-f="o"><a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">L051 Cooldowns and rate limiting</a></li><li data-id="L052" data-d="i" data-f="o"><a href="../../lessons/l052-complete-permission-controlled-administration-plugin/index.html">L052 Complete permission-controlled administration plugin</a></li></ul></details><details class="ac-mod"><summary>Module 7 · Configuration and data storage</summary><ul><li data-id="L053" data-d="b" data-f="g"><a href="../../lessons/l053-json-fundamentals/index.html">L053 JSON fundamentals</a></li><li data-id="L054" data-d="i" data-f="o"><a href="../../lessons/l054-configuration-classes/index.html">L054 Configuration classes</a></li><li data-id="L055" data-d="i" data-f="o"><a href="../../lessons/l055-default-configuration-generation/index.html">L055 Default configuration generation</a></li><li data-id="L056" data-d="i" data-f="o"><a href="../../lessons/l056-reading-and-saving-settings/index.html">L056 Reading and saving settings</a></li><li data-id="L057" data-d="i" data-f="o"><a href="../../lessons/l057-configuration-validation/index.html">L057 Configuration validation</a></li><li data-id="L058" data-d="i" data-f="o"><a href="../../lessons/l058-malformed-configuration-recovery/index.html">L058 Malformed configuration recovery</a></li><li data-id="L059" data-d="i" data-f="o"><a href="../../lessons/l059-persistent-player-data/index.html">L059 Persistent player data</a></li><li data-id="L060" data-d="i" data-f="o"><a href="../../lessons/l060-data-across-server-restarts/index.html">L060 Data across server restarts</a></li><li data-id="L104" data-d="i" data-f="o"><a href="../../lessons/l104-wipes-and-data-lifetime/index.html">L104 Wipes and data lifetime</a></li><li data-id="L061" data-d="a" data-f="o"><a href="../../lessons/l061-configuration-and-data-migrations/index.html">L061 Configuration and data migrations</a></li><li data-id="L062" data-d="i" data-f="o"><a href="../../lessons/l062-localization/index.html">L062 Localization</a></li></ul></details><details class="ac-mod"><summary>Module 8 · Gameplay modifications</summary><ul><li data-id="L063" data-d="i" data-f="o"><a href="../../lessons/l063-player-objects/index.html">L063 Player objects</a></li><li data-id="L064" data-d="i" data-f="o"><a href="../../lessons/l064-health-hunger-and-hydration/index.html">L064 Health, hunger and hydration</a></li><li data-id="L065" data-d="i" data-f="o"><a href="../../lessons/l065-item-creation-and-distribution/index.html">L065 Item creation and distribution</a></li><li data-id="L066" data-d="i" data-f="o"><a href="../../lessons/l066-inventory-management/index.html">L066 Inventory management</a></li><li data-id="L067" data-d="i" data-f="o"><a href="../../lessons/l067-resource-multipliers/index.html">L067 Resource multipliers</a></li><li data-id="L068" data-d="i" data-f="o"><a href="../../lessons/l068-crafting-adjustments/index.html">L068 Crafting adjustments</a></li><li data-id="L069" data-d="i" data-f="o"><a href="../../lessons/l069-spawn-and-respawn-behavior/index.html">L069 Spawn and respawn behavior</a></li><li data-id="L070" data-d="i" data-f="o"><a href="../../lessons/l070-entity-ownership-and-building-restrictions/index.html">L070 Entity ownership and building restrictions</a></li><li data-id="L071" data-d="a" data-f="o"><a href="../../lessons/l071-pve-protection/index.html">L071 PvE protection</a></li><li data-id="L072" data-d="a" data-f="o"><a href="../../lessons/l072-configurable-reward-systems/index.html">L072 Configurable reward systems</a></li></ul></details><details class="ac-mod"><summary>Module 9 · Custom user interfaces</summary><ul><li data-id="L073" data-d="i" data-f="o"><a href="../../lessons/l073-rust-cui-fundamentals/index.html">L073 Rust CUI fundamentals</a></li><li data-id="L074" data-d="i" data-f="o"><a href="../../lessons/l074-first-interface-panel/index.html">L074 First interface panel</a></li><li data-id="L075" data-d="i" data-f="o"><a href="../../lessons/l075-labels-colors-and-typography/index.html">L075 Labels, colors and typography</a></li><li data-id="L076" data-d="i" data-f="o"><a href="../../lessons/l076-buttons-and-callbacks/index.html">L076 Buttons and callbacks</a></li><li data-id="L077" data-d="i" data-f="o"><a href="../../lessons/l077-anchors-offsets-and-screen-scaling/index.html">L077 Anchors, offsets and screen scaling</a></li><li data-id="L078" data-d="a" data-f="o"><a href="../../lessons/l078-interface-updates-and-cleanup/index.html">L078 Interface updates and cleanup</a></li><li data-id="L079" data-d="a" data-f="o"><a href="../../lessons/l079-complete-interactive-player-menu/index.html">L079 Complete interactive player menu</a></li></ul></details><details class="ac-mod"><summary>Module 10 · Advanced development</summary><ul><li data-id="L080" data-d="a" data-f="o"><a href="../../lessons/l080-plugin-dependencies/index.html">L080 Plugin dependencies</a></li><li data-id="L081" data-d="a" data-f="o"><a href="../../lessons/l081-inter-plugin-communication/index.html">L081 Inter-plugin communication</a></li><li data-id="L082" data-d="a" data-f="o"><a href="../../lessons/l082-reusable-plugin-apis/index.html">L082 Reusable plugin APIs</a></li><li data-id="L083" data-d="i" data-f="o"><a href="../../lessons/l083-timers-and-scheduled-tasks/index.html">L083 Timers and scheduled tasks</a></li><li data-id="L084" data-d="a" data-f="o"><a href="../../lessons/l084-coroutines-and-asynchronous-operations/index.html">L084 Coroutines and asynchronous operations</a></li><li data-id="L085" data-d="a" data-f="o"><a href="../../lessons/l085-http-requests-and-external-apis/index.html">L085 HTTP requests and external APIs</a></li><li data-id="L086" data-d="a" data-f="o"><a href="../../lessons/l086-discord-webhook-integrations/index.html">L086 Discord webhook integrations</a></li><li data-id="L087" data-d="a" data-f="o"><a href="../../lessons/l087-database-integration/index.html">L087 Database integration</a></li><li data-id="L088" data-d="a" data-f="c"><a href="../../lessons/l088-carbon-specific-features-and-compatibility/index.html">L088 Carbon-specific features and compatibility</a></li></ul></details><details class="ac-mod"><summary>Module 11 · Security and troubleshooting</summary><ul><li data-id="L089" data-d="b" data-f="b"><a href="../../lessons/l089-compiler-errors/index.html">L089 Compiler errors</a></li><li data-id="L090" data-d="i" data-f="b"><a href="../../lessons/l090-runtime-exceptions/index.html">L090 Runtime exceptions</a></li><li data-id="L106" data-d="i" data-f="g"><a href="../../lessons/l106-manual-test-plans-and-bug-reports/index.html">L106 Manual test plans and bug reports</a></li><li data-id="L091" data-d="a" data-f="o"><a href="../../lessons/l091-hook-debugging-and-plugin-conflicts/index.html">L091 Hook debugging and plugin conflicts</a></li><li data-id="L092" data-d="a" data-f="o"><a href="../../lessons/l092-secure-commands-and-permissions/index.html">L092 Secure commands and permissions</a></li><li data-id="L093" data-d="a" data-f="g"><a href="../../lessons/l093-credentials-and-player-privacy/index.html">L093 Credentials and player privacy</a></li><li data-id="L094" data-d="a" data-f="o"><a href="../../lessons/l094-performance-and-memory-management/index.html">L094 Performance and memory management</a></li><li data-id="L095" data-d="i" data-f="g"><a href="../../lessons/l095-backups-rollback-and-safe-updates/index.html">L095 Backups, rollback and safe updates</a></li></ul></details><details class="ac-mod"><summary>Module 12 · Publishing and maintenance</summary><ul><li data-id="L096" data-d="i" data-f="g"><a href="../../lessons/l096-semantic-versioning-and-changelogs/index.html">L096 Semantic versioning and changelogs</a></li><li data-id="L097" data-d="i" data-f="g"><a href="../../lessons/l097-licensing-and-intellectual-property/index.html">L097 Licensing and intellectual property</a></li><li data-id="L098" data-d="i" data-f="g"><a href="../../lessons/l098-packaging-and-documentation/index.html">L098 Packaging and documentation</a></li><li data-id="L099" data-d="i" data-f="g"><a href="../../lessons/l099-publishing-free-and-commercial-plugins/index.html">L099 Publishing free and commercial plugins</a></li><li data-id="L100" data-d="a" data-f="b"><a href="../../lessons/l100-maintaining-compatibility-after-rust-updates/index.html">L100 Maintaining compatibility after Rust updates</a></li><li data-id="L107" data-d="i" data-f="g"><a href="../../lessons/l107-support-issue-tracking-and-community-etiquette/index.html">L107 Support, issue tracking and community etiquette</a></li></ul></details></nav></div><article class="ac-article"><nav class="ac-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../../index.html">Academy</a></li><li><a href="../../projects/index.html">Projects</a></li><li><span aria-current="page">Command cooldowns</span></li></ol></nav><header class="ac-lesson-head"><p class="ac-kicker">Project P10</p><h1>Command cooldowns</h1><ul class="ac-meta"><li><span class="ac-badge ac-diff ac-intermediate">Intermediate</span></li><li>Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)</li><li class="ac-id">P10</li></ul><p class="ac-status">Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.</p></header><div class="ac-body"><h2 id="overview">Overview<a class="ac-anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+<p>A cooldown stops one player from running the same command over and over. CommandCooldowns contains a small, self-contained helper class, <code>CooldownTracker</code>, that remembers when each player may use each command again, and two demonstration commands that use it. The point is the helper: you can copy it into any of your own plugins.</p>
+<p>The project also shows the order that makes cooldowns fair: check the permission, validate the input, make sure the action can happen, and only then start the cooldown.</p>
+<h2 id="features">Features<a class="ac-anchor" href="#features" aria-label="Link to this section">#</a></h2>
+<ul><li><code>CooldownTracker</code> with <code>TryUse</code>, <code>Clear</code> (one player), <code>Release</code> (finished records of one player), <code>ClearAll</code> and <code>Prune</code>, no dependency on game classes.</li><li>A monotonic clock (<code>Stopwatch</code>) so changes to the computer&#x27;s clock cannot shorten or lengthen a cooldown.</li><li>Per-player and per-command records: a cooldown on <code>/tip</code> does not affect <code>/callstaff</code>.</li><li>A bypass permission for administrators and testing.</li><li>When a player disconnects their finished records are removed but running cooldowns are kept, so rejoining does not reset a wait. All finished records are pruned every five minutes and everything is cleared in <code>Unload</code>.</li><li><code>/callstaff</code> validates its text, finds the staff who would receive it, and does not use the cooldown when nobody can receive the call.</li><li>Messages come from the Lang API.</li></ul>
+<h2 id="commands">Commands<a class="ac-anchor" href="#commands" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Command</th><th scope="col">Who can use it</th><th scope="col">What it does</th></tr></thead><tbody><tr><td><code>/tip</code></td><td>Players with <code>commandcooldowns.use</code></td><td>Shows a random tip from the configuration. Cooldown: <code>Tip cooldown in seconds</code>.</td></tr><tr><td><code>/callstaff &lt;message&gt;</code></td><td>Players with <code>commandcooldowns.use</code></td><td>Sends the cleaned message to every connected player holding <code>commandcooldowns.staff</code>. Cooldown: <code>Call staff cooldown in seconds</code>.</td></tr></tbody></table></div>
+<p>When blocked, the player sees how many whole seconds remain.</p>
+<h2 id="permissions">Permissions<a class="ac-anchor" href="#permissions" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Permission</th><th scope="col">Purpose</th></tr></thead><tbody><tr><td><code>commandcooldowns.use</code></td><td>Use <code>/tip</code> and <code>/callstaff</code>.</td></tr><tr><td><code>commandcooldowns.staff</code></td><td>Receive <code>/callstaff</code> messages.</td></tr><tr><td><code>commandcooldowns.bypass</code></td><td>Ignore all cooldowns.</td></tr></tbody></table></div>
+<h2 id="configuration">Configuration<a class="ac-anchor" href="#configuration" aria-label="Link to this section">#</a></h2>
+<p>The file is <code>oxide/config/CommandCooldowns.json</code> (Carbon: <code>carbon/configs/</code>; the exact Carbon file name is not verified by this project).</p>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Setting</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>Tip cooldown in seconds</code></td><td>Wait between <code>/tip</code> uses. Range 0 to 3600, default 15. 0 disables the cooldown.</td></tr><tr><td><code>Call staff cooldown in seconds</code></td><td>Wait between <code>/callstaff</code> uses. Range 0 to 3600, default 120.</td></tr><tr><td><code>Maximum call message length</code></td><td>Longest <code>/callstaff</code> text after cleaning. Range 10 to 200, default 100.</td></tr><tr><td><code>Tips</code></td><td>List of tips. Blank entries are removed; an empty list is replaced with the defaults.</td></tr></tbody></table></div>
+<p>Default file generated by the plugin:</p>
+<figure class="ac-code" data-lang="json"><figcaption>JSON</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Tip cooldown in seconds&quot;</span>: <span class="t-n">15</span>,
+  <span class="t-p">&quot;Call staff cooldown in seconds&quot;</span>: <span class="t-n">120</span>,
+  <span class="t-p">&quot;Maximum call message length&quot;</span>: <span class="t-n">100</span>,
+  <span class="t-p">&quot;Tips&quot;</span>: [
+    <span class="t-s">&quot;A furnace burns wood slowly; load it before you log out.&quot;</span>,
+    <span class="t-s">&quot;Sleeping bags let you respawn close to your base.&quot;</span>,
+    <span class="t-s">&quot;Keep a few bandages in your belt for emergencies.&quot;</span>
+  ]
+}</code></pre></figure>
+<p>Messages are written to <code>oxide/lang/en/CommandCooldowns.json</code> on first load. A malformed configuration file is not overwritten: the plugin warns and uses defaults until the file is fixed.</p>
+<h2 id="dependencies">Dependencies<a class="ac-anchor" href="#dependencies" aria-label="Link to this section">#</a></h2>
+<p>None.</p>
+<h2 id="installation">Installation<a class="ac-anchor" href="#installation" aria-label="Link to this section">#</a></h2>
+<ol><li>You do not need to stop the server: Oxide and Carbon compile plugins copied into the plugin folder while the server runs.</li><li>Copy <code>CommandCooldowns.cs</code> into the plugin folder, keeping the name exactly.<ul><li>Oxide on Windows: <code>&lt;server folder&gt;\oxide\plugins\</code></li><li>Oxide on Ubuntu: <code>&lt;server folder&gt;/oxide/plugins/</code></li><li>Carbon on Windows: <code>&lt;server folder&gt;\carbon\plugins\</code></li><li>Carbon on Ubuntu: <code>&lt;server folder&gt;/carbon/plugins/</code></li></ul></li><li>Check the console for a loading line and compiler errors.</li><li>Grant permissions. Oxide: <code>oxide.grant group default commandcooldowns.use</code>, <code>oxide.grant group admin commandcooldowns.staff</code>, <code>oxide.grant group admin commandcooldowns.bypass</code>. Carbon: replace <code>oxide.grant</code> with <code>c.grant</code>.</li><li>After editing the configuration or lang file, reload. Oxide: <code>oxide.reload CommandCooldowns</code>. Carbon: <code>c.reload CommandCooldowns</code>.</li></ol>
+<h2 id="customization">Customization<a class="ac-anchor" href="#customization" aria-label="Link to this section">#</a></h2>
+<ul><li>Use the helper in your own plugin: copy the <code>CooldownTracker</code> class, create one instance, call <code>TryUse(playerId, &quot;mycommand&quot;, Now, seconds, out remaining)</code> after your checks, call <code>Release(id, Now)</code> (or <code>Clear(id)</code> if you want leaving to reset the wait) from <code>OnPlayerDisconnected</code> and <code>ClearAll()</code> from <code>Unload</code>.</li><li>Give a command its own cooldown setting by adding a field to <code>Configuration</code> and a key constant.</li><li>Make cooldowns permission-dependent (shorter for supporters) by choosing the <code>seconds</code> argument from the player&#x27;s permissions before calling <code>TryUse</code>.</li><li>Replace <code>/tip</code> with a reward or a teleport from another plugin; keep the same order of checks.</li><li>Persist cooldowns across restarts by writing the end times to a data file (not done here; see the limitations).</li></ul>
+<h2 id="expected-behavior">Expected behavior<a class="ac-anchor" href="#expected-behavior" aria-label="Link to this section">#</a></h2>
+<p>If the plugin loads, the console shows a loading line and the config and lang files appear. A permitted player typing <code>/tip</code> should see a tip; typing it again within 15 seconds should show <code>Please wait N more second(s) before using /tip again.</code>; after the time has passed it works again. <code>/callstaff need help at the quarry</code> should reach every online player with <code>commandcooldowns.staff</code> and confirm to the sender; with nobody on staff online it should say so and leave the cooldown unused. A player with the bypass permission should never be blocked. After a player disconnects, their finished records should be gone; a cooldown still running stays until it ends and the next prune.</p>
+<h2 id="known-limitations">Known limitations<a class="ac-anchor" href="#known-limitations" aria-label="Link to this section">#</a></h2>
+<ul><li>Cooldowns live in memory: a plugin reload or server restart resets all of them, and an administrator reloading the plugin therefore lets everyone use their commands again.</li><li>The time source is &quot;seconds since this plugin loaded&quot;, not a calendar time; it cannot be shared with other plugins.</li><li><code>Prune</code> runs every 300 seconds on the main thread; with a very large number of records you may prefer a longer interval.</li><li>The helper is not thread-safe; use it only from hooks, commands and timers, which run on the main thread.</li><li><code>CleanText</code> removes angle brackets, which also removes harmless text such as <code>&lt;3</code>.</li><li>A player who knows the staff are online can still ask them for help in other ways; <code>/callstaff</code> limits only its own use.</li></ul>
+<h2 id="qualification-status">Qualification status<a class="ac-anchor" href="#qualification-status" aria-label="Link to this section">#</a></h2>
+<p>Source-reviewed only; not compiled; not executed on a Rust server. Oxide status: source-level compatible in intent, not run. Carbon status: not run. Unverified assumptions that matter for this project:</p>
+<ul><li><code>OnPlayerDisconnected(BasePlayer, string)</code> comes from the Oxide hook notes (verified there for Oxide); Carbon behaviour is not verified.</li><li><code>timer.Every</code>, <code>timer.Destroy(ref _pruneTimer)</code> and the field type <code>Timer</code> are taken from the Oxide timer notes; Carbon documents a separate timer API and its field type was not compared.</li><li><code>System.Diagnostics.Stopwatch</code> and the other .NET Framework classes are assumed available in the plugin runtime (the sources used for this course say plugins target .NET Framework 4.x on Unity&#x27;s runtime).</li><li><code>BasePlayer.activePlayerList</code>, <code>IsConnected</code>, <code>displayName</code> and <code>ChatMessage</code> are game and base members to confirm in your IDE.</li><li>A nested class used as a helper is assumed to compile inside the plugin class; Oxide&#x27;s loader only checks the main class declaration and file name.</li></ul><h2 id="source-files">Source files</h2><details class="ac-details"><summary>CommandCooldowns.config.example.json</summary><figure class="ac-code" data-lang="json"><figcaption>CommandCooldowns.config.example.json · complete file</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Tip cooldown in seconds&quot;</span>: <span class="t-n">15</span>,
+  <span class="t-p">&quot;Call staff cooldown in seconds&quot;</span>: <span class="t-n">120</span>,
+  <span class="t-p">&quot;Maximum call message length&quot;</span>: <span class="t-n">100</span>,
+  <span class="t-p">&quot;Tips&quot;</span>: [
+    <span class="t-s">&quot;A furnace burns wood slowly; load it before you log out.&quot;</span>,
+    <span class="t-s">&quot;Sleeping bags let you respawn close to your base.&quot;</span>,
+    <span class="t-s">&quot;Keep a few bandages in your belt for emergencies.&quot;</span>
+  ]
+}
+</code></pre></figure><p><a href="../../downloads/projects/p10-command-cooldowns/CommandCooldowns.config.example.json" download>Download CommandCooldowns.config.example.json</a></p></details><details class="ac-details"><summary>CommandCooldowns.cs</summary><figure class="ac-code" data-lang="csharp"><figcaption>CommandCooldowns.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----</span>
+<span class="t-c">// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/</span>
+<span class="t-c">// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.</span>
+<span class="t-c">// SPDX-License-Identifier: MIT</span>
+<span class="t-c">// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.</span>
+<span class="t-c">// ---- end notice ----</span>
+<span class="t-c">// CommandCooldowns - Academy project P10 (intermediate)</span>
+<span class="t-c">// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).</span>
+<span class="t-c">// Status: source-reviewed only. Not compiled, not executed on a Rust server.</span>
+<span class="t-c">// WildCat Studio is an independent, unofficial educational resource.</span>
+<span class="t-c">//</span>
+<span class="t-c">// What it does: a small reusable cooldown helper (the nested class CooldownTracker) that two</span>
+<span class="t-c">// demo commands use: /tip and /callstaff. Copy CooldownTracker into your own plugins to limit</span>
+<span class="t-c">// how often a player may run a command.</span>
+<span class="t-c">// It shows: a monotonic clock, per-player and per-command cooldown records, a bypass permission,</span>
+<span class="t-c">// cleanup when a player disconnects (running cooldowns are kept) and when the plugin unloads, and the rule</span>
+<span class="t-c">// &quot;validate first, then spend the cooldown&quot;.</span>
+
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Diagnostics</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Text</span>;
+<span class="t-k">using</span> <span class="t-t">Newtonsoft</span>.<span class="t-t">Json</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;CommandCooldowns&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;A reusable per-player command cooldown helper, demonstrated by /tip and /callstaff.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">CommandCooldowns</span> : <span class="t-t">RustPlugin</span>
+    {
+        #region <span class="t-t">Cooldown</span> helper (reusable)
+
+        <span class="t-c">// Remembers, for each player and each command key, the moment the cooldown ends.</span>
+        <span class="t-c">// Times are plain seconds on the caller&#x27;s clock, so the class has no game dependencies.</span>
+        <span class="t-k">private</span> <span class="t-k">sealed</span> <span class="t-k">class</span> <span class="t-t">CooldownTracker</span>
+        {
+            <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">double</span>&gt;&gt; _until =
+                <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">double</span>&gt;&gt;();
+
+            <span class="t-c">// Returns true and starts the cooldown when the player may run the command now.</span>
+            <span class="t-c">// Returns false and the seconds still to wait when the cooldown is running.</span>
+            <span class="t-c">// A length of 0 or less means &quot;no cooldown&quot;.</span>
+            <span class="t-k">public</span> <span class="t-k">bool</span> <span class="t-t">TryUse</span>(<span class="t-k">string</span> playerId, <span class="t-k">string</span> key, <span class="t-k">double</span> now, <span class="t-k">double</span> seconds, <span class="t-k">out</span> <span class="t-k">double</span> remaining)
+            {
+                remaining = <span class="t-n">0</span>;
+                <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(playerId) || <span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(key))
+                {
+                    <span class="t-k">return</span> <span class="t-k">false</span>;   <span class="t-c">// refuse unknown callers instead of guessing</span>
+                }
+                <span class="t-k">if</span> (seconds &lt;= <span class="t-n">0</span>)
+                {
+                    <span class="t-k">return</span> <span class="t-k">true</span>;
+                }
+
+                <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">double</span>&gt; keys;
+                <span class="t-k">if</span> (!_until.<span class="t-t">TryGetValue</span>(playerId, <span class="t-k">out</span> keys))
+                {
+                    keys = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">double</span>&gt;();
+                    _until[playerId] = keys;
+                }
+
+                <span class="t-k">double</span> end;
+                <span class="t-k">if</span> (keys.<span class="t-t">TryGetValue</span>(key, <span class="t-k">out</span> end) &amp;&amp; end &gt; now)
+                {
+                    remaining = end - now;
+                    <span class="t-k">return</span> <span class="t-k">false</span>;
+                }
+                keys[key] = now + seconds;
+                <span class="t-k">return</span> <span class="t-k">true</span>;
+            }
+
+            <span class="t-c">// Forgets everything about one player (call when they disconnect).</span>
+            <span class="t-k">public</span> <span class="t-k">void</span> <span class="t-t">Clear</span>(<span class="t-k">string</span> playerId)
+            {
+                <span class="t-k">if</span> (playerId != <span class="t-k">null</span>)
+                {
+                    _until.<span class="t-t">Remove</span>(playerId);
+                }
+            }
+
+            <span class="t-c">// Forgets a player&#x27;s finished cooldowns but keeps the ones still running, so leaving and</span>
+            <span class="t-c">// rejoining cannot be used to skip a wait. Call it when a player disconnects.</span>
+            <span class="t-k">public</span> <span class="t-k">void</span> <span class="t-t">Release</span>(<span class="t-k">string</span> playerId, <span class="t-k">double</span> now)
+            {
+                <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">double</span>&gt; keys;
+                <span class="t-k">if</span> (playerId == <span class="t-k">null</span> || !_until.<span class="t-t">TryGetValue</span>(playerId, <span class="t-k">out</span> keys))
+                {
+                    <span class="t-k">return</span>;
+                }
+
+                <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; done = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;();
+                <span class="t-k">foreach</span> (<span class="t-t">KeyValuePair</span>&lt;<span class="t-k">string</span>, <span class="t-k">double</span>&gt; entry <span class="t-k">in</span> keys)
+                {
+                    <span class="t-k">if</span> (entry.<span class="t-t">Value</span> &lt;= now)
+                    {
+                        done.<span class="t-t">Add</span>(entry.<span class="t-t">Key</span>);
+                    }
+                }
+                <span class="t-k">foreach</span> (<span class="t-k">string</span> key <span class="t-k">in</span> done)
+                {
+                    keys.<span class="t-t">Remove</span>(key);
+                }
+                <span class="t-k">if</span> (keys.<span class="t-t">Count</span> == <span class="t-n">0</span>)
+                {
+                    _until.<span class="t-t">Remove</span>(playerId);
+                }
+            }
+
+            <span class="t-c">// Forgets everyone (call from Unload).</span>
+            <span class="t-k">public</span> <span class="t-k">void</span> <span class="t-t">ClearAll</span>()
+            {
+                _until.<span class="t-t">Clear</span>();
+            }
+
+            <span class="t-c">// Removes finished cooldowns; useful if you also keep records for players who stay online for days.</span>
+            <span class="t-k">public</span> <span class="t-k">void</span> <span class="t-t">Prune</span>(<span class="t-k">double</span> now)
+            {
+                <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; emptyPlayers = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;();
+                <span class="t-k">foreach</span> (<span class="t-t">KeyValuePair</span>&lt;<span class="t-k">string</span>, <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">double</span>&gt;&gt; player <span class="t-k">in</span> _until)
+                {
+                    <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; done = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;();
+                    <span class="t-k">foreach</span> (<span class="t-t">KeyValuePair</span>&lt;<span class="t-k">string</span>, <span class="t-k">double</span>&gt; entry <span class="t-k">in</span> player.<span class="t-t">Value</span>)
+                    {
+                        <span class="t-k">if</span> (entry.<span class="t-t">Value</span> &lt;= now)
+                        {
+                            done.<span class="t-t">Add</span>(entry.<span class="t-t">Key</span>);
+                        }
+                    }
+                    <span class="t-k">foreach</span> (<span class="t-k">string</span> key <span class="t-k">in</span> done)
+                    {
+                        player.<span class="t-t">Value</span>.<span class="t-t">Remove</span>(key);
+                    }
+                    <span class="t-k">if</span> (player.<span class="t-t">Value</span>.<span class="t-t">Count</span> == <span class="t-n">0</span>)
+                    {
+                        emptyPlayers.<span class="t-t">Add</span>(player.<span class="t-t">Key</span>);
+                    }
+                }
+                <span class="t-k">foreach</span> (<span class="t-k">string</span> id <span class="t-k">in</span> emptyPlayers)
+                {
+                    _until.<span class="t-t">Remove</span>(id);
+                }
+            }
+
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">PlayerCount</span>
+            {
+                <span class="t-k">get</span> { <span class="t-k">return</span> _until.<span class="t-t">Count</span>; }
+            }
+        }
+
+        #endregion
+
+        #region <span class="t-t">Fields</span>
+
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermUse</span> = <span class="t-s">&quot;commandcooldowns.use&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermStaff</span> = <span class="t-s">&quot;commandcooldowns.staff&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermBypass</span> = <span class="t-s">&quot;commandcooldowns.bypass&quot;</span>;
+
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">KeyTip</span> = <span class="t-s">&quot;tip&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">KeyCall</span> = <span class="t-s">&quot;callstaff&quot;</span>;
+
+        <span class="t-k">private</span> <span class="t-t">Configuration</span> _config;
+        <span class="t-k">private</span> <span class="t-k">bool</span> _configReadFailed;
+        <span class="t-k">private</span> <span class="t-t">CooldownTracker</span> _cooldowns = <span class="t-k">new</span> <span class="t-t">CooldownTracker</span>();
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Stopwatch</span> _clock = <span class="t-t">Stopwatch</span>.<span class="t-t">StartNew</span>();   <span class="t-c">// keeps counting even if the system clock changes</span>
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">System</span>.<span class="t-t">Random</span> _random = <span class="t-k">new</span> <span class="t-t">System</span>.<span class="t-t">Random</span>();
+        <span class="t-k">private</span> <span class="t-t">Timer</span> _pruneTimer;
+
+        <span class="t-c">// Seconds since the plugin loaded.</span>
+        <span class="t-k">private</span> <span class="t-k">double</span> <span class="t-t">Now</span>
+        {
+            <span class="t-k">get</span> { <span class="t-k">return</span> _clock.<span class="t-t">Elapsed</span>.<span class="t-t">TotalSeconds</span>; }
+        }
+
+        #endregion
+
+        #region <span class="t-t">Configuration</span>
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">Configuration</span>
+        {
+            <span class="t-c">// CUSTOMIZE: seconds a player must wait between /tip uses (0 - 3600; 0 = no cooldown).</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Tip cooldown in seconds&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">TipCooldown</span> = <span class="t-n">15</span>;
+
+            <span class="t-c">// CUSTOMIZE: seconds between /callstaff uses (0 - 3600).</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Call staff cooldown in seconds&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">CallCooldown</span> = <span class="t-n">120</span>;
+
+            <span class="t-c">// CUSTOMIZE: longest /callstaff message (10 - 200).</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Maximum call message length&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">MaxCallLength</span> = <span class="t-n">100</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Tips&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; <span class="t-t">Tips</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;();
+
+            <span class="t-k">public</span> <span class="t-k">static</span> <span class="t-t">Configuration</span> <span class="t-t">CreateDefault</span>()
+            {
+                <span class="t-t">Configuration</span> config = <span class="t-k">new</span> <span class="t-t">Configuration</span>();
+                <span class="t-c">// CUSTOMIZE: the tips /tip chooses from.</span>
+                config.<span class="t-t">Tips</span>.<span class="t-t">Add</span>(<span class="t-s">&quot;A furnace burns wood slowly; load it before you log out.&quot;</span>);
+                config.<span class="t-t">Tips</span>.<span class="t-t">Add</span>(<span class="t-s">&quot;Sleeping bags let you respawn close to your base.&quot;</span>);
+                config.<span class="t-t">Tips</span>.<span class="t-t">Add</span>(<span class="t-s">&quot;Keep a few bandages in your belt for emergencies.&quot;</span>);
+                <span class="t-k">return</span> config;
+            }
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultConfig</span>()
+        {
+            _config = <span class="t-t">Configuration</span>.<span class="t-t">CreateDefault</span>();
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadConfig</span>()
+        {
+            <span class="t-k">base</span>.<span class="t-t">LoadConfig</span>();
+            _configReadFailed = <span class="t-k">false</span>;
+            <span class="t-k">try</span>
+            {
+                _config = <span class="t-t">Config</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">Configuration</span>&gt;();
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                _configReadFailed = <span class="t-k">true</span>;
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;The configuration file could not be read (&quot;</span> + ex.<span class="t-t">Message</span> + <span class="t-s">&quot;). Using defaults until it is fixed.&quot;</span>);
+            }
+            <span class="t-k">if</span> (_config == <span class="t-k">null</span>)
+            {
+                _config = <span class="t-t">Configuration</span>.<span class="t-t">CreateDefault</span>();
+            }
+            <span class="t-k">if</span> (<span class="t-t">Validate</span>(_config))
+            {
+                <span class="t-t">SaveConfig</span>();
+            }
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">SaveConfig</span>()
+        {
+            <span class="t-k">if</span> (_config == <span class="t-k">null</span> || _configReadFailed)
+            {
+                <span class="t-k">return</span>;
+            }
+            <span class="t-t">Config</span>.<span class="t-t">WriteObject</span>(_config, <span class="t-k">true</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">bool</span> <span class="t-t">Validate</span>(<span class="t-t">Configuration</span> config)
+        {
+            <span class="t-k">bool</span> changed = <span class="t-k">false</span>;
+            changed |= <span class="t-t">Clamp</span>(<span class="t-k">ref</span> config.<span class="t-t">TipCooldown</span>, <span class="t-n">0</span>, <span class="t-n">3600</span>);
+            changed |= <span class="t-t">Clamp</span>(<span class="t-k">ref</span> config.<span class="t-t">CallCooldown</span>, <span class="t-n">0</span>, <span class="t-n">3600</span>);
+            changed |= <span class="t-t">Clamp</span>(<span class="t-k">ref</span> config.<span class="t-t">MaxCallLength</span>, <span class="t-n">10</span>, <span class="t-n">200</span>);
+
+            <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; tips = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;();
+            <span class="t-k">if</span> (config.<span class="t-t">Tips</span> != <span class="t-k">null</span>)
+            {
+                <span class="t-k">foreach</span> (<span class="t-k">string</span> tip <span class="t-k">in</span> config.<span class="t-t">Tips</span>)
+                {
+                    <span class="t-k">if</span> (!<span class="t-k">string</span>.<span class="t-t">IsNullOrWhiteSpace</span>(tip))
+                    {
+                        tips.<span class="t-t">Add</span>(tip.<span class="t-t">Trim</span>());
+                    }
+                }
+            }
+            <span class="t-k">if</span> (tips.<span class="t-t">Count</span> == <span class="t-n">0</span>)
+            {
+                tips = <span class="t-t">Configuration</span>.<span class="t-t">CreateDefault</span>().<span class="t-t">Tips</span>;
+            }
+            <span class="t-k">if</span> (config.<span class="t-t">Tips</span> == <span class="t-k">null</span> || tips.<span class="t-t">Count</span> != config.<span class="t-t">Tips</span>.<span class="t-t">Count</span>)
+            {
+                changed = <span class="t-k">true</span>;
+            }
+            config.<span class="t-t">Tips</span> = tips;
+            <span class="t-k">return</span> changed;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">bool</span> <span class="t-t">Clamp</span>(<span class="t-k">ref</span> <span class="t-k">int</span> <span class="t-k">value</span>, <span class="t-k">int</span> min, <span class="t-k">int</span> max)
+        {
+            <span class="t-k">int</span> original = <span class="t-k">value</span>;
+            <span class="t-k">value</span> = <span class="t-t">Math</span>.<span class="t-t">Max</span>(min, <span class="t-t">Math</span>.<span class="t-t">Min</span>(max, <span class="t-k">value</span>));
+            <span class="t-k">return</span> <span class="t-k">value</span> != original;
+        }
+
+        #endregion
+
+        #region <span class="t-t">Localization</span>
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultMessages</span>()
+        {
+            lang.<span class="t-t">RegisterMessages</span>(<span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">string</span>&gt;
+            {
+                [<span class="t-s">&quot;NoPermission&quot;</span>] = <span class="t-s">&quot;You do not have permission to use this command.&quot;</span>,
+                [<span class="t-s">&quot;Cooldown&quot;</span>] = <span class="t-s">&quot;Please wait {0} more second(s) before using /{1} again.&quot;</span>,
+                [<span class="t-s">&quot;Tip&quot;</span>] = <span class="t-s">&quot;Tip: {0}&quot;</span>,
+                [<span class="t-s">&quot;CallUsage&quot;</span>] = <span class="t-s">&quot;Usage: /callstaff &lt;message&gt;&quot;</span>,
+                [<span class="t-s">&quot;CallTooLong&quot;</span>] = <span class="t-s">&quot;Your message is too long. The maximum is {0} characters.&quot;</span>,
+                [<span class="t-s">&quot;CallNoStaff&quot;</span>] = <span class="t-s">&quot;No staff members are online right now.&quot;</span>,
+                [<span class="t-s">&quot;CallSent&quot;</span>] = <span class="t-s">&quot;Your call was sent to {0} staff member(s).&quot;</span>,
+                [<span class="t-s">&quot;CallReceived&quot;</span>] = <span class="t-s">&quot;&lt;color=#ff8855&gt;[Staff call]&lt;/color&gt; {0}: {1}&quot;</span>
+            }, <span class="t-k">this</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">string</span> <span class="t-t">Msg</span>(<span class="t-k">string</span> key, <span class="t-k">string</span> userId, <span class="t-k">params</span> <span class="t-k">object</span>[] args)
+        {
+            <span class="t-k">string</span> text = lang.<span class="t-t">GetMessage</span>(key, <span class="t-k">this</span>, userId);
+            <span class="t-k">if</span> (args == <span class="t-k">null</span> || args.<span class="t-t">Length</span> == <span class="t-n">0</span>)
+            {
+                <span class="t-k">return</span> text;
+            }
+            <span class="t-k">try</span>
+            {
+                <span class="t-k">return</span> <span class="t-k">string</span>.<span class="t-t">Format</span>(text, args);
+            }
+            <span class="t-k">catch</span> (<span class="t-t">FormatException</span>)
+            {
+                <span class="t-k">return</span> text;
+            }
+        }
+
+        #endregion
+
+        #region <span class="t-t">Lifecycle</span>
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermUse</span>, <span class="t-k">this</span>);
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermStaff</span>, <span class="t-k">this</span>);
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermBypass</span>, <span class="t-k">this</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerInitialized</span>()
+        {
+            <span class="t-c">// Housekeeping: drop finished cooldowns every five minutes.</span>
+            _pruneTimer = timer.<span class="t-t">Every</span>(<span class="t-n">300f</span>, () =&gt; _cooldowns.<span class="t-t">Prune</span>(<span class="t-t">Now</span>));
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            <span class="t-k">if</span> (_pruneTimer != <span class="t-k">null</span>)
+            {
+                timer.<span class="t-t">Destroy</span>(<span class="t-k">ref</span> _pruneTimer);
+            }
+            _cooldowns.<span class="t-t">ClearAll</span>();
+            _config = <span class="t-k">null</span>;
+        }
+
+        #endregion
+
+        #region <span class="t-t">Hooks</span>
+
+        <span class="t-c">// Drop a leaving player&#x27;s finished cooldowns. Running ones are kept (the five-minute prune removes</span>
+        <span class="t-c">// them later), so reconnecting does not reset a wait.</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerDisconnected</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> reason)
+        {
+            <span class="t-k">if</span> (player != <span class="t-k">null</span>)
+            {
+                _cooldowns.<span class="t-t">Release</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">Now</span>);
+            }
+        }
+
+        #endregion
+
+        #region <span class="t-t">Commands</span>
+
+        <span class="t-c">// /tip - shows a random tip. Cooldown: &quot;Tip cooldown in seconds&quot;.</span>
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;tip&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdTip</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (!<span class="t-t">Allowed</span>(player, <span class="t-t">PermUse</span>))
+            {
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (!<span class="t-t">SpendCooldown</span>(player, <span class="t-t">KeyTip</span>, _config.<span class="t-t">TipCooldown</span>))
+            {
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">string</span> tip = _config.<span class="t-t">Tips</span>[_random.<span class="t-t">Next</span>(_config.<span class="t-t">Tips</span>.<span class="t-t">Count</span>)];
+            player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;Tip&quot;</span>, player.<span class="t-t">UserIDString</span>, tip));
+        }
+
+        <span class="t-c">// /callstaff &lt;message&gt; - tells online staff that help is needed. Cooldown: &quot;Call staff cooldown in seconds&quot;.</span>
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;callstaff&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdCallStaff</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (!<span class="t-t">Allowed</span>(player, <span class="t-t">PermUse</span>))
+            {
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-c">// 1. Validate the input first, so a typing mistake does not use up the cooldown.</span>
+            <span class="t-k">string</span> text = args == <span class="t-k">null</span> ? <span class="t-k">string</span>.<span class="t-t">Empty</span> : <span class="t-t">CleanText</span>(<span class="t-k">string</span>.<span class="t-t">Join</span>(<span class="t-s">&quot; &quot;</span>, args));
+            <span class="t-k">if</span> (text.<span class="t-t">Length</span> == <span class="t-n">0</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;CallUsage&quot;</span>, player.<span class="t-t">UserIDString</span>));
+                <span class="t-k">return</span>;
+            }
+            <span class="t-k">if</span> (text.<span class="t-t">Length</span> &gt; _config.<span class="t-t">MaxCallLength</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;CallTooLong&quot;</span>, player.<span class="t-t">UserIDString</span>, _config.<span class="t-t">MaxCallLength</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-c">// 2. Find who would receive it; if nobody, say so and do not use the cooldown either.</span>
+            <span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt; staff = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt;();
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> other <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+            {
+                <span class="t-k">if</span> (other != <span class="t-k">null</span> &amp;&amp; other.<span class="t-t">IsConnected</span> &amp;&amp; permission.<span class="t-t">UserHasPermission</span>(other.<span class="t-t">UserIDString</span>, <span class="t-t">PermStaff</span>))
+                {
+                    staff.<span class="t-t">Add</span>(other);
+                }
+            }
+            <span class="t-k">if</span> (staff.<span class="t-t">Count</span> == <span class="t-n">0</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;CallNoStaff&quot;</span>, player.<span class="t-t">UserIDString</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-c">// 3. Only now check and start the cooldown.</span>
+            <span class="t-k">if</span> (!<span class="t-t">SpendCooldown</span>(player, <span class="t-t">KeyCall</span>, _config.<span class="t-t">CallCooldown</span>))
+            {
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">string</span> name = <span class="t-t">CleanText</span>(player.displayName);
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> member <span class="t-k">in</span> staff)
+            {
+                member.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;CallReceived&quot;</span>, member.<span class="t-t">UserIDString</span>, name, text));
+            }
+            player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;CallSent&quot;</span>, player.<span class="t-t">UserIDString</span>, staff.<span class="t-t">Count</span>));
+        }
+
+        #endregion
+
+        #region <span class="t-t">Helpers</span>
+
+        <span class="t-k">private</span> <span class="t-k">bool</span> <span class="t-t">Allowed</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> perm)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span> || _config == <span class="t-k">null</span>)
+            {
+                <span class="t-k">return</span> <span class="t-k">false</span>;
+            }
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, perm))
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;NoPermission&quot;</span>, player.<span class="t-t">UserIDString</span>));
+                <span class="t-k">return</span> <span class="t-k">false</span>;
+            }
+            <span class="t-k">return</span> <span class="t-k">true</span>;
+        }
+
+        <span class="t-c">// Checks the cooldown for this player and command. Tells the player how long to wait when blocked.</span>
+        <span class="t-k">private</span> <span class="t-k">bool</span> <span class="t-t">SpendCooldown</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> key, <span class="t-k">int</span> seconds)
+        {
+            <span class="t-c">// Players with the bypass permission are never limited (for administrators and tests).</span>
+            <span class="t-k">if</span> (permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermBypass</span>))
+            {
+                <span class="t-k">return</span> <span class="t-k">true</span>;
+            }
+            <span class="t-k">double</span> remaining;
+            <span class="t-k">if</span> (_cooldowns.<span class="t-t">TryUse</span>(player.<span class="t-t">UserIDString</span>, key, <span class="t-t">Now</span>, seconds, <span class="t-k">out</span> remaining))
+            {
+                <span class="t-k">return</span> <span class="t-k">true</span>;
+            }
+            <span class="t-c">// TryUse also returns false for an unknown caller; remaining is 0 then.</span>
+            <span class="t-k">int</span> wait = (<span class="t-k">int</span>)<span class="t-t">Math</span>.<span class="t-t">Ceiling</span>(remaining);
+            <span class="t-k">if</span> (wait &gt; <span class="t-n">0</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(<span class="t-s">&quot;Cooldown&quot;</span>, player.<span class="t-t">UserIDString</span>, wait, key));
+            }
+            <span class="t-k">return</span> <span class="t-k">false</span>;
+        }
+
+        <span class="t-c">// Removes control characters and angle brackets so players cannot add rich-text tags.</span>
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">string</span> <span class="t-t">CleanText</span>(<span class="t-k">string</span> input)
+        {
+            <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(input))
+            {
+                <span class="t-k">return</span> <span class="t-k">string</span>.<span class="t-t">Empty</span>;
+            }
+            <span class="t-t">StringBuilder</span> builder = <span class="t-k">new</span> <span class="t-t">StringBuilder</span>(input.<span class="t-t">Length</span>);
+            <span class="t-k">foreach</span> (<span class="t-k">char</span> c <span class="t-k">in</span> input)
+            {
+                <span class="t-k">if</span> (<span class="t-k">char</span>.<span class="t-t">IsControl</span>(c) || c == <span class="t-s">&#x27;&lt;&#x27;</span> || c == <span class="t-s">&#x27;&gt;&#x27;</span>)
+                {
+                    <span class="t-k">continue</span>;
+                }
+                builder.<span class="t-t">Append</span>(c);
+            }
+            <span class="t-k">return</span> builder.<span class="t-t">ToString</span>().<span class="t-t">Trim</span>();
+        }
+
+        #endregion
+    }
+}
+</code></pre></figure><p><a href="../../downloads/projects/p10-command-cooldowns/CommandCooldowns.cs" download>Download CommandCooldowns.cs</a></p></details><p><a class="ac-btn" href="../../downloads/projects/p10-command-cooldowns.zip" download>Download the project (ZIP)</a></p><p class="ac-related">Taught in lessons: <a href="../../lessons/l016-classes-objects-and-inheritance/index.html">L016</a>, <a href="../../lessons/l028-first-chat-command/index.html">L028</a>, <a href="../../lessons/l038-player-connections-and-disconnections/index.html">L038</a>, <a href="../../lessons/l045-permission-registration/index.html">L045</a>, <a href="../../lessons/l050-arguments-and-input-validation/index.html">L050</a>, <a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">L051</a>, <a href="../../lessons/l062-localization/index.html">L062</a>, <a href="../../lessons/l083-timers-and-scheduled-tasks/index.html">L083</a>, <a href="../../lessons/l094-performance-and-memory-management/index.html">L094</a></p></div><nav class="ac-pager"><a class="ac-pg" href="../../projects/index.html">All projects</a></nav></article><nav class="ac-toc" aria-label="On this page"><p class="ac-toc-title">On this page</p><ol><li><a href="#overview">Overview</a></li><li><a href="#features">Features</a></li><li><a href="#commands">Commands</a></li><li><a href="#permissions">Permissions</a></li><li><a href="#configuration">Configuration</a></li><li><a href="#dependencies">Dependencies</a></li><li><a href="#installation">Installation</a></li><li><a href="#customization">Customization</a></li><li><a href="#expected-behavior">Expected behavior</a></li><li><a href="#known-limitations">Known limitations</a></li><li><a href="#qualification-status">Qualification status</a></li><li><a href="#source-files">Source files</a></li></ol></nav></div></main>
+<footer class="ac-footer"><p>WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.</p><p>Content version 0.1.0. Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.</p></footer>
+<script src="../../assets/search-index.js" defer></script><script src="../../assets/academy.js" defer></script></body></html>

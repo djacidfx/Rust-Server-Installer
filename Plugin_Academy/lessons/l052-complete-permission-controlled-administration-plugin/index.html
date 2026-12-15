@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L052 Complete permission-controlled administration plugin · WildCat Studio Plugin Academy</title><meta name="description" content="Combine permissions, validated arguments, console and chat contexts and an audit trail into one small administration plugin.">
+<link rel="stylesheet" href="../../assets/academy.css">
+<link rel="stylesheet" href="../../assets/theme-offline.css">
+<script>try{if(localStorage.getItem('ac-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>
+</head><body class="ac-page ac-offline"><a class="ac-skip" href="#main">Skip to content</a>
+<header class="ac-topbar"><a class="ac-brand" href="../../index.html">WildCat Studio <span>Plugin Development Academy</span></a><nav aria-label="Handbook"><a href="../../../Rust_Server_Administrator_Handbook.html">Back to the handbook</a> <button type="button" id="ac-theme" class="ac-btn" hidden>Dark mode</button></nav></header>
+<main id="main"><div class="ac-layout"><div class="ac-side"><button type="button" class="ac-btn ac-toggle" aria-controls="ac-nav" aria-expanded="false" hidden>Course menu</button><nav id="ac-nav" class="ac-navbox" aria-label="Course navigation"><div class="ac-nav-tools"><label for="ac-search">Search the course</label><input type="search" id="ac-search" placeholder="Try hook, permission or JSON" autocomplete="off" hidden><div class="ac-filters" hidden><label>Level <select id="ac-f-diff"><option value="">All</option><option value="b">Beginner</option><option value="i">Intermediate</option><option value="a">Advanced</option></select></label><label>Framework <select id="ac-f-fw"><option value="">All</option><option value="o">Oxide</option><option value="c">Carbon</option><option value="b">Both</option><option value="g">General</option></select></label></div><p class="ac-progress-line" role="status" hidden></p><div id="ac-results" class="ac-results" hidden></div></div><ul class="ac-nav-top"><li><a href="../../index.html">Academy home</a></li><li><a href="../../learning-paths/index.html">Learning paths</a></li><li><a href="../../projects/index.html">Projects</a></li><li><a href="../../templates/index.html">Templates</a></li><li><a href="../../generator/index.html">Template generator</a></li><li><a href="../../reference/index.html">Reference library</a></li></ul><details class="ac-mod"><summary>Module 1 · Introduction to Rust modding</summary><ul><li data-id="L001" data-d="b" data-f="g"><a href="../../lessons/l001-what-is-a-rust-server-plugin/index.html">L001 What is a Rust server plugin?</a></li><li data-id="L002" data-d="b" data-f="g"><a href="../../lessons/l002-vanilla-versus-modded-servers/index.html">L002 Vanilla versus modded servers</a></li><li data-id="L003" data-d="b" data-f="o"><a href="../../lessons/l003-understanding-oxide-and-umod-terminology/index.html">L003 Understanding Oxide and uMod terminology</a></li><li data-id="L004" data-d="b" data-f="c"><a href="../../lessons/l004-understanding-carbon/index.html">L004 Understanding Carbon</a></li><li data-id="L005" data-d="b" data-f="g"><a href="../../lessons/l005-plugins-versus-extensions-versus-client-modifications/index.html">L005 Plugins versus extensions versus client modifications</a></li><li data-id="L006" data-d="b" data-f="g"><a href="../../lessons/l006-planning-your-first-plugin/index.html">L006 Planning your first plugin</a></li></ul></details><details class="ac-mod"><summary>Module 2 · C# fundamentals</summary><ul><li data-id="L007" data-d="b" data-f="g"><a href="../../lessons/l007-c-syntax/index.html">L007 C# syntax</a></li><li data-id="L008" data-d="b" data-f="g"><a href="../../lessons/l008-variables-and-data-types/index.html">L008 Variables and data types</a></li><li data-id="L009" data-d="b" data-f="g"><a href="../../lessons/l009-strings-and-interpolation/index.html">L009 Strings and interpolation</a></li><li data-id="L010" data-d="b" data-f="g"><a href="../../lessons/l010-mathematical-and-comparison-operators/index.html">L010 Mathematical and comparison operators</a></li><li data-id="L011" data-d="b" data-f="g"><a href="../../lessons/l011-boolean-logic-and-conditionals/index.html">L011 Boolean logic and conditionals</a></li><li data-id="L012" data-d="b" data-f="g"><a href="../../lessons/l012-loops/index.html">L012 Loops</a></li><li data-id="L013" data-d="b" data-f="g"><a href="../../lessons/l013-arrays-lists-and-collections/index.html">L013 Arrays, lists and collections</a></li><li data-id="L014" data-d="b" data-f="g"><a href="../../lessons/l014-dictionaries/index.html">L014 Dictionaries</a></li><li data-id="L015" data-d="b" data-f="g"><a href="../../lessons/l015-methods-parameters-and-return-values/index.html">L015 Methods, parameters and return values</a></li><li data-id="L016" data-d="b" data-f="g"><a href="../../lessons/l016-classes-objects-and-inheritance/index.html">L016 Classes, objects and inheritance</a></li><li data-id="L017" data-d="b" data-f="g"><a href="../../lessons/l017-null-values-and-exception-handling/index.html">L017 Null values and exception handling</a></li><li data-id="L018" data-d="b" data-f="g"><a href="../../lessons/l018-attributes-namespaces-and-access-modifiers/index.html">L018 Attributes, namespaces and access modifiers</a></li><li data-id="L101" data-d="b" data-f="g"><a href="../../lessons/l101-enums-constants-and-static-members/index.html">L101 Enums, constants and static members</a></li><li data-id="L102" data-d="i" data-f="g"><a href="../../lessons/l102-lambdas-delegates-and-linq-basics/index.html">L102 Lambdas, delegates and LINQ basics</a></li><li data-id="L108" data-d="b" data-f="g"><a href="../../lessons/l108-writing-readable-code-naming-comments-and-structure/index.html">L108 Writing readable code: naming, comments and structure</a></li></ul></details><details class="ac-mod"><summary>Module 3 · Development environment</summary><ul><li data-id="L019" data-d="b" data-f="g"><a href="../../lessons/l019-creating-a-development-server-using-rust-server-installer/index.html">L019 Creating a development server using Rust Server Installer</a></li><li data-id="L020" data-d="b" data-f="g"><a href="../../lessons/l020-windows-development-setup/index.html">L020 Windows development setup</a></li><li data-id="L021" data-d="b" data-f="g"><a href="../../lessons/l021-ubuntu-development-setup/index.html">L021 Ubuntu development setup</a></li><li data-id="L022" data-d="b" data-f="g"><a href="../../lessons/l022-code-editor-configuration/index.html">L022 Code editor configuration</a></li><li data-id="L023" data-d="i" data-f="b"><a href="../../lessons/l023-assemblies-and-project-references/index.html">L023 Assemblies and project references</a></li><li data-id="L024" data-d="b" data-f="g"><a href="../../lessons/l024-git-and-version-control/index.html">L024 Git and version control</a></li><li data-id="L025" data-d="b" data-f="b"><a href="../../lessons/l025-plugin-directories-and-deployment/index.html">L025 Plugin directories and deployment</a></li><li data-id="L103" data-d="b" data-f="b"><a href="../../lessons/l103-reading-logs-and-the-console-while-developing/index.html">L103 Reading logs and the console while developing</a></li></ul></details><details class="ac-mod"><summary>Module 4 · Your first plugins</summary><ul><li data-id="L026" data-d="b" data-f="o"><a href="../../lessons/l026-creating-an-empty-plugin/index.html">L026 Creating an empty plugin</a></li><li data-id="L027" data-d="b" data-f="o"><a href="../../lessons/l027-metadata-and-naming-conventions/index.html">L027 Metadata and naming conventions</a></li><li data-id="L028" data-d="b" data-f="o"><a href="../../lessons/l028-first-chat-command/index.html">L028 First chat command</a></li><li data-id="L029" data-d="b" data-f="o"><a href="../../lessons/l029-console-logging/index.html">L029 Console logging</a></li><li data-id="L030" data-d="b" data-f="o"><a href="../../lessons/l030-individual-player-messages/index.html">L030 Individual player messages</a></li><li data-id="L031" data-d="b" data-f="o"><a href="../../lessons/l031-server-broadcasts/index.html">L031 Server broadcasts</a></li><li data-id="L032" data-d="b" data-f="o"><a href="../../lessons/l032-configurable-welcome-messages/index.html">L032 Configurable welcome messages</a></li><li data-id="L033" data-d="b" data-f="o"><a href="../../lessons/l033-timed-announcements/index.html">L033 Timed announcements</a></li><li data-id="L034" data-d="b" data-f="o"><a href="../../lessons/l034-complete-beginner-utility-plugin/index.html">L034 Complete beginner utility plugin</a></li></ul></details><details class="ac-mod"><summary>Module 5 · Hooks and game events</summary><ul><li data-id="L035" data-d="b" data-f="g"><a href="../../lessons/l035-event-driven-programming/index.html">L035 Event-driven programming</a></li><li data-id="L036" data-d="i" data-f="o"><a href="../../lessons/l036-finding-and-interpreting-hook-documentation/index.html">L036 Finding and interpreting hook documentation</a></li><li data-id="L037" data-d="i" data-f="o"><a href="../../lessons/l037-plugin-and-server-lifecycle/index.html">L037 Plugin and server lifecycle</a></li><li data-id="L038" data-d="i" data-f="o"><a href="../../lessons/l038-player-connections-and-disconnections/index.html">L038 Player connections and disconnections</a></li><li data-id="L039" data-d="i" data-f="o"><a href="../../lessons/l039-death-and-respawning/index.html">L039 Death and respawning</a></li><li data-id="L040" data-d="i" data-f="o"><a href="../../lessons/l040-damage-and-combat-events/index.html">L040 Damage and combat events</a></li><li data-id="L041" data-d="i" data-f="o"><a href="../../lessons/l041-items-and-inventory-events/index.html">L041 Items and inventory events</a></li><li data-id="L042" data-d="i" data-f="o"><a href="../../lessons/l042-building-and-entity-events/index.html">L042 Building and entity events</a></li><li data-id="L043" data-d="i" data-f="o"><a href="../../lessons/l043-gathering-and-crafting-events/index.html">L043 Gathering and crafting events</a></li><li data-id="L044" data-d="i" data-f="o"><a href="../../lessons/l044-hook-return-values-and-plugin-conflicts/index.html">L044 Hook return values and plugin conflicts</a></li></ul></details><details class="ac-mod" open><summary>Module 6 · Permissions and commands</summary><ul><li data-id="L045" data-d="i" data-f="o"><a href="../../lessons/l045-permission-registration/index.html">L045 Permission registration</a></li><li data-id="L046" data-d="i" data-f="o"><a href="../../lessons/l046-granting-and-revoking-permissions/index.html">L046 Granting and revoking permissions</a></li><li data-id="L047" data-d="i" data-f="o"><a href="../../lessons/l047-permission-groups-and-roles/index.html">L047 Permission groups and roles</a></li><li data-id="L048" data-d="i" data-f="o"><a href="../../lessons/l048-administrative-commands/index.html">L048 Administrative commands</a></li><li data-id="L049" data-d="i" data-f="o"><a href="../../lessons/l049-console-commands-and-command-contexts/index.html">L049 Console commands and command contexts</a></li><li data-id="L050" data-d="i" data-f="o"><a href="../../lessons/l050-arguments-and-input-validation/index.html">L050 Arguments and input validation</a></li><li data-id="L105" data-d="i" data-f="o"><a href="../../lessons/l105-designing-commands-names-help-text-and-conflicts/index.html">L105 Designing commands: names, help text and conflicts</a></li><li data-id="L051" data-d="i" data-f="o"><a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">L051 Cooldowns and rate limiting</a></li><li data-id="L052" data-d="i" data-f="o"><a href="../../lessons/l052-complete-permission-controlled-administration-plugin/index.html" aria-current="page">L052 Complete permission-controlled administration plugin</a></li></ul></details><details class="ac-mod"><summary>Module 7 · Configuration and data storage</summary><ul><li data-id="L053" data-d="b" data-f="g"><a href="../../lessons/l053-json-fundamentals/index.html">L053 JSON fundamentals</a></li><li data-id="L054" data-d="i" data-f="o"><a href="../../lessons/l054-configuration-classes/index.html">L054 Configuration classes</a></li><li data-id="L055" data-d="i" data-f="o"><a href="../../lessons/l055-default-configuration-generation/index.html">L055 Default configuration generation</a></li><li data-id="L056" data-d="i" data-f="o"><a href="../../lessons/l056-reading-and-saving-settings/index.html">L056 Reading and saving settings</a></li><li data-id="L057" data-d="i" data-f="o"><a href="../../lessons/l057-configuration-validation/index.html">L057 Configuration validation</a></li><li data-id="L058" data-d="i" data-f="o"><a href="../../lessons/l058-malformed-configuration-recovery/index.html">L058 Malformed configuration recovery</a></li><li data-id="L059" data-d="i" data-f="o"><a href="../../lessons/l059-persistent-player-data/index.html">L059 Persistent player data</a></li><li data-id="L060" data-d="i" data-f="o"><a href="../../lessons/l060-data-across-server-restarts/index.html">L060 Data across server restarts</a></li><li data-id="L104" data-d="i" data-f="o"><a href="../../lessons/l104-wipes-and-data-lifetime/index.html">L104 Wipes and data lifetime</a></li><li data-id="L061" data-d="a" data-f="o"><a href="../../lessons/l061-configuration-and-data-migrations/index.html">L061 Configuration and data migrations</a></li><li data-id="L062" data-d="i" data-f="o"><a href="../../lessons/l062-localization/index.html">L062 Localization</a></li></ul></details><details class="ac-mod"><summary>Module 8 · Gameplay modifications</summary><ul><li data-id="L063" data-d="i" data-f="o"><a href="../../lessons/l063-player-objects/index.html">L063 Player objects</a></li><li data-id="L064" data-d="i" data-f="o"><a href="../../lessons/l064-health-hunger-and-hydration/index.html">L064 Health, hunger and hydration</a></li><li data-id="L065" data-d="i" data-f="o"><a href="../../lessons/l065-item-creation-and-distribution/index.html">L065 Item creation and distribution</a></li><li data-id="L066" data-d="i" data-f="o"><a href="../../lessons/l066-inventory-management/index.html">L066 Inventory management</a></li><li data-id="L067" data-d="i" data-f="o"><a href="../../lessons/l067-resource-multipliers/index.html">L067 Resource multipliers</a></li><li data-id="L068" data-d="i" data-f="o"><a href="../../lessons/l068-crafting-adjustments/index.html">L068 Crafting adjustments</a></li><li data-id="L069" data-d="i" data-f="o"><a href="../../lessons/l069-spawn-and-respawn-behavior/index.html">L069 Spawn and respawn behavior</a></li><li data-id="L070" data-d="i" data-f="o"><a href="../../lessons/l070-entity-ownership-and-building-restrictions/index.html">L070 Entity ownership and building restrictions</a></li><li data-id="L071" data-d="a" data-f="o"><a href="../../lessons/l071-pve-protection/index.html">L071 PvE protection</a></li><li data-id="L072" data-d="a" data-f="o"><a href="../../lessons/l072-configurable-reward-systems/index.html">L072 Configurable reward systems</a></li></ul></details><details class="ac-mod"><summary>Module 9 · Custom user interfaces</summary><ul><li data-id="L073" data-d="i" data-f="o"><a href="../../lessons/l073-rust-cui-fundamentals/index.html">L073 Rust CUI fundamentals</a></li><li data-id="L074" data-d="i" data-f="o"><a href="../../lessons/l074-first-interface-panel/index.html">L074 First interface panel</a></li><li data-id="L075" data-d="i" data-f="o"><a href="../../lessons/l075-labels-colors-and-typography/index.html">L075 Labels, colors and typography</a></li><li data-id="L076" data-d="i" data-f="o"><a href="../../lessons/l076-buttons-and-callbacks/index.html">L076 Buttons and callbacks</a></li><li data-id="L077" data-d="i" data-f="o"><a href="../../lessons/l077-anchors-offsets-and-screen-scaling/index.html">L077 Anchors, offsets and screen scaling</a></li><li data-id="L078" data-d="a" data-f="o"><a href="../../lessons/l078-interface-updates-and-cleanup/index.html">L078 Interface updates and cleanup</a></li><li data-id="L079" data-d="a" data-f="o"><a href="../../lessons/l079-complete-interactive-player-menu/index.html">L079 Complete interactive player menu</a></li></ul></details><details class="ac-mod"><summary>Module 10 · Advanced development</summary><ul><li data-id="L080" data-d="a" data-f="o"><a href="../../lessons/l080-plugin-dependencies/index.html">L080 Plugin dependencies</a></li><li data-id="L081" data-d="a" data-f="o"><a href="../../lessons/l081-inter-plugin-communication/index.html">L081 Inter-plugin communication</a></li><li data-id="L082" data-d="a" data-f="o"><a href="../../lessons/l082-reusable-plugin-apis/index.html">L082 Reusable plugin APIs</a></li><li data-id="L083" data-d="i" data-f="o"><a href="../../lessons/l083-timers-and-scheduled-tasks/index.html">L083 Timers and scheduled tasks</a></li><li data-id="L084" data-d="a" data-f="o"><a href="../../lessons/l084-coroutines-and-asynchronous-operations/index.html">L084 Coroutines and asynchronous operations</a></li><li data-id="L085" data-d="a" data-f="o"><a href="../../lessons/l085-http-requests-and-external-apis/index.html">L085 HTTP requests and external APIs</a></li><li data-id="L086" data-d="a" data-f="o"><a href="../../lessons/l086-discord-webhook-integrations/index.html">L086 Discord webhook integrations</a></li><li data-id="L087" data-d="a" data-f="o"><a href="../../lessons/l087-database-integration/index.html">L087 Database integration</a></li><li data-id="L088" data-d="a" data-f="c"><a href="../../lessons/l088-carbon-specific-features-and-compatibility/index.html">L088 Carbon-specific features and compatibility</a></li></ul></details><details class="ac-mod"><summary>Module 11 · Security and troubleshooting</summary><ul><li data-id="L089" data-d="b" data-f="b"><a href="../../lessons/l089-compiler-errors/index.html">L089 Compiler errors</a></li><li data-id="L090" data-d="i" data-f="b"><a href="../../lessons/l090-runtime-exceptions/index.html">L090 Runtime exceptions</a></li><li data-id="L106" data-d="i" data-f="g"><a href="../../lessons/l106-manual-test-plans-and-bug-reports/index.html">L106 Manual test plans and bug reports</a></li><li data-id="L091" data-d="a" data-f="o"><a href="../../lessons/l091-hook-debugging-and-plugin-conflicts/index.html">L091 Hook debugging and plugin conflicts</a></li><li data-id="L092" data-d="a" data-f="o"><a href="../../lessons/l092-secure-commands-and-permissions/index.html">L092 Secure commands and permissions</a></li><li data-id="L093" data-d="a" data-f="g"><a href="../../lessons/l093-credentials-and-player-privacy/index.html">L093 Credentials and player privacy</a></li><li data-id="L094" data-d="a" data-f="o"><a href="../../lessons/l094-performance-and-memory-management/index.html">L094 Performance and memory management</a></li><li data-id="L095" data-d="i" data-f="g"><a href="../../lessons/l095-backups-rollback-and-safe-updates/index.html">L095 Backups, rollback and safe updates</a></li></ul></details><details class="ac-mod"><summary>Module 12 · Publishing and maintenance</summary><ul><li data-id="L096" data-d="i" data-f="g"><a href="../../lessons/l096-semantic-versioning-and-changelogs/index.html">L096 Semantic versioning and changelogs</a></li><li data-id="L097" data-d="i" data-f="g"><a href="../../lessons/l097-licensing-and-intellectual-property/index.html">L097 Licensing and intellectual property</a></li><li data-id="L098" data-d="i" data-f="g"><a href="../../lessons/l098-packaging-and-documentation/index.html">L098 Packaging and documentation</a></li><li data-id="L099" data-d="i" data-f="g"><a href="../../lessons/l099-publishing-free-and-commercial-plugins/index.html">L099 Publishing free and commercial plugins</a></li><li data-id="L100" data-d="a" data-f="b"><a href="../../lessons/l100-maintaining-compatibility-after-rust-updates/index.html">L100 Maintaining compatibility after Rust updates</a></li><li data-id="L107" data-d="i" data-f="g"><a href="../../lessons/l107-support-issue-tracking-and-community-etiquette/index.html">L107 Support, issue tracking and community etiquette</a></li></ul></details></nav></div><article class="ac-article"><nav class="ac-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../../index.html">Academy</a></li><li><span aria-current="page">Lesson L052</span></li></ol></nav><header class="ac-lesson-head"><p class="ac-kicker">Module 6 · Permissions and commands · Lesson L052</p><h1>Complete permission-controlled administration plugin</h1><ul class="ac-meta"><li><span class="ac-badge ac-diff ac-intermediate">Intermediate</span></li><li>About 70 minutes</li><li><span class="ac-badge ac-fw ac-oxide">Oxide</span></li><li class="ac-id">L052</li></ul><p class="ac-status">Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.</p></header><section class="ac-box ac-objectives" aria-labelledby="obj-h"><h2 id="obj-h">What you will learn</h2><ul><li>Design an administration plugin from a permission and command table before writing code</li><li>Route chat and console commands through one shared, permission-checked code path</li><li>Resolve targets safely, cap amounts and protect staff from each other</li><li>Record an audit trail that stores SteamIDs only and survives a damaged data file</li><li>Review a finished plugin against a security checklist</li></ul><h3>Before you start</h3><ul><li><a href="../../lessons/l048-administrative-commands/index.html">L048 Administrative commands</a></li><li><a href="../../lessons/l049-console-commands-and-command-contexts/index.html">L049 Console commands and command contexts</a></li><li><a href="../../lessons/l050-arguments-and-input-validation/index.html">L050 Arguments and input validation</a></li><li><a href="../../lessons/l105-designing-commands-names-help-text-and-conflicts/index.html">L105 Designing commands: names, help text and conflicts</a></li><li><a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">L051 Cooldowns and rate limiting</a></li></ul></section><p class="ac-downloads"><strong>Download:</strong> <a href="../../downloads/lessons/L052/AdminToolkit.cs" download>AdminToolkit.cs</a></p><p class="ac-related">Related project: <a href="../../projects/p08-permission-controlled-commands/index.html">P08 Permission-controlled commands</a></p><div class="ac-body"><h2 id="in-plain-english">In plain English<a class="ac-anchor" href="#in-plain-english" aria-label="Link to this section">#</a></h2>
+<p>This lesson puts the six earlier ideas together into one plugin you could realistically run on a private server: <strong>AdminToolkit</strong>. It has five administrative actions:</p>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Action</th><th scope="col">Permission</th><th scope="col">What it does</th></tr></thead><tbody><tr><td><code>heal</code></td><td><code>admintoolkit.heal</code></td><td>Restores a player&#x27;s health</td></tr><tr><td><code>kick</code></td><td><code>admintoolkit.kick</code></td><td>Removes a player from the server with a short reason</td></tr><tr><td><code>give</code></td><td><code>admintoolkit.give</code></td><td>Gives an allow-listed item, capped</td></tr><tr><td><code>players</code></td><td><code>admintoolkit.players</code></td><td>Lists connected SteamIDs</td></tr><tr><td><code>audit</code></td><td><code>admintoolkit.audit</code></td><td>Shows the most recent audit entries</td></tr></tbody></table></div>
+<p>A sixth permission, <code>admintoolkit.protected</code>, marks players who cannot be kicked.</p>
+<p>Every action can be reached two ways: as a <strong>chat command</strong> (<code>/at_kick &lt;player&gt;</code>) and as a <strong>console command</strong> (<code>admintoolkit kick &lt;player&gt;</code>, from the server console, RCON or the F1 console). Both routes call the same method, so there is one copy of every check. That matters for security: two copies drift apart, and the weaker one becomes the way in.</p>
+<p>The plugin also keeps an <strong>audit trail</strong>: a list of &quot;who did what to whom, and when&quot;. It stores only SteamIDs, a UTC timestamp, an action word and, for some actions, nothing else. It does not store names, IP addresses, chat text or the free text typed for a kick reason. A SteamID is still an identifier of a person, so the audit file should be treated as private: keep it out of public repositories and support posts, and delete old entries according to the privacy rules of your community.</p>
+<p>Before looking at the code, practise the habit that this lesson teaches: write the design down first.</p>
+<p><strong>Design checklist (answer before coding):</strong></p>
+<ol><li>Which actions exist, and which permission guards each one?</li><li>Which contexts reach each action (chat, F1 console, server console, RCON)?</li><li>What can go wrong with each argument, and what are the limits?</li><li>Which players should be immune, and how do you mark them?</li><li>What gets logged, and what must never be logged?</li><li>What happens if the data file is damaged or the plugin reloads?</li></ol>
+<h2 id="compatibility-and-framework-notes">Compatibility and framework notes<a class="ac-anchor" href="#compatibility-and-framework-notes" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Targets:</strong> Oxide-style <code>RustPlugin</code> source (<code>namespace Oxide.Plugins</code>), also loaded by Carbon. The example has not been compiled or run: it is source-reviewed only.</li><li><strong>Same on both:</strong> <code>[ChatCommand]</code>, <code>[ConsoleCommand]</code>, <code>permission.*</code>, <code>Interface.Oxide.DataFileSystem</code> (<code>ReadObject&lt;T&gt;</code>, <code>WriteObject</code>), <code>Puts</code>, <code>PrintWarning</code>, <code>Loaded()</code> and <code>Unload()</code>.</li><li><strong>Data location:</strong> Oxide writes <code>oxide/data/AdminToolkit_Audit.json</code>. Carbon uses <code>carbon/data/</code>.</li><li><strong>Console commands and the owner syntax:</strong> Oxide grants with <code>oxide.grant</code>, <code>oxide.group</code>, <code>oxide.usergroup</code>; Carbon uses <code>c.grant</code>, <code>c.group</code>, <code>c.usergroup</code>. The Carbon notes confirm these command names exist but record exact syntax only for <code>c.grant</code>, <code>c.revoke</code> and <code>c.show</code>, so confirm the group commands on Carbon before relying on them.</li><li><strong>Carbon-only:</strong> <code>[Permission]</code>, <code>[Group]</code>, <code>[AuthLevel]</code> and <code>[Cooldown]</code> attributes. This plugin does not use them, which is why it loads on both frameworks. A labelled Carbon variation is described below.</li><li><strong>Covalence (a different API surface):</strong> a <code>CovalencePlugin</code> would use <code>[Command]</code> and <code>[Permission]</code> with <code>IPlayer</code>; the shared-code-path idea is the same.</li><li><strong>Game members:</strong> <code>BasePlayer</code>, <code>activePlayerList</code>, <code>userID</code>, <code>displayName</code>, <code>health</code>, <code>MaxHealth()</code>, <code>Kick(string)</code>, <code>ItemManager.CreateByName</code> and <code>GiveItem</code> come from the game&#x27;s assemblies.</li></ul>
+<aside class="ac-callout ac-unverified" role="note"><p class="ac-callout-title">Unverified</p><p>Game members such as <code>BasePlayer.Kick</code>, <code>ItemManager.CreateByName</code> and <code>BasePlayer.GiveItem</code> come from the game&#x27;s own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server&#x27;s assemblies.</p></aside>
+<aside class="ac-callout ac-unverified" role="note"><p class="ac-callout-title">Unverified</p><p><code>ConsoleSystem.Arg.Args</code>, <code>arg.Player()</code> and <code>arg.ReplyWith(...)</code> are not confirmed for Oxide in the sources used for this course (Carbon documents <code>ReplyWith</code>). The example refuses a null <code>arg.Player()</code> (an unidentified caller) and never treats it as an authenticated console. Confirm that rule for your build before using the plugin on a live server, as described in <a href="../../lessons/l049-console-commands-and-command-contexts/index.html">Console commands and command contexts</a>.</p></aside>
+<h3 id="carbon-variation-carbon-only-not-on-oxide">Carbon variation (Carbon-only, not on Oxide)<a class="ac-anchor" href="#carbon-variation-carbon-only-not-on-oxide" aria-label="Link to this section">#</a></h3>
+<p>On Carbon you could add <code>[Permission(&quot;admintoolkit.kick&quot;)]</code> above <code>CmdKick</code> and <code>[Cooldown(5_000)]</code> to slow repeated use. Keep the in-code <code>Authorize</code> check as well: it is the only version that also guards the console route and the one that behaves the same on Oxide.</p>
+<h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
+<ol><li>Create a folder on your computer for your plugin sources and a file named <code>AdminToolkit.cs</code> in it. The file name must equal the class name.</li><li>Paste in the complete example.</li><li>Copy the file to <code>oxide/plugins</code> (Carbon: <code>carbon/plugins</code>). Watch the console for the load line.</li><li>Check that the permissions exist. Oxide: <code>oxide.show perms</code>. Carbon: <code>c.show perms</code> (syntax recorded only for <code>c.show</code> generally; confirm).</li><li>Create a staff group and give it limited powers. Oxide, in the server console:</li></ol>
+<figure class="ac-code" data-lang="text"><figcaption>Text</figcaption><pre tabindex="0"><code class="language-text">oxide.group add moderator
+oxide.grant group moderator admintoolkit.heal
+oxide.grant group moderator admintoolkit.kick
+oxide.grant group moderator admintoolkit.players
+oxide.usergroup add 76561198000000000 moderator</code></pre></figure>
+<ol start="6"><li>Give your own owner account the extra powers directly, so you can test them: <code>oxide.grant user 76561198000000000 admintoolkit.give</code> and <code>... admintoolkit.audit</code>.</li><li>Mark yourself and other owners as protected: <code>oxide.grant user 76561198000000000 admintoolkit.protected</code>.</li><li>Test from three places with a second test account: the server console (<code>admintoolkit players</code>), your own chat (<code>/at_players</code>) and the F1 console of an account that has <strong>no</strong> permission (<code>admintoolkit players</code>, which must be refused).</li><li>Run the kick tests: kick yourself (refused), kick a protected player (refused), kick an ordinary test account with a reason (allowed), and kick a SteamID that is not online (refused).</li><li>Open <code>oxide/data/AdminToolkit_Audit.json</code> (Carbon: <code>carbon/data/AdminToolkit_Audit.json</code>) in a text editor and confirm it holds IDs and actions only.</li><li>On Ubuntu you can read the audit file safely from a terminal with <code>cat oxide/data/AdminToolkit_Audit.json</code>. On Windows PowerShell: <code>Get-Content oxide\data\AdminToolkit_Audit.json</code>.</li></ol>
+<h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>
+<figure class="ac-code" data-lang="csharp"><figcaption>AdminToolkit.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Globalization</span>;
+<span class="t-k">using</span> <span class="t-t">Oxide</span>.<span class="t-t">Core</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;AdminToolkit&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Permission-controlled admin commands with validation and an audit trail.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">AdminToolkit</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermHeal</span> = <span class="t-s">&quot;admintoolkit.heal&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermKick</span> = <span class="t-s">&quot;admintoolkit.kick&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermGive</span> = <span class="t-s">&quot;admintoolkit.give&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermPlayers</span> = <span class="t-s">&quot;admintoolkit.players&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermAudit</span> = <span class="t-s">&quot;admintoolkit.audit&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermProtected</span> = <span class="t-s">&quot;admintoolkit.protected&quot;</span>;
+
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">AuditFileName</span> = <span class="t-s">&quot;AdminToolkit_Audit&quot;</span>;
+
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">MaxAuditEntries</span> = <span class="t-n">500</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">AuditPageSize</span> = <span class="t-n">10</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">MaxReasonLength</span> = <span class="t-n">60</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">MinAmount</span> = <span class="t-n">1</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">MaxAmount</span> = <span class="t-n">1000</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">long</span> <span class="t-t">MaxGivePerActor</span> = <span class="t-n">5000</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">MinPartialLength</span> = <span class="t-n">3</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">MaxCandidatesShown</span> = <span class="t-n">5</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">int</span> <span class="t-t">MaxPlayersListed</span> = <span class="t-n">20</span>;
+
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">readonly</span> <span class="t-t">HashSet</span>&lt;<span class="t-k">string</span>&gt; <span class="t-t">AllowedItems</span> =
+            <span class="t-k">new</span> <span class="t-t">HashSet</span>&lt;<span class="t-k">string</span>&gt;(<span class="t-t">StringComparer</span>.<span class="t-t">OrdinalIgnoreCase</span>) { <span class="t-s">&quot;wood&quot;</span>, <span class="t-s">&quot;stones&quot;</span>, <span class="t-s">&quot;metal.fragments&quot;</span>, <span class="t-s">&quot;scrap&quot;</span> };
+
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">long</span>&gt; givenByActor = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">long</span>&gt;();
+
+        <span class="t-k">private</span> <span class="t-t">AuditData</span> audit = <span class="t-k">new</span> <span class="t-t">AuditData</span>();
+        <span class="t-k">private</span> <span class="t-k">string</span> auditFile = <span class="t-t">AuditFileName</span>;
+
+        <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">AuditEntry</span>
+        {
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">Utc</span>;
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">Actor</span>;
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">Action</span>;
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">Target</span>;
+        }
+
+        <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">AuditData</span>
+        {
+            <span class="t-k">public</span> <span class="t-t">List</span>&lt;<span class="t-t">AuditEntry</span>&gt; <span class="t-t">Entries</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-t">AuditEntry</span>&gt;();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">Caller</span>
+        {
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">Id</span>;
+            <span class="t-k">public</span> <span class="t-t">Action</span>&lt;<span class="t-k">string</span>&gt; <span class="t-t">Reply</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermHeal</span>, <span class="t-k">this</span>);
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermKick</span>, <span class="t-k">this</span>);
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermGive</span>, <span class="t-k">this</span>);
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermPlayers</span>, <span class="t-k">this</span>);
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermAudit</span>, <span class="t-k">this</span>);
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermProtected</span>, <span class="t-k">this</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Loaded</span>()
+        {
+            <span class="t-k">try</span>
+            {
+                audit = <span class="t-t">Interface</span>.<span class="t-t">Oxide</span>.<span class="t-t">DataFileSystem</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">AuditData</span>&gt;(auditFile);
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-c">// Keep the damaged file for inspection and write new entries to a different file.</span>
+                auditFile = <span class="t-t">AuditFileName</span> + <span class="t-s">&quot;_&quot;</span> + <span class="t-t">DateTime</span>.<span class="t-t">UtcNow</span>.<span class="t-t">ToString</span>(<span class="t-s">&quot;yyyyMMddHHmmss&quot;</span>, <span class="t-t">CultureInfo</span>.<span class="t-t">InvariantCulture</span>);
+                audit = <span class="t-k">new</span> <span class="t-t">AuditData</span>();
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Audit file could not be read (&quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span> + <span class="t-s">&quot;). Starting a new file: &quot;</span> + auditFile);
+            }
+
+            <span class="t-k">if</span> (audit == <span class="t-k">null</span> || audit.<span class="t-t">Entries</span> == <span class="t-k">null</span>)
+            {
+                audit = <span class="t-k">new</span> <span class="t-t">AuditData</span>();
+            }
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            <span class="t-t">SaveAudit</span>();
+            givenByActor.<span class="t-t">Clear</span>();
+        }
+
+        <span class="t-c">// ---- Entry points: every route builds a Caller and calls Run. ----</span>
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;at_heal&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdHeal</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-t">Run</span>(<span class="t-t">FromPlayer</span>(player), <span class="t-s">&quot;heal&quot;</span>, args);
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;at_kick&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdKick</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-t">Run</span>(<span class="t-t">FromPlayer</span>(player), <span class="t-s">&quot;kick&quot;</span>, args);
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;at_give&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdGive</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-t">Run</span>(<span class="t-t">FromPlayer</span>(player), <span class="t-s">&quot;give&quot;</span>, args);
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;at_players&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdPlayers</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-t">Run</span>(<span class="t-t">FromPlayer</span>(player), <span class="t-s">&quot;players&quot;</span>, args);
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;at_audit&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdAudit</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-t">Run</span>(<span class="t-t">FromPlayer</span>(player), <span class="t-s">&quot;audit&quot;</span>, args);
+        }
+
+        [<span class="t-t">ConsoleCommand</span>(<span class="t-s">&quot;admintoolkit&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdConsole</span>(<span class="t-t">ConsoleSystem</span>.<span class="t-t">Arg</span> arg)
+        {
+            <span class="t-k">string</span>[] all = arg.<span class="t-t">Args</span> ?? <span class="t-k">new</span> <span class="t-k">string</span>[<span class="t-n">0</span>];
+            <span class="t-k">if</span> (all.<span class="t-t">Length</span> == <span class="t-n">0</span>)
+            {
+                arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;Usage: admintoolkit &lt;heal|kick|give|players|audit&gt; ...&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">string</span>[] rest = <span class="t-k">new</span> <span class="t-k">string</span>[all.<span class="t-t">Length</span> - <span class="t-n">1</span>];
+            <span class="t-t">Array</span>.<span class="t-t">Copy</span>(all, <span class="t-n">1</span>, rest, <span class="t-n">0</span>, rest.<span class="t-t">Length</span>);
+            <span class="t-t">Caller</span> who = <span class="t-t">FromConsole</span>(arg);
+            <span class="t-k">if</span> (who == <span class="t-k">null</span>)
+            {
+                arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;This command needs an identified caller.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-t">Run</span>(who, all[<span class="t-n">0</span>].<span class="t-t">ToLowerInvariant</span>(), rest);
+        }
+
+        <span class="t-k">private</span> <span class="t-t">Caller</span> <span class="t-t">FromPlayer</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-k">return</span> <span class="t-k">new</span> <span class="t-t">Caller</span> { <span class="t-t">Id</span> = player.<span class="t-t">UserIDString</span>, <span class="t-t">Reply</span> = text =&gt; player.<span class="t-t">ChatMessage</span>(text) };
+        }
+
+        <span class="t-k">private</span> <span class="t-t">Caller</span> <span class="t-t">FromConsole</span>(<span class="t-t">ConsoleSystem</span>.<span class="t-t">Arg</span> arg)
+        {
+            <span class="t-c">// Only an identified player counts. &quot;No player&quot; is never trusted as an administrator.</span>
+            <span class="t-t">BasePlayer</span> player = arg.<span class="t-t">Player</span>();
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>)
+            {
+                <span class="t-k">return</span> <span class="t-k">null</span>;
+            }
+
+            <span class="t-k">string</span> id = player.<span class="t-t">UserIDString</span>;
+            <span class="t-k">return</span> <span class="t-k">new</span> <span class="t-t">Caller</span> { <span class="t-t">Id</span> = id, <span class="t-t">Reply</span> = text =&gt; arg.<span class="t-t">ReplyWith</span>(text) };
+        }
+
+        <span class="t-c">// ---- The single shared code path. ----</span>
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Run</span>(<span class="t-t">Caller</span> caller, <span class="t-k">string</span> action, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (args == <span class="t-k">null</span>)
+            {
+                args = <span class="t-k">new</span> <span class="t-k">string</span>[<span class="t-n">0</span>];
+            }
+
+            <span class="t-k">switch</span> (action)
+            {
+                <span class="t-k">case</span> <span class="t-s">&quot;heal&quot;</span>:
+                    <span class="t-t">DoHeal</span>(caller, args);
+                    <span class="t-k">break</span>;
+                <span class="t-k">case</span> <span class="t-s">&quot;kick&quot;</span>:
+                    <span class="t-t">DoKick</span>(caller, args);
+                    <span class="t-k">break</span>;
+                <span class="t-k">case</span> <span class="t-s">&quot;give&quot;</span>:
+                    <span class="t-t">DoGive</span>(caller, args);
+                    <span class="t-k">break</span>;
+                <span class="t-k">case</span> <span class="t-s">&quot;players&quot;</span>:
+                    <span class="t-t">DoPlayers</span>(caller);
+                    <span class="t-k">break</span>;
+                <span class="t-k">case</span> <span class="t-s">&quot;audit&quot;</span>:
+                    <span class="t-t">DoAudit</span>(caller, args);
+                    <span class="t-k">break</span>;
+                <span class="t-k">default</span>:
+                    caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;Unknown command.&quot;</span>);
+                    <span class="t-k">break</span>;
+            }
+        }
+
+        <span class="t-k">private</span> <span class="t-k">bool</span> <span class="t-t">Authorize</span>(<span class="t-t">Caller</span> caller, <span class="t-k">string</span> perm)
+        {
+            <span class="t-k">if</span> (permission.<span class="t-t">UserHasPermission</span>(caller.<span class="t-t">Id</span>, perm))
+            {
+                <span class="t-k">return</span> <span class="t-k">true</span>;
+            }
+
+            caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;You do not have permission to use this command.&quot;</span>);
+            <span class="t-t">Puts</span>(<span class="t-s">&quot;DENIED &quot;</span> + caller.<span class="t-t">Id</span> + <span class="t-s">&quot; needs &quot;</span> + perm);
+            <span class="t-k">return</span> <span class="t-k">false</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">DoHeal</span>(<span class="t-t">Caller</span> caller, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (!<span class="t-t">Authorize</span>(caller, <span class="t-t">PermHeal</span>))
+            {
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> != <span class="t-n">1</span>)
+            {
+                caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;Usage: heal &lt;SteamID or name&gt;&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">string</span> error;
+            <span class="t-t">BasePlayer</span> target = <span class="t-t">ResolveTarget</span>(args[<span class="t-n">0</span>], <span class="t-k">out</span> error);
+            <span class="t-k">if</span> (target == <span class="t-k">null</span>)
+            {
+                caller.<span class="t-t">Reply</span>(error);
+                <span class="t-k">return</span>;
+            }
+
+            target.health = target.<span class="t-t">MaxHealth</span>();
+            caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;Healed &quot;</span> + target.<span class="t-t">UserIDString</span> + <span class="t-s">&quot;.&quot;</span>);
+            <span class="t-t">Record</span>(caller.<span class="t-t">Id</span>, <span class="t-s">&quot;heal&quot;</span>, target.<span class="t-t">UserIDString</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">DoKick</span>(<span class="t-t">Caller</span> caller, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (!<span class="t-t">Authorize</span>(caller, <span class="t-t">PermKick</span>))
+            {
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> &lt; <span class="t-n">1</span>)
+            {
+                caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;Usage: kick &lt;SteamID or name&gt; [reason]&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">string</span> error;
+            <span class="t-t">BasePlayer</span> target = <span class="t-t">ResolveTarget</span>(args[<span class="t-n">0</span>], <span class="t-k">out</span> error);
+            <span class="t-k">if</span> (target == <span class="t-k">null</span>)
+            {
+                caller.<span class="t-t">Reply</span>(error);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (target.<span class="t-t">UserIDString</span> == caller.<span class="t-t">Id</span>)
+            {
+                caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;You cannot kick yourself.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (permission.<span class="t-t">UserHasPermission</span>(target.<span class="t-t">UserIDString</span>, <span class="t-t">PermProtected</span>))
+            {
+                caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;That player is protected and cannot be kicked.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">string</span> reason = <span class="t-s">&quot;Removed by staff&quot;</span>;
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> &gt; <span class="t-n">1</span>)
+            {
+                reason = <span class="t-k">string</span>.<span class="t-t">Join</span>(<span class="t-s">&quot; &quot;</span>, args, <span class="t-n">1</span>, args.<span class="t-t">Length</span> - <span class="t-n">1</span>).<span class="t-t">Replace</span>(<span class="t-s">&quot;&lt;&quot;</span>, <span class="t-k">string</span>.<span class="t-t">Empty</span>).<span class="t-t">Trim</span>();
+                <span class="t-k">if</span> (reason.<span class="t-t">Length</span> == <span class="t-n">0</span>)
+                {
+                    reason = <span class="t-s">&quot;Removed by staff&quot;</span>;
+                }
+                <span class="t-k">if</span> (reason.<span class="t-t">Length</span> &gt; <span class="t-t">MaxReasonLength</span>)
+                {
+                    reason = reason.<span class="t-t">Substring</span>(<span class="t-n">0</span>, <span class="t-t">MaxReasonLength</span>);
+                }
+            }
+
+            target.<span class="t-t">Kick</span>(reason);
+            caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;Kicked &quot;</span> + target.<span class="t-t">UserIDString</span> + <span class="t-s">&quot;.&quot;</span>);
+            <span class="t-t">Record</span>(caller.<span class="t-t">Id</span>, <span class="t-s">&quot;kick&quot;</span>, target.<span class="t-t">UserIDString</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">DoGive</span>(<span class="t-t">Caller</span> caller, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (!<span class="t-t">Authorize</span>(caller, <span class="t-t">PermGive</span>))
+            {
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> &lt; <span class="t-n">2</span> || args.<span class="t-t">Length</span> &gt; <span class="t-n">3</span>)
+            {
+                caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;Usage: give &lt;SteamID or name&gt; &lt;item&gt; [amount]&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">string</span> itemName = args[<span class="t-n">1</span>].<span class="t-t">ToLowerInvariant</span>();
+            <span class="t-k">if</span> (!<span class="t-t">AllowedItems</span>.<span class="t-t">Contains</span>(itemName))
+            {
+                caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;That item is not on the allowed list.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">int</span> amount = <span class="t-n">1</span>;
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> == <span class="t-n">3</span> &amp;&amp;
+                !<span class="t-k">int</span>.<span class="t-t">TryParse</span>(args[<span class="t-n">2</span>], <span class="t-t">NumberStyles</span>.<span class="t-t">None</span>, <span class="t-t">CultureInfo</span>.<span class="t-t">InvariantCulture</span>, <span class="t-k">out</span> amount))
+            {
+                caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;The amount must be a whole number made of digits only.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (amount &lt; <span class="t-t">MinAmount</span> || amount &gt; <span class="t-t">MaxAmount</span>)
+            {
+                caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;The amount must be between &quot;</span> + <span class="t-t">MinAmount</span> + <span class="t-s">&quot; and &quot;</span> + <span class="t-t">MaxAmount</span> + <span class="t-s">&quot;.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">string</span> error;
+            <span class="t-t">BasePlayer</span> target = <span class="t-t">ResolveTarget</span>(args[<span class="t-n">0</span>], <span class="t-k">out</span> error);
+            <span class="t-k">if</span> (target == <span class="t-k">null</span>)
+            {
+                caller.<span class="t-t">Reply</span>(error);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">long</span> already;
+            givenByActor.<span class="t-t">TryGetValue</span>(caller.<span class="t-t">Id</span>, <span class="t-k">out</span> already);
+            <span class="t-k">if</span> (already + (<span class="t-k">long</span>)amount &gt; <span class="t-t">MaxGivePerActor</span>)
+            {
+                caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;This would pass your give limit for this session.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">var</span> item = <span class="t-t">ItemManager</span>.<span class="t-t">CreateByName</span>(itemName, amount);
+            <span class="t-k">if</span> (item == <span class="t-k">null</span>)
+            {
+                caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;The game does not know that item.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            target.<span class="t-t">GiveItem</span>(item);
+            givenByActor[caller.<span class="t-t">Id</span>] = already + amount;
+            caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;Gave &quot;</span> + amount + <span class="t-s">&quot; x &quot;</span> + itemName + <span class="t-s">&quot; to &quot;</span> + target.<span class="t-t">UserIDString</span> + <span class="t-s">&quot;.&quot;</span>);
+            <span class="t-t">Record</span>(caller.<span class="t-t">Id</span>, <span class="t-s">&quot;give &quot;</span> + amount + <span class="t-s">&quot; &quot;</span> + itemName, target.<span class="t-t">UserIDString</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">DoPlayers</span>(<span class="t-t">Caller</span> caller)
+        {
+            <span class="t-k">if</span> (!<span class="t-t">Authorize</span>(caller, <span class="t-t">PermPlayers</span>))
+            {
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">int</span> total = <span class="t-n">0</span>;
+            <span class="t-k">int</span> shown = <span class="t-n">0</span>;
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> connected <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+            {
+                total++;
+                <span class="t-k">if</span> (shown &lt; <span class="t-t">MaxPlayersListed</span>)
+                {
+                    caller.<span class="t-t">Reply</span>(connected.<span class="t-t">UserIDString</span> + <span class="t-s">&quot;  &quot;</span> + <span class="t-t">SafeName</span>(connected));
+                    shown++;
+                }
+            }
+
+            caller.<span class="t-t">Reply</span>(total + <span class="t-s">&quot; connected&quot;</span> + (total &gt; shown ? <span class="t-s">&quot;, &quot;</span> + (total - shown) + <span class="t-s">&quot; not shown.&quot;</span> : <span class="t-s">&quot;.&quot;</span>));
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">DoAudit</span>(<span class="t-t">Caller</span> caller, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (!<span class="t-t">Authorize</span>(caller, <span class="t-t">PermAudit</span>))
+            {
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">int</span> page = <span class="t-n">1</span>;
+            <span class="t-k">if</span> (args.<span class="t-t">Length</span> &gt; <span class="t-n">0</span> &amp;&amp;
+                (!<span class="t-k">int</span>.<span class="t-t">TryParse</span>(args[<span class="t-n">0</span>], <span class="t-t">NumberStyles</span>.<span class="t-t">None</span>, <span class="t-t">CultureInfo</span>.<span class="t-t">InvariantCulture</span>, <span class="t-k">out</span> page) || page &lt; <span class="t-n">1</span>))
+            {
+                caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;Usage: audit [page number]&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">int</span> count = audit.<span class="t-t">Entries</span>.<span class="t-t">Count</span>;
+            <span class="t-k">if</span> (count == <span class="t-n">0</span>)
+            {
+                caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;The audit list is empty.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">int</span> pages = (count + <span class="t-t">AuditPageSize</span> - <span class="t-n">1</span>) / <span class="t-t">AuditPageSize</span>;
+            <span class="t-k">if</span> (page &gt; pages)
+            {
+                caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;There are only &quot;</span> + pages + <span class="t-s">&quot; page(s).&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">int</span> end = count - (page - <span class="t-n">1</span>) * <span class="t-t">AuditPageSize</span>;
+            <span class="t-k">int</span> start = <span class="t-t">Math</span>.<span class="t-t">Max</span>(<span class="t-n">0</span>, end - <span class="t-t">AuditPageSize</span>);
+            <span class="t-k">for</span> (<span class="t-k">int</span> i = end - <span class="t-n">1</span>; i &gt;= start; i--)
+            {
+                <span class="t-t">AuditEntry</span> e = audit.<span class="t-t">Entries</span>[i];
+                caller.<span class="t-t">Reply</span>(e.<span class="t-t">Utc</span> + <span class="t-s">&quot; &quot;</span> + e.<span class="t-t">Actor</span> + <span class="t-s">&quot; &quot;</span> + e.<span class="t-t">Action</span> + <span class="t-s">&quot; &quot;</span> + e.<span class="t-t">Target</span>);
+            }
+            caller.<span class="t-t">Reply</span>(<span class="t-s">&quot;Page &quot;</span> + page + <span class="t-s">&quot; of &quot;</span> + pages);
+        }
+
+        <span class="t-c">// ---- Helpers. ----</span>
+
+        <span class="t-k">private</span> <span class="t-t">BasePlayer</span> <span class="t-t">ResolveTarget</span>(<span class="t-k">string</span> text, <span class="t-k">out</span> <span class="t-k">string</span> error)
+        {
+            error = <span class="t-k">null</span>;
+
+            <span class="t-k">ulong</span> id;
+            <span class="t-k">if</span> (<span class="t-k">ulong</span>.<span class="t-t">TryParse</span>(text, <span class="t-t">NumberStyles</span>.<span class="t-t">None</span>, <span class="t-t">CultureInfo</span>.<span class="t-t">InvariantCulture</span>, <span class="t-k">out</span> id))
+            {
+                <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> candidate <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+                {
+                    <span class="t-k">if</span> (candidate.userID == id)
+                    {
+                        <span class="t-k">return</span> candidate;
+                    }
+                }
+                error = <span class="t-s">&quot;No connected player has that SteamID.&quot;</span>;
+                <span class="t-k">return</span> <span class="t-k">null</span>;
+            }
+
+            <span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt; exact = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt;();
+            <span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt; <span class="t-k">partial</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt;();
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> candidate <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+            {
+                <span class="t-k">string</span> name = candidate.displayName ?? <span class="t-k">string</span>.<span class="t-t">Empty</span>;
+                <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">Equals</span>(name, text, <span class="t-t">StringComparison</span>.<span class="t-t">OrdinalIgnoreCase</span>))
+                {
+                    exact.<span class="t-t">Add</span>(candidate);
+                }
+                <span class="t-k">else</span> <span class="t-k">if</span> (text.<span class="t-t">Length</span> &gt;= <span class="t-t">MinPartialLength</span> &amp;&amp;
+                         name.<span class="t-t">IndexOf</span>(text, <span class="t-t">StringComparison</span>.<span class="t-t">OrdinalIgnoreCase</span>) &gt;= <span class="t-n">0</span>)
+                {
+                    <span class="t-k">partial</span>.<span class="t-t">Add</span>(candidate);
+                }
+            }
+
+            <span class="t-t">List</span>&lt;<span class="t-t">BasePlayer</span>&gt; pool = exact.<span class="t-t">Count</span> &gt; <span class="t-n">0</span> ? exact : <span class="t-k">partial</span>;
+            <span class="t-k">if</span> (pool.<span class="t-t">Count</span> == <span class="t-n">1</span>)
+            {
+                <span class="t-k">return</span> pool[<span class="t-n">0</span>];
+            }
+
+            <span class="t-k">if</span> (pool.<span class="t-t">Count</span> == <span class="t-n">0</span>)
+            {
+                error = text.<span class="t-t">Length</span> &lt; <span class="t-t">MinPartialLength</span>
+                    ? <span class="t-s">&quot;Use a SteamID, an exact name, or at least &quot;</span> + <span class="t-t">MinPartialLength</span> + <span class="t-s">&quot; letters of a name.&quot;</span>
+                    : <span class="t-s">&quot;No connected player matches that name.&quot;</span>;
+                <span class="t-k">return</span> <span class="t-k">null</span>;
+            }
+
+            <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; shown = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;();
+            <span class="t-k">for</span> (<span class="t-k">int</span> i = <span class="t-n">0</span>; i &lt; pool.<span class="t-t">Count</span> &amp;&amp; i &lt; <span class="t-t">MaxCandidatesShown</span>; i++)
+            {
+                shown.<span class="t-t">Add</span>(pool[i].<span class="t-t">UserIDString</span>);
+            }
+            error = <span class="t-s">&quot;More than one player matches. Use one of these SteamIDs: &quot;</span> + <span class="t-k">string</span>.<span class="t-t">Join</span>(<span class="t-s">&quot;, &quot;</span>, shown.<span class="t-t">ToArray</span>());
+            <span class="t-k">return</span> <span class="t-k">null</span>;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">static</span> <span class="t-k">string</span> <span class="t-t">SafeName</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-k">string</span> name = (player.displayName ?? <span class="t-s">&quot;unknown&quot;</span>).<span class="t-t">Replace</span>(<span class="t-s">&quot;&lt;&quot;</span>, <span class="t-k">string</span>.<span class="t-t">Empty</span>);
+            <span class="t-k">return</span> name.<span class="t-t">Length</span> &gt; <span class="t-n">20</span> ? name.<span class="t-t">Substring</span>(<span class="t-n">0</span>, <span class="t-n">20</span>) : name;
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Record</span>(<span class="t-k">string</span> actor, <span class="t-k">string</span> action, <span class="t-k">string</span> target)
+        {
+            <span class="t-t">AuditEntry</span> entry = <span class="t-k">new</span> <span class="t-t">AuditEntry</span>
+            {
+                <span class="t-t">Utc</span> = <span class="t-t">DateTime</span>.<span class="t-t">UtcNow</span>.<span class="t-t">ToString</span>(<span class="t-s">&quot;yyyy-MM-dd HH:mm:ss&quot;</span>, <span class="t-t">CultureInfo</span>.<span class="t-t">InvariantCulture</span>),
+                <span class="t-t">Actor</span> = actor,
+                <span class="t-t">Action</span> = action,
+                <span class="t-t">Target</span> = target
+            };
+
+            audit.<span class="t-t">Entries</span>.<span class="t-t">Add</span>(entry);
+            <span class="t-k">if</span> (audit.<span class="t-t">Entries</span>.<span class="t-t">Count</span> &gt; <span class="t-t">MaxAuditEntries</span>)
+            {
+                audit.<span class="t-t">Entries</span>.<span class="t-t">RemoveRange</span>(<span class="t-n">0</span>, audit.<span class="t-t">Entries</span>.<span class="t-t">Count</span> - <span class="t-t">MaxAuditEntries</span>);
+            }
+
+            <span class="t-t">Puts</span>(<span class="t-s">&quot;AUDIT &quot;</span> + entry.<span class="t-t">Actor</span> + <span class="t-s">&quot; &quot;</span> + entry.<span class="t-t">Action</span> + <span class="t-s">&quot; &quot;</span> + entry.<span class="t-t">Target</span>);
+            <span class="t-t">SaveAudit</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">SaveAudit</span>()
+        {
+            <span class="t-k">try</span>
+            {
+                <span class="t-t">Interface</span>.<span class="t-t">Oxide</span>.<span class="t-t">DataFileSystem</span>.<span class="t-t">WriteObject</span>(auditFile, audit);
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Audit file could not be written: &quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span>);
+            }
+        }
+    }
+}</code></pre></figure>
+<p>Source-reviewed only: not compiled, not executed, not runtime-qualified.</p>
+<h2 id="how-the-code-works">How the code works<a class="ac-anchor" href="#how-the-code-works" aria-label="Link to this section">#</a></h2>
+<p><strong>Constants and design.</strong> All limits sit at the top: caps on audit size, kick reason length, give amounts and partial-name rules. The six permission names are written once and used both in <code>Init()</code> and in the checks.</p>
+<p><strong>Nested types.</strong> <code>AuditEntry</code> and <code>AuditData</code> are small classes that describe what is stored in the data file: a list of entries, each with a time, an actor, an action and a target. They are <code>public</code> so the JSON library can read and write them. A <code>Caller</code> is a private helper that says who is calling (<code>Id</code>) and how to answer them (<code>Reply</code>). <code>Reply</code> is an <code>Action&lt;string&gt;</code>: a piece of code that takes a piece of text and does something with it. For a chat caller it sends a chat line; for a console caller it sends a console reply. The commands never need to know which.</p>
+<p><strong><code>Loaded()</code>.</strong> It reads the audit file through <code>Interface.Oxide.DataFileSystem.ReadObject&lt;AuditData&gt;</code>. Reading a file with malformed JSON throws an error, so the call is wrapped in <code>try</code>/<code>catch</code>. If reading fails, the plugin keeps the damaged file untouched (so an owner can inspect it), switches to a new, time-stamped file name for this session and logs a warning. It also repairs a file that loaded but lacked a list. If the file does not exist, the data library creates a default for you.</p>
+<p><strong>Entry points.</strong> There are five chat commands and one console command. They are deliberately thin: each builds a <code>Caller</code> and calls <code>Run</code> with an action word. The console command <code>admintoolkit</code> takes the action as its first word and passes the remaining words on. A chat caller&#x27;s <code>Id</code> is the SteamID string. A console caller&#x27;s <code>Id</code> is the player&#x27;s SteamID if <code>arg.Player()</code> returns one, or nothing at all when it returns nothing: the caller is then always refused.</p>
+<p><strong><code>Run</code>.</strong> A <code>switch</code> statement chooses what to do based on the action word. Unknown actions get a neutral &quot;Unknown command.&quot; that reveals nothing.</p>
+<p><strong><code>Authorize</code>.</strong> The first thing every action does. It asks <code>permission.UserHasPermission(caller.Id, perm)</code>. On failure it tells the caller and logs a <code>DENIED</code> line with the caller id and the permission that was needed. Only identified callers reach this check; an unidentified console caller was already refused.</p>
+<p><strong>Per-action methods.</strong> Each follows the same shape: authorise, check the argument count, resolve the target, apply extra rules, act, tell the caller, record.</p>
+<ul><li><code>DoHeal</code> sets the target&#x27;s health to its maximum.</li><li><code>DoKick</code> additionally refuses self-targeting and protected players, cleans and shortens the reason, then kicks. The reason is never stored in the audit.</li><li><code>DoGive</code> applies the allow-list, digits-only parsing, the range check, the <code>long</code> arithmetic for the per-actor cap, and a null check on the created item. The cap applies to every caller, because no caller is exempt.</li><li><code>DoPlayers</code> lists at most 20 players and states how many were not shown.</li><li><code>DoAudit</code> pages through the stored entries, newest first, with a validated page number.</li></ul>
+<p><strong><code>ResolveTarget</code>.</strong> The same logic as <a href="../../lessons/l050-arguments-and-input-validation/index.html">Arguments and input validation</a>: digits-only text is a SteamID looked up exactly; otherwise exact names win; otherwise a partial name of at least three letters must match exactly one player. Several matches produce a message listing at most five SteamIDs.</p>
+<p><strong><code>Record</code> and <code>SaveAudit</code>.</strong> <code>Record</code> adds an entry, trims the list to the newest 500 so the file cannot grow forever, writes a console line and saves. Saving after every admin action is acceptable because administrative commands are rare; a hook that fires many times a second should never write a file. <code>SaveAudit</code> is wrapped in <code>try</code>/<code>catch</code> so a full disk or a locked file produces a warning instead of an unhandled error halfway through a command.</p>
+<p><strong><code>Unload()</code>.</strong> It saves once more and clears the per-actor totals.</p>
+<h2 id="expected-behavior">Expected behavior<a class="ac-anchor" href="#expected-behavior" aria-label="Link to this section">#</a></h2>
+<p>If the plugin loads and the permissions are granted as in the steps, you should expect:</p>
+<ul><li><code>/at_players</code> from a granted account lists up to 20 SteamIDs with shortened names and a total line.</li><li><code>admintoolkit players</code> from the server console works without a grant.</li><li>The same console command from an ungranted account in the F1 console is refused and the server console shows a <code>DENIED</code> line.</li><li><code>/at_kick &lt;id&gt;</code> on yourself or a protected player is refused; on an ordinary player it removes them and adds an audit entry.</li><li><code>/at_give &lt;id&gt; wood 100</code> gives wood; <code>/at_give &lt;id&gt; wood 5000</code> is refused by the range check; <code>/at_give &lt;id&gt; rocket.launcher</code> is refused by the allow-list.</li><li><code>/at_audit</code> lists the most recent entries, newest first; <code>/at_audit 99</code> reports the page count.</li><li>The data file holds timestamps, SteamIDs and action words only.</li></ul>
+<p>These are expectations from reading the code. No part of it has been run by the course authors.</p>
+<h2 id="common-mistakes">Common mistakes<a class="ac-anchor" href="#common-mistakes" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Two copies of the checks</strong> (one in the chat handler, another in the console handler). Use one path, as here.</li><li><strong>Checking permission only in the chat route.</strong> The console route is reachable by players via the F1 console.</li><li><strong>Granting <code>admintoolkit.*</code> to everyone on the <code>admin</code> group without thought.</strong> A wildcard grants every current and future permission of the plugin, including <code>give</code>.</li><li><strong>Forgetting to grant <code>protected</code></strong> to owners, so a moderator can kick them.</li><li><strong>Logging free text or names into the audit file.</strong> Log identifiers and action words.</li><li><strong>Writing the audit file from a hook that fires many times a second.</strong> Here it is written only after rare admin actions.</li><li><strong>No handling of a damaged data file.</strong> Without the <code>try</code>/<code>catch</code>, a hand-edited audit file with a missing comma stops the plugin loading.</li><li><strong>Changing a permission name in one place only.</strong></li><li><strong>Testing only with an account that has all permissions.</strong> Always test the refusal paths with an ungranted account.</li></ul>
+<h2 id="troubleshooting">Troubleshooting<a class="ac-anchor" href="#troubleshooting" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Symptom</th><th scope="col">Likely cause</th><th scope="col">Fix</th></tr></thead><tbody><tr><td>Plugin does not load; &quot;must match the main class&quot;</td><td>File name differs from class name</td><td>Name it <code>AdminToolkit.cs</code></td></tr><tr><td>Compile error about <code>Interface</code></td><td>Missing <code>using Oxide.Core;</code></td><td>Add the using line</td></tr><tr><td>Warning &quot;Audit file could not be read&quot;</td><td>Damaged JSON in the data file</td><td>Open the named file, repair the JSON, rename it back; the plugin has been using a new time-stamped file</td></tr><tr><td>Console command does nothing</td><td><code>arg.Args</code> or <code>arg.Player()</code> differ in your build</td><td>Check <code>ConsoleSystem.Arg</code> members in your IDE</td></tr><tr><td>Everyone is refused</td><td>Permissions not granted</td><td><code>oxide.show perm admintoolkit.kick</code> (Carbon: <code>c.show</code>) and grant to a group</td></tr><tr><td>A moderator can kick an owner</td><td>The owner lacks <code>admintoolkit.protected</code></td><td>Grant it</td></tr><tr><td>Audit file grows</td><td>The cap is not applied</td><td>Check <code>MaxAuditEntries</code> and the trim in <code>Record</code></td></tr><tr><td>Console says &quot;DENIED&quot; repeatedly</td><td>Someone is probing the command</td><td>Revoke access, consider rate limiting denials (exercise 4)</td></tr></tbody></table></div>
+<h2 id="security-considerations">Security considerations<a class="ac-anchor" href="#security-considerations" aria-label="Link to this section">#</a></h2>
+<h3 id="the-naive-version">The naive version<a class="ac-anchor" href="#the-naive-version" aria-label="Link to this section">#</a></h3>
+<figure class="ac-code" data-lang="csharp"><figcaption>Fragment · not a complete file</figcaption><pre tabindex="0"><code class="language-csharp">[<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;admin&quot;</span>)]
+<span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdAdmin</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+{
+    <span class="t-k">if</span> (args[<span class="t-n">0</span>] == <span class="t-s">&quot;give&quot;</span>)
+    {
+        <span class="t-t">BasePlayer</span> target = <span class="t-t">BasePlayer</span>.<span class="t-t">Find</span>(args[<span class="t-n">1</span>]);
+        target.<span class="t-t">GiveItem</span>(<span class="t-t">ItemManager</span>.<span class="t-t">CreateByName</span>(args[<span class="t-n">2</span>], <span class="t-k">int</span>.<span class="t-t">Parse</span>(args[<span class="t-n">3</span>])));
+    }
+    <span class="t-k">else</span> <span class="t-k">if</span> (args[<span class="t-n">0</span>] == <span class="t-s">&quot;kick&quot;</span>)
+    {
+        <span class="t-t">BasePlayer</span>.<span class="t-t">Find</span>(args[<span class="t-n">1</span>]).<span class="t-t">Kick</span>(args[<span class="t-n">2</span>]);
+    }
+    <span class="t-t">Puts</span>(player.displayName + <span class="t-s">&quot; (&quot;</span> + player.net.connection.ipaddress + <span class="t-s">&quot;) ran: &quot;</span> + <span class="t-k">string</span>.<span class="t-t">Join</span>(<span class="t-s">&quot; &quot;</span>, args));
+}</code></pre></figure>
+<p>Why this plugin should never run on a server:</p>
+<ul><li><strong>No permission check</strong> on either action, so every player is an administrator.</li><li><strong>Unvalidated indices.</strong> Missing words throw an error (<code>args[0]</code>, <code>args[3]</code>).</li><li><strong>Wrong or missing target.</strong> A partial name picks an arbitrary player or none, then a null reference error.</li><li><strong>Unlimited give.</strong> Any item, any amount, with numeric overflow possible in later arithmetic.</li><li><strong>No self or protected checks.</strong> Staff can be kicked by lesser staff.</li><li><strong>Logging too much.</strong> The log line stores a player name and an IP address, and the full text typed, which may include a private message. Logs are copied into support threads and backups, so personal data in them spreads.</li><li><strong>No audit trail that survives a restart</strong>, and no way to see who did what.</li><li><strong>Console route unconsidered.</strong> Anything exposed as a console command is reachable from the F1 console.</li></ul>
+<h3 id="the-safer-version">The safer version<a class="ac-anchor" href="#the-safer-version" aria-label="Link to this section">#</a></h3>
+<p>AdminToolkit addresses each point: one authorisation gate per action, validation of every argument, allow-listed and capped items, exact-or-unique targeting, self and protected checks, an audit trail with SteamIDs, UTC time and action words only, bounded size, and recovery from a damaged file.</p>
+<h3 id="final-security-review-checklist">Final security review checklist<a class="ac-anchor" href="#final-security-review-checklist" aria-label="Link to this section">#</a></h3>
+<p>Use this list on any administration plugin, yours or someone else&#x27;s.</p>
+<ol><li>Is there a permission check before every action, on every route (chat, console)?</li><li>Does any argument reach the game without being counted, parsed and range-checked?</li><li>Can a partial name pick the wrong player?</li><li>Can any number overflow, go negative or be enormous?</li><li>Are items allow-listed rather than free text?</li><li>Can staff harm each other or themselves (self, protected)?</li><li>What is logged? Are names, addresses or message text avoided?</li><li>Is any log or data file unbounded?</li><li>What happens when a data file is malformed?</li><li>Are secrets (passwords, webhook addresses) kept out of the plugin file, logs and messages?</li><li>Is every permission granted to the smallest group that needs it, and never as a wildcard to everyone?</li><li>Has the plugin been reviewed for denial-of-service by repeated commands (limits, bounded loops)?</li></ol>
+<h3 id="remaining-risks">Remaining risks<a class="ac-anchor" href="#remaining-risks" aria-label="Link to this section">#</a></h3>
+<ul><li><strong>Console identity is fail-closed, with no override.</strong> <code>FromConsole</code> returns no caller when <code>arg.Player()</code> is null, so the console command always refuses an unidentified caller with &quot;This command needs an identified caller.&quot; There is no setting that treats such a caller as <code>server_console</code>, because Oxide&#x27;s permission library answers true for that id and any wrongly mapped caller would pass every check, including <code>give</code> and <code>kick</code>. The sources used for this course do not confirm a reliable way to identify the server console, so the plugin offers no privileged console path for the operator at the server console or RCON; use identified player accounts, or Oxide&#x27;s and Carbon&#x27;s own commands. If you can confirm a dependable console identity in your framework&#x27;s documentation, add that check deliberately.</li><li>The <code>DENIED</code> console line is unbounded: a hostile player could spam it. Rate limit denials (see <a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">Cooldowns and rate limiting</a>) if your logs are shipped somewhere.</li><li>Compromised staff accounts can use their granted permissions. Grant narrowly and remove permissions when people leave.</li><li>The audit list lives in a JSON file that anyone with file access can edit. It is an operational record, not tamper-proof evidence.</li></ul>
+<h2 id="performance-considerations">Performance considerations<a class="ac-anchor" href="#performance-considerations" aria-label="Link to this section">#</a></h2>
+<ul><li>Chat and console handlers run only when a command is typed. The most expensive step is <code>ResolveTarget</code>, which loops once or twice over connected players and allocates two small lists.</li><li><code>Record</code> writes the file synchronously on every successful admin action. With 500 entries the file is small. If you raise the cap to many thousands, or if an action can run many times a second, move to periodic saving (a timer that writes only when something changed).</li><li><code>DoAudit</code> copies nothing; it reads from the in-memory list.</li><li>Do not read the data file on every command. It is read once in <code>Loaded()</code>.</li><li>All of this runs on the main thread, so keep any later additions (web calls, large loops) out of the handlers.</li><li>Clearing <code>givenByActor</code> in <code>Unload()</code> keeps nothing alive after a reload; the dictionary is tiny because it has one entry per staff member.</li></ul>
+<h2 id="practice-exercises">Practice exercises<a class="ac-anchor" href="#practice-exercises" aria-label="Link to this section">#</a></h2>
+<ol><li><strong>Easy.</strong> Add a <code>players</code> filter: <code>/at_players &lt;text&gt;</code> lists only players whose name contains the text (at least three letters), still capped at 20.</li><li><strong>Easy.</strong> Add <code>admintoolkit.heal</code> to your moderator group, remove <code>kick</code>, and describe how you confirm the change with the show commands.</li><li><strong>Medium.</strong> Add a <code>freeze</code>-style action of your own design that follows the same shape (authorise, count, resolve, rules, act, reply, record). Write the design table row first. Do not implement anything that gives unfair gameplay advantages or evades server rules.</li><li><strong>Medium.</strong> Add rate limiting for denied attempts: at most 5 <code>DENIED</code> console lines per caller per minute, using a sliding window from the previous lesson.</li><li><strong>Hard.</strong> Add a retention rule: at load time, drop audit entries older than 30 days, and write a short privacy note an owner could post (what is stored, why, how long, who can read it).</li></ol>
+<h2 id="exercise-solutions">Exercise solutions<a class="ac-anchor" href="#exercise-solutions" aria-label="Link to this section">#</a></h2>
+<details class="ac-details"><summary>Solution 1</summary><p>Add an optional <code>args[0]</code> in <code>DoPlayers(caller, args)</code>. If present, require <code>args[0].Length &gt;= MinPartialLength</code> and test <code>name.IndexOf(args[0], StringComparison.OrdinalIgnoreCase) &gt;= 0</code> inside the loop. Update <code>Run</code> to pass <code>args</code>. The permission gate and the cap of 20 stay unchanged, so the new filter cannot expose more than before.</p></details>
+<details class="ac-details"><summary>Solution 2</summary><p>Run <code>oxide.revoke group moderator admintoolkit.kick</code> (Carbon <code>c.revoke</code>), then <code>oxide.show group moderator</code> (Carbon <code>c.show</code>) to list what the group holds. Test with an account in the group: kick should now be refused and a <code>DENIED</code> line shown.</p></details>
+<details class="ac-details"><summary>Solution 3</summary><p>Example design row: action <code>mute</code>, permission <code>admintoolkit.mute</code>, arguments <code>&lt;player&gt; [minutes]</code>, limits 1 to 60 minutes, protected players excluded, audit action <code>mute 10</code>. Implement it as a new <code>Do...</code> method plus a <code>case</code> in <code>Run</code> and a new constant and <code>RegisterPermission</code>. Whatever you add, the six-step shape stays the same; this is the point of the shared path.</p></details>
+<details class="ac-details"><summary>Solution 4</summary><p>Create <code>Dictionary&lt;string, Queue&lt;DateTime&gt;&gt; deniedTimes</code> and a method that dequeues timestamps older than 60 seconds, returns false if five remain, otherwise enqueues. In <code>Authorize</code>, call it before <code>Puts</code>; always reply to the caller, but only log when the method returns true. Clear the dictionary in <code>Unload()</code> and prune old keys as in the cooldown lesson.</p></details>
+<details class="ac-details"><summary>Solution 5</summary><p>In <code>Loaded()</code> after reading, remove entries where <code>DateTime.TryParse(entry.Utc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out parsed)</code> succeeds and <code>parsed &lt; DateTime.UtcNow.AddDays(-30)</code>, using <code>RemoveAll</code>. A privacy note should state: stored items (UTC time, staff SteamID, action word, target SteamID), purpose (accountability for staff actions), retention (30 days, maximum 500 entries), access (server owners), and a contact for deletion questions. This is a template for your own community and is not legal advice.</p></details>
+<h2 id="knowledge-check">Knowledge check<a class="ac-anchor" href="#knowledge-check" aria-label="Link to this section">#</a></h2>
+<form class="ac-check" data-check><fieldset><legend>Why does AdminToolkit send both chat and console commands through one <code>Run</code> method?</legend><ul><li><label><input type="radio" name="q1" value="0" data-correct="0"> The framework requires it</label></li><li><label><input type="radio" name="q1" value="1" data-correct="1"> There is one copy of every check, so the routes cannot differ in strength</label></li><li><label><input type="radio" name="q1" value="2" data-correct="0"> It makes the plugin load faster</label></li><li><label><input type="radio" name="q1" value="3" data-correct="0"> Console commands cannot be validated otherwise</label></li></ul><button type="button" class="ac-btn ac-check-btn" hidden>Check answer</button><p class="ac-check-result" role="status"></p><details class="ac-details"><summary>Show the answer and explanation</summary><p>Duplicated checks drift apart over time; the weaker route becomes the attack route.</p></details></fieldset></form>
+<form class="ac-check" data-check><fieldset><legend>What does the plugin do when the audit file contains broken JSON?</legend><ul><li><label><input type="radio" name="q2" value="0" data-correct="0"> Crashes the server</label></li><li><label><input type="radio" name="q2" value="1" data-correct="0"> Deletes the file silently</label></li><li><label><input type="radio" name="q2" value="2" data-correct="1"> Keeps the damaged file, starts a new time-stamped file and logs a warning</label></li><li><label><input type="radio" name="q2" value="3" data-correct="0"> Ignores all permissions</label></li></ul><button type="button" class="ac-btn ac-check-btn" hidden>Check answer</button><p class="ac-check-result" role="status"></p><details class="ac-details"><summary>Show the answer and explanation</summary><p>Reading malformed JSON throws an error. The <code>try</code>/<code>catch</code> in <code>Loaded()</code> turns that into a recoverable situation.</p></details></fieldset></form>
+<form class="ac-check" data-check><fieldset><legend>Which of these is stored in the audit file?</legend><ul><li><label><input type="radio" name="q3" value="0" data-correct="0"> Display names and IP addresses</label></li><li><label><input type="radio" name="q3" value="1" data-correct="0"> The kick reason text</label></li><li><label><input type="radio" name="q3" value="2" data-correct="1"> UTC time, actor SteamID, an action word and the target SteamID</label></li><li><label><input type="radio" name="q3" value="3" data-correct="0"> The full chat command text</label></li></ul><button type="button" class="ac-btn ac-check-btn" hidden>Check answer</button><p class="ac-check-result" role="status"></p><details class="ac-details"><summary>Show the answer and explanation</summary><p>Only what is needed to answer who did what to whom, and when. Names, addresses and free text add privacy risk without adding accountability.</p></details></fieldset></form>
+<form class="ac-check" data-check><fieldset><legend>A moderator tries to kick an owner. What stops it?</legend><ul><li><label><input type="radio" name="q4" value="0" data-correct="0"> The kick command is hidden from moderators</label></li><li><label><input type="radio" name="q4" value="1" data-correct="0"> The owner is on a different group</label></li><li><label><input type="radio" name="q4" value="2" data-correct="1"> The owner holds <code>admintoolkit.protected</code> and the kick method checks it</label></li><li><label><input type="radio" name="q4" value="3" data-correct="0"> Nothing; moderators can always kick owners</label></li></ul><button type="button" class="ac-btn ac-check-btn" hidden>Check answer</button><p class="ac-check-result" role="status"></p><details class="ac-details"><summary>Show the answer and explanation</summary><p>The protected permission is checked on the target before the kick, in code, not by hiding anything.</p></details></fieldset></form>
+<h2 id="further-reading">Further reading<a class="ac-anchor" href="#further-reading" aria-label="Link to this section">#</a></h2>
+<ul><li><a href="https://docs.oxidemod.com/guides/developers/plugin-guidelines" rel="noopener noreferrer" target="_blank">Oxide plugin guidelines</a>: naming, validation and malicious-code rules a plugin should follow.</li><li><a href="https://docs.oxidemod.com/guides/developers/best-practices" rel="noopener noreferrer" target="_blank">Oxide best practices</a>: the security section on protecting secrets and validating input.</li><li><a href="https://docs.oxidemod.com/guides/owners/permissions" rel="noopener noreferrer" target="_blank">Oxide owner guide: permissions</a>: the grant, revoke, group and show commands used in the steps.</li><li><a href="https://docs.oxidemod.com/guides/developers/data-storage" rel="noopener noreferrer" target="_blank">Oxide developer guide: data storage</a>: reading and writing data files.</li><li><a href="https://carbonmod.gg/devs/features/permissions" rel="noopener noreferrer" target="_blank">Carbon permissions</a>: the same permission API on Carbon.</li><li><a href="https://carbonmod.gg/devs/features/commands" rel="noopener noreferrer" target="_blank">Carbon commands</a>: the Carbon attribute variants and command contexts.</li></ul>
+<p>Next: the configuration and data lessons (<a href="../../lessons/l053-json-fundamentals/index.html">JSON fundamentals</a> and the lessons after it) show how to move these limits out of the source file and into a configuration file an owner can edit.</p></div><div class="ac-done"><button type="button" class="ac-btn ac-mark" data-id="L052" hidden>Mark this lesson complete</button></div><nav class="ac-pager" aria-label="Lesson navigation"><a class="ac-pg ac-prev" href="../../lessons/l051-cooldowns-and-rate-limiting/index.html"><small>Previous lesson</small>L051 Cooldowns and rate limiting</a><a class="ac-pg ac-next" href="../../lessons/l053-json-fundamentals/index.html"><small>Next lesson</small>L053 JSON fundamentals</a></nav></article><nav class="ac-toc" aria-label="On this page"><p class="ac-toc-title">On this page</p><ol><li><a href="#in-plain-english">In plain English</a></li><li><a href="#compatibility-and-framework-notes">Compatibility and framework notes</a></li><li><a href="#step-by-step">Step by step</a></li><li><a href="#complete-example">Complete example</a></li><li><a href="#how-the-code-works">How the code works</a></li><li><a href="#expected-behavior">Expected behavior</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#troubleshooting">Troubleshooting</a></li><li><a href="#security-considerations">Security considerations</a></li><li><a href="#performance-considerations">Performance considerations</a></li><li><a href="#practice-exercises">Practice exercises</a></li><li><a href="#exercise-solutions">Exercise solutions</a></li><li><a href="#knowledge-check">Knowledge check</a></li><li><a href="#further-reading">Further reading</a></li></ol></nav></div></main>
+<footer class="ac-footer"><p>WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.</p><p>Content version 0.1.0. Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.</p></footer>
+<script src="../../assets/search-index.js" defer></script><script src="../../assets/academy.js" defer></script></body></html>

@@ -1,0 +1,10 @@
+{
+  "Blocked item shortnames": [
+    "rocket.launcher"
+  ],
+  "Maximum amount per craft order (0 means no limit)": 10,
+  "Maximum amount per craft order for VIP (0 means no limit)": 50,
+  "Tell the player when a craft is refused": true,
+  "Seconds between refusal messages": 5,
+  "Log every refused craft to the console": false
+}

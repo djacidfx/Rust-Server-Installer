@@ -1,0 +1,8 @@
+{
+  "Shield enabled": true,
+  "Protect sleeping players": true,
+  "Allow explosion damage to players (raid exception)": false,
+  "Allow damage from players with the admin permission": true,
+  "Allow self damage": true,
+  "Seconds between protected notices (0 = never)": 5
+}

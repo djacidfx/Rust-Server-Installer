@@ -1,0 +1,27 @@
+{
+  "NextId": 3,
+  "Reports": [
+    {
+      "Id": 1,
+      "ReporterId": "76561198000000001",
+      "ReporterName": "Alice",
+      "TargetId": "76561198000000002",
+      "TargetName": "Bob",
+      "Reason": "Used offensive language in global chat",
+      "ClosedBy": "76561198000000009",
+      "CreatedUtc": "2026-12-15T18:30:00Z",
+      "Closed": true
+    },
+    {
+      "Id": 2,
+      "ReporterId": "76561198000000003",
+      "ReporterName": "Carol",
+      "TargetId": "76561198000000002",
+      "TargetName": "Bob",
+      "Reason": "Blocking my door with foundations",
+      "ClosedBy": null,
+      "CreatedUtc": "2026-12-15T19:05:00Z",
+      "Closed": false
+    }
+  ]
+}

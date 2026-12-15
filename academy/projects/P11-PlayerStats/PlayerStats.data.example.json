@@ -1,0 +1,12 @@
+{
+  "Players": {
+    "76561198000000001": {
+      "Name": "ExamplePlayer",
+      "FirstSeen": 1765800000,
+      "LastSeen": 1765886400,
+      "Joins": 4,
+      "ChatMessages": 27,
+      "Respawns": 3
+    }
+  }
+}
