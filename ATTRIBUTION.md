@@ -5,31 +5,24 @@ Rust Server Installer is made by **WildCat Studio**.
 - Original project: <https://github.com/djacidfx/Rust-Server-Installer>
 - Website: <https://wildcatstudio.us/>
 - Copyright (C) 2023-2026 WildCat Studio
-- License: GNU General Public License version 3 only (GPL-3.0-only). The unmodified license text is in [LICENSE](LICENSE), and the short notice is in [COPYRIGHT](COPYRIGHT).
+- License: GNU General Public License version 3 only (GPL-3.0-only), with no additional terms. The unmodified license text is in [LICENSE](LICENSE), and the short notice is in [COPYRIGHT](COPYRIGHT).
 
 ## What you may do
 
-The license lets you use, study, share and change this software, including for commercial use, under the terms of GPL-3.0-only. Nothing in this file adds a restriction, a fee, advertising or a donation requirement. Donations are voluntary and never change features.
+The license lets you use, study, share and change this software, including for commercial use. The conditions for sharing it, such as keeping existing notices, marking your changes and providing source code, are the ones in the GPL itself. This file adds none.
 
-## If you share a copy or a modified version
+The Plugin Development Academy has its own split between MIT-licensed and GPL-3.0-only material, stated in its files.
 
-Please:
+## Acknowledgments and Support
 
-- keep the copyright, license and third-party notices that are already in the files, and the link to this project and to <https://wildcatstudio.us/> in the `about` screen;
-- say clearly that a changed version is changed, and who changed it;
-- not suggest that WildCat Studio made, tested or endorsed your changed version;
-- point to the original project above so people can find the source and the official downloads.
+WildCat Studio develops and maintains this project. If you find it useful or build upon our work, I would appreciate acknowledgment of WildCat Studio as the original project creator.
 
-The GPL already requires you to keep its notices and to mark changes. These points are guidance. The additional terms I have chosen under section 7 of the GPL are in [ADDITIONAL_TERMS.md](docs/ADDITIONAL_TERMS.md). They apply to versions released after 2.0.0.
+If you would like to support continued development, voluntary donations are always appreciated but never required.
 
-## Unofficial forks and the name
+Support: <https://wildcatstudio.us/support/>
 
-"WildCat Studio" and "Rust Server Installer" identify the original project. No trademark registration is claimed. You may fork the project; if you publish a fork, please give it a name that does not suggest it is the official release, and say that it is unofficial.
+These requests are voluntary and do not impose additional conditions on the applicable software licenses. All existing copyright notices and third-party licensing obligations remain applicable.
 
 ## Third-party material
 
 Rust, Steam, SteamCMD, Oxide/uMod and Carbon belong to their owners. Their notices are in [THIRD_PARTY.md](THIRD_PARTY.md) and must be kept. This project is not affiliated with or endorsed by Facepunch Studios or Valve.
-
-## Limits of this file
-
-This file states the project's intended attribution. It is not legal advice. The copyright years follow the repository history, which begins in December 2023. I will confirm the ownership of every contribution, and no lawyer has reviewed the additional terms.
