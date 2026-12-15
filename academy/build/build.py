@@ -631,6 +631,8 @@ class Shell:
 
 def layout(data, shell, frm, current_id, content, toc="", trail=None):
     nav = nav_html(data, shell.paths, frm, current_id)
+    if esc(page_note()) not in content:  # every page states the review status and the licensing boundaries
+        content += '<p class="ac-status ac-note">%s</p>' % esc(page_note())
     return ('<div class="ac-layout"><div class="ac-side"><button type="button" class="ac-btn ac-toggle" aria-controls="ac-nav" aria-expanded="false" hidden>Course menu</button>'
             '<nav id="ac-nav" class="ac-navbox" aria-label="Course navigation">%s</nav></div>'
             '<article class="ac-article">%s%s</article>%s</div>' % (nav, breadcrumb(shell.paths, frm, trail or []), content, toc))
