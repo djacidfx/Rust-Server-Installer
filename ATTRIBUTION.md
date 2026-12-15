@@ -1,0 +1,35 @@
+# Attribution
+
+Rust Server Installer is made by **WildCat Studio**.
+
+- Original project: <https://github.com/djacidfx/Rust-Server-Installer>
+- Website: <https://wildcatstudio.us/>
+- Copyright (C) 2026 WildCat Studio
+- License: GNU General Public License version 3 only (GPL-3.0-only). The unmodified license text is in [LICENSE](LICENSE), and the short notice is in [COPYRIGHT](COPYRIGHT).
+
+## What you may do
+
+The license lets you use, study, share and change this software, including for commercial use, under the terms of GPL-3.0-only. Nothing in this file adds a restriction, a fee, advertising or a donation requirement. Donations are voluntary and never change features.
+
+## If you share a copy or a modified version
+
+Please:
+
+- keep the copyright, license and third-party notices that are already in the files;
+- say clearly that a changed version is changed, and who changed it;
+- not suggest that WildCat Studio made, tested or endorsed your changed version;
+- point to the original project above so people can find the source and the official downloads.
+
+The GPL already requires you to keep its notices and to mark changes. These points are guidance. Any further condition under section 7 of the GPL would be separate and is only a [draft](docs/ADDITIONAL_TERMS_DRAFT.md) that is **not in effect**.
+
+## Unofficial forks and the name
+
+"WildCat Studio" and "Rust Server Installer" identify the original project. No trademark registration is claimed. You may fork the project; if you publish a fork, please give it a name that does not suggest it is the official release, and say that it is unofficial.
+
+## Third-party material
+
+Rust, Steam, SteamCMD, Oxide/uMod and Carbon belong to their owners. Their notices are in [THIRD_PARTY.md](THIRD_PARTY.md) and must be kept. This project is not affiliated with or endorsed by Facepunch Studios or Valve.
+
+## Limits of this file
+
+This file states the project's intended attribution. It is not legal advice. Ownership of every contribution, the copyright years and any additional license terms have not been reviewed by a lawyer.
