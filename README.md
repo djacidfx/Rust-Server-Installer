@@ -5,7 +5,7 @@
 [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
 > [!IMPORTANT]
-> **This copy describes 2.0.0-rc.2, a release candidate that has not yet been qualified on a real system.** Published archives are on the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases), which may still offer only [2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1). Read the [platforms and limitations](docs/PLATFORMS.md) and keep verified backups.
+> **This copy describes 2.0.0-rc.2, a release candidate that has not yet been qualified on a real system.** Published archives are on the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases); check the version of the archive you take. Read the [platforms and limitations](docs/PLATFORMS.md) and keep verified backups.
 
 [![License GPL v3](https://img.shields.io/badge/license-GPL_v3-blue)](LICENSE)
 [![Release candidate](https://img.shields.io/badge/status-release_candidate-orange)](RELEASE_NOTES.md)
@@ -52,7 +52,7 @@ Download the archive for your platform, check it against `SHA256SUMS`, and extra
 
 The manager shows a dashboard and a grouped menu. `appearance` chooses enhanced, classic or plain screens. What has and has not been tested is listed in [platforms and known limitations](docs/PLATFORMS.md). The platform guides linked above describe 2.0.0-rc.2; for the earlier candidate use the [Windows 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md) or [Ubuntu 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md) guide.
 
-Allow at least 20 GiB free before installing and additional space for each retained backup, update and rollback. Start with a small world and light player load. A 14 GiB VM was used for Ubuntu testing. Actual memory needs vary. Both platforms require internet access, Steam terms review and a substantial download. The setup uses anonymous Steam access. Do not enter personal Steam passwords.
+Allow at least 20 GiB free before installing and additional space for each retained backup, update and rollback. Start with a small world and light player load. With 2.0.0-rc.1 a 14 GiB VM was used for Ubuntu testing. Actual memory needs vary. Both platforms require internet access, Steam terms review and a substantial download. The setup uses anonymous Steam access. Do not enter personal Steam passwords.
 
 > **A quick warning from your future self:** Read the [backup and recovery guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Backups-and-Recovery) before touching the [wipe guide](https://github.com/djacidfx/Rust-Server-Installer/wiki/Wipes-and-Scheduling). Your players will appreciate not losing three weeks of progress because someone clicked the exciting button.
 
@@ -87,7 +87,7 @@ Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. 2.0
 | Plugin management, plugin files in backups | Yes | Yes |
 | Server Doctor, support report, uninstall, rename, clone, archive | Yes | Yes |
 | Oxide/uMod, Carbon, custom maps, network report | As in rc.1 | New |
-| Crash restart with limits | New | As in rc.1 |
+| Crash restart with limits | New | Now three restarts, with limits on backups |
 | Asks the game to save on shutdown and reboot (not guaranteed) | Not included | New |
 | Guided recovery of interrupted work | Wipe, update and rollback | Restore |
 

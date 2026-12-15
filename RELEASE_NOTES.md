@@ -30,7 +30,7 @@ Everything here is new since 2.0.0-rc.1. It is covered by automated tests; **2.0
 - A local server console that only root can use.
 - `stop`, shutdown, reboot and `systemctl stop` ask the game to save and then quit. If no save is confirmed within 150 seconds, a manual `rustctl stop` leaves the server running; on shutdown or `systemctl stop` the game is signalled and ends without saving. A game that is still starting is then ended without a save.
 - `restore undo` for a restore that was cut off.
-- A failing server is restarted up to three times in ten minutes. Before an automatic restart, the backup before start (if on) is made at most once an hour, and not at all when less than 20 GiB would stay free.
+- A failing server is restarted up to three times in ten minutes. Before an automatic restart, the backup before start (if on) is made at most once an hour, and not at all when less than 20 GiB would stay free. A backup that is still owed because an earlier start failed is made first, whatever these limits say.
 
 ### Fixed since 2.0.0-rc.1
 
