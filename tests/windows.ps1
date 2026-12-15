@@ -1431,6 +1431,27 @@ Write-Host 'Custom map wipe scope checks passed.'
 Write-Host 'Management upgrade checks passed.'
 
 if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
+    # The check runner's limits: output and exit codes come back, and a step that never ends is stopped with its children.
+    & {
+        . "$PSScriptRoot/../tools/limited.ps1"
+        $ran = Invoke-Limited 'cmd.exe' @('/c','echo one& echo two 1>&2& exit 3') 60 6>$null
+        Require ($ran.ExitCode -eq 3 -and -not $ran.TimedOut -and (@($ran.Lines | ForEach-Object { $_.Trim() } | Sort-Object) -join ',') -ceq 'one,two') "Runner output or exit code: $($ran.Lines -join '|') $($ran.ExitCode)"
+        $before = @(Get-Process ping -ErrorAction SilentlyContinue).Count
+        $stuck = Invoke-Limited 'cmd.exe' @('/c','ping -n 120 127.0.0.1 >nul') 2 6>$null
+        Require ($stuck.TimedOut -and $stuck.ExitCode -eq -1 -and $stuck.Seconds -lt 30) 'A step that never ends was not stopped.'
+        Start-Sleep -Seconds 1
+        Require (@(Get-Process ping -ErrorAction SilentlyContinue).Count -le $before) 'A child of the stopped step is still running.'
+        # A child that keeps the output pipe open after its parent ended still counts against the limit.
+        $held = Invoke-Limited 'cmd.exe' @('/c','start /b ping -n 9 127.0.0.1 >nul & exit') 2 6>$null
+        Require ($held.TimedOut -and $held.Seconds -lt 8) "The limit did not bound an open pipe: $($held.Seconds) s"
+        $missing = Invoke-Limited 'no-such-program-here' @() 5 6>$null
+        Require ($missing.ExitCode -eq -1 -and -not $missing.TimedOut -and $missing.Lines[0] -like 'The program could not be started*') 'A program that cannot start was not a failure.'
+        Enable-KeepAwake; Disable-KeepAwake
+    }
+    Write-Host 'Check runner limits passed.'
+}
+
+if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     # Compiles the helper and checks that it refuses a process that is not the expected server.
     & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File "$PSScriptRoot/../windows/ConsoleCommand.ps1" -ProcessId $PID -Command 'quit' -ExpectedPath 'C:\not-the-server.exe'
     Require ($LASTEXITCODE -eq 6) 'Console helper accepted the wrong process.'
