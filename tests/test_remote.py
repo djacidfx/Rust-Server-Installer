@@ -243,6 +243,10 @@ class Remote(unittest.TestCase):
             answers = iter(given)
             with self.assertRaises(ValueError, msg=given):
                 m.setup(lambda prompt: next(answers), secret=lambda prompt: KEY, test=record)
+        answers = iter(['3', 'nokey', 'https://panel.example.com', '1a7ce997', '', 'n'])
+        with self.assertRaisesRegex(ValueError, 'saved without a key. Run: key nokey'):
+            m.setup(lambda prompt: next(answers), secret=lambda prompt: 'bad', test=record)
+        m.remove('nokey')
         self.assertEqual(sorted(m.load()), ['office', 'shop', 'vps'])
         self.assertEqual(m.main(['setup', 'extra']), 1)
 

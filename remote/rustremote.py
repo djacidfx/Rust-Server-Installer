@@ -145,7 +145,7 @@ def check_profile(kind, fields):
 
 def add(name, kind, fields):
     require(NAME.fullmatch(name) and name not in RESERVED,
-            'A profile name is lowercase letters, digits and hyphens, starting with a letter. list, add, remove and key are taken.')
+            'A profile name is lowercase letters, digits and hyphens, starting with a letter. list, add, remove, key and setup are taken.')
     profiles = load()
     require(name not in profiles, f'A profile named {name} already exists.')
     profiles[name] = check_profile(kind, fields)
@@ -363,7 +363,10 @@ def setup(ask=input, secret=None, test=None):
     add(name, kind, {key: value for key, value in fields.items() if value})
     print(f'Saved {name}.')
     if kind == 'pterodactyl':
-        store_key(name, secret('Panel client key (hidden): ').strip())
+        try:
+            store_key(name, secret('Panel client key (hidden): ').strip())
+        except ValueError as error:
+            raise ValueError(f'{error} The profile {name} was saved without a key. Run: key {name}') from None
         print('Key stored. Every change through the panel will ask you to type CHANGE ' + name + '.')
     else:
         print('Connect once by hand so that your computer learns the server\'s host key, and check that it is the right one: '
@@ -400,6 +403,9 @@ def main(argv, ask=input):
             return run(word, rest[0], rest[1:], ask)
         else:
             print(usage())
+    except (EOFError, KeyboardInterrupt):
+        print('Stopped: nothing more was typed.', file=sys.stderr)
+        return 1
     except (ValueError, ConnectionError, OSError, json.JSONDecodeError, KeyError) as error:
         print('Stopped:', printable(error), file=sys.stderr)
         return 1

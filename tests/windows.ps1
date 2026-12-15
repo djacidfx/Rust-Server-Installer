@@ -1362,6 +1362,12 @@ Write-Host 'Uninstall all checks passed.'
         Require ((Start-Setup @('1','vps2','vps.example.com','admin','','','n')) -eq 0 -and -not $script:setupTest -and (Read-RemoteProfiles)['vps2'].port -eq 22) 'Linux setup.'
         $null = Start-Setup @('2','office2','h.example.com','DOMAIN\me','2200','C:\Users\a\RustServer','n')
         Require ((Read-RemoteProfiles)['office2'].root -ceq 'C:\Users\a\RustServer') 'Windows setup.'
+        function Read-PanelKey { return 'bad' }
+        $script:setupAnswers.Clear(); foreach ($line in '3','nokey','https://panel.example.com','1a7ce997','','n') { $script:setupAnswers.Enqueue($line) }
+        $said = ''; try { $null = Start-RemoteSetup 6>$null } catch { $said = $_.Exception.Message }
+        Require ($said.Contains('saved without a key. Run: key nokey')) "Key failure text: $said"
+        Remove-RemoteProfile 'nokey'
+        function Read-PanelKey { return $key }
         foreach ($given in @(@('9'),@('1','Bad Name','h','a','','','n'),@('1','x','h h','a','','','n'),@('3','p2','http://panel.example.com','1a7ce997','','n'),@('3','p3','https://panel.example.com','1a7ce997','x','n'),@('1','setup','h','a','','','n'))) {
             Reject { $null = Start-Setup $given }
         }

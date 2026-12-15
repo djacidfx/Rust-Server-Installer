@@ -80,7 +80,7 @@ function Write-RemoteProfiles($Profiles) {
 }
 
 function Add-RemoteProfile([string]$Name,[string]$Type,[hashtable]$Fields) {
-    Assert-Remote ((Test-RemoteName $Name) -and $Name -cnotin $RemoteReserved) 'A profile name is lowercase letters, digits and hyphens, starting with a letter. list, add, remove and key are taken.'
+    Assert-Remote ((Test-RemoteName $Name) -and $Name -cnotin $RemoteReserved) 'A profile name is lowercase letters, digits and hyphens, starting with a letter. list, add, remove, key and setup are taken.'
     $profiles = Read-RemoteProfiles
     Assert-Remote (-not $profiles.Contains($Name)) "A profile named $Name already exists."
     $profiles[$Name] = Get-RemoteProfile $Type $Fields
@@ -282,7 +282,8 @@ function Start-RemoteSetup {
     Add-RemoteProfile $name $kind $fields
     Write-Host "Saved $name."
     if ($kind -ceq 'pterodactyl') {
-        Set-RemoteKey $name (Read-PanelKey)
+        try { Set-RemoteKey $name (Read-PanelKey) }
+        catch { throw "$($_.Exception.Message) The profile $name was saved without a key. Run: key $name" }
         Write-Host "Key stored for this Windows account only. Every change through the panel will ask you to type CHANGE $name."
     } else {
         $port = if ($fields['port']) { $fields['port'] } else { '22' }
