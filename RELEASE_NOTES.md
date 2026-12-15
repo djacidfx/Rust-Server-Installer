@@ -85,4 +85,4 @@ A rewrite of the 2023 batch installer into a guided installer and server manager
 
 ## Earlier
 
-The 2023 release was a standalone batch installer for Windows. It is kept for reference and is no longer developed.
+The 2023 release was a standalone batch installer for Windows. It is retired: legacy and unsupported, kept only for reference and its download history, and no longer developed. Its download page is marked accordingly.
