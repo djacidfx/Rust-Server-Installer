@@ -19,20 +19,20 @@ cd OUTPUT_DIRECTORY && sha256sum -c SHA256SUMS
 
 For every item give: date, commit SHA, archive SHA-256, operating system and version, PowerShell version on Windows, the commands typed, what was expected, what happened, and pass or fail. Put the record on the release issue. A failure gets its own issue and the item stays open until it passes on a build that holds the fix.
 
-Commands below are for Ubuntu as `sudo rustctl COMMAND` and for Windows as `.\Manage-RustServer.ps1 COMMAND` (or the menu). Run the Windows items twice, in Windows PowerShell 5.1 and PowerShell 7.
+Commands below are written as on Ubuntu: `sudo rustctl COMMAND`. On Windows use the menu, or `.\Manage-RustServer.ps1 COMMAND` without the extra word, which the manager then asks for (`-Snapshot`, `-Scope` and `-Framework` give it on the command line). Run the Windows items twice, in Windows PowerShell 5.1 and PowerShell 7.
 
 ## 1. Installation
 
 | # | Do | Expect |
 |---|---|---|
-| 1.1 | Windows: extract the ZIP and double-click `Setup.bat`. Ubuntu: `sudo bash ubuntu-install.sh`. Accept Quick Start. | Every stage completes; the server starts; `status` shows it running. |
+| 1.1 | Windows: extract the ZIP and double-click `Setup.bat`. Ubuntu: `sudo bash ubuntu-install.sh`. Accept Quick Start. | Every stage completes; the server starts; `status` shows it running. Paths are fixed on Ubuntu (`/opt/rustserver`); on Windows the folder sits under LocalAppData. |
 | 1.2 | Repeat with advanced settings, including a mistyped port and seed. | The wrong answer is asked again; the other answers are kept. |
 | 1.3 | Install again on the same computer. | The existing server is detected and nothing is overwritten. |
 | 1.4 | Disconnect the network during the game download, then run setup again. | A plain failure; the second run resumes and finishes. |
-| 1.5 | Install with too little free disk space, and into a path with spaces, non-English letters and great length. | Refused or completed cleanly; no half server is left that starts. |
+| 1.5 | Install with too little free disk space. On Windows, use a folder name with spaces and non-English letters under an account whose profile path is long. | Refused or completed cleanly; no half server is left that starts. |
 | 1.6 | Windows: install as a standard account. As a second user, try to read the server folder. | Installation works; the second user is denied. |
-| 1.7 | Install 2.0.0-rc.1, make a world, then run `upgrade` from the new package. | The world, roles and settings remain; `about` shows the new version. |
-| 1.8 | Repeat 1.1 with the staging branch. | The staging build installs and starts. |
+| 1.7 | Install 2.0.0-rc.1, make a world, then upgrade from the new package: Windows `upgrade`, Ubuntu `sudo bash ubuntu-install.sh --upgrade`. | The world, roles and settings remain; `about` shows the new version. |
+| 1.8 | Repeat 1.2 choosing the staging branch in advanced settings. | The staging build installs and starts. |
 
 ## 2. Running and stopping
 
@@ -52,7 +52,7 @@ Commands below are for Ubuntu as `sudo rustctl COMMAND` and for Windows as `.\Ma
 |---|---|---|
 | 3.1 | `backup`, `snapshots`, `verify` the ID. | A verified snapshot is listed. |
 | 3.2 | Change the world, `restore` the ID, start. | The earlier building, inventory and plugin data are back. |
-| 3.3 | Set a retention of 3 and make five backups. | The newest three remain. |
+| 3.3 | Set retention to 3 (Ubuntu `retention`, Windows `config set backupkeep 3`) and make five backups. | The newest three remain. |
 | 3.4 | `export` to a second drive, delete the local copy, `import`. | The imported snapshot verifies and restores. |
 | 3.5 | Fill the disk, then `backup`; interrupt a `restore` by cutting power. | A clear failure; Ubuntu `restore undo` or the Windows instructions bring the earlier files back. |
 | 3.6 | Daily schedule on; move the clock across a daylight-saving change and past a missed time. | One run per day; no double run. |
@@ -63,8 +63,8 @@ Commands below are for Ubuntu as `sudo rustctl COMMAND` and for Windows as `.\Ma
 | # | Do | Expect |
 |---|---|---|
 | 4.1 | `check`, `update`, then `rollback`. | The new build runs; rollback returns the old build and its saves. |
-| 4.2 | Disconnect the network during `update`; then fill the disk during `update`. | The old version still runs; no large partial copy remains. |
-| 4.3 | `auto-update` on, on a day with a game update. | Players are warned on Ubuntu, the update is applied and a message sent. |
+| 4.2 | Disconnect the network during `update`; then fill the disk during `update`. | The old version still runs. Windows removes its partial copy; on Ubuntu `cleanup` lists it and removes it. |
+| 4.3 | `auto-update` on, on a day with a game update. | The update is applied and a message sent. On Ubuntu in `warn` mode players are warned first. |
 | 4.4 | `wipe` with map, blueprints and both. | Map resets buildings and keeps blueprints; blueprints removes learned recipes only. |
 | 4.5 | `wipes`: schedule one two minutes ahead. Repeat while a backup is running. | It runs and reports; a lost or failed one sends a message. |
 | 4.6 | `cleanup` after updates, a wipe and a restore. | Each copy is listed with what it is; after the phrase they are gone; `previous` and backups remain. |
@@ -78,7 +78,7 @@ Commands below are for Ubuntu as `sudo rustctl COMMAND` and for Windows as `.\Ma
 | 5.3 | `plugins`: disable and enable one. | The game reflects each after a restart. |
 | 5.4 | `map` with a direct link to a custom map; join. | The custom map loads for the player. |
 | 5.5 | `map save`, set a `map rotation` of two maps, `wipe` map. | The next map loads; the previous saves of both are removed after a backup. |
-| 5.6 | Put a RustEdit map and a damaged file behind a link. | The damaged file is refused; the RustEdit limitation behaves as documented. |
+| 5.6 | Put behind a link: a RustEdit map, a web page, and a map file with a wrong SHA-256 typed. | The web page and the wrong SHA-256 are refused; the RustEdit limitation behaves as documented. A damaged file without a SHA-256 is not detected. |
 
 ## 6. Settings, players and monitoring
 
@@ -88,7 +88,7 @@ Commands below are for Ubuntu as `sudo rustctl COMMAND` and for Windows as `.\Ma
 | 6.2 | Add an owner and a moderator; join as each; remove them. | Exactly those rights, and none after removal. |
 | 6.3 | `players`, `say`, `kick`, `ban`, `unban`, running and stopped. On Windows note whether replies are read back. | As described on screen; staff cannot be banned. |
 | 6.4 | `history` on for a day; `notify set` and `notify test`. | Counts and FPS match the server; messages arrive. |
-| 6.5 | `doctor`, `network`, `support-report`, `logs`. | Truthful results; no password, token or player address. |
+| 6.5 | `doctor`, `network`, `support-report`, `logs`. | Truthful results. No password or token in any of them, and no player address in the support report or the Ubuntu service log. The Windows `logs` view shows the game's log, which can hold player addresses. |
 
 ## 7. Several servers and removal
 
