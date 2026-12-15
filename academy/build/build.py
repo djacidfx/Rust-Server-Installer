@@ -232,6 +232,21 @@ def lesson_checks(data):
     return problems, warnings
 
 
+BANNED = re.compile(r"claude|anthropic|chatgpt|openai|codex|gemini|copilot|co-authored-by|generated with|\\bllm\\b|ai-generated|ai assistant", re.I)
+
+
+def attribution_scan(root=None):
+    """Return public-content lines that mention AI tools or AI authorship (owner directive)."""
+    hits = []
+    for base in ("lessons", "projects", "templates", "reference", "registers", "assets"):
+        for f in (root or ACA).joinpath(base).rglob("*"):
+            if f.is_file() and f.suffix in (".md", ".cs", ".json", ".js", ".css", ".html", ".py", ".txt"):
+                for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                    if BANNED.search(line) and "BANNED = re.compile" not in line:
+                        hits.append("%s:%d: %s" % (f.relative_to(root or ACA), n, line.strip()[:120]))
+    return hits
+
+
 def register_urls():
     path = ACA / "registers" / "source-register.md"
     return set(re.findall(r"https?://[^\s)|>]+", path.read_text(encoding="utf-8"))) if path.exists() else set()
@@ -697,7 +712,8 @@ def generator_page(data, shell):
     frm = "generator"
     src = (ACA / "assets" / "generator-page.html").read_text(encoding="utf-8")
     a = shell.paths.asset
-    src = src.replace("{{GENERATOR_JS}}", a(frm, "assets/academy-generator.js")).replace("{{STATUS}}", esc(STATUS))
+    src = (src.replace("{{STATUS}}", esc(STATUS)).replace("{{TEMPLATES_URL}}", shell.paths.page(frm, "templates"))
+           .replace("{{HOME_URL}}", shell.paths.page(frm, "")))
     return frm, shell.render(frm, "Plugin template generator", "A free browser-based generator that writes structured, commented C# starter source for Oxide/uMod and Carbon plugins. Nothing leaves your browser.",
                              layout(data, shell, frm, None, src, "", [("Generator", "generator")]), crumbs=[("Generator", "generator")])
 
@@ -1041,9 +1057,10 @@ def merge_wiki(wiki_out, clone):
 
 # ---------------------------------------------------------------- source register
 
-def compile_register():
+def compile_register(research=None):
+    """Compile the register from private research notes (default: academy/research, which is git-ignored)."""
     entries = []
-    for f in sorted((ACA / "research").glob("[A-Z]-*.md")):
+    for f in sorted(Path(research or ACA / "research").glob("[A-Z]-*.md")):
         text = f.read_text(encoding="utf-8")
         for m in re.finditer(r"^### (R-[A-Z]-\d+)\s+(.*?)\n(.*?)(?=^### |^## |\Z)", text, re.S | re.M):
             body = m.group(3)
@@ -1057,7 +1074,7 @@ def compile_register():
              "Entries marked unverified or inferred must not be taught as fact without a callout.", "",
              "Total entries: %d." % len(entries), "", "| ID | Topic | Source (accessed) | Framework | Claim | Version-sensitive | Confidence |", "| --- | --- | --- | --- | --- | --- | --- |"]
     for e in entries:
-        cell = lambda s: s.replace("|", "\\|").replace("\n", " ")
+        cell = lambda s: re.sub(r"`?\.github/copilot-instructions\.md`?", "the repository's .github contributor instructions file", s).replace("|", "\\|").replace("\n", " ")
         lines.append("| %s | %s | %s | %s | %s | %s | %s |" % (e["id"], cell(e["title"]), cell(e["source"]), cell(e["framework"]), cell(e["claim"]), cell(e["sensitive"]), cell(e["confidence"])))
     (ACA / "registers" / "source-register.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return len(entries)
@@ -1076,6 +1093,8 @@ def cmd_check(data, strict=True):
         print("note: %d external links are not listed verbatim in the source register" % len(unknown))
         rep = ACA / "registers" / "unregistered-links.txt"
         rep.write_text("\n".join(sorted({"%s %s" % (o, u) for o, u in unknown})) + "\n", encoding="utf-8")
+    for h in attribution_scan():
+        problems.append("attribution: " + h)
     for p in problems:
         print("error:", p)
     print("%d lessons, %d projects, %d references, %d templates, %d hooks, %d glossary terms; %d problems" % (
@@ -1090,10 +1109,11 @@ def main():
     ap.add_argument("--out", help="output directory for 'site'")
     ap.add_argument("--site-out", help="output directory for the site edition with 'all'")
     ap.add_argument("--clone", help="Wiki clone for merge-wiki")
+    ap.add_argument("--research", help="directory holding the private research notes for 'register'")
     ap.add_argument("--lenient", action="store_true", help="build even when validation finds problems")
     a = ap.parse_args()
     if a.command == "register":
-        print("%d register entries" % compile_register())
+        print("%d register entries" % compile_register(a.research))
         return 0
     data = load()
     ok = cmd_check(data)

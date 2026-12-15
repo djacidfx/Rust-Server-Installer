@@ -1,0 +1,41 @@
+<header class="ac-lesson-head"><h1>Plugin template generator</h1>
+<p class="ac-lead">Fill in the form and the page writes a structured, commented C# starting point. Everything happens in your browser. Nothing you type is sent anywhere, there is no account, and the page never runs the code it writes.</p>
+<p class="ac-status">{{STATUS}}</p></header>
+<p id="gen-nojs" class="ac-callout ac-warning"><span class="ac-callout-title">JavaScript needed</span> The generator needs JavaScript. Without it, use the <a href="{{TEMPLATES_URL}}">downloadable starter templates</a> and replace each CUSTOMIZE marker by hand.</p>
+<div class="ac-generator">
+<form id="gen-form" hidden novalidate aria-label="Plugin options">
+<fieldset><legend>About the plugin</legend>
+<label for="g-name">Plugin name (PascalCase, also the file name)</label><input type="text" id="g-name" name="name" value="MyFirstPlugin" autocomplete="off"><p class="ac-err" id="err-name" role="alert"></p>
+<label for="g-author">Author</label><input type="text" id="g-author" name="author" value="Your Name" autocomplete="off"><p class="ac-err" id="err-author" role="alert"></p>
+<label for="g-version">Version (major.minor.patch)</label><input type="text" id="g-version" name="version" value="1.0.0" autocomplete="off"><p class="ac-err" id="err-version" role="alert"></p>
+<label for="g-desc">Description</label><input type="text" id="g-desc" name="description" value="Describes what this plugin does." autocomplete="off"><p class="ac-err" id="err-description" role="alert"></p>
+<label for="g-fw">Target framework</label><select id="g-fw" name="framework"><option value="oxide">Oxide/uMod style (RustPlugin, namespace Oxide.Plugins)</option><option value="carbon">Carbon-native (CarbonPlugin, namespace Carbon.Plugins)</option></select>
+</fieldset>
+<fieldset><legend>Commands and permissions</legend>
+<label for="g-chat">Chat commands, one per line. Optional permission after a colon, for example <code>hello:use</code></label><textarea id="g-chat" name="chat" rows="3">hello</textarea><p class="ac-err" id="err-chat" role="alert"></p>
+<label for="g-cons">Console commands, one per line, for example <code>myfirstplugin.status</code></label><textarea id="g-cons" name="cons" rows="2"></textarea><p class="ac-err" id="err-cons" role="alert"></p>
+<label for="g-perms">Extra permissions (the part after the dot), one per line</label><textarea id="g-perms" name="perms" rows="2"></textarea><p class="ac-err" id="err-perms" role="alert"></p>
+</fieldset>
+<fieldset><legend>Lifecycle hooks</legend>
+<label><input type="checkbox" name="hook-Init"> Init</label>
+<label><input type="checkbox" name="hook-Loaded"> Loaded</label>
+<label><input type="checkbox" name="hook-OnServerInitialized" checked> OnServerInitialized</label>
+<label><input type="checkbox" name="hook-Unload" checked> Unload</label>
+<label><input type="checkbox" name="hook-OnServerSave"> OnServerSave</label>
+<label><input type="checkbox" name="hook-OnPlayerConnected"> OnPlayerConnected</label>
+<label><input type="checkbox" name="hook-OnPlayerDisconnected"> OnPlayerDisconnected</label>
+</fieldset>
+<fieldset><legend>Features</legend>
+<label><input type="checkbox" name="config" checked> Configuration file</label>
+<label><input type="checkbox" name="data"> Persistent player data</label>
+<label><input type="checkbox" name="lang"> Localization (language files)</label>
+<label><input type="checkbox" name="timers"> Repeating timer</label>
+<label><input type="checkbox" name="cui"> User interface (CUI) panel scaffold</label>
+</fieldset>
+</form>
+<section id="gen-result" hidden aria-labelledby="gen-title"><h2 id="gen-title">Generated source</h2>
+<p role="status" id="gen-status" class="ac-progress-line"></p>
+<p><button type="button" class="ac-btn" id="gen-copy">Copy</button> <button type="button" class="ac-btn" id="gen-download">Download .cs file</button></p>
+<figure class="ac-code"><figcaption>C# · generated, not compiled</figcaption><pre tabindex="0"><code id="gen-out" class="language-csharp"></code></pre></figure>
+<p>Save the file as <code>PluginName.cs</code> in your plugins folder (<code>oxide/plugins</code> or <code>carbon/plugins</code>). The file name must match the class name. The <a href="{{HOME_URL}}">course</a> explains how to load and test a plugin safely on a development server.</p></section>
+</div>
