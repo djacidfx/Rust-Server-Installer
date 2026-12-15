@@ -1304,7 +1304,7 @@ Write-Host 'Uninstall all checks passed.'
     function Protect-RemoteKey([string]$Key) { return 'sealed:' + $Key.Length }
     function Unprotect-RemoteKey([string]$Text) { return $script:storedKey }
     $script:panel = @(); $script:answer = $null
-    function Invoke-PanelRequest($Profile,[string]$Name,[string]$Method,[string]$Path,$Body) { $script:panel += ,@($Method,$Path,$Body); return $script:answer }
+    function Invoke-PanelRequest($Profile,[string]$Name,[string]$Method,[string]$Path,$Body,[byte[]]$Raw) { $script:panel += ,@($Method,$Path,$Body,$Raw); return $script:answer }
     $script:answers = New-Object Collections.Generic.Queue[string]
     function Read-Host { param($Prompt) return $script:answers.Dequeue() }
     try {
@@ -1339,7 +1339,7 @@ Write-Host 'Uninstall all checks passed.'
         Require ((Get-RemoteKey 'panel') -ceq $key) 'Key not returned.'
         Require (-not (Select-String -Path (Join-Path $env:RUST_REMOTE_HOME 'keys/panel') -SimpleMatch $key -Quiet)) 'Key stored in the clear.'
         # Panel actions are enforced and need the typed phrase.
-        foreach ($action in 'wipe','restore','plugins','config','update') { Reject { Invoke-RemoteAction 'panel' $action @() } }
+        foreach ($action in 'wipe','restore','config','update','framework') { Reject { Invoke-RemoteAction 'panel' $action @() } }
         $script:answers.Enqueue('no')
         Reject { Invoke-RemoteAction 'panel' 'restart' @() }
         Require ($script:panel.Count -eq 0) 'Sent without the phrase.'
@@ -1350,6 +1350,40 @@ Write-Host 'Uninstall all checks passed.'
         foreach ($line in ('x' * 201),([string][char]0xe9)) {
             $script:answers.Enqueue('CHANGE panel'); Reject { Invoke-RemoteAction 'panel' 'console' @($line) }
         }
+        # Plugin files go only to the plugin folder of the framework, only as checked text.
+        Reject { Add-RemoteProfile 'bad' 'pterodactyl' @{url='https://panel.example.com'; server='1a7ce997'; framework='../x'} }
+        Add-RemoteProfile carbonp pterodactyl @{url='https://panel.example.com'; server='1a7ce997'; framework='carbon'}
+        Set-RemoteKey 'carbonp' $key
+        Require ((Read-RemoteProfiles)['panel'].framework -ceq 'oxide') 'Default framework.'
+        $script:panel = @()
+        $item = { param($n,$s,$f) [pscustomobject]@{attributes=[pscustomobject]@{name=$n; size=$s; is_file=$f}} }
+        $script:answer = [pscustomobject]@{data=@((& $item 'Mine.cs' 13 $true),(& $item 'x y.cs' 1 $true),(& $item 'data' 0 $false))}
+        $shown = Invoke-RemoteAction 'carbonp' 'plugins' @() 6>&1 | Out-String
+        Require ($shown.Contains('Mine.cs | 13 bytes') -and -not $shown.Contains('x y') -and $script:panel[0][1] -ceq '/servers/1a7ce997/files/list?directory=%2Fcarbon%2Fplugins') "Plugin list: $shown"
+        $mine = Join-Path $env:RUST_REMOTE_HOME 'Mine.cs'
+        Set-Content -LiteralPath $mine -Value 'class Mine {}' -NoNewline
+        $script:answers.Enqueue('no'); Reject { Invoke-RemoteAction 'carbonp' 'plugin-put' @($mine) }
+        Require ($script:panel.Count -eq 1) 'Plugin sent without the phrase.'
+        $script:answers.Enqueue('CHANGE carbonp'); $null = Invoke-RemoteAction 'carbonp' 'plugin-put' @($mine) 6>$null
+        Require ($script:panel[1][1] -ceq '/servers/1a7ce997/files/write?file=%2Fcarbon%2Fplugins%2FMine.cs' -and [Text.Encoding]::UTF8.GetString($script:panel[1][3]) -ceq 'class Mine {}') 'Plugin write.'
+        $script:answers.Enqueue('CHANGE carbonp'); $null = Invoke-RemoteAction 'carbonp' 'plugin-delete' @('Mine.cs') 6>$null
+        Require ($script:panel[2][1] -ceq '/servers/1a7ce997/files/delete' -and $script:panel[2][2].root -ceq '/carbon/plugins' -and $script:panel[2][2].files[0] -ceq 'Mine.cs') 'Plugin delete.'
+        $count = $script:panel.Count
+        $odd = @{Bad='Bad.cs'; Big='Big.cs'; Empty='Empty.cs'; Wrong='notes.txt'}
+        [IO.File]::WriteAllBytes((Join-Path $env:RUST_REMOTE_HOME 'Bad.cs'),[byte[]](0xff,0xfe))
+        [IO.File]::WriteAllBytes((Join-Path $env:RUST_REMOTE_HOME 'Big.cs'),[byte[]]::new(1MB + 1))
+        [IO.File]::WriteAllBytes((Join-Path $env:RUST_REMOTE_HOME 'Empty.cs'),[byte[]]::new(0))
+        Set-Content -LiteralPath (Join-Path $env:RUST_REMOTE_HOME 'notes.txt') -Value 'x'
+        foreach ($file in @($odd.Values | ForEach-Object { Join-Path $env:RUST_REMOTE_HOME $_ }) + @($env:RUST_REMOTE_HOME,(Join-Path $env:RUST_REMOTE_HOME 'Gone.cs'),'..\..\x\Mine.cs')) {
+            $script:answers.Enqueue('CHANGE carbonp'); Reject { Invoke-RemoteAction 'carbonp' 'plugin-put' @($file) }
+        }
+        $script:answers.Enqueue('CHANGE carbonp'); Reject { Invoke-RemoteAction 'carbonp' 'plugin-put' @() }
+        foreach ($words in @('../Mine.cs'),@('a/b.cs'),@('Mine.CS'),@('Mine.cs','Other.cs'),@(),@('.cs'),@(('x' * 70) + '.cs')) {
+            $script:answers.Enqueue('CHANGE carbonp'); Reject { Invoke-RemoteAction 'carbonp' 'plugin-delete' $words }
+        }
+        Require ($script:panel.Count -eq $count) 'A refused plugin file was sent.'
+        $script:answers.Clear()
+        $script:answer = $null
         $log = Get-Content -LiteralPath (Join-Path $env:RUST_REMOTE_HOME 'remote-audit.log') -Raw
         Require ($log.Contains('"action":"restart"') -and -not $log.Contains($key) -and -not $log.Contains('hello')) 'Audit content.'
         # The real argument line and process start, with a command shell as the stand-in program.

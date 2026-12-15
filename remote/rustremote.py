@@ -6,11 +6,13 @@
 Profiles name a place and what it allows. Nothing here installs software on the remote side, opens RCON, or
 turns off any check that SSH or HTTPS make by themselves. See docs/REMOTE.md.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import ssl
+import stat
 import subprocess
 import sys
 import time
@@ -28,7 +30,7 @@ CAPABILITIES = {
                   'doctor', 'network', 'players', 'cleanup', 'wipe', 'restore', 'config', 'map', 'plugins', 'framework'},
     'ssh-windows': {'status', 'start', 'stop', 'restart', 'logs', 'backup', 'snapshots', 'verify', 'check', 'update',
                     'doctor', 'network', 'players', 'cleanup', 'wipe', 'restore', 'config', 'map', 'plugins', 'framework'},
-    'pterodactyl': {'status', 'start', 'stop', 'restart', 'console', 'backups', 'backup'},
+    'pterodactyl': {'status', 'start', 'stop', 'restart', 'console', 'backups', 'backup', 'plugins', 'plugin-put', 'plugin-delete'},
 }
 HINT = {
     'pterodactyl': 'The panel decides what can be done here. Use your host\'s control panel for the rest.',
@@ -44,6 +46,9 @@ WORD = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
 WINPATH = re.compile(r'[A-Za-z]:(\\[A-Za-z0-9_.-]([A-Za-z0-9 _.-]{0,100}[A-Za-z0-9_.-])?){1,10}')
 SERVER = re.compile(r'[a-z0-9]{8}')
 KEY = re.compile(r'ptlc_[A-Za-z0-9]{20,80}')
+PLUGIN = re.compile(r'[A-Za-z0-9_-]{1,64}\.cs')
+PLUGIN_FOLDER = {'oxide': '/oxide/plugins', 'carbon': '/carbon/plugins'}
+PLUGIN_LIMIT = 1 << 20
 
 
 def require(ok, message):
@@ -116,6 +121,8 @@ def check_profile(kind, fields):
         out['url'] = f'https://{parsed.hostname}' + (f':{parsed.port}' if parsed.port else '')
         require(SERVER.fullmatch(fields.get('server', '')), 'The server ID is the 8 letters and digits in the panel address.')
         out['server'] = fields['server']
+        out['framework'] = fields.get('framework') or 'oxide'
+        require(out['framework'] in PLUGIN_FOLDER, 'The framework is oxide or carbon.')
         return out
     require(HOST.fullmatch(fields.get('host', '')), 'Give the host name or address, without spaces.')
     require((WINUSER if kind == 'ssh-windows' else USER).fullmatch(fields.get('user', '')),
@@ -198,12 +205,13 @@ class Refuse(urllib.request.HTTPRedirectHandler):
         raise urllib.error.URLError('The panel redirected the request. Nothing was sent on.')
 
 
-def panel_request(profile, name, method, path, body=None):
+def panel_request(profile, name, method, path, body=None, raw=None):
     request = urllib.request.Request(
         profile['url'] + '/api/client' + path, method=method,
-        data=None if body is None else json.dumps(body).encode(),
+        data=raw if raw is not None else None if body is None else json.dumps(body).encode(),
         headers={'Authorization': 'Bearer ' + read_key(name), 'Accept': 'Application/vnd.pterodactyl.v1+json',
-                 'Content-Type': 'application/json', 'User-Agent': 'rust-server-installer-remote'})
+                 'Content-Type': 'text/plain' if raw is not None else 'application/json',
+                 'User-Agent': 'rust-server-installer-remote'})
     opener = urllib.request.build_opener(Refuse, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
     try:
         with opener.open(request, timeout=30) as response:
@@ -216,6 +224,40 @@ def panel_request(profile, name, method, path, body=None):
         raise ConnectionError(f'The panel could not be reached: {printable(getattr(error, "reason", error))}'
                               + ('' if method == 'GET' else ' The change may still have happened. Check status.')) from None
     return json.loads(data) if data else {}
+
+
+def panel_plugins(profile, name, action, words):
+    """Plugin files in the one folder of the chosen framework. Only .cs files with plain names are ever touched."""
+    server = f'/servers/{profile["server"]}'
+    folder = PLUGIN_FOLDER[profile.get('framework', 'oxide')]
+    if action == 'plugins':
+        require(not words, 'Usage: plugins')
+        value = panel_request(profile, name, 'GET', f'{server}/files/list?directory=' + urllib.parse.quote(folder, safe=''))
+        rows = [item['attributes'] for item in value.get('data', [])]
+        shown = [f'{printable(row["name"])} | {row["size"]} bytes' for row in rows
+                 if row.get('is_file') and PLUGIN.fullmatch(str(row.get('name', '')))]
+        return '\n'.join(shown) or f'No plugin files in {folder}.'
+    if action == 'plugin-delete':
+        require(len(words) == 1 and PLUGIN.fullmatch(words[0]), 'Usage: plugin-delete NAME.cs')
+        panel_request(profile, name, 'POST', f'{server}/files/delete', {'root': folder, 'files': [words[0]]})
+        return f'Asked the panel to delete {words[0]} from {folder}. Check with: plugins'
+    require(len(words) == 1, 'Usage: plugin-put FILE.cs')
+    path = Path(words[0])
+    require(PLUGIN.fullmatch(path.name), 'A plugin file has a plain name ending in .cs, for example MyPlugin.cs')
+    try:
+        info = os.lstat(path)
+    except OSError:
+        raise ValueError('That file cannot be read.') from None
+    require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= PLUGIN_LIMIT, 'Give an ordinary file of up to 1 MiB.')
+    data = path.read_bytes()
+    require(len(data) == info.st_size, 'The file changed while it was read. Try again.')
+    try:
+        data.decode('utf-8')
+    except UnicodeDecodeError:
+        raise ValueError('A plugin file is plain text in UTF-8.') from None
+    panel_request(profile, name, 'POST', f'{server}/files/write?file=' + urllib.parse.quote(f'{folder}/{path.name}', safe=''), raw=data)
+    return (f'Sent {path.name}, {len(data)} bytes, SHA-256 {hashlib.sha256(data).hexdigest()}, to {folder}. '
+            'A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins')
 
 
 def panel(profile, name, action, words):
@@ -237,6 +279,8 @@ def panel(profile, name, action, words):
     if action == 'backup':
         panel_request(profile, name, 'POST', server + '/backups', {})
         return 'Backup requested. It is made on the host; list it with: backups'
+    if action in ('plugins', 'plugin-put', 'plugin-delete'):
+        return panel_plugins(profile, name, action, words)
     value = panel_request(profile, name, 'GET', server + '/backups')
     rows = [item['attributes'] for item in value.get('data', [])]
     return '\n'.join(f'{printable(row["name"])} | {row["bytes"] >> 20} MiB | {"done" if row.get("completed_at") else "running"}'
@@ -246,7 +290,7 @@ def panel(profile, name, action, words):
 # Commands.
 
 CHANGES = {'start', 'stop', 'restart', 'backup', 'console', 'update', 'wipe', 'restore', 'cleanup', 'config', 'map', 'plugins',
-           'framework'}
+           'framework', 'plugin-put', 'plugin-delete'}
 
 
 def confirm(phrase, ask=input):
@@ -260,7 +304,8 @@ def run(name, action, words=(), ask=input, ssh=subprocess.run):
     require(action in CAPABILITIES[profile['type']],
             f'{profile["type"]} servers cannot do "{printable(action)}" from here. {HINT[profile["type"]]}')
     # The remote manager asks for its own phrases. Over the panel's API nothing else would, so this does.
-    if profile['type'] == 'pterodactyl' and action in CHANGES:
+    changes = CHANGES - {'plugins'} if profile['type'] == 'pterodactyl' else CHANGES
+    if profile['type'] == 'pterodactyl' and action in changes:
         confirm(f'CHANGE {name}', ask)
     audit(name, action, 'started')
     outcome = 'interrupted'
@@ -275,7 +320,7 @@ def run(name, action, words=(), ask=input, ssh=subprocess.run):
                     f'look at it with: remote {name} status')
         outcome = 'finished' if code == 0 else f'exit {code}'
     except (ValueError, ConnectionError, OSError, KeyError) as error:
-        outcome = 'failed' if action not in CHANGES else 'outcome unknown or failed'
+        outcome = 'failed' if action not in changes else 'outcome unknown or failed'
         if isinstance(error, ValueError):
             raise
         raise ValueError(printable(error) if not isinstance(error, KeyError) else 'The panel answered in a form not understood.') from None

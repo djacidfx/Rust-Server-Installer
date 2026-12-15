@@ -10,9 +10,11 @@ $SshActions = @('status','start','stop','restart','logs','backup','snapshots','v
     'players','cleanup','wipe','restore','config','map','plugins','framework')
 $RemoteCapabilities = @{
     'ssh-linux' = $SshActions; 'ssh-windows' = $SshActions
-    'pterodactyl' = @('status','start','stop','restart','console','backups','backup')
+    'pterodactyl' = @('status','start','stop','restart','console','backups','backup','plugins','plugin-put','plugin-delete')
 }
-$RemoteChanges = @('start','stop','restart','backup','console','update','wipe','restore','cleanup','config','map','plugins','framework')
+$PluginFolders = @{oxide='/oxide/plugins'; carbon='/carbon/plugins'}
+$PluginLimit = 1MB
+$RemoteChanges = @('start','stop','restart','backup','console','update','wipe','restore','cleanup','config','map','plugins','framework','plugin-put','plugin-delete')
 
 function Assert-Remote([bool]$Ok,[string]$Message) { if (-not $Ok) { throw $Message } }
 function Get-RemoteHome { if ($env:RUST_REMOTE_HOME) { $env:RUST_REMOTE_HOME } else { Join-Path $env:LOCALAPPDATA 'WildCatRustRemote' } }
@@ -29,7 +31,9 @@ function Get-RemoteProfile([string]$Type,[hashtable]$Fields) {
             -not $uri.UserInfo -and $uri.AbsolutePath -eq '/' -and -not $uri.Query -and -not $uri.Fragment) 'The panel address must be a plain https address such as https://panel.example.com'
         Assert-Remote ([string]$Fields['server'] -cmatch '\A[a-z0-9]{8}\z') 'The server ID is the 8 letters and digits in the panel address.'
         $shown = if ($uri.IsDefaultPort) { "https://$($uri.Host)" } else { "https://$($uri.Host):$($uri.Port)" }
-        return [ordered]@{type=$Type; url=$shown.ToLowerInvariant(); server=[string]$Fields['server']}
+        $framework = if ($Fields['framework']) { [string]$Fields['framework'] } else { 'oxide' }
+        Assert-Remote ($framework -cin @('oxide','carbon')) 'The framework is oxide or carbon.'
+        return [ordered]@{type=$Type; url=$shown.ToLowerInvariant(); server=[string]$Fields['server']; framework=$framework}
     }
     Assert-Remote ([string]$Fields['host'] -cmatch '\A[A-Za-z0-9][A-Za-z0-9.-]{0,252}\z') 'Give the host name or address, without spaces.'
     $pattern = if ($Type -eq 'ssh-windows') { '\A[A-Za-z0-9_][A-Za-z0-9_.@\\-]{0,63}\z' } else { '\A[a-z_][a-z0-9_-]{0,31}\z' }
@@ -156,13 +160,14 @@ function Invoke-Ssh([string[]]$Arguments,[string]$Program = 'ssh.exe') {
 }
 
 # Pterodactyl client API over https. The key is sent only to the profile's own address, and redirects are refused.
-function Invoke-PanelRequest($Profile,[string]$Name,[string]$Method,[string]$Path,$Body) {
+function Invoke-PanelRequest($Profile,[string]$Name,[string]$Method,[string]$Path,$Body,[byte[]]$Raw) {
     $key = Get-RemoteKey $Name
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $arguments = @{Uri=($Profile.url + '/api/client' + $Path); Method=$Method; MaximumRedirection=0; TimeoutSec=30
             Headers=@{Authorization="Bearer $key"; Accept='Application/vnd.pterodactyl.v1+json'}; UseBasicParsing=$true}
-        if ($null -ne $Body) { $arguments.Body = ($Body | ConvertTo-Json -Compress); $arguments.ContentType = 'application/json' }
+        if ($null -ne $Raw) { $arguments.Body = $Raw; $arguments.ContentType = 'text/plain' }
+        elseif ($null -ne $Body) { $arguments.Body = ($Body | ConvertTo-Json -Compress); $arguments.ContentType = 'application/json' }
         return Invoke-RestMethod @arguments
     } catch {
         $response = $_.Exception.PSObject.Properties['Response']
@@ -174,6 +179,41 @@ function Invoke-PanelRequest($Profile,[string]$Name,[string]$Method,[string]$Pat
         if ($code) { throw "The panel answered $code.$(if ($code -ge 500) { $change })" }
         throw "The panel could not be reached.$change"
     } finally { $key = $null }
+}
+
+# Plugin files in the one folder of the chosen framework. Only .cs files with plain names are ever touched.
+function Invoke-PanelPlugins($Profile,[string]$Name,[string]$Action,[string[]]$Words) {
+    $server = "/servers/$($Profile.server)"
+    $framework = 'oxide'
+    if ($Profile -is [Collections.IDictionary]) { if ($Profile.Contains('framework')) { $framework = $Profile['framework'] } }
+    elseif ($Profile.PSObject.Properties['framework']) { $framework = $Profile.framework }
+    $folder = $PluginFolders[[string]$framework]
+    Assert-Remote ([bool]$folder) 'The framework is oxide or carbon.'
+    $plain = '\A[A-Za-z0-9_-]{1,64}\.cs\z'
+    if ($Action -ceq 'plugins') {
+        Assert-Remote ($Words.Count -eq 0) 'Usage: plugins'
+        $value = Invoke-PanelRequest $Profile $Name 'GET' "$server/files/list?directory=$([Uri]::EscapeDataString($folder))" $null
+        $listed = if ($value.PSObject.Properties['data']) { @($value.data) } else { @() }
+        $rows = @($listed | ForEach-Object { $_.attributes } | Where-Object { $_ -and $_.is_file -and ([string]$_.name) -cmatch $plain })
+        if (-not $rows.Count) { return "No plugin files in $folder." }
+        return (@($rows | ForEach-Object { '{0} | {1} bytes' -f $_.name,$_.size }) -join [Environment]::NewLine)
+    }
+    if ($Action -ceq 'plugin-delete') {
+        Assert-Remote ($Words.Count -eq 1 -and $Words[0] -cmatch $plain) 'Usage: plugin-delete NAME.cs'
+        $null = Invoke-PanelRequest $Profile $Name 'POST' "$server/files/delete" @{root=$folder; files=@($Words[0])}
+        return "Asked the panel to delete $($Words[0]) from $folder. Check with: plugins"
+    }
+    Assert-Remote ($Words.Count -eq 1) 'Usage: plugin-put FILE.cs'
+    $file = $Words[0]
+    Assert-Remote ((Split-Path -Leaf $file) -cmatch $plain) 'A plugin file has a plain name ending in .cs, for example MyPlugin.cs'
+    $item = Get-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+    Assert-Remote ($item -and -not $item.PSIsContainer -and -not $item.LinkType -and $item.Length -gt 0 -and $item.Length -le $PluginLimit) 'Give an ordinary file of up to 1 MiB.'
+    $data = [IO.File]::ReadAllBytes($item.FullName)
+    Assert-Remote ($data.Length -eq $item.Length) 'The file changed while it was read. Try again.'
+    try { $null = [Text.UTF8Encoding]::new($false,$true).GetString($data) } catch { throw 'A plugin file is plain text in UTF-8.' }
+    $null = Invoke-PanelRequest $Profile $Name 'POST' "$server/files/write?file=$([Uri]::EscapeDataString("$folder/$(Split-Path -Leaf $file)"))" $null $data
+    $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($data)).Replace('-','').ToLowerInvariant()
+    return "Sent $(Split-Path -Leaf $file), $($data.Length) bytes, SHA-256 $hash, to $folder. A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins"
 }
 
 function Invoke-PanelAction($Profile,[string]$Name,[string]$Action,[string[]]$Words) {
@@ -200,6 +240,7 @@ function Invoke-PanelAction($Profile,[string]$Name,[string]$Action,[string[]]$Wo
             $null = Invoke-PanelRequest $Profile $Name 'POST' "$server/backups" @{}
             return 'Backup requested. It is made on the host; list it with: backups'
         }
+        { $_ -in 'plugins','plugin-put','plugin-delete' } { return (Invoke-PanelPlugins $Profile $Name $Action $Words) }
         default {
             $rows = @((Invoke-PanelRequest $Profile $Name 'GET' "$server/backups" $null).data | ForEach-Object { $_.attributes })
             if (-not $rows.Count) { return 'No backups.' }
@@ -213,7 +254,8 @@ function Invoke-RemoteAction([string]$Name,[string]$Action,[string[]]$Words) {
     Assert-Remote ($profiles.Contains($Name)) "No profile named $Name. Run: list"
     $profile = $profiles[$Name]
     Assert-Remote ($Action -cin $RemoteCapabilities[$profile.type]) "$($profile.type) servers cannot do `"$Action`" from here. $(if ($profile.type -ceq 'pterodactyl') { "The panel decides what can be done here. Use your host's control panel for the rest." } else { 'That is not a command of the manager on the server.' })"
-    if ($profile.type -ceq 'pterodactyl' -and $Action -cin $RemoteChanges) {
+    $changes = if ($profile.type -ceq 'pterodactyl') { @($RemoteChanges | Where-Object { $_ -cne 'plugins' }) } else { $RemoteChanges }
+    if ($profile.type -ceq 'pterodactyl' -and $Action -cin $changes) {
         Assert-Remote ("$(Read-Host "Type CHANGE $Name to go on")".Trim() -ceq "CHANGE $Name") 'Cancelled. Nothing was changed.'
     }
     Write-RemoteAudit $Name $Action 'started'
@@ -227,7 +269,7 @@ function Invoke-RemoteAction([string]$Name,[string]$Action,[string[]]$Words) {
         $outcome = if ($code -eq 0) { 'finished' } else { "exit $code" }
         return $code
     } catch {
-        $outcome = if ($Action -cin $RemoteChanges) { 'outcome unknown or failed' } else { 'failed' }
+        $outcome = if ($Action -cin $changes) { 'outcome unknown or failed' } else { 'failed' }
         throw
     } finally { Write-RemoteAudit $Name $Action $outcome }
 }

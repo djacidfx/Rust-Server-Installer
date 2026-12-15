@@ -18,7 +18,9 @@ A profile can only do what its type allows. Anything else is refused, with the r
 |---|---|---|
 | `status`, `logs`, `snapshots`, `verify`, `check`, `doctor`, `network`, `players` | the manager's own command | `status` only |
 | `start`, `stop`, `restart` | the manager's own command, with its verified save | a power signal; the panel does the rest and does not report whether the game saved |
-| `backup`, `update`, `wipe`, `restore`, `cleanup`, `config`, `map`, `plugins`, `framework` | the manager's own command | `backup` (requests one) and `backups` (lists them) only |
+| `backup`, `update`, `wipe`, `restore`, `cleanup`, `config`, `map`, `framework` | the manager's own command | `backup` (requests one) and `backups` (lists them) only |
+| `plugins` | the manager's own command | lists the `.cs` files in the plugin folder |
+| `plugin-put FILE.cs`, `plugin-delete NAME.cs` | use the manager's `plugins` command there | `plugin-put` sends one plain-text file of up to 1 MiB from this computer to the plugin folder and prints its SHA-256; `plugin-delete` removes one `.cs` file from that folder. Both need `CHANGE NAME` |
 | `console LINE` | no; sign in with `ssh` yourself for the manager's console | yes, plain characters up to 200; the server does not say whether it understood |
 
 ## Using it
@@ -26,7 +28,7 @@ A profile can only do what its type allows. Anything else is refused, with the r
 ```
 .\Remote-RustServer.ps1 (or python3 remote/rustremote.py) add NAME ssh-linux   host=H user=U [port=22] [instance=default]
 (either client) add NAME ssh-windows host=H user=U [port=22] root=C:\Users\U\AppData\Local\RustServer
-(either client) add NAME pterodactyl url=https://panel.example.com server=8CHARID
+(either client) add NAME pterodactyl url=https://panel.example.com server=8CHARID [framework=oxide|carbon]
 (either client) key NAME
 (either client) list
 (either client) remove NAME
@@ -43,13 +45,14 @@ For a panel, create a client API key in the panel's account settings, then run `
 
 - Profile values are checked: host names, account names, ports, instance names, Windows folders (no quotes, no trailing backslash, no `..`) and the panel address (plain `https`, no user, path or query).
 - The remote command is built only from fixed pieces and words made of letters, digits, `.`, `_` and `-` (on Windows also `-Option` names). No word is passed through a shell as typed.
+- Plugin files: the name must be letters, digits, `_` or `-` followed by `.cs`; the file must be an ordinary file (not a link), plain UTF-8 text, not empty, at most 1 MiB. The destination is always `/oxide/plugins` or `/carbon/plugins`, never a path you type. A plugin is a program that runs inside the game server, so the client shows its SHA-256 and the panel permissions of your key still decide whether the write is allowed. Whether the game loads it is not reported.
 - The panel key goes only in the `Authorization` header of requests to the profile's own address. Redirects are refused. It is shown nowhere and never put on a command line.
 - Profiles, keys and the audit log are files in `~/.config/rust-server-installer` (Python client) or `%LOCALAPPDATA%\WildCatRustRemote` (PowerShell client), or in `RUST_REMOTE_HOME`. With Python on Linux they are readable by your account only, and a key file with wider rights is refused. **The PowerShell client encrypts the key for your Windows account. The Python client on Windows keeps it as an ordinary file in your profile folder, protected only by Windows folder permissions and not encrypted, so use the PowerShell client there.**
 - The audit log (`remote-audit.log`) records the time, profile, action and outcome of each attempt, never keys, words or console lines.
 
 ## Not implemented
 
-AMP (its API calls can only be read from a running panel, and none was available to check against), file, plugin and backup download or restore through a panel, SFTP-only hosts, other control panels, saved scheduling, and menu entries. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
+AMP (its API calls can only be read from a running panel, and none was available to check against), plugin and backup download, backup restore and other files through a panel (only `.cs` plugin files in the one plugin folder of the chosen framework can be listed, sent or deleted), SFTP-only hosts, other control panels, saved scheduling, and menu entries. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
 
 ## Qualification still needed
 
