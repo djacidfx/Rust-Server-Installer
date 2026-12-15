@@ -67,7 +67,7 @@ Before looking at the code, practise the habit that this lesson teaches: write t
 
 > **Unverified:** Game members such as `BasePlayer.Kick`, `ItemManager.CreateByName` and `BasePlayer.GiveItem` come from the game's own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server's assemblies.
 
-> **Unverified:** `ConsoleSystem.Arg.Args`, `arg.Player()` and `arg.ReplyWith(...)` are not confirmed for Oxide in the sources used for this course (Carbon documents `ReplyWith`). The example treats a null `arg.Player()` as the server console. Confirm that rule for your build before using the plugin on a live server, as described in [Console commands and command contexts](Academy-L049-Console-commands-and-command-contexts).
+> **Unverified:** `ConsoleSystem.Arg.Args`, `arg.Player()` and `arg.ReplyWith(...)` are not confirmed for Oxide in the sources used for this course (Carbon documents `ReplyWith`). The example refuses a null `arg.Player()` (an unidentified caller) and never treats it as an authenticated console. Confirm that rule for your build before using the plugin on a live server, as described in [Console commands and command contexts](Academy-L049-Console-commands-and-command-contexts).
 
 ### Carbon variation (Carbon-only, not on Oxide)
 
