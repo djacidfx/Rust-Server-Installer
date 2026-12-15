@@ -32,7 +32,7 @@ HERE = Path(__file__).resolve().parent
 ACA = HERE.parent
 ROOT = ACA.parent
 EXPECTED = {"lessons": 108, "projects": 30, "templates": 11, "csharp_files": 141}
-TIERS = ("source-reviewed", "compile-qualified", "runtime-qualified")
+TIERS = ("source-reviewed", "compile-qualified", "load-tested", "runtime-qualified")
 
 # Tags found by reading each source file. They choose which runtime scenarios apply.
 TAGS = {
@@ -247,16 +247,30 @@ def cmd_runtime(a):
     if not a.i_am_on_the_test_computer:
         print("runtime: refused. This stage starts a real Rust server and is meant only for the prepared test computer.")
         return 2
+    plan_file = Path(a.out) / "plan.json"
+    if not a.profile or not Path(a.profile).is_file() or not plan_file.is_file():
+        print("runtime: needs --profile (an existing JSON file) and a plan.json in --out (run `plan` first).")
+        return 2
     prof = json.loads(read(a.profile))
-    plan = json.loads(read(Path(a.out) / "plan.json"))["plan"]
+    missing = [k for k in ("server_log", "plugin_dirs", "console") if k not in prof]
+    if missing or not a.target or a.target not in prof.get("plugin_dirs", {}):
+        print("runtime: the profile needs %s, and --target must be one of its plugin_dirs keys (oxide or carbon)." % (", ".join(missing) or "plugin_dirs"))
+        return 2
+    plan = json.loads(read(plan_file))["plan"]
     log_path = Path(prof["server_log"])
     results = []
     for entry in plan:
-        for target in entry["targets"]:
+        for target in [t for t in entry["targets"] if t == a.target]:
             folder = Path(prof["plugin_dirs"][target])
             src = Path(a.downloads) / entry["id"]
             dst = folder / src.name
             row = {"id": entry["id"], "target": target, "status": "unknown", "events": []}
+            if dst.exists():  # never overwrite or delete a file this run did not create
+                row["status"] = "driver-error"
+                row["events"] = ["a file named %s already exists in the plugin folder; left untouched" % src.name]
+                results.append(row)
+                print(row["status"], entry["id"], target)
+                continue
             try:
                 start = log_path.stat().st_size if log_path.exists() else 0
                 shutil.copyfile(src, dst)
@@ -267,7 +281,7 @@ def cmd_runtime(a):
                     time.sleep(prof.get("settle_seconds", 8))
                 text = log_path.read_text(encoding="utf-8", errors="replace")[start:] if log_path.exists() else ""
                 bad = [f for f in SCENARIOS["load"]["forbid"] if f in text]
-                row["status"] = "failed" if bad else "load-reload-unload-ok"
+                row["status"] = "failed" if bad else "load-tested"
                 row["events"] = bad
                 row["log_excerpt"] = text[-1200:]
             except Exception as ex:  # a driver error is a result, not a crash
@@ -297,8 +311,11 @@ def cmd_report(a):
             tier = "compile-qualified"
         rr = runt.get(i["id"], [])
         need = 1 if i["framework"] == "carbon-native" else 2
-        if tier == "compile-qualified" and len([r for r in rr if r["status"] == "load-reload-unload-ok"]) >= need:
-            tier = "runtime-qualified"  # load/reload/unload only; scenario results are listed separately
+        loaded = len({r["target"] for r in rr if r["status"] == "load-tested"})
+        if tier == "compile-qualified" and loaded >= need:
+            tier = "load-tested"  # scripted load, reload and unload only
+        if tier == "load-tested" and a.scenarios_done:
+            tier = "runtime-qualified"  # a person confirms the scenario rows too (see README)
         summary[tier] += 1
         rows.append("| %s | %s | %s | %s |" % (i["id"], i["framework"], i["licence"], tier))
     text = ["# Academy qualification report", "", "| Tier | Examples |", "|---|---|"] + ["| %s | %d |" % (t, summary[t]) for t in TIERS]
@@ -319,6 +336,8 @@ def main():
     ap.add_argument("--tfm", default="net48")
     ap.add_argument("--lang", default="latest")
     ap.add_argument("--profile", help="runtime profile JSON")
+    ap.add_argument("--target", choices=["oxide", "carbon"], help="framework the runtime profile belongs to")
+    ap.add_argument("--scenarios-done", action="store_true", help="report: every scenario row in plan.json has been confirmed by a person")
     ap.add_argument("--i-am-on-the-test-computer", action="store_true")
     a = ap.parse_args()
     return {"manifest": cmd_manifest, "static": cmd_static, "plan": cmd_plan, "compile": cmd_compile,

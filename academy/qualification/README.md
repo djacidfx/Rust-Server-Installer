@@ -8,9 +8,10 @@ This folder holds the repeatable procedure for qualifying the Academy's C# examp
 |---|---|---|
 | source-reviewed | Read by a person against the cited sources. | The state of every example today. |
 | compile-qualified | Compiles without errors against real reference assemblies. | `qualify.py compile` reports `compiled`. |
-| runtime-qualified | Loads, reloads and unloads on a disposable server, and its scenarios behave as documented. | `qualify.py runtime`, plus the manual rows below. |
+| load-tested | Loads, reloads and unloads on a disposable server with no forbidden log lines. | `qualify.py runtime` reports `load-tested` for every target the file supports. |
+| runtime-qualified | Load-tested, and every scenario row below behaved as documented. | A person confirms the rows, then runs `qualify.py report --scenarios-done`. |
 
-A page changes its wording only after a person reads `report.md` and updates `academy/licence.json` and the lessons. The driver never edits public text.
+A page changes its wording only after a person reads `report.md` and updates `academy/licence.json` and the lessons. The driver never edits public text. `static` runs `build.py check` and `verify`, which only read and compare; they regenerate nothing.
 
 ## What is covered
 
@@ -24,7 +25,7 @@ A page changes its wording only after a person reads `report.md` and updates `ac
 2. `python academy/qualification/qualify.py static` runs the Academy check, confirms the committed editions match a fresh build, and checks each example's licence line. Cheap; safe anywhere.
 3. `python academy/qualification/qualify.py plan` writes `plan.json`: one scenario list per example and target (about 1,800 runs).
 4. On the test computer, with the .NET SDK installed: `qualify.py compile --references <folder> [--carbon]`. The folder holds the assemblies your own installer downloaded (the server's managed files, plus Oxide or Carbon files). The driver never fetches or copies them anywhere public.
-5. On the test computer: create a profile file (below), then `qualify.py runtime --i-am-on-the-test-computer --profile profile.json`. It installs one plugin at a time into the disposable server's plugin folder, runs load, reload and unload, scans the server log for the forbidden strings, removes the plugin, and records the result.
+5. On the test computer: create a profile file (below), then `qualify.py runtime --i-am-on-the-test-computer --profile profile.json --target oxide` (and again with `carbon`, using that framework's profile). It installs one plugin at a time into the disposable server's plugin folder, runs load, reload and unload, scans the server log for the forbidden strings, removes the plugin, and records the result.
 6. `qualify.py report` merges everything into `report.md` with the tier of each example.
 7. Run the same steps on Windows and on Ubuntu. Copy the results folders somewhere durable, then delete the disposable servers.
 
@@ -43,7 +44,7 @@ A page changes its wording only after a person reads `report.md` and updates `ac
 }
 ```
 
-Each console entry is a command line that sends the console command to the running server (for example through the installer's console helper or RCON). The exact commands for Oxide and Carbon are the documented separate commands: `oxide.load`, `oxide.reload`, `oxide.unload` and `c.load`, `c.reload`, `c.unload`. Because Oxide and Carbon need different servers, run the profile once per framework.
+Each console entry is a command line that sends the console command to the running server (for example through the installer's console helper or RCON). The exact commands for Oxide and Carbon are the documented separate commands: `oxide.load`, `oxide.reload`, `oxide.unload` and `c.load`, `c.reload`, `c.unload`. Oxide and Carbon need different servers, so there is one profile per framework and one run per `--target`. The driver refuses to start if a file with the same name is already in the plugin folder, and removes only the file it copied.
 
 ### Scenario rows
 
