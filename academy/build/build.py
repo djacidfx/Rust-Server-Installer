@@ -817,7 +817,7 @@ def search_index(data, shell):
     return "window.ACADEMY_INDEX=%s;\nwindow.ACADEMY_BASE=%s;\n" % (json.dumps(items, ensure_ascii=False, separators=(",", ":")), json.dumps(""))
 
 
-def extract_downloads(data, out):
+def extract_downloads(data, out, keep_readmes=True):
     """Write lesson example files, project files, template files and ZIP bundles under ``out/downloads``."""
     dl = out / "downloads"
     if dl.exists():
@@ -833,7 +833,7 @@ def extract_downloads(data, out):
         d.mkdir(parents=True, exist_ok=True)
         for f in p.files:
             (d / f.name).write_bytes(f.read_bytes())
-        (d / "README.md").write_bytes(download_bytes(p.dir / "README.md")) if p.dir else None
+        (d / "README.md").write_bytes(download_bytes(p.dir / "README.md")) if (p.dir and keep_readmes) else None
         write_zip(dl / "projects" / ("%s.zip" % p.slug), [(("%s/%s" % (p.slug, f.name)), f) for f in ([p.dir / "README.md"] if p.dir else []) + p.files])
     td = dl / "templates"
     td.mkdir(parents=True, exist_ok=True)
@@ -850,6 +850,18 @@ def extract_downloads(data, out):
                 for f in [p.dir / "README.md"] + p.files:
                     entries.append(("%s/%s" % (p.slug, f.name), f))
         write_zip(dl / "bundles" / ("%s-projects.zip" % name), entries)
+
+
+def apply_site_link_policy(out, shell_path):
+    """Apply the website's own anchor policy (external links open safely) to every generated page."""
+    root = Path(shell_path).resolve().parents[3]
+    sys.path.insert(0, str(root / "site-source" / "scripts"))
+    from link_policy import normalize
+    for f in Path(out).rglob("*.html"):
+        text = f.read_text(encoding="utf-8")
+        fixed = normalize(text)
+        if fixed != text:
+            f.write_text(fixed, encoding="utf-8", newline="\n")
 
 
 _INTERNAL_LINK = re.compile(r"\[([^\]]+)\]\((?:lesson|project|ref|template|page|generator):([^)#]*)(?:#[^)]*)?\)")
@@ -899,7 +911,10 @@ def build_html_edition(data, mode, out, shell_path=None):
         if src.exists():
             shutil.copyfile(src, assets / f)
     (assets / "search-index.js").write_text(search_index(data, shell), encoding="utf-8", newline="\n")
-    extract_downloads(data, out)
+    extract_downloads(data, out, keep_readmes=(mode != "site"))
+    if mode == "site":
+        apply_site_link_policy(out, shell_path)
+        return [p[0] for p in pages]
     (out / "CONTENT-VERSION.txt").write_text("Plugin Development Academy content version %s\n%s\n" % (data["version"], STATUS), encoding="utf-8")
     return [p[0] for p in pages]
 
@@ -1145,7 +1160,9 @@ def compile_register(research=None):
              "Entries marked unverified or inferred must not be taught as fact without a callout.", "",
              "Total entries: %d." % len(entries), "", "| ID | Topic | Source (accessed) | Framework | Claim | Version-sensitive | Confidence |", "| --- | --- | --- | --- | --- | --- | --- |"]
     for e in entries:
-        cell = lambda s: re.sub(r"`?\.github/[a-z-]+-instructions\.md`?", "the repository's .github contributor instructions file", s).replace("|", "\\|").replace("\n", " ")
+        cell = lambda s: re.sub(r"https://github\.com/([A-Za-z]+/[A-Za-z.]+)/blob/main/(?:\.github/)?[a-z]+-instructions\.md", r"https://github.com/\1", s)
+        cell0 = lambda s: re.sub(r"`?(?:\.github/)?[a-z]+-instructions\.md`?", "the repository's contributor instructions file", s).replace("|", "\\|").replace("\n", " ")
+        cell1 = cell; cell = lambda s: cell0(cell1(s))
         lines.append("| %s | %s | %s | %s | %s | %s | %s |" % (e["id"], cell(e["title"]), cell(e["source"]), cell(e["framework"]), cell(e["claim"]), cell(e["sensitive"]), cell(e["confidence"])))
     (ACA / "registers" / "source-register.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return len(entries)
@@ -1208,8 +1225,37 @@ def main():
     if a.command == "merge-wiki":
         merge_wiki(ACA / "wiki", a.clone)
     if a.command == "verify":
-        raise SystemExit("verify: not implemented in this build step; rerun the build and check git diff")
+        return verify_committed(data)
     return 0
+
+
+def tree_differences(fresh, committed):
+    """Names that differ between two trees (compared as bytes, so line endings count)."""
+    fresh, committed = Path(fresh), Path(committed)
+    names = {str(f.relative_to(fresh)) for f in fresh.rglob("*") if f.is_file()}
+    names |= {str(f.relative_to(committed)) for f in committed.rglob("*") if f.is_file()}
+    out = []
+    for n in sorted(names):
+        a, b = fresh / n, committed / n
+        if not (a.exists() and b.exists()) or a.read_bytes() != b.read_bytes():
+            out.append(n)
+    return out
+
+
+def verify_committed(data):
+    """Rebuild the offline and Wiki editions into a temporary folder and fail if the committed copies are stale."""
+    import tempfile
+    bad = []
+    with tempfile.TemporaryDirectory() as tmp:
+        build_html_edition(data, "offline", Path(tmp) / "Plugin_Academy")
+        build_wiki(data, Path(tmp) / "wiki")
+        for name, fresh, committed in (("Plugin_Academy", Path(tmp) / "Plugin_Academy", ROOT / "Plugin_Academy"), ("academy/wiki", Path(tmp) / "wiki", ACA / "wiki")):
+            for n in tree_differences(fresh, committed):
+                bad.append("%s/%s" % (name, n))
+    for b in bad[:40]:
+        print("stale:", b)
+    print("%d stale or missing generated files" % len(bad))
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":

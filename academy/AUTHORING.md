@@ -18,7 +18,7 @@ The Academy is written once, here, and generated into three editions. Never edit
 | `templates/` | Starter templates (`*.cs`) and `templates.json`. |
 | `reference/` | Reference pages (`*.md`), `hooks.json`, `glossary.json`. |
 | `registers/` | Source register, attribution register, runtime assumptions, licence register. |
-| `research/` | Primary-source notes the register is compiled from. |
+| `research/` | Not in this repository. The primary-source notes the register is compiled from are kept in a private workspace and passed to `register --research DIR`. |
 | `assets/` | Shared CSS, JavaScript and the template generator. |
 | `build/` | The generator. Python 3 standard library only. |
 
@@ -31,6 +31,8 @@ python academy/build/build.py wiki                  # writes academy/wiki/
 python academy/build/build.py site --shell PATH --out PATH   # website edition
 python academy/build/build.py all --shell PATH --site-out PATH
 python academy/build/build.py verify                # fails if committed output is stale
+python academy/build/build.py assumptions           # regenerates registers/runtime-assumptions.md
+python academy/build/build.py register --research DIR   # regenerates the source register from private notes
 ```
 
 ## Adding or changing a lesson
@@ -99,9 +101,29 @@ External links must appear in `registers/source-register.md` (the checker compar
 
 - Assume the reader has never programmed. Define a term in the sentence where it first appears.
 - Teach with players, commands, items, inventories, permissions, health, resources and server settings.
-- Every API name, hook signature and attribute must come from the research notes. When something cannot be verified, say so in a `**Unverified:**` callout and do not invent it.
+- Every API name, hook signature and attribute must come from the research notes (kept privately) or the source register. When something cannot be verified, say so in a `**Unverified:**` callout and do not invent it.
 - Never mix uMod and Oxide APIs without a framework-specific explanation. State the framework of every example.
 - Explain why a naive version is unsafe before showing the improved one.
 - Examples are original. Never copy a third-party plugin.
 - Nothing is described as compiled, executed or runtime-qualified. Say "source-reviewed" at most.
 - Never teach cheating, anti-cheat evasion, malware or unauthorised access.
+
+## Keeping the three editions in step
+
+1. Edit only the canonical source under `academy/`. Run `check`.
+2. Run `assumptions` if any `Unverified` callout changed, and `register` if the research notes changed.
+3. Regenerate: `handbook`, `wiki`, and `site` (the website checkout must sit beside this one; pass its handbook page as `--shell`).
+4. Run `verify`. It rebuilds the offline and Wiki editions in a temporary folder and fails if the committed copies differ.
+5. Commit the installer repository (`Plugin_Academy/`, `academy/wiki/`) and the website repository separately. The website's `release/PLUGIN-ACADEMY.md` lists its steps.
+6. Merge into the Wiki only when the owner approves: `merge-wiki --clone <path to a Wiki clone>` replaces the `Academy-*` pages and the sidebar block and leaves every other Wiki page alone.
+7. Raise `contentVersion` in `curriculum.json` and add a line to `registers/CHANGELOG.md` for any change a reader would notice.
+
+When Rust, Oxide or Carbon change, re-read the sources behind the affected lessons, update the lesson, its `Unverified` callouts and the source register, and say what changed in the changelog.
+
+## Public content rules
+
+- Every example is described as source-reviewed only unless a maintainer has compiled and run it on a real server and recorded where in `registers/runtime-assumptions.md`.
+- Public files describe the Academy as written by WildCat Studio. `check` scans lessons, projects, templates, reference pages, registers and assets for text that names an automated writing tool or an automated co-author, using a private term list (set `ACADEMY_BANNED_TERMS` to its path) plus built-in generic patterns, and fails the build on a match.
+- Working notes, research files and briefs stay in the private workspace, never in a commit, pull request, issue, Wiki page or archive.
+- Facepunch assemblies, game assets and third-party plugin source are never added. Keep third-party notices that the licence register lists.
+
