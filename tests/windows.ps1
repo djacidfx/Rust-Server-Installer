@@ -1357,6 +1357,23 @@ Write-Host 'Custom map wipe scope checks passed.'
 }
 Write-Host 'Management upgrade checks passed.'
 
+& {
+    . "$PSScriptRoot/../windows/Config.ps1"
+    $base = [pscustomobject]@{Hostname='S'; Description='d'; MaxPlayers=50; Seed=1; WorldSize=3500; Bind='127.0.0.1'; GamePort=28015; QueryPort=28017; RconPort=28016; BackupKeep=0; BackupBeforeStart=$false; MapUrl=''}
+    foreach ($case in @(@('saveinterval','300'),@('radiation','false'),@('stability','false'),@('decayscale','0.5'),@('decayscale','9.99'))) {
+        $name = @{saveinterval='SaveInterval'; radiation='Radiation'; stability='Stability'; decayscale='DecayScale'}[$case[0]]
+        Require ((Get-ChangedSettings $base $case[0] $case[1]).$name -ceq $case[1]) "Setting $($case[0]) not stored."
+    }
+    foreach ($case in @(@('saveinterval','5'),@('saveinterval','99999'),@('saveinterval','3e2'),@('radiation','maybe'),@('stability','1'),@('decayscale','10'),@('decayscale','1.234'),@('decayscale','-1'))) {
+        Reject { $null = Get-ChangedSettings $base $case[0] $case[1] }
+    }
+    $set = Get-ChangedSettings $base 'decayscale' '2'
+    Require (-not (Get-ChangedSettings $set 'decayscale' $null).PSObject.Properties['DecayScale']) 'Decay speed not returned to the default.'
+    $withDecay = $c.Clone(); $withDecay.DecayScale = '2'
+    Require ((Get-LaunchLine $withDecay 'C:\x.txt').Contains('"+decay.scale" "2"')) 'Decay speed not passed to the game.'
+}
+Write-Host 'More game settings checks passed.'
+
 if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
     # Compiles the helper and checks that it refuses a process that is not the expected server.
     & (Get-Process -Id $PID).Path -NoProfile -NonInteractive -File "$PSScriptRoot/../windows/ConsoleCommand.ps1" -ProcessId $PID -Command 'quit' -ExpectedPath 'C:\not-the-server.exe'

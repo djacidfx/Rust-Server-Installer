@@ -2838,6 +2838,10 @@ OPTIONS = {
     'website': ('server.url', r'https://[A-Za-z0-9.-]+(:[0-9]{2,5})?(/[A-Za-z0-9._~%/-]*)?(\?[A-Za-z0-9=&_.-]*)?'),
     'headerimage': ('server.headerimage', r'https://[A-Za-z0-9.-]+(:[0-9]{2,5})?/[A-Za-z0-9._~%/-]*\.(png|jpg|jpeg)'
                                           r'(\?[A-Za-z0-9=&_.-]*)?'),
+    'saveinterval': ('server.saveinterval', '[1-9][0-9]{2,3}'),
+    'radiation': ('server.radiation', 'true|false'),
+    'stability': ('server.stability', 'true|false'),
+    'decayscale': ('decay.scale', r'[0-9](\.[0-9]{1,2})?'),
 }
 # (group, setting, label, explanation). The numbers in the editor follow this order.
 EDITABLE = (
@@ -2854,6 +2858,10 @@ EDITABLE = (
     ('Network', 'port', 'Game port (UDP)', 'From 1024 to 65535. Firewall and router rules must match.'),
     ('Network', 'queryport', 'Server list port (UDP)', 'From 1024 to 65535. Firewall and router rules must match.'),
     ('Network', 'rcon', 'Reserved local port', 'Kept for local administration. It is not opened to anyone.'),
+    ('Game rules', 'saveinterval', 'Save interval', 'Seconds between automatic world saves, from 100 to 9999. Shorter loses less after a crash.'),
+    ('Game rules', 'radiation', 'Radiation', 'false turns radiation off everywhere. true is normal Rust.'),
+    ('Game rules', 'stability', 'Building stability', 'false lets buildings stand without support. true is normal Rust.'),
+    ('Game rules', 'decayscale', 'Decay speed', '0 stops buildings decaying, 1 is normal Rust, up to 9.99.'),
 )
 LABELS = {key: label for _, key, label, _ in EDITABLE} | {'mapurl': 'Custom map'}
 # What a saved configuration holds: nothing that ties it to one server or its network.
@@ -3031,6 +3039,17 @@ def show_config(c, updated=None):
         print(f'A custom map is in use, so seed and size have no effect. See {command()} map.')
 
 
+def search_settings(term):
+    """List the settings whose group, name, label or explanation hold every word typed."""
+    words = printable(term).lower().split()
+    found = [(number, entry) for number, entry in enumerate(EDITABLE, 1)
+             if words and all(word in ' '.join(entry).lower() for word in words)]
+    if not found:
+        print('Nothing matches. Try one word, such as port, map, players or backup.')
+    for number, (section, key, label, explanation) in found:
+        print(f'  [{number:2}] {label} ({section}): {explanation}')
+
+
 def edit_one(updated, number):
     _, key, label, explanation = EDITABLE[number - 1]
     print(f'\n{label}. {explanation}')
@@ -3055,10 +3074,13 @@ def config_editor():
     while True:
         print()
         show_config(c, updated)
-        choice = ask('Number to change, h history, u undo to an earlier one, s save as a named configuration, '
-                     'l load one, or Enter when done: ')
+        choice = ask('Number to change, / word to search, h history, u undo to an earlier one, s save as a named '
+                     'configuration, l load one, or Enter when done: ')
         if choice == '':
             break
+        if choice.startswith('/'):
+            search_settings(choice[1:])
+            continue
         if choice in map(str, range(1, len(EDITABLE) + 1)):
             updated = edit_one(updated, int(choice))
             continue
