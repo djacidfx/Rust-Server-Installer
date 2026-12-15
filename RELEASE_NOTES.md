@@ -2,6 +2,36 @@
 
 [Product page](https://wildcatstudio.us/rust-server-installer/) · [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/) · [Downloads](https://github.com/djacidfx/Rust-Server-Installer/releases)
 
+## 2.0.1-beta.1 (maintenance and feature preview)
+
+> **PRE-RELEASE — ACTIVE DEVELOPMENT**
+>
+> I am making this version available for early testing and community feedback. Although automated checks have been performed, full real-world qualification is not yet complete. Bugs, compatibility problems and unexpected behavior may remain.
+>
+> I recommend using this version only in disposable or non-production environments. Back up existing server files and configurations before testing.
+>
+> Development is ongoing, and additional fixes, improvements and compatibility testing are planned.
+
+Based on 2.0.0-rc.2, with the changes below. Everything listed for 2.0.0-rc.2, including its known limitations, applies to this version too.
+
+### New since 2.0.0-rc.2
+
+- More settings in the editor (radiation, building stability, decay speed) and a search with `/word`.
+- Switching to a custom map checks its fingerprint against the one last accepted, and keeps a copy of the three most recently checked maps.
+- A change history that stays in order across clock changes.
+- `uninstall all` on both platforms, one server at a time, each with its own typed phrase.
+- `restore undo` on Windows, as on Ubuntu.
+- Copyright and attribution notices: `COPYRIGHT`, `ATTRIBUTION.md` and the additional terms under GPLv3 section 7 in `docs/ADDITIONAL_TERMS.md`, which apply from the first published version after 2.0.0 that contains them.
+
+### What has been tested, and what has not
+
+- Done: the automated test suites on Windows (PowerShell 5.1 and 7) and Ubuntu 24.04 (under WSL2), which use stand-ins for the game, Steam and the system services; an independent review; reproducible archives.
+- Not done: any run of this version against a real Rust server, on either platform. The new settings have not been checked in game, and `uninstall all`, `restore undo` on Windows and the map checks have run only in tests. See rows 9.1 to 9.4 of the [qualification procedure](docs/QUALIFICATION.md), in addition to everything outstanding for 2.0.0-rc.2.
+
+### Reporting a bug
+
+Open an [issue](https://github.com/djacidfx/Rust-Server-Installer/issues/new) with the version, your operating system (and PowerShell version on Windows), what you typed or chose, what you expected and what happened. `support-report` in the manager prepares a summary; read it before you post it. Never post passwords, tokens, webhook addresses, Steam IDs, IP addresses or raw logs. For a security problem, follow [SECURITY.md](SECURITY.md) and do not open a public issue.
+
 ## 2.0.0-rc.2 (release candidate)
 
 > **PRE-RELEASE — ACTIVE DEVELOPMENT**

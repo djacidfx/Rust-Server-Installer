@@ -81,14 +81,14 @@ footer{display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;margin
 <p>Use the archive for your platform from the 2.0.0-rc.2 release on the <a href="https://github.com/djacidfx/Rust-Server-Installer/releases">releases page</a>, together with its <b>SHA256SUMS</b> file. If the digest is missing or differs, stop before extracting. These examples assume the ZIP is in your current directory.</p>
 <p>GitHub marks release candidates as pre-releases. A <dfn>digest</dfn> is a fingerprint of a file; if one character differs, the file is not the published one.</p>
 <p><span class="os win">Windows</span> Open the folder that holds the download, type <code>powershell</code> in the File Explorer address bar, press Enter, then calculate the fingerprint.</p>
-<pre><code>Get-FileHash -Algorithm SHA256 .\WildCat-Rust-Server-Installer-2.0.0-rc.2-windows.zip</code></pre>
+<pre><code>Get-FileHash -Algorithm SHA256 .\WildCat-Rust-Server-Installer-2.0.1-beta.1-windows.zip</code></pre>
 <p><span class="os ubu">Ubuntu</span> Open Terminal in the download folder and calculate the same fingerprint.</p>
-<pre><code>sha256sum WildCat-Rust-Server-Installer-2.0.0-rc.2-ubuntu.zip</code></pre>
+<pre><code>sha256sum WildCat-Rust-Server-Installer-2.0.1-beta.1-ubuntu.zip</code></pre>
 <p><span class="os">Windows and Ubuntu</span> Compare every digit with the matching line in SHA256SUMS. Capital and small letters do not matter. Then extract all files to a new private folder and keep the folder complete. If you already run a server from an older batch installation, leave it untouched and keep a separate verified copy; nothing is imported from it (see <a href="#faq">questions</a>).</p></section>
 <section data-group="Installation" id="windows"><h2>Windows walkthrough</h2>
 <p>Every step here is for <b>Windows</b>. Allow plenty of time: the download is large and depends on your connection.</p>
 <ol>
-<li><span class="os win">Windows</span> Before extracting, right-click the downloaded ZIP, choose <b>Properties</b>, tick <b>Unblock</b> if it is shown and select <b>OK</b>. Then right-click again and choose <b>Extract All</b>. Open the extracted <code>Rust-Server-Installer-2.0.0-rc.2-windows</code> folder. Do not run files from inside the ZIP.</li>
+<li><span class="os win">Windows</span> Before extracting, right-click the downloaded ZIP, choose <b>Properties</b>, tick <b>Unblock</b> if it is shown and select <b>OK</b>. Then right-click again and choose <b>Extract All</b>. Open the extracted <code>Rust-Server-Installer-2.0.1-beta.1-windows</code> folder. Do not run files from inside the ZIP.</li>
 <li><span class="os win">Windows</span> Sign in with your ordinary account and double-click <b>Start-Installer.bat</b>. Do not choose "Run as administrator"; setup refuses to run elevated. On a PC with no PowerShell script setting, a message says the installer's own scripts are allowed for this window only and nothing on your PC is changed. Press a key to continue.</li></ol>
 <figure><a href="img/windows-setup-start.webp"><img src="img/windows-setup-start.webp" alt="Command window after opening Start-Installer.bat: the script setting notice, the WildCat Studio banner and a menu to install a server, manage a server, get help, exit or open the Administrator Handbook" width="1900" height="462" loading="lazy"></a><figcaption><span class="os win">Windows</span> The setup menu on a new PC.</figcaption></figure>
 <ol start="3"><li><span class="os win">Windows</span> Press Enter to install. Press Enter again to accept the folder name <code>WildCatRustServer</code>. The server is installed in that folder inside your private <code>%LOCALAPPDATA%</code> folder. Remember the name. A different name creates a separate server; the name of an existing server opens its manager.</li>
@@ -117,8 +117,8 @@ footer{display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between;margin
 <p>Every step here is for <b>Ubuntu</b>. A <dfn>terminal</dfn> is the window where you type commands. Over <dfn>SSH</dfn> you use the terminal of another machine across the network.</p>
 <ol>
 <li><span class="os ubu">Ubuntu</span> Extract the ZIP into a new folder. On a desktop, open that folder in Files, right-click inside and choose <b>Open in Terminal</b>. On a machine without a screen, copy the verified ZIP to it, connect over SSH, extract it and change into the folder. This command extracts a ZIP with Python.</li></ol>
-<pre><code>python3 -m zipfile -e WildCat-Rust-Server-Installer-2.0.0-rc.2-ubuntu.zip .
-cd Rust-Server-Installer-2.0.0-rc.2-ubuntu</code></pre>
+<pre><code>python3 -m zipfile -e WildCat-Rust-Server-Installer-2.0.1-beta.1-ubuntu.zip .
+cd Rust-Server-Installer-2.0.1-beta.1-ubuntu</code></pre>
 <ol start="2"><li><span class="os ubu">Ubuntu</span> Run setup. Type your Linux password if asked; nothing appears while you type it.</li></ol>
 <pre><code>sudo bash ubuntu-install.sh</code></pre>
 <ol start="3"><li><span class="os ubu">Ubuntu</span> At the first menu press Enter to install. Setup shows free disk under <code>/opt</code> (it needs 20 GiB) and memory, then asks <code>Advanced settings?</code> Press Enter for <b>Quick Start</b>: the server is reachable only from this machine, and you are asked just for its name and an optional owner ID. A remote PC cannot join a Quick Start server. For that you need advanced settings with address <code>0.0.0.0</code> (see <a href="#network">network</a>).</li>
