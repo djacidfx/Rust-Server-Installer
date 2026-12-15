@@ -36,9 +36,10 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Doctor.ps1"
 . "$PSScriptRoot/windows/Players.ps1"
 . "$PSScriptRoot/windows/AutoUpdate.ps1"
-# A scheduled wipe runs unseen, so anything that stops it is announced.
+# A scheduled wipe and a start at sign-in run unseen, so anything that stops them is announced.
 trap {
     if ($Action -eq 'due') { Send-MissedWipeNotice $InstallRoot }
+    if ($Action -eq 'start' -and [Environment]::GetCommandLineArgs() -contains '-NonInteractive') { Send-Notice $InstallRoot 'start-failed' }
     break
 }
 # PowerShell splits an unquoted comma into a list, which would otherwise lose the comma.
@@ -172,7 +173,7 @@ if ($Action -eq 'about') { Show-About $PSScriptRoot; return }
 if ($Action -eq 'appearance') { Set-UiAppearance; return }
 if ($Action -eq 'logs') {
     Assert-Private $logFile
-    $hidden = 'password|[a-f0-9]{64}'
+    $hidden = 'password|token|[a-f0-9]{64}'
     # From the menu, show recent lines and come back: Ctrl+C would close the whole menu.
     if ($env:WILDCAT_FROM_MENU) {
         $word = "$(Read-Host 'Search word, or Enter for the latest lines')".Trim()

@@ -12,6 +12,7 @@ $NoticeTexts = @{
     'update-failed' = 'An update failed. Check the server.'
     'backup-failed' = 'A backup failed.'
     'wipe-done' = 'A wipe finished.'
+    'start-failed' = 'The server could not be started automatically. Check the server.'
     'wipe-failed' = 'A scheduled wipe did not happen. Check the server.'
     'test' = 'Test message. Notifications work.'
 }

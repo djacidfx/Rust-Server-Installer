@@ -3545,27 +3545,6 @@ def published_build(c):
     return latest[1], int(updated[1]) if updated else 0
 
 
-def edit_settings(c):
-    updated = c.copy()
-    for key in ('hostname', 'description', 'maxplayers', 'ip'):
-        value = input(f'{FIELDS[key][0]} [{c[key]}] ').strip() or c[key]
-        require(valid(key, value), f'Invalid {key}. Settings unchanged.')
-        updated[key] = value
-    if updated == c:
-        return
-    print(json.dumps(updated, indent=2))
-    require(input('Type APPLY to save these settings: ') == 'APPLY', 'Cancelled.')
-    state = run('systemctl', 'show', '-p', 'ActiveState', '--value', UNIT,
-                capture_output=True, text=True).stdout.strip()
-    require(state == 'inactive', 'Stop the server before editing.')
-    record_change(c, updated, 'quick edit')
-    with tempfile.NamedTemporaryFile(dir=SETTINGS.parent, delete=False) as out:
-        out.write(json.dumps(updated).encode())
-    os.chmod(out.name, 0o644)
-    os.replace(out.name, SETTINGS)
-    print(f'Settings saved. To undo: {command()} config history')
-
-
 def save_plan(plan):
     target = SETTINGS.parent / 'wipe.json'
     with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as out:
@@ -6570,8 +6549,6 @@ def control(action, c):
             run('systemctl', 'enable', '--now', timer)
         elif opt_in('Disable daily backups?'):
             run('systemctl', 'disable', '--now', timer)
-    elif action == 'edit':
-        edit_settings(c)
     elif action == 'retention':
         set_retention(c)
     elif action == 'resume-pruning':
@@ -6710,6 +6687,9 @@ def main(*argv):
     if action in ('history', 'auto-update'):
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         return (history_command if action == 'history' else auto_update_command)(args)
+    if action == 'edit' and not args:
+        require(os.getuid() == 0, 'Run sudo rustctl edit')
+        return config_editor()
     if action in ('plugins', 'map', 'config', 'presets'):
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         handlers = dict(plugins=plugins_command, map=map_command, config=config_command, presets=presets_command)
@@ -6717,7 +6697,7 @@ def main(*argv):
     if not args and action == 'network':
         require(os.getuid() == 0, 'Run sudo rustctl network')
         return network(c)
-    if action in ('start', 'stop', 'restart', 'status', 'logs', 'finish', 'startup', 'installed', 'edit', 'schedule', 'launchers', 'wipes', 'due', 'retention', 'resume-pruning') and not args:
+    if action in ('start', 'stop', 'restart', 'status', 'logs', 'finish', 'startup', 'installed', 'schedule', 'launchers', 'wipes', 'due', 'retention', 'resume-pruning') and not args:
         require(os.getuid() == 0, 'Run sudo rustctl ' + action)
         if action in ('logs', 'status'):
             return control(action, c)

@@ -21,6 +21,21 @@ function Confirm-Save([string]$Root,[string]$Identity) {
     Remove-Item -LiteralPath $marker
 }
 
+# Asks again after a mistyped answer, so that one slip does not lose the answers already given.
+function Read-Answer([string]$Message,[string]$Default,[scriptblock]$Test,[string]$Help) {
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        $answer = "$(Read-Host "$Message [$Default]")".Trim()
+        if (-not $answer) { $answer = $Default }
+        if (& $Test $answer) { return $answer }
+        Write-Warning $Help
+    }
+    throw 'Too many answers that could not be used. Run the installer again.'
+}
+
+function Test-Whole([string]$Value,[long]$Minimum,[long]$Maximum) {
+    return $Value -cmatch '\A[1-9][0-9]{0,9}\z' -and [long]$Value -ge $Minimum -and [long]$Value -le $Maximum
+}
+
 function Test-Steam64([string]$Value) {
     return $Value -cmatch '\A[0-9]{17}\z' -and [long]$Value -ge 76561197960265729 -and [long]$Value -le 76561202255233023
 }
@@ -144,6 +159,21 @@ function New-PrivateRoot([string]$Path) {
     }
     Set-Acl -LiteralPath $Path -AclObject $acl
     Assert-Private $Path
+}
+
+# A passing network fault should not end setup. What arrives is still checked against the pinned hash.
+function Get-SteamArchive([string]$Archive,[int]$Wait = 10) {
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            Invoke-WebRequest -Uri 'https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip' -OutFile $Archive -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 120
+            return
+        } catch {
+            if (Test-Path -LiteralPath $Archive) { Remove-Item -LiteralPath $Archive }
+            if ($attempt -ge 3) { throw }
+            Write-Warning "SteamCMD did not download. Trying again in $Wait seconds."
+            Start-Sleep -Seconds $Wait
+        }
+    }
 }
 
 function Expand-Steam([string]$Archive,[string]$Target) {
