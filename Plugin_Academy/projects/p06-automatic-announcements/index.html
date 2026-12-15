@@ -159,7 +159,8 @@
             {
                 <span class="t-c">// Malformed JSON ends up here. Keep the file untouched so the administrator can fix it.</span>
                 _configReadFailed = <span class="t-k">true</span>;
-                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;The configuration file could not be read (&quot;</span> + ex.<span class="t-t">Message</span> + <span class="t-s">&quot;). Using defaults until it is fixed.&quot;</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;The configuration file could not be read (&quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span> + <span class="t-s">&quot;). Using defaults until it is fixed.&quot;</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.&quot;</span>);
                 _config = <span class="t-k">null</span>;
             }
 
@@ -297,7 +298,8 @@
             }
             <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
             {
-                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Announcement failed: &quot;</span> + ex.<span class="t-t">Message</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Announcement failed: &quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Check that the announcement text and its settings are valid, then reload the plugin.&quot;</span>);
             }
         }
 

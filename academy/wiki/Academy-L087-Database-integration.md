@@ -159,7 +159,8 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 connection = null;
-                PrintError("Database could not be opened: " + ex.Message);
+                PrintError("Database could not be opened: " + ex.GetType().Name);
+                PrintWarning("Check that the data folder exists and is writable, and that no other program has the database open.");
             }
         }
 
@@ -210,7 +211,8 @@ namespace Oxide.Plugins
                 }
                 catch (Exception ex)
                 {
-                    PrintWarning("Could not record a visit: " + ex.Message);
+                    PrintWarning("Could not record a visit: " + ex.GetType().Name);
+                    PrintWarning("Check free disk space and that the database is not locked by another program.");
                 }
             });
         }

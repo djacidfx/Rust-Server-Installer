@@ -53,9 +53,39 @@ OXIDE_SHAPE = re.compile(r"namespace\s+Oxide\.Plugins")
 # Source patterns the static stage reports for a person to look at.
 RISKY = {
     "null caller reaches a privileged action": r"arg\.Player\(\)\s*==\s*null[^\n]*\n?[^\n]*\b(Give|Kick|Ban|Teleport|server_console)\b",
-    "exception message logged": r"\bex\.Message\b|\be\.Message\b",
     "unconditional file overwrite after failed read": r"catch\s*(\([^)]*\))?\s*\{\s*\}",
 }
+
+
+def unsafe_exception_output(text):
+    """Return the ways a caught exception's own text is used in code (message, stack trace or the whole object)."""
+    found = set()
+    for var in set(re.findall(r"catch\s*\(\s*[\w.]+\s+(\w+)\s*\)", text)) | {"ex"}:
+        v = re.escape(var)
+        for label, rx in (("message", r"\b%s\s*\??\.\s*Message\b"), ("stack trace", r"\b%s\s*\??\.\s*StackTrace\b"),
+                          ("ToString", r"\b%s\s*\??\.\s*ToString\s*\("),
+                          ("inner exception", r"\b%s\s*\??\.\s*(?:InnerException|GetBaseException)\b"),
+                          ("interpolated", r"\{\s*%s\s*(?:[:}])"), ("concatenated", r"\+\s*%s\s*(?:[+);])"),
+                          ("passed to a logger", r"\b(?:Puts|Print|PrintWarning|PrintError)\s*\(\s*%s\s*\)")):
+            if re.search(rx % v, text):
+                found.add(label)
+    return sorted(found)
+
+
+# (source, should it be flagged) pairs for `selftest`.
+LOGGING_CASES = [
+    ('catch (Exception ex) { PrintError("Save failed: " + ex.Message); }', True),
+    ('catch (Exception ex) { PrintError($"Save failed: {ex.Message}"); }', True),
+    ('catch (Exception ex) { PrintError($"Save failed: {ex}"); }', True),
+    ('catch (Exception ex) { Puts("Save failed: " + ex); }', True),
+    ('catch (System.Exception err) { PrintWarning(err.StackTrace); }', True),
+    ('catch (Exception e) { player.ChatMessage(e.ToString()); }', True),
+    ('catch (Exception ex) { PrintError(ex.InnerException.Source); }', True),
+    ('catch (Exception ex) { PrintError(ex); }', True),
+    ('catch (Exception ex) { PrintError("Save failed (" + ex.GetType().Name + "). Check free disk space."); }', False),
+    ('catch (Exception ex) { PrintWarning($"Config unreadable: {ex.GetType().Name}"); }', False),
+    ('player.ChatMessage(config.Message);', False),
+]
 
 
 def read(path):
@@ -139,6 +169,14 @@ def cmd_static(a):
     add("every example names an SPDX licence", not bad, ", ".join(bad[:10]))
     wrong = [i["id"] for i in items if (i["framework"] == "carbon-native") != (i["licence"] == "GPL-3.0-only")]
     add("Carbon-native examples are GPL-3.0-only and all others MIT", not wrong, ", ".join(wrong[:10]))
+    leaks = []
+    for i in items:
+        kinds = unsafe_exception_output(read(Path(a.downloads) / i["id"]))
+        if kinds:
+            leaks.append("%s (%s)" % (i["id"], ", ".join(kinds)))
+    add("no example writes an exception message, stack trace or exception object", not leaks, "; ".join(leaks[:10]))
+    gen = unsafe_exception_output(read(ACA / "assets" / "academy-generator.js"))
+    add("generator output writes no exception message, stack trace or exception object", not gen, ", ".join(gen))
     findings = []
     for i in items:
         text = read(Path(a.downloads) / i["id"])
@@ -203,6 +241,9 @@ SCENARIOS = {
     "chat-command-allowed": {"tag": "permission", "note": "grant the permission, run the command: expect the documented result"},
     "console-unidentified-caller": {"tag": "console-command", "note": "run from the server console: expect a refusal for privileged actions, never an elevated action"},
     "config-regenerates": {"tag": "config", "note": "delete the config file, reload: expect a fresh default file and no exception"},
+    "log-no-secrets-config": {"tag": "config", "note": "put a canary such as CANARY_SECRET_7f3a into a config value and then break the JSON, reload: expect the failed operation and exception type in the log, and no canary, webhook address or absolute filesystem path in any line the plugin wrote"},
+    "log-no-secrets-data": {"tag": "data-file", "note": "put a canary into the data file and then break the JSON, reload: expect the failed operation and exception type, and no canary or absolute filesystem path in any line the plugin wrote"},
+    "log-no-secrets-request": {"tag": "web-request", "note": "configure a URL containing a canary token and make the request fail: expect the status or failure type only, and no URL, token or response body in the log"},
     "config-corrupt": {"tag": "config", "note": "write invalid JSON, reload: expect a logged warning with the exception type only and a safe fallback"},
     "data-corrupt": {"tag": "data-file", "note": "write invalid JSON into the data file, reload: expect no crash and no silent overwrite of the damaged file"},
     "data-persists": {"tag": "data-file", "note": "change state, reload: expect the state is restored"},
@@ -325,9 +366,18 @@ def cmd_report(a):
     return 0
 
 
+def cmd_selftest(a):
+    """Check the logging detector against known safe and unsafe samples."""
+    bad = [src for src, flagged in LOGGING_CASES if bool(unsafe_exception_output(src)) != flagged]
+    for src in bad:
+        print("FAIL", src)
+    print("selftest: %d/%d logging cases correct" % (len(LOGGING_CASES) - len(bad), len(LOGGING_CASES)))
+    return 1 if bad else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["manifest", "static", "plan", "compile", "runtime", "report"])
+    ap.add_argument("command", choices=["selftest", "manifest", "static", "plan", "compile", "runtime", "report"])
     ap.add_argument("--downloads", default=str(ROOT / "Plugin_Academy" / "downloads"))
     ap.add_argument("--out", default=str(HERE / "qualification-results"))
     ap.add_argument("--work", default=str(HERE / "qualification-results" / "work"))
@@ -340,7 +390,7 @@ def main():
     ap.add_argument("--scenarios-done", action="store_true", help="report: every scenario row in plan.json has been confirmed by a person")
     ap.add_argument("--i-am-on-the-test-computer", action="store_true")
     a = ap.parse_args()
-    return {"manifest": cmd_manifest, "static": cmd_static, "plan": cmd_plan, "compile": cmd_compile,
+    return {"selftest": cmd_selftest, "manifest": cmd_manifest, "static": cmd_static, "plan": cmd_plan, "compile": cmd_compile,
             "runtime": cmd_runtime, "report": cmd_report}[a.command](a)
 
 

@@ -22,7 +22,7 @@ A page changes its wording only after a person reads `report.md` and updates `ac
 ## Procedure
 
 1. `python academy/qualification/qualify.py manifest` lists every example with its tags and checks the counts. Cheap; safe anywhere.
-2. `python academy/qualification/qualify.py static` runs the Academy check, confirms the committed editions match a fresh build, and checks each example's licence line. Cheap; safe anywhere.
+2. `python academy/qualification/qualify.py selftest` checks the logging detector, then `python academy/qualification/qualify.py static` fails on unsafe exception logging and runs the Academy check, confirms the committed editions match a fresh build, and checks each example's licence line. Cheap; safe anywhere.
 3. `python academy/qualification/qualify.py plan` writes `plan.json`: one scenario list per example and target (about 1,800 runs).
 4. On the test computer, with the .NET SDK installed: `qualify.py compile --references <folder> [--carbon]`. The folder holds the assemblies your own installer downloaded (the server's managed files, plus Oxide or Carbon files). The driver never fetches or copies them anywhere public.
 5. On the test computer: create a profile file (below), then `qualify.py runtime --i-am-on-the-test-computer --profile profile.json --target oxide` (and again with `carbon`, using that framework's profile). It installs one plugin at a time into the disposable server's plugin folder, runs load, reload and unload, scans the server log for the forbidden strings, removes the plugin, and records the result.
@@ -56,6 +56,7 @@ Each console entry is a command line that sends the console command to the runni
 | console-unidentified-caller | files with console commands | privileged actions are refused when the caller is unidentified |
 | config-regenerates / config-corrupt | files with a config | fresh defaults; a logged warning and a safe fallback, no crash |
 | data-corrupt / data-persists | files with a data file | no crash, no silent overwrite of a damaged file; state restored after reload |
+| log-no-secrets-config / data / request | files with a config, a data file or web requests | the plugin logs the failed operation and exception type or status, and no planted canary, address or absolute path |
 | timer-cleanup | files with timers | no output from the plugin after unload |
 | web-request-failure | files with web requests | logged failure, no crash |
 | dependency-missing | files calling other plugins | graceful message |
@@ -65,7 +66,7 @@ Also check: lessons without a complete file (9 of the 108) have their code snipp
 
 ## Known items for review before qualification
 
-- Static review lists 47 places where an exception's message is written to the server console, mostly when a config file cannot be read. The Academy's security notes say to log the exception type; decide whether to change these examples or reword the note.
+- Examples log the failed operation and the exception type, never the exception message. `static` fails if an example or the generator output reintroduces one, and `selftest` checks that detector. The `log-no-secrets-*` scenarios confirm the same thing on a running server; framework-generated log lines are outside a plugin's control and are recorded separately.
 - Carbon-native examples need Carbon references and a Carbon server; they stay GPL-3.0-only (see `academy/registers/licence-register.md`).
 
 Results folders are never committed (`.gitignore`).

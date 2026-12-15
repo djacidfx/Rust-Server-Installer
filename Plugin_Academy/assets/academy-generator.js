@@ -157,7 +157,8 @@
       add('            }');
       add('            catch (Exception ex)');
       add('            {');
-      add('                PrintWarning("Configuration could not be read (" + ex.Message + "). Using defaults. Fix or delete the file, then reload the plugin.");');
+      add('                PrintWarning("Configuration could not be read (" + ex.GetType().Name + "). Using defaults.");');
+      add('                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");');
       add('                LoadDefaultConfig();');
       add('            }');
       add('            SaveConfig();');

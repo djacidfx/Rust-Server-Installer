@@ -82,7 +82,8 @@ notepad VisitCounter.cs</code></pre></figure>
             <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
             {
                 connection = <span class="t-k">null</span>;
-                <span class="t-t">PrintError</span>(<span class="t-s">&quot;Database could not be opened: &quot;</span> + ex.<span class="t-t">Message</span>);
+                <span class="t-t">PrintError</span>(<span class="t-s">&quot;Database could not be opened: &quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Check that the data folder exists and is writable, and that no other program has the database open.&quot;</span>);
             }
         }
 
@@ -133,7 +134,8 @@ notepad VisitCounter.cs</code></pre></figure>
                 }
                 <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
                 {
-                    <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Could not record a visit: &quot;</span> + ex.<span class="t-t">Message</span>);
+                    <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Could not record a visit: &quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span>);
+                    <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Check free disk space and that the database is not locked by another program.&quot;</span>);
                 }
             });
         }

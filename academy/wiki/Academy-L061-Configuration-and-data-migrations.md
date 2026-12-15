@@ -241,7 +241,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                Lock("Migration failed: " + ex.Message);
+                Lock("Migration failed (" + ex.GetType().Name + "). Check the upgrade function and any hand-edited values in the data file.");
             }
         }
 
@@ -364,7 +364,8 @@ protected override void LoadConfig()
     }
     catch (Exception ex)
     {
-        PrintError("Configuration is invalid: " + ex.Message + ". Using defaults; the file is left as it is.");
+        PrintError("Configuration is invalid: " + ex.GetType().Name + ". Using defaults; the file is left as it is.");
+        PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
         configData = new ConfigData();
         return;
     }
@@ -428,7 +429,7 @@ With the version 1 sample file in place, the console should show a backup line (
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| "Migration failed" error in the console | An upgrade function threw, often on a null value in a hand-edited file | Read the message, fix the file or the function; the original is untouched |
+| "Migration failed" error in the console | An upgrade function threw, often on a null value in a hand-edited file | Note the exception type, then check the upgrade function and any hand-edited values; the original is untouched |
 | Counts are all zero after migrating | The old field name does not match the old class | Compare the JSON field names with the old class exactly, including capital letters |
 | Migration runs on every start | The data was never saved after migrating, or `SchemaVersion` was not updated | Check that `dirty` is set and that the new class writes `CurrentVersion` |
 | "newer than this plugin understands" error | A newer version of the plugin wrote the file, or someone edited the number | Install the newer plugin or restore an older file; do not edit the number to silence the error |

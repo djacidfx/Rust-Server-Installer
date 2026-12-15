@@ -111,7 +111,8 @@ oxide.grant user 76561198000000000 itemgrants.starter</code></pre></figure>
             }
             <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
             {
-                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Configuration could not be read, using defaults: &quot;</span> + ex.<span class="t-t">Message</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Configuration could not be read, using defaults: &quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.&quot;</span>);
                 settings = <span class="t-k">new</span> <span class="t-t">Settings</span>();
             }
 
