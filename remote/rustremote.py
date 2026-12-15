@@ -41,7 +41,7 @@ NAME = re.compile(r'[a-z]([a-z0-9-]{0,22}[a-z0-9])?')
 HOST = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}')
 USER = re.compile(r'[a-z_][a-z0-9_-]{0,31}')
 WINUSER = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.@\\-]{0,63}')
-RESERVED = {'list', 'add', 'remove', 'key'}
+RESERVED = {'list', 'add', 'remove', 'key', 'setup'}
 WORD = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
 WINPATH = re.compile(r'[A-Za-z]:(\\[A-Za-z0-9_.-]([A-Za-z0-9 _.-]{0,100}[A-Za-z0-9_.-])?){1,10}')
 SERVER = re.compile(r'[a-z0-9]{8}')
@@ -145,7 +145,7 @@ def check_profile(kind, fields):
 
 def add(name, kind, fields):
     require(NAME.fullmatch(name) and name not in RESERVED,
-            'A profile name is lowercase letters, digits and hyphens, starting with a letter. list, add, remove and key are taken.')
+            'A profile name is lowercase letters, digits and hyphens, starting with a letter. list, add, remove, key and setup are taken.')
     profiles = load()
     require(name not in profiles, f'A profile named {name} already exists.')
     profiles[name] = check_profile(kind, fields)
@@ -332,7 +332,48 @@ def run(name, action, words=(), ask=input, ssh=subprocess.run):
 def usage():
     return ('remote add NAME TYPE KEY=VALUE ...   TYPE is ssh-linux (host user [port instance]), ssh-windows '
             '(host user [port] root) or pterodactyl (url server)\n'
-            'remote key NAME | list | remove NAME | NAME ACTION [WORDS]')
+            'remote setup (asks questions) | key NAME | list | remove NAME | NAME ACTION [WORDS]')
+
+
+def setup(ask=input, secret=None, test=None):
+    """Questions in plain words, then the same checked profile as `add`."""
+    import getpass
+    secret = secret or getpass.getpass
+    test = test or run
+    print('Which kind of server is it?\n'
+          '  1  A rented Linux computer (VPS or dedicated server), reached over SSH\n'
+          '  2  A rented Windows computer, reached over SSH\n'
+          '  3  A game host with a Pterodactyl control panel')
+    kind = {'1': 'ssh-linux', '2': 'ssh-windows', '3': 'pterodactyl'}.get(ask('Number: ').strip())
+    require(kind, 'Choose 1, 2 or 3. Nothing was saved.')
+    name = ask('A short name for it (lowercase letters, digits and hyphens): ').strip()
+    fields = {}
+    if kind == 'pterodactyl':
+        fields['url'] = ask('Panel address, such as https://panel.example.com: ').strip()
+        fields['server'] = ask('Server ID (the 8 letters and digits in the panel address): ').strip()
+        fields['framework'] = ask('Plugin framework, oxide or carbon [oxide]: ').strip()
+    else:
+        fields['host'] = ask('Host name or address of the computer: ').strip()
+        fields['user'] = ask('Account to sign in as: ').strip()
+        fields['port'] = ask('SSH port [22]: ').strip()
+        if kind == 'ssh-linux':
+            fields['instance'] = ask('Name of the server there [default]: ').strip()
+        else:
+            fields['root'] = ask('Folder of the server there, such as C:\\Users\\you\\AppData\\Local\\RustServer: ').strip()
+    add(name, kind, {key: value for key, value in fields.items() if value})
+    print(f'Saved {name}.')
+    if kind == 'pterodactyl':
+        try:
+            store_key(name, secret('Panel client key (hidden): ').strip())
+        except ValueError as error:
+            raise ValueError(f'{error} The profile {name} was saved without a key. Run: key {name}') from None
+        print('Key stored. Every change through the panel will ask you to type CHANGE ' + name + '.')
+    else:
+        print('Connect once by hand so that your computer learns the server\'s host key, and check that it is the right one: '
+              f'ssh -p {fields.get("port") or 22} {fields["user"]}@{fields["host"]}')
+    if ask('Look at its status now? [Y/n] ').strip().lower() in ('', 'y', 'yes'):
+        return test(name, 'status', (), ask)
+    return 0
 
 
 def main(argv, ask=input):
@@ -345,6 +386,8 @@ def main(argv, ask=input):
             for name, profile in sorted(load().items()):
                 place = profile.get('url') or f'{profile["user"]}@{profile["host"]}'
                 print(f'{name} | {profile["type"]} | {place}')
+        elif word == 'setup' and not rest:
+            return setup(ask)
         elif word == 'add' and len(rest) >= 2:
             fields = dict(item.split('=', 1) for item in rest[2:] if '=' in item)
             add(rest[0], rest[1], fields)
@@ -360,6 +403,9 @@ def main(argv, ask=input):
             return run(word, rest[0], rest[1:], ask)
         else:
             print(usage())
+    except (EOFError, KeyboardInterrupt):
+        print('Stopped: nothing more was typed.', file=sys.stderr)
+        return 1
     except (ValueError, ConnectionError, OSError, json.JSONDecodeError, KeyError) as error:
         print('Stopped:', printable(error), file=sys.stderr)
         return 1

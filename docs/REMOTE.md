@@ -25,6 +25,14 @@ A profile can only do what its type allows. Anything else is refused, with the r
 
 ## Using it
 
+The easiest way is the guided setup, which asks in plain words which kind of server it is and what it needs, saves the profile with the same checks as `add`, asks for the panel key hidden where one is needed, and offers to look at the status:
+
+```
+.\Remote-RustServer.ps1 setup        (or: python3 remote/rustremote.py setup)
+```
+
+The commands it replaces:
+
 ```
 .\Remote-RustServer.ps1 (or python3 remote/rustremote.py) add NAME ssh-linux   host=H user=U [port=22] [instance=default]
 (either client) add NAME ssh-windows host=H user=U [port=22] root=C:\Users\U\AppData\Local\RustServer
@@ -35,7 +43,7 @@ A profile can only do what its type allows. Anything else is refused, with the r
 (either client) NAME ACTION [WORDS]
 ```
 
-Examples: `NAME status`, `NAME backup`, `NAME restart`, `NAME verify -Snapshot ID` (Windows) or `NAME verify ID` (Linux). A profile name is lowercase letters, digits and hyphens; `list`, `add`, `remove` and `key` are taken.
+Examples: `NAME status`, `NAME backup`, `NAME restart`, `NAME verify -Snapshot ID` (Windows) or `NAME verify ID` (Linux). A profile name is lowercase letters, digits and hyphens; `list`, `add`, `remove`, `key` and `setup` are taken.
 
 Accept an SSH host's key once by hand first (`ssh user@host`). The client runs `ssh -t`, so the manager on the other side asks its own questions and typed phrases, exactly as it does locally, and shows its own results. If the connection fails or breaks, the client says what happened on the server is not known and tells you to look at its status.
 

@@ -222,6 +222,34 @@ class Remote(unittest.TestCase):
         self.assertNotIn(KEY, (m.HOME / 'remote-audit.log').read_text())
         self.assertIn('"action": "plugin-put"', (m.HOME / 'remote-audit.log').read_text())
 
+    def test_guided_setup_asks_in_plain_words_and_stores_the_same_checked_profile(self):
+        calls = []
+        record = lambda *args: calls.append(args) or 0
+        answers = iter(['3', 'shop', 'https://panel.example.com', '1a7ce997', 'carbon', 'y'])
+        self.assertEqual(m.setup(lambda prompt: next(answers), secret=lambda prompt: KEY, test=record), 0)
+        self.assertEqual(m.load()['shop']['framework'], 'carbon')
+        self.assertEqual(m.read_key('shop'), KEY)
+        self.assertEqual(calls[-1][:3], ('shop', 'status', ()))
+        answers = iter(['1', 'vps', 'vps.example.com', 'admin', '', '', 'n'])
+        self.assertEqual(m.setup(lambda prompt: next(answers), test=record), 0)
+        self.assertEqual((m.load()['vps']['port'], m.load()['vps']['instance']), (22, 'default'))
+        self.assertEqual(len(calls), 1)
+        answers = iter(['2', 'office', 'h.example.com', 'DOMAIN\\me', '2200', 'C:\\Users\\a\\RustServer', 'n'])
+        m.setup(lambda prompt: next(answers), test=record)
+        self.assertEqual(m.load()['office']['root'], 'C:\\Users\\a\\RustServer')
+        for given in (['9'], ['1', 'Bad Name', 'h', 'a', '', '', 'n'], ['1', 'x', 'h h', 'a', '', '', 'n'],
+                      ['3', 'p2', 'http://panel.example.com', '1a7ce997', '', 'n'], ['3', 'p3', 'https://panel.example.com', '1a7ce997', 'x', 'n'],
+                      ['1', 'setup', 'h', 'a', '', '', 'n']):
+            answers = iter(given)
+            with self.assertRaises(ValueError, msg=given):
+                m.setup(lambda prompt: next(answers), secret=lambda prompt: KEY, test=record)
+        answers = iter(['3', 'nokey', 'https://panel.example.com', '1a7ce997', '', 'n'])
+        with self.assertRaisesRegex(ValueError, 'saved without a key. Run: key nokey'):
+            m.setup(lambda prompt: next(answers), secret=lambda prompt: 'bad', test=record)
+        m.remove('nokey')
+        self.assertEqual(sorted(m.load()), ['office', 'shop', 'vps'])
+        self.assertEqual(m.main(['setup', 'extra']), 1)
+
     def test_removing_a_profile_removes_its_key(self):
         m.add('panel', 'pterodactyl', dict(url='https://panel.example.com', server='1a7ce997'))
         m.store_key('panel', KEY)

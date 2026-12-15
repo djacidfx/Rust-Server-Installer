@@ -1350,6 +1350,31 @@ Write-Host 'Uninstall all checks passed.'
         foreach ($line in ('x' * 201),([string][char]0xe9)) {
             $script:answers.Enqueue('CHANGE panel'); Reject { Invoke-RemoteAction 'panel' 'console' @($line) }
         }
+        # The guided setup stores the same checked profiles and asks for the key hidden.
+        function Read-PanelKey { return $key }
+        $script:setupAnswers = New-Object Collections.Generic.Queue[string]
+        function Read-Host { param($Prompt) return $script:setupAnswers.Dequeue() }
+        $realAction = ${function:Invoke-RemoteAction}
+        function Invoke-RemoteAction([string]$Name,[string]$Action,[string[]]$Words) { $script:setupTest = "$Name $Action"; return 0 }
+        function Start-Setup([string[]]$Given) { $script:setupAnswers.Clear(); foreach ($line in $Given) { $script:setupAnswers.Enqueue($line) }; $script:setupTest = ''; return (Start-RemoteSetup 6>$null) }
+        Require ((Start-Setup @('3','shop','https://panel.example.com','1a7ce997','carbon','y')) -eq 0 -and $script:setupTest -ceq 'shop status') 'Panel setup.'
+        Require ((Read-RemoteProfiles)['shop'].framework -ceq 'carbon') 'Setup framework.'
+        Require ((Start-Setup @('1','vps2','vps.example.com','admin','','','n')) -eq 0 -and -not $script:setupTest -and (Read-RemoteProfiles)['vps2'].port -eq 22) 'Linux setup.'
+        $null = Start-Setup @('2','office2','h.example.com','DOMAIN\me','2200','C:\Users\a\RustServer','n')
+        Require ((Read-RemoteProfiles)['office2'].root -ceq 'C:\Users\a\RustServer') 'Windows setup.'
+        function Read-PanelKey { return 'bad' }
+        $script:setupAnswers.Clear(); foreach ($line in '3','nokey','https://panel.example.com','1a7ce997','','n') { $script:setupAnswers.Enqueue($line) }
+        $said = ''; try { $null = Start-RemoteSetup 6>$null } catch { $said = $_.Exception.Message }
+        Require ($said.Contains('saved without a key. Run: key nokey')) "Key failure text: $said"
+        Remove-RemoteProfile 'nokey'
+        function Read-PanelKey { return $key }
+        foreach ($given in @(@('9'),@('1','Bad Name','h','a','','','n'),@('1','x','h h','a','','','n'),@('3','p2','http://panel.example.com','1a7ce997','','n'),@('3','p3','https://panel.example.com','1a7ce997','x','n'),@('1','setup','h','a','','','n'))) {
+            Reject { $null = Start-Setup $given }
+        }
+        Require (@((Read-RemoteProfiles).Keys | Sort-Object) -join ',' -ceq 'office,office2,panel,shop,vps,vps2') "Setup left profiles: $((Read-RemoteProfiles).Keys -join ',')"
+        Remove-Item Function:\Read-Host, Function:\Read-PanelKey
+        ${function:Invoke-RemoteAction} = $realAction
+        function Read-Host { param($Prompt) return $script:answers.Dequeue() }
         # Plugin files go only to the plugin folder of the framework, only as checked text.
         Reject { Add-RemoteProfile 'bad' 'pterodactyl' @{url='https://panel.example.com'; server='1a7ce997'; framework='../x'} }
         Add-RemoteProfile carbonp pterodactyl @{url='https://panel.example.com'; server='1a7ce997'; framework='carbon'}
