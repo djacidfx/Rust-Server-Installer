@@ -1,65 +1,56 @@
-# Remote server management (2.1.0 design)
+# Remote server management (2.1.0)
 
-Status: design. Nothing here is offered until implemented, reviewed and marked in the feature tables. Simulated tests never count as qualification.
+Maintain a Rust server that is not on this computer: a rented Linux or Windows machine reached over SSH, or a game host that runs a Pterodactyl panel. **This part is new in 2.1.0 and has not been tried on any real host or panel.** The automated tests use stand-in programs only, and no result there counts as qualification.
 
-## What it is
+The client is `remote/rustremote.py`. It needs Python 3.9 or later on the computer you work from (Windows included) and the `ssh` program for SSH profiles. Nothing is installed on the server, RCON is not used, and the host key and TLS checks of SSH and HTTPS are never turned off.
 
-A client on the owner's own computer that keeps named server profiles and does the maintenance each place permits. It installs nothing on a restricted host, needs no administrator rights locally, and does not use RCON.
+## What is implemented
 
-| Profile type | For | Transport | Needs on the server |
+| Profile type | For | How | Needs on the server |
 |---|---|---|---|
-| `ssh-linux` | VPS or dedicated Ubuntu | OpenSSH | This project's manager, and sudo for it |
-| `ssh-windows` | VPS or dedicated Windows | OpenSSH Server | This project's manager, installed for that account |
-| `pterodactyl` | Managed game hosting on a Pterodactyl panel | HTTPS client API | A client API key (`ptlc_`) |
-| `sftp` | Hosting that gives files only | OpenSSH sftp | Nothing |
+| `ssh-linux` | Ubuntu VPS or dedicated server | OpenSSH, running the installed `rustctl` | This project's Ubuntu manager, and `sudo` for the account |
+| `ssh-windows` | Windows VPS or dedicated server | OpenSSH Server, running the installed `Manage-RustServer.ps1` | This project's Windows manager, installed for that account |
+| `pterodactyl` | Hosting on a Pterodactyl panel | HTTPS client API | A client API key (starts with `ptlc_`) |
 
-AMP is not implemented in the first version: its API calls are listed only by a running panel's own `/API` page, and none is available to verify against. It can be added when one is.
+A profile can only do what its type allows. Anything else is refused, with the reason, before anything is sent.
 
-## Capabilities
+| Action | SSH profiles | Panel profile |
+|---|---|---|
+| `status`, `logs`, `snapshots`, `verify`, `check`, `doctor`, `network`, `players` | the manager's own command | `status` only |
+| `start`, `stop`, `restart` | the manager's own command, with its verified save | a power signal; the panel does the rest and does not report whether the game saved |
+| `backup`, `update`, `wipe`, `restore`, `cleanup`, `config`, `map`, `plugins`, `framework` | the manager's own command | `backup` (requests one) and `backups` (lists them) only |
+| `console LINE` | no; use the manager's own console command | yes, plain characters up to 200; the server does not say whether it understood |
 
-Each profile type has a fixed capability set. A command outside it is refused with the reason and what to do instead (usually "use your host's control panel").
-
-| Capability | ssh-linux | ssh-windows | pterodactyl | sftp |
-|---|---|---|---|---|
-| Status and resources | yes | yes | yes | no |
-| Logs | yes | yes | no | log files only |
-| Start, stop, restart | yes, verified save | yes | yes, save sent but not confirmed | no |
-| Console command | yes | yes | yes, sent not confirmed | no |
-| Settings, presets, maps, wipes | the remote manager's own | the remote manager's own | no (first version) | no |
-| Backups | manager snapshots | manager snapshots | panel backups: list, create, download, restore | download a copy |
-| Plugins | the remote manager's own | the remote manager's own | list, upload, remove | list, upload, remove |
-
-## Security rules
-
-- SSH uses the system `ssh` and `sftp`, with their own host key checking. Nothing turns it off, and no password or key passphrase is read or stored by this project.
-- Host, user, port, instance and path values are validated, may not begin with `-`, and are passed as separate arguments. The remote command is built from a fixed list; nothing the user types is run as shell text, except a console command, which is quoted and checked by the same rules as the local `console`.
-- Panel addresses must be `https` with a valid certificate; redirects are not followed, so a key never goes elsewhere.
-- A panel key is typed at a hidden prompt, stored protected (Windows DPAPI; on Linux a file only that user can read), and never printed, logged, or put on a command line.
-- Every change names the profile and server and needs a typed phrase. Destructive steps make a backup first and stop if it does not succeed.
-- A connection lost during a change is reported as "outcome unknown" with how to check. A change is never repeated automatically. Reads may be retried.
-- An audit file records time, profile, action and outcome, never secrets or file contents.
-
-## Command
-
-`python3 remote/rustremote.py` (Python 3.9 or later, on Windows too). A PowerShell client with the same commands is planned and is not implemented yet.
+## Using it
 
 ```
-remote add NAME ssh-linux   host=H user=U [port=22] [instance=default]
-remote add NAME ssh-windows host=H user=U [port=22] root=C:\Users\U\AppData\Local\RustServer
-remote add NAME pterodactyl url=https://panel.example.com server=8CHARID
-remote key NAME                 hidden prompt; stored for that profile only
-remote list | remove NAME
-remote NAME ACTION [WORDS]      for example: remote vps status, remote vps backup, remote panel restart
+python3 remote/rustremote.py add NAME ssh-linux   host=H user=U [port=22] [instance=default]
+python3 remote/rustremote.py add NAME ssh-windows host=H user=U [port=22] root=C:\Users\U\AppData\Local\RustServer
+python3 remote/rustremote.py add NAME pterodactyl url=https://panel.example.com server=8CHARID
+python3 remote/rustremote.py key NAME
+python3 remote/rustremote.py list
+python3 remote/rustremote.py remove NAME
+python3 remote/rustremote.py NAME ACTION [WORDS]
 ```
 
-SSH profiles run the manager's own command in an interactive session (`ssh -t`), so its prompts, typed phrases and verified saves are exactly the local ones. Accept the host's key once by hand first (`ssh user@host`); the client never changes host key checking. A connection that breaks is reported as outcome unknown. Panel profiles ask for `CHANGE NAME` before any change and report only what the panel reports.
+Examples: `NAME status`, `NAME backup`, `NAME restart`, `NAME verify -Snapshot ID` (Windows) or `NAME verify ID` (Linux). A profile name is lowercase letters, digits and hyphens; `list`, `add`, `remove` and `key` are taken.
 
-## Order of work
+Accept an SSH host's key once by hand first (`ssh user@host`). The client runs `ssh -t`, so the manager on the other side asks its own questions and typed phrases, exactly as it does locally, and shows its own results. If the connection fails or breaks, the client says what happened on the server is not known and tells you to look at its status.
 
-1. Profiles, capability table and `ssh-linux` / `ssh-windows`.
-2. `pterodactyl`: status, power, console, backups.
-3. Files: plugins over `pterodactyl` and `sftp`.
+For a panel, create a client API key in the panel's account settings, then run `key NAME` and paste it at the hidden prompt. Every change through a panel asks you to type `CHANGE NAME` first. If a change request cannot be completed, the message says it may still have happened.
 
-## Qualification needed
+## Safety rules the code keeps
 
-A disposable Ubuntu host and a Windows host reached over SSH, and a disposable server on a real Pterodactyl panel. Until then every transport is tested only against stand-ins.
+- Profile values are checked: host names, account names, ports, instance names, Windows folders (no quotes, no trailing backslash, no `..`) and the panel address (plain `https`, no user, path or query).
+- The remote command is built only from fixed pieces and words made of letters, digits, `.`, `_` and `-` (on Windows also `-Option` names). No word is passed through a shell as typed.
+- The panel key goes only in the `Authorization` header of requests to the profile's own address. Redirects are refused. It is shown nowhere and never put on a command line.
+- Profiles, keys and the audit log are files in `~/.config/rust-server-installer` (or `RUST_REMOTE_HOME`). On Linux they are readable by your account only, and a key file with wider rights is refused. **On Windows these are ordinary files in your profile folder, protected only by Windows folder permissions; the key is not encrypted.**
+- The audit log (`remote-audit.log`) records the time, profile, action and outcome of each attempt, never keys, words or console lines.
+
+## Not implemented
+
+AMP (its API calls can only be read from a running panel, and none was available to check against), file, plugin and backup download or restore through a panel, SFTP-only hosts, other control panels, saved scheduling, a PowerShell client, and menu entries. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
+
+## Qualification still needed
+
+A disposable Ubuntu host and a Windows host reached over SSH (including the default shell of Windows OpenSSH), and a disposable server on a real Pterodactyl panel. Record the results in the release issue as described in [real-system qualification](QUALIFICATION.md).

@@ -40,6 +40,8 @@ class Remote(unittest.TestCase):
                ('ssh-linux', dict(host='h', user='a b')), ('ssh-linux', dict(host='h', user='a', port='0')),
                ('ssh-linux', dict(host='h', user='a', instance='x; y')),
                ('ssh-windows', dict(host='h', user='a', root='C:\\a" & calc')), ('ssh-windows', dict(host='h', user='a', root='C:\\a\\..\\b')),
+               ('ssh-windows', dict(host='h', user='a', root='C:\\a\\')), ('ssh-windows', dict(host='h', user='a', root='C:\\a\\\\b')),
+               ('ssh-windows', dict(host='h', user='a', root='C:\\a ')), ('ssh-windows', dict(host='h', user='-oX', root='C:\\a')),
                ('pterodactyl', dict(url='http://panel.example.com', server='1a7ce997')),
                ('pterodactyl', dict(url='https://u:p@panel.example.com', server='1a7ce997')),
                ('pterodactyl', dict(url='https://panel.example.com/x?a=b', server='1a7ce997')),
@@ -47,6 +49,13 @@ class Remote(unittest.TestCase):
         for kind, fields in bad:
             with self.assertRaises(ValueError, msg=(kind, fields)):
                 m.add('bad', kind, fields)
+        for word in ('list', 'key'):
+            with self.assertRaises(ValueError):
+                m.add(word, 'ssh-linux', dict(host='h', user='a'))
+        m.add('office', 'ssh-windows', dict(host='h', user='DOMAIN\\john.smith', root='C:\\Users\\a\\AppData\\Local\\Rust Server'))
+        for name in ('../victim', 'vps', 'missing'):
+            with self.assertRaises(ValueError):
+                m.store_key(name, KEY)
         with self.assertRaises(ValueError):
             m.add('Bad Name', 'ssh-linux', dict(host='h', user='a'))
         with self.assertRaises(ValueError):

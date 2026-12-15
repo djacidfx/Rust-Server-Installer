@@ -6,12 +6,10 @@
 Profiles name a place and what it allows. Nothing here installs software on the remote side, opens RCON, or
 turns off any check that SSH or HTTPS make by themselves. See docs/REMOTE.md.
 """
-import contextlib
 import json
 import os
 from pathlib import Path
 import re
-import shlex
 import ssl
 import subprocess
 import sys
@@ -40,8 +38,10 @@ HINT = {
 NAME = re.compile(r'[a-z]([a-z0-9-]{0,22}[a-z0-9])?')
 HOST = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}')
 USER = re.compile(r'[a-z_][a-z0-9_-]{0,31}')
+WINUSER = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.@\\-]{0,63}')
+RESERVED = {'list', 'add', 'remove', 'key'}
 WORD = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
-WINPATH = re.compile(r'[A-Za-z]:\\[A-Za-z0-9 _.\\-]{1,200}')
+WINPATH = re.compile(r'[A-Za-z]:(\\[A-Za-z0-9_.-]([A-Za-z0-9 _.-]{0,100}[A-Za-z0-9_.-])?){1,10}')
 SERVER = re.compile(r'[a-z0-9]{8}')
 KEY = re.compile(r'ptlc_[A-Za-z0-9]{20,80}')
 
@@ -69,11 +69,15 @@ def write_private(path, data):
     private_folder(path.parent)
     temporary = path.with_name(path.name + f'.{os.getpid()}.tmp')
     descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(descriptor, 'wb') as stream:
-        stream.write(data)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temporary, path)
+    try:
+        with os.fdopen(descriptor, 'wb') as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def load():
@@ -114,7 +118,8 @@ def check_profile(kind, fields):
         out['server'] = fields['server']
         return out
     require(HOST.fullmatch(fields.get('host', '')), 'Give the host name or address, without spaces.')
-    require(USER.fullmatch(fields.get('user', '')), 'Give the account name to sign in as.')
+    require((WINUSER if kind == 'ssh-windows' else USER).fullmatch(fields.get('user', '')),
+            'Give the account name to sign in as.')
     port = str(fields.get('port') or '22')
     require(port.isdigit() and 1 <= int(port) <= 65535, 'The port must be from 1 to 65535.')
     out.update(host=fields['host'], user=fields['user'], port=int(port))
@@ -125,13 +130,15 @@ def check_profile(kind, fields):
         out['instance'] = instance
     else:
         root = fields.get('root', '')
-        require(WINPATH.fullmatch(root) and '..' not in root, 'Give the server folder, such as C:\\Users\\you\\AppData\\Local\\RustServer')
+        require(WINPATH.fullmatch(root) and not {'.', '..'} & set(root.split('\\')[1:]),
+                'Give the server folder, such as C:\\Users\\you\\AppData\\Local\\RustServer')
         out['root'] = root
     return out
 
 
 def add(name, kind, fields):
-    require(NAME.fullmatch(name), 'A profile name is lowercase letters, digits and hyphens, starting with a letter.')
+    require(NAME.fullmatch(name) and name not in RESERVED,
+            'A profile name is lowercase letters, digits and hyphens, starting with a letter. list, add, remove and key are taken.')
     profiles = load()
     require(name not in profiles, f'A profile named {name} already exists.')
     profiles[name] = check_profile(kind, fields)
@@ -147,6 +154,8 @@ def remove(name):
 
 
 def store_key(name, key):
+    require(name in load(), f'No profile named {name}. Add it first.')
+    require(load()[name]['type'] == 'pterodactyl', 'Only panel profiles use a key.')
     require(KEY.fullmatch(key), 'That does not look like a panel client key. It starts with ptlc_.')
     write_private(HOME / 'keys' / name, key.encode())
 
@@ -154,6 +163,7 @@ def store_key(name, key):
 def read_key(name):
     file = HOME / 'keys' / name
     require(file.is_file(), f'No key is stored for {name}. Run: remote key {name}')
+    require(os.name != 'posix' or file.stat().st_mode & 0o077 == 0, f'The key file {file} can be read by others. Store the key again.')
     key = file.read_text(encoding='ascii').strip()
     require(KEY.fullmatch(key), 'The stored key is damaged. Store it again.')
     return key
@@ -202,7 +212,8 @@ def panel_request(profile, name, method, path, body=None):
         raise ValueError(f'The panel answered {error.code}. ' + ('Check the key and its rights.' if error.code in (401, 403) else
                                                                'Nothing was changed.' if error.code == 404 else '')) from None
     except (urllib.error.URLError, OSError) as error:
-        raise ConnectionError(f'The panel could not be reached: {printable(getattr(error, "reason", error))}') from None
+        raise ConnectionError(f'The panel could not be reached: {printable(getattr(error, "reason", error))}'
+                              + ('' if method == 'GET' else ' The change may still have happened. Check status.')) from None
     return json.loads(data) if data else {}
 
 
@@ -251,6 +262,7 @@ def run(name, action, words=(), ask=input, ssh=subprocess.run):
     if profile['type'] == 'pterodactyl' and action in CHANGES:
         confirm(f'CHANGE {name}', ask)
     audit(name, action, 'started')
+    outcome = 'interrupted'
     try:
         if profile['type'] == 'pterodactyl':
             print(panel(profile, name, action, tuple(words)))
@@ -260,12 +272,14 @@ def run(name, action, words=(), ask=input, ssh=subprocess.run):
             # 255 is ssh's own failure, so nothing is known about what the other side did.
             require(code != 255, 'The connection failed or broke off. What happened on the server is not known: '
                     f'look at it with: remote {name} status')
-    except (ValueError, ConnectionError, OSError) as error:
-        audit(name, action, 'failed' if action not in CHANGES else 'outcome unknown or failed')
+        outcome = 'finished' if code == 0 else f'exit {code}'
+    except (ValueError, ConnectionError, OSError, KeyError) as error:
+        outcome = 'failed' if action not in CHANGES else 'outcome unknown or failed'
         if isinstance(error, ValueError):
             raise
-        raise ValueError(str(error)) from None
-    audit(name, action, 'finished' if code == 0 else f'exit {code}')
+        raise ValueError(printable(error) if not isinstance(error, KeyError) else 'The panel answered in a form not understood.') from None
+    finally:
+        audit(name, action, outcome)
     return code
 
 
