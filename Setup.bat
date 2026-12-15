@@ -1,6 +1,6 @@
 @echo off
 rem SPDX-License-Identifier: GPL-3.0-only
-rem Copyright (C) 2026 WildCat Studio
+rem Copyright (C) 2023-2026 WildCat Studio
 setlocal DisableDelayedExpansion
 set "PSModulePath="
 echo WildCat Studio - Rust Server Installer 2.0.0-rc.2

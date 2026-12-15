@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Starts the server from a process that has no console, so it gets its own window.
 # Started directly, Rust moves into the caller's window and the shell there takes what is typed.
 # Runs as its own process because leaving a console affects only the process that does it.

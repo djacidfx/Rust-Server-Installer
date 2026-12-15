@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Opt-in automatic updates from a daily Task Scheduler task. It acts only on a running server, inside
 # the chosen hours, when something newer exists, and by default only when nobody is connected. The
 # update itself is the manual one: confirmed save, verified backup, new copy, rollback on failure.

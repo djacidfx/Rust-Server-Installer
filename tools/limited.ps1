@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Helpers for tools/checks.ps1: keep the computer awake, and run a program with a time limit and progress lines.
 
 if (-not ('RustCheckHelpers.LineCollector' -as [type])) {

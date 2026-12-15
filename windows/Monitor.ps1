@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Copyright (C) 2026 WildCat Studio
+# Copyright (C) 2023-2026 WildCat Studio
 # Player count and server FPS history, and notice of an unexpected stop. Both are opt-in. A small
 # monitor runs beside one run of the server. History holds times and numbers only.
 
