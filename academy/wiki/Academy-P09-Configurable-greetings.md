@@ -281,7 +281,8 @@ namespace Oxide.Plugins
                 // Malformed JSON: run on defaults in memory, keep the file as it is, remember why.
                 _configReadFailed = true;
                 _issues.Add("The configuration file is not valid JSON, so the defaults are in use. Fix the file and reload the plugin.");
-                PrintWarning("The configuration file could not be read (" + ex.Message + "). The file was NOT overwritten.");
+                PrintWarning("The configuration file could not be read (" + ex.GetType().Name + "). The file was NOT overwritten.");
+                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
                 _config = null;
             }
 

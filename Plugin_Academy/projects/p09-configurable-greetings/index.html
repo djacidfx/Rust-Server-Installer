@@ -196,7 +196,8 @@
                 <span class="t-c">// Malformed JSON: run on defaults in memory, keep the file as it is, remember why.</span>
                 _configReadFailed = <span class="t-k">true</span>;
                 _issues.<span class="t-t">Add</span>(<span class="t-s">&quot;The configuration file is not valid JSON, so the defaults are in use. Fix the file and reload the plugin.&quot;</span>);
-                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;The configuration file could not be read (&quot;</span> + ex.<span class="t-t">Message</span> + <span class="t-s">&quot;). The file was NOT overwritten.&quot;</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;The configuration file could not be read (&quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span> + <span class="t-s">&quot;). The file was NOT overwritten.&quot;</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.&quot;</span>);
                 _config = <span class="t-k">null</span>;
             }
 

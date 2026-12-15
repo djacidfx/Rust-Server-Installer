@@ -60,7 +60,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Case '" + label + "' failed: " + ex.Message);
+                PrintWarning("Case '" + label + "' failed: " + ex.GetType().Name);
             }
         }
     }

@@ -137,7 +137,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                Lock("Migration failed: " + ex.Message);
+                Lock("Migration failed (" + ex.GetType().Name + "). Check the upgrade function and any hand-edited values in the data file.");
             }
         }
 

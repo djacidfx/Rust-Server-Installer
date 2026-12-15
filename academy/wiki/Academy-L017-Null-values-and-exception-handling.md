@@ -64,7 +64,7 @@ finally
 }
 ```
 
-Think of `try` as "attempt this", `catch` as "if it fails, do this instead", and `finally` as "whatever happened, tidy up". `ex.Message` is a short description of the problem.
+Think of `try` as "attempt this", `catch` as "if it fails, do this instead", and `finally` as "whatever happened, tidy up". `ex.GetType().Name` is the kind of problem, such as `FormatException`, and is safe to write in a log. `ex.Message` is a longer description, but it can contain file paths, addresses or values from your files, so this course does not log it.
 
 ### Hooks run on the main thread
 
@@ -298,11 +298,11 @@ If you damaged the file as in step 7, you should see a warning that the data fil
 ## Common mistakes
 
 - **Using a variable that is null.** The classic `NullReferenceException`. Check before use, or use `?.`.
-- **An empty `catch`.** `catch (Exception) { }` swallows the error and tells nobody. Always log at least `ex.Message`.
+- **An empty `catch`.** `catch (Exception) { }` swallows the error and tells nobody. Always log what failed and `ex.GetType().Name`, plus what the administrator should check.
 - **Catching and ignoring in loops that run for every player.** A repeated failure then repeats the warning for each player and floods the console.
 - **Confusing null with empty.** `names.Count == 0` and `names == null` are different questions.
 - **Expecting `finally` to be skipped on `return`.** It still runs, which is the point.
-- **Using `ex.Message` in chat.** See the security section.
+- **Putting `ex.Message` in chat or in a log.** It can contain paths, addresses or configuration values. See the security section.
 - **Doing the risky work outside the `try`.** Only code inside the braces is protected.
 - **Forgetting `using System;`.** The compiler cannot find the type `Exception`.
 - **Reading config or data in `Init()` and assuming it exists.** Oxide's lifecycle guide says config and language files load asynchronously, so use `Loaded()` or `OnServerInitialized()` for work that depends on them.

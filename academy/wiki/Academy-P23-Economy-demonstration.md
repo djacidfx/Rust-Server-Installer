@@ -270,7 +270,8 @@ namespace Oxide.Plugins
             {
                 parsed = false;
                 _config = null;
-                PrintWarning("Could not read the config file: " + ex.Message);
+                PrintWarning("Could not read the config file: " + ex.GetType().Name);
+                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
             }
             if (_config == null)
             {
@@ -380,8 +381,9 @@ namespace Oxide.Plugins
                 // Malformed JSON throws. Keep the file untouched and refuse to run the economy.
                 _data = new StoredData();
                 _readOnly = true;
-                PrintError("Could not read oxide/data/" + DataName + ".json: " + ex.Message
-                    + " The economy is disabled and the file will not be overwritten. Fix or move the file, then reload.");
+                PrintError("Could not read oxide/data/" + DataName + ".json: " + ex.GetType().Name
+                    + ". The economy is disabled and the file will not be overwritten. Fix or move the file, then reload.");
+                PrintWarning("Check the data file with a JSON validator and keep a copy of it before changing anything.");
             }
         }
 
@@ -395,7 +397,8 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintError("Could not save data: " + ex.Message);
+                PrintError("Could not save data: " + ex.GetType().Name);
+                PrintWarning("Check free disk space and that the server account can write to the data folder.");
             }
         }
 

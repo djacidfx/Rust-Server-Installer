@@ -176,7 +176,8 @@
             {
                 parsed = <span class="t-k">false</span>;
                 _config = <span class="t-k">null</span>;
-                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Could not read the config file: &quot;</span> + ex.<span class="t-t">Message</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Could not read the config file: &quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.&quot;</span>);
             }
             <span class="t-k">if</span> (_config == <span class="t-k">null</span>)
             {
@@ -286,8 +287,9 @@
                 <span class="t-c">// Malformed JSON throws. Keep the file untouched and refuse to run the economy.</span>
                 _data = <span class="t-k">new</span> <span class="t-t">StoredData</span>();
                 _readOnly = <span class="t-k">true</span>;
-                <span class="t-t">PrintError</span>(<span class="t-s">&quot;Could not read oxide/data/&quot;</span> + <span class="t-t">DataName</span> + <span class="t-s">&quot;.json: &quot;</span> + ex.<span class="t-t">Message</span>
-                    + <span class="t-s">&quot; The economy is disabled and the file will not be overwritten. Fix or move the file, then reload.&quot;</span>);
+                <span class="t-t">PrintError</span>(<span class="t-s">&quot;Could not read oxide/data/&quot;</span> + <span class="t-t">DataName</span> + <span class="t-s">&quot;.json: &quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span>
+                    + <span class="t-s">&quot;. The economy is disabled and the file will not be overwritten. Fix or move the file, then reload.&quot;</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Check the data file with a JSON validator and keep a copy of it before changing anything.&quot;</span>);
             }
         }
 
@@ -301,7 +303,8 @@
             }
             <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
             {
-                <span class="t-t">PrintError</span>(<span class="t-s">&quot;Could not save data: &quot;</span> + ex.<span class="t-t">Message</span>);
+                <span class="t-t">PrintError</span>(<span class="t-s">&quot;Could not save data: &quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Check free disk space and that the server account can write to the data folder.&quot;</span>);
             }
         }
 

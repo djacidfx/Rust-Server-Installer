@@ -216,7 +216,8 @@ namespace Oxide.Plugins
             {
                 readable = false;
                 config = null;
-                PrintWarning($"Configuration unreadable, using defaults in memory and leaving the file as it is: {ex.Message}");
+                PrintWarning($"Configuration unreadable, using defaults in memory and leaving the file as it is: {ex.GetType().Name}");
+                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
             }
             if (config == null) { config = new Configuration(); readable = false; }
             config.PlayersPerPage = Mathf.Clamp(config.PlayersPerPage, 1, 12);

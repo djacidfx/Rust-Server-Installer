@@ -91,7 +91,8 @@
 }
 <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
 {
-    <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Could not read data: &quot;</span> + ex.<span class="t-t">Message</span>);
+    <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Could not read data: &quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span>);
+    <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Check the data file with a JSON validator and keep a copy of it before changing anything.&quot;</span>);
 }</code></pre></figure>
 <p><code>ReadObject&lt;T&gt;</code> throws on malformed JSON, so wrap it. See <a href="../../lessons/l017-null-values-and-exception-handling/index.html">Null values and exception handling</a>.</p>
 <h2 id="attributes-delegates-and-linq">Attributes, delegates and LINQ<a class="ac-anchor" href="#attributes-delegates-and-linq" aria-label="Link to this section">#</a></h2>

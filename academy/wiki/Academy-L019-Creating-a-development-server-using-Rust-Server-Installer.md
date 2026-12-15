@@ -69,7 +69,7 @@ Read the whole list first. The order follows the installer's documentation, with
 
 3. **Extract into a new folder you control.** The installer's Windows guide asks you to right-click the ZIP, choose Properties and tick **Unblock** if the box is shown, then extract the whole package. Do not run the setup wizard as administrator.
 
-4. **Windows: run Setup.bat.** The guide says to double-click the Setup.bat that is inside the package. Choose Install. Pressing Enter accepts the default installation folder, `WildCatRustServer`, inside your private LocalAppData folder. Typing a different name creates a separate installation, which is how you would keep a second development server. Never share one folder or one set of ports between two servers.
+4. **Windows: run Start-Installer.bat.** The guide says to double-click the Start-Installer.bat that is inside the package. In the 2.0.0-rc.1 download the same launcher is named Setup.bat; double-click whichever of the two your package contains. Choose Install. Pressing Enter accepts the default installation folder, `WildCatRustServer`, inside your private LocalAppData folder. Typing a different name creates a separate installation, which is how you would keep a second development server. Never share one folder or one set of ports between two servers.
 
 5. **Ubuntu: run the installer script.** The Ubuntu guide asks you to open a terminal in the extracted folder and run:
 
