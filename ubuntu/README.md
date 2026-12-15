@@ -1,6 +1,6 @@
 # WildCat Studio · Ubuntu setup
 
-> This guide describes 2.0.0-rc.2, which has not yet been qualified on a real system. For 2.0.0-rc.1 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+> This guide is for 2.0.1-beta.1, a pre-release built on 2.0.0-rc.2, which has not yet been qualified on a real system. For 2.0.0-rc.1 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
 
 Free software, release candidate, for Rust servers, vanilla by default. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. With 2.0.0-rc.1 a small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
 

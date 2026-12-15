@@ -16,7 +16,7 @@ import zipfile
 
 VERSION = '2.0.1-beta.1'
 REPOSITORY = 'https://github.com/djacidfx/Rust-Server-Installer/blob/main/'
-COMMON = ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'COPYRIGHT', 'ATTRIBUTION.md', 'docs/ADDITIONAL_TERMS.md', 'THIRD_PARTY.md', 'SECURITY.md',
+COMMON = ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'COPYRIGHT', 'ATTRIBUTION.md', 'THIRD_PARTY.md', 'SECURITY.md',
           'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/PLATFORMS.md', 'docs/MIGRATION.md',
           'docs/OPERATIONS.md', 'docs/EXTENSIONS.md']
 PLATFORMS = {
