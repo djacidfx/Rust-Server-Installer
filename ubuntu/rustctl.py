@@ -113,8 +113,6 @@ PORTS = ('port', 'queryport', 'rcon')
 UI_PLAIN = bool(os.environ.get('WILDCAT_PLAIN')) or os.environ.get('TERM') == 'dumb'
 UI_NO_COLOUR = bool(os.environ.get('NO_COLOR'))
 UI_ANSI = bool(os.environ.get('TERM'))
-# Read before the manager sets its own locale for the commands it runs.
-UI_LOCALE = os.environ.get('LC_ALL') or os.environ.get('LC_CTYPE') or os.environ.get('LANG') or ''
 UI_TRUECOLOUR = os.environ.get('COLORTERM') in ('truecolor', '24bit')
 # Role: 24-bit colour, 256-colour entry, basic console colour.
 PALETTE = {'heading': ('229;185;75', 179, '33'), 'group': ('206;66;43', 166, '31'),
@@ -254,11 +252,7 @@ def mode():
         '┌─│'.encode(sys.stdout.encoding or 'ascii')
     except (UnicodeError, LookupError):
         return 'classic'
-    if chosen == 'enhanced':
-        return 'enhanced'
-    # A locale without UTF-8 says the terminal may not draw the box characters. Python's encoding does not.
-    unicode_locale = not UI_LOCALE or 'utf' in UI_LOCALE.lower()
-    return 'enhanced' if UI_ANSI and unicode_locale else 'classic'
+    return 'enhanced' if UI_ANSI or chosen == 'enhanced' else 'classic'
 
 
 def ui_plain():
