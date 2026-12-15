@@ -22,7 +22,7 @@ The menu has four groups: SERVER, ADMIN, MAINTENANCE and INFORMATION. Item numbe
 
 The summary and `sudo rustctl status` only read, so they work while another operation runs. State is **Stopped**, **Starting** (process running, game port not yet open) or **Ready** (game port open). Player counts come from the server's local Steam query. A value that cannot be read shows as unknown. **Update** shows the result of the last `sudo rustctl check`.
 
-`sudo rustctl appearance` saves the display mode (auto, enhanced, classic or plain), menu view, arrow keys and remarks in /etc/rust-dedicated/interface.json for every server on the computer. A missing or damaged file means the defaults. Output that is redirected, a service log or `TERM=dumb` is always plain, without color codes.
+`sudo rustctl appearance` saves the display mode (auto, enhanced, classic or plain), menu view, arrow keys and remarks in /etc/rust-dedicated/interface.json for every server on the computer. A missing or damaged file means the defaults. Output that is redirected, a service log or `TERM=dumb` is always plain, without color codes. If boxes or lines show as odd characters, choose classic.
 
 `sudo` normally drops `NO_COLOR` and `WILDCAT_PLAIN`, and the command shortcuts do not pass them on. To keep the plain appearance, run `sudo rustctl appearance` and choose plain. For one run, set the variable after `sudo`: `sudo WILDCAT_PLAIN=1 rustctl` removes artwork, boxes and color, and `sudo NO_COLOR=1 rustctl` removes only the color.
 

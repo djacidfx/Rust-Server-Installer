@@ -140,6 +140,11 @@ WORKBENCH = ('       _                __',
              '     ======================',
              '      ||  [_]  [_]  [_] ||',
              '      ||________________||')
+SIGNAL_TOWER = ('        ((( o )))',
+                '           /|\\         signal tower',
+                '          /-|-\\',
+                '         /--|--\\',
+                '        /___|___\\')
 WARNING_BOARD = ('      ______________',
                  '     |  !   !   !   |',
                  '     |   WARNING    |',
@@ -4899,7 +4904,7 @@ def service_facts(c):
 
 
 def network(c):
-    screen('NETWORK REPORT')
+    screen('NETWORK REPORT', art=SIGNAL_TOWER)
     print('Nothing is changed and no outside service is contacted.')
     state, pid = service_facts(c)
     for label, status, words in port_report(c, state, pid):

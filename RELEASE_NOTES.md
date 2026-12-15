@@ -16,7 +16,7 @@ Everything here is new since 2.0.0-rc.1. It is covered by automated tests; **2.0
 - Opt-in restart of a server that has stopped answering.
 - Server Doctor, support report, uninstall, rename, clone and archive.
 - Plugin listing, disable and enable, and plugin files in backups.
-- Menus keep a result on screen until Enter, and long status lines wrap on narrow terminals.
+- Menus keep a result on screen until Enter, and long status lines wrap on narrow terminals. On Windows, a saved enhanced display falls back to classic on a console that cannot show it.
 
 ### New on Windows
 
