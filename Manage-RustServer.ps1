@@ -46,7 +46,8 @@ trap {
 Require (-not @($Words | Where-Object { $_ -is [array] }).Count) 'Put quotes around a value that contains commas.'
 $Words = [string[]]@($Words | Where-Object { $null -ne $_ })
 Require (-not $Words.Count -or $Action -in @('config','presets','map','maps','seeds','say','kick','ban','unban','console',
-    'history','auto-update','notify') -or ($Action -eq 'uninstall' -and $Words.Count -eq 1 -and $Words[0] -ceq 'all')) "$Action takes no further words."
+    'history','auto-update','notify') -or ($Action -eq 'uninstall' -and $Words.Count -eq 1 -and $Words[0] -ceq 'all') -or
+    ($Action -eq 'restore' -and $Words.Count -eq 1 -and $Words[0] -ceq 'undo')) "$Action takes no further words."
 if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
 Assert-Root $InstallRoot
 # Every server under the same parent folder, one at a time through its own uninstall. The named folder itself
