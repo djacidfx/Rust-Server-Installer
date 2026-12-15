@@ -86,6 +86,15 @@ I read Carbon's published sources on 15 December 2026 (repository at commit `e54
 Decision: the Carbon-native examples stay GPL-3.0-only, and the Oxide-style examples stay MIT. I will change this only after a written statement from Carbon's maintainers or a published exception. This is my reading of public sources, not legal advice, and it has not been reviewed by a lawyer.
 
 
+## Acknowledgments and Support
+
+[WildCat Studio](https://wildcatstudio.us/) develops and maintains this project. If you find it useful or build upon our work, I would appreciate acknowledgment of WildCat Studio as the original project creator.
+
+If you would like to support continued development, [voluntary donations](https://wildcatstudio.us/support/) are always appreciated but never required.
+
+These requests are voluntary and do not impose additional conditions on the applicable software licenses. All existing copyright notices and third-party licensing obligations remain applicable.
+
+
 ## Source and asset attribution register
 
 | Item | Where used | Origin | Licence or terms | Notes |
