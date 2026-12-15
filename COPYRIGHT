@@ -6,7 +6,8 @@ This program is free software under the GNU General Public License,
 version 3 only (GPL-3.0-only). The full license text is in the file
 LICENSE. There is no warranty, to the extent the license allows.
 
-Credit, website and origin terms: ATTRIBUTION.md and docs/ADDITIONAL_TERMS.md.
+There are no additional terms. How to credit or support the project, if you
+wish to: ATTRIBUTION.md.
 Original project: https://github.com/djacidfx/Rust-Server-Installer
 
 Rust, Steam and SteamCMD belong to their owners, and so do Oxide/uMod and

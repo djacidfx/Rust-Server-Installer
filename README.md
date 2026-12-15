@@ -5,7 +5,7 @@
 [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
 > [!WARNING]
-> **This copy is 2.1.0-alpha.1. PRE-RELEASE — ACTIVE DEVELOPMENT.** An experimental remote administration preview. Full real-world qualification is not complete. Use it only in disposable or non-production environments, and back up existing server files and configurations first. Read its section at the top of the [release notes](RELEASE_NOTES.md). The guides and the handbook still describe 2.0.0-rc.2; what this version changes is listed in the release notes.
+> **This copy is 2.1.0-alpha.1. PRE-RELEASE — ACTIVE DEVELOPMENT.** An experimental remote administration preview. Full real-world qualification is not complete. Use it only in disposable or non-production environments, and back up existing server files and configurations first. It is built on 2.0.1-beta.1 and 2.0.0-rc.2: what it adds is listed under [New in 2.1.0-alpha.1](#new-in-210-alpha1), and everything described for those versions applies to it.
 
 [![License GPL v3](https://img.shields.io/badge/license-GPL_v3-blue)](LICENSE)
 [![Release candidate](https://img.shields.io/badge/status-release_candidate-orange)](RELEASE_NOTES.md)
@@ -71,6 +71,24 @@ All three are addressed in 2.0.0-rc.2. The [release notes](RELEASE_NOTES.md) giv
 ## Modding on Ubuntu and Linux
 
 Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. 2.0.0-rc.2 installs and manages them on Ubuntu as well as on Windows; this has not yet been qualified on a real system. 2.0.0-rc.1 automates them on Windows only, and if you add a framework by hand to a server it manages, it then refuses to update or roll back that server. See the [modding guide](https://wildcatstudio.us/rust-server-installer/#modding) and [first-plugin walkthrough](https://wildcatstudio.us/rust-server-installer/handbook/#mod-start).
+
+## New in 2.1.0-alpha.1
+
+Experimental. Tested with stand-ins only; nothing here has been tried against a real host or panel.
+
+- Remote maintenance from your own computer: Linux and Windows servers over SSH, Pterodactyl panels, servers run by AMP, and hosts that only offer SFTP. Start with `python3 remote/rustremote.py menu`, or option 6 of the Windows installer menu. Read [remote maintenance](docs/REMOTE.md) first.
+- Windows automatic updates wait when a scheduled wipe is less than three hours away, and can warn players with a countdown. `auto-update cancel` ends it.
+- New guides: [configuration reference](docs/CONFIGURATION.md), [backups and disaster recovery](docs/BACKUP_RECOVERY.md) and [troubleshooting](docs/TROUBLESHOOTING.md).
+
+## New in 2.0.1-beta.1
+
+Not yet tried on a real system.
+
+- The settings editor also offers radiation, building stability and decay speed, and finds a setting with `/word`.
+- Switching to a custom map checks its fingerprint against the one you last accepted, and keeps a copy of the three most recently checked maps.
+- Change history stays in order when the computer's clock changes.
+- `uninstall all` removes the servers one at a time, each with its own typed phrase.
+- `restore undo` finishes undoing a restore that was cut off, on Windows as well as on Ubuntu.
 
 ## New in 2.0.0-rc.2
 
@@ -176,4 +194,12 @@ Read the [contribution guide](CONTRIBUTING.md), [license](LICENSE), [attribution
 
 This is an independent community utility and is not affiliated with or endorsed by Facepunch Studios or Valve.
 
-This software is completely free. Donations are voluntary and never change features. Visit [Support WildCat Studio](https://wildcatstudio.us/support/) to choose a contribution method on the website. The installer never processes payments or tracks whether you donate.
+## Acknowledgments and Support
+
+WildCat Studio develops and maintains this project. If you find it useful or build upon our work, I would appreciate acknowledgment of WildCat Studio as the original project creator.
+
+If you would like to support continued development, voluntary donations are always appreciated but never required. The installer never processes payments or tracks whether you donate.
+
+Support: <https://wildcatstudio.us/support/>
+
+These requests are voluntary and do not impose additional conditions on the applicable software licenses. All existing copyright notices and third-party licensing obligations remain applicable.

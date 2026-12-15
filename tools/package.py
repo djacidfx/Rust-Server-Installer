@@ -16,7 +16,7 @@ import zipfile
 
 VERSION = '2.1.0-alpha.1'
 REPOSITORY = 'https://github.com/djacidfx/Rust-Server-Installer/blob/main/'
-COMMON = ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'COPYRIGHT', 'ATTRIBUTION.md', 'docs/ADDITIONAL_TERMS.md', 'THIRD_PARTY.md', 'SECURITY.md',
+COMMON = ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'COPYRIGHT', 'ATTRIBUTION.md', 'THIRD_PARTY.md', 'SECURITY.md',
           'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/PLATFORMS.md', 'docs/MIGRATION.md',
           'docs/OPERATIONS.md', 'docs/EXTENSIONS.md', 'docs/REMOTE.md', 'docs/CONFIGURATION.md', 'docs/BACKUP_RECOVERY.md',
           'docs/TROUBLESHOOTING.md', 'remote/rustremote.py']
