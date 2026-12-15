@@ -21,7 +21,6 @@ $SettingRows = @(
     'Network|rcon|RconPort|Reserved local port|Kept for local administration. It is not opened to anyone.'
     'Backups|backupkeep|BackupKeep|Backups kept|0 keeps all, or 3 to 999. Older ones go after a new backup.'
     'Backups|backupbeforestart|BackupBeforeStart|Backup before start|true makes a verified backup at every managed start.'
-    'Game rules|saveinterval|SaveInterval|Save interval|Seconds between automatic world saves, from 100 to 9999. Shorter loses less after a crash.'
     'Game rules|radiation|Radiation|Radiation|false turns radiation off everywhere. true is normal Rust.'
     'Game rules|stability|Stability|Building stability|false lets buildings stand without support. true is normal Rust.'
     'Game rules|decayscale|DecayScale|Decay speed|0 stops buildings decaying, 1 is normal Rust, up to 9.99.'
@@ -368,13 +367,15 @@ function Open-ConfigEditor([string]$Root,[string]$File) {
     $draft = Copy-Settings (Read-ServerConfig $File)
     Show-Screen 'SERVER SETTINGS'
     if (Get-ServerProcess) { Write-Host 'You can look and try values now. To save them, stop the server first.' }
+    $listed = $true
     while ($true) {
         $current = Read-ServerConfig $File
-        Show-Config $current $draft
+        if ($listed) { Show-Config $current $draft }
+        $listed = $true
         $pick = "$(Read-Host 'Number to change, / word to search, h history, u undo to an earlier one, s save as a named configuration, l load one, or Enter when done')".Trim()
         if (-not $pick) { break }
         try {
-            if ($pick.StartsWith('/')) { Search-Settings $pick.Substring(1); continue }
+            if ($pick.StartsWith('/')) { Search-Settings $pick.Substring(1); $listed = $false; continue }
             if ($pick -match '\A[1-9][0-9]?\z' -and [int]$pick -le $count) { $draft = Edit-OneSetting $draft ([int]$pick) }
             elseif ($pick -eq 'h') { Show-ConfigHistory $Root }
             elseif ($pick -eq 's') { Save-NamedConfiguration $Root $current "$(Read-Host 'Name for the settings now saved (lowercase letters, digits, hyphens)')".Trim() }

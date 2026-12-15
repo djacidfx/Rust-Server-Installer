@@ -66,7 +66,7 @@ These are new and have not yet been qualified on a real system. You do not need 
 | Command | What it does |
 |---|---|
 | `sudo rustctl config show` | Lists the current settings. |
-| `sudo rustctl config set NAME VALUE` | Changes one, for example `config set maxplayers 20`. `config reset NAME` returns it to the default. Besides the usual ones, the names include saveinterval, radiation, stability and decayscale. In the editor (`edit`), type `/` and a word, such as `/port`, to list the settings that match. |
+| `sudo rustctl config set NAME VALUE` | Changes one, for example `config set maxplayers 20`. `config reset NAME` returns it to the default. Besides the usual ones, the names include radiation, stability and decayscale. In the editor (`edit`), type `/` and a word, such as `/port`, to list the settings that match. |
 | `sudo rustctl config history` | Lists recorded changes, newest first. |
 | `sudo rustctl config restore ID` | Brings back the settings from before that change. |
 | `sudo rustctl config repair` | If the settings file is damaged or missing, restores the newest usable copy from the history or a backup, after showing every setting. From a backup, which the server account can write, the owner is not taken and you say which build it is. |

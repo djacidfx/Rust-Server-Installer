@@ -1954,17 +1954,17 @@ class Servers(ServerTree):
 
     def test_more_game_settings_are_checked_and_found_by_search(self):
         c = r.read_settings(r.SETTINGS)
-        for key, value in (('saveinterval', '300'), ('radiation', 'false'), ('stability', 'false'), ('decayscale', '0.5'),
+        for key, value in (('radiation', 'false'), ('stability', 'false'), ('decayscale', '0.5'),
                            ('decayscale', '0'), ('decayscale', '9.99')):
             self.assertEqual(r.with_value(c, key, value)[key], value)
-        for key, value in (('saveinterval', '5'), ('saveinterval', '99999'), ('saveinterval', '3e2'), ('radiation', 'maybe'),
+        for key, value in (('saveinterval', '300'), ('radiation', 'maybe'),
                            ('stability', '1'), ('decayscale', '10'), ('decayscale', '1.234'), ('decayscale', '-1'),
                            ('decayscale', '1 2')):
             with self.assertRaises(ValueError, msg=(key, value)):
                 r.with_value(c, key, value)
         self.assertNotIn('decayscale', r.with_value(r.with_value(c, 'decayscale', '2'), 'decayscale', None))
         self.assertEqual(r.OPTIONS['decayscale'][0], 'decay.scale')
-        self.assertEqual(r.OPTIONS['saveinterval'][0], 'server.saveinterval')
+        self.assertNotIn('saveinterval', r.OPTIONS)
         r.search_settings('PORT udp')
         text = self.output.getvalue()
         self.assertIn('Game port (UDP)', text)

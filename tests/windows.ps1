@@ -1360,11 +1360,11 @@ Write-Host 'Management upgrade checks passed.'
 & {
     . "$PSScriptRoot/../windows/Config.ps1"
     $base = [pscustomobject]@{Hostname='S'; Description='d'; MaxPlayers=50; Seed=1; WorldSize=3500; Bind='127.0.0.1'; GamePort=28015; QueryPort=28017; RconPort=28016; BackupKeep=0; BackupBeforeStart=$false; MapUrl=''}
-    foreach ($case in @(@('saveinterval','300'),@('radiation','false'),@('stability','false'),@('decayscale','0.5'),@('decayscale','9.99'))) {
-        $name = @{saveinterval='SaveInterval'; radiation='Radiation'; stability='Stability'; decayscale='DecayScale'}[$case[0]]
+    foreach ($case in @(@('radiation','false'),@('stability','false'),@('decayscale','0.5'),@('decayscale','9.99'))) {
+        $name = @{radiation='Radiation'; stability='Stability'; decayscale='DecayScale'}[$case[0]]
         Require ((Get-ChangedSettings $base $case[0] $case[1]).$name -ceq $case[1]) "Setting $($case[0]) not stored."
     }
-    foreach ($case in @(@('saveinterval','5'),@('saveinterval','99999'),@('saveinterval','3e2'),@('radiation','maybe'),@('stability','1'),@('decayscale','10'),@('decayscale','1.234'),@('decayscale','-1'))) {
+    foreach ($case in @(@('saveinterval','300'),@('radiation','maybe'),@('stability','1'),@('decayscale','10'),@('decayscale','1.234'),@('decayscale','-1'))) {
         Reject { $null = Get-ChangedSettings $base $case[0] $case[1] }
     }
     $set = Get-ChangedSettings $base 'decayscale' '2'

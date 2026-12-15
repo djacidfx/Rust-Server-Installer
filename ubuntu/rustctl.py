@@ -2838,7 +2838,6 @@ OPTIONS = {
     'website': ('server.url', r'https://[A-Za-z0-9.-]+(:[0-9]{2,5})?(/[A-Za-z0-9._~%/-]*)?(\?[A-Za-z0-9=&_.-]*)?'),
     'headerimage': ('server.headerimage', r'https://[A-Za-z0-9.-]+(:[0-9]{2,5})?/[A-Za-z0-9._~%/-]*\.(png|jpg|jpeg)'
                                           r'(\?[A-Za-z0-9=&_.-]*)?'),
-    'saveinterval': ('server.saveinterval', '[1-9][0-9]{2,3}'),
     'radiation': ('server.radiation', 'true|false'),
     'stability': ('server.stability', 'true|false'),
     'decayscale': ('decay.scale', r'[0-9](\.[0-9]{1,2})?'),
@@ -2858,7 +2857,6 @@ EDITABLE = (
     ('Network', 'port', 'Game port (UDP)', 'From 1024 to 65535. Firewall and router rules must match.'),
     ('Network', 'queryport', 'Server list port (UDP)', 'From 1024 to 65535. Firewall and router rules must match.'),
     ('Network', 'rcon', 'Reserved local port', 'Kept for local administration. It is not opened to anyone.'),
-    ('Game rules', 'saveinterval', 'Save interval', 'Seconds between automatic world saves, from 100 to 9999. Shorter loses less after a crash.'),
     ('Game rules', 'radiation', 'Radiation', 'false turns radiation off everywhere. true is normal Rust.'),
     ('Game rules', 'stability', 'Building stability', 'false lets buildings stand without support. true is normal Rust.'),
     ('Game rules', 'decayscale', 'Decay speed', '0 stops buildings decaying, 1 is normal Rust, up to 9.99.'),
@@ -3071,15 +3069,19 @@ def config_editor():
     screen('SERVER SETTINGS')
     if unit_state(UNIT) != 'inactive':
         print(f'You can look and try values now. To save them, stop the server first: {command()} stop')
+    listed = True
     while True:
         print()
-        show_config(c, updated)
+        if listed:
+            show_config(c, updated)
+        listed = True
         choice = ask('Number to change, / word to search, h history, u undo to an earlier one, s save as a named '
                      'configuration, l load one, or Enter when done: ')
         if choice == '':
             break
         if choice.startswith('/'):
             search_settings(choice[1:])
+            listed = False
             continue
         if choice in map(str, range(1, len(EDITABLE) + 1)):
             updated = edit_one(updated, int(choice))
