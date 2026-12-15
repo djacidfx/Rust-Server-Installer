@@ -378,6 +378,59 @@ class Remote(unittest.TestCase):
         with self.assertRaisesRegex(ConnectionError, 'host key is known'):
             m.sftp_run(profile, ['ls'], None, failing)
 
+    def test_amp_signs_in_per_command_never_stores_the_password_and_logs_out(self):
+        for fields in (dict(url='http://amp.example.com', user='admin'), dict(url='https://amp.example.com/x', user='admin'),
+                       dict(url='https://amp.example.com', user='a b'), dict(url='https://amp.example.com', user='admin', instance='../x')):
+            with self.assertRaises(ValueError, msg=fields):
+                m.add('bad', 'amp', fields)
+        m.add('amp1', 'amp', dict(url='https://amp.example.com:8080', user='admin', instance='1a2b3c4d-1111'))
+        profile = m.load()['amp1']
+        self.assertNotIn('password', json.dumps(profile).lower())
+        calls = []
+
+        def fake(profile, path, body):
+            calls.append((path, dict(body)))
+            return {'Core/Login': {'success': True, 'sessionID': 'abcd1234-5678'}, 'Core/GetStatus': {'State': 20, 'Metrics': {'CPU Usage': {'RawValue': 12}, 'Active Users': {'RawValue': 3}}},
+                    'LocalFileBackupPlugin/GetBackups': [{'Title': 'one', 'Id': 'x-1'}]}.get(path, {})
+
+        self.assertEqual(m.amp(profile, 'amp1', 'status', (), 'pw', fake), 'Ready | cpu usage 12 | active users 3')
+        self.assertEqual(calls[0], ('Core/Login', {'username': 'admin', 'password': 'pw', 'token': '', 'rememberMe': False}))
+        self.assertEqual(calls[-1][0], 'Core/Logout')
+        self.assertEqual(m.amp(profile, 'amp1', 'backups', (), 'pw', fake), 'one | x-1')
+        calls.clear()
+        m.amp(profile, 'amp1', 'restart', (), 'pw', fake)
+        self.assertEqual([c[0] for c in calls], ['Core/Login', 'Core/Restart', 'Core/Logout'])
+        with self.assertRaisesRegex(ValueError, 'did not accept'):
+            m.amp(profile, 'amp1', 'status', (), 'bad', lambda p, path, b: {'success': False})
+        # Through run(): a change asks for the phrase before the password, a refused action asks for neither.
+        asked = []
+        with patch.object(m, 'amp', lambda *a, **k: asked.append(a[3:5]) or 'done'):
+            with self.assertRaisesRegex(ValueError, 'Cancelled'):
+                m.run('amp1', 'restart', (), ask=lambda p: 'no', secret=lambda p: self.fail('password asked before the phrase'))
+            m.run('amp1', 'restart', (), ask=lambda p: 'CHANGE amp1', secret=lambda p: 'pw')
+            m.run('amp1', 'status', (), ask=lambda p: self.fail('asked'), secret=lambda p: 'pw')
+            for action in ('files', 'download', 'wipe', 'backup-restore', 'plugins'):
+                with self.assertRaises(ValueError, msg=action):
+                    m.run('amp1', action, (), ask=lambda p: 'CHANGE amp1', secret=lambda p: self.fail('asked'))
+        self.assertEqual(len(asked), 2)
+
+    def test_the_amp_request_uses_https_posts_json_to_the_instance_and_refuses_redirects(self):
+        profile = dict(type='amp', url='https://amp.example.com:8080', user='admin', instance='1a2b')
+        seen = {}
+
+        class Ctx:
+            def __init__(self, body): self.body = body
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self, n): return self.body
+
+        with patch.object(m.urllib.request, 'build_opener', lambda *a: SimpleNamespace(open=lambda r, timeout=None: (seen.update(url=r.full_url, data=r.data, method=r.get_method()) or Ctx(b'{"State": 0}')))):
+            self.assertEqual(m.amp_call(profile, 'Core/GetStatus', {'SESSIONID': 's'}), {'State': 0})
+            self.assertEqual(seen['url'], 'https://amp.example.com:8080/API/ADSModule/Servers/1a2b/API/Core/GetStatus')
+            self.assertEqual(seen['method'], 'POST')
+            m.amp_call(profile, 'Core/Login', {})
+            self.assertEqual(seen['url'], 'https://amp.example.com:8080/API/Core/Login')
+
     def test_guided_setup_asks_in_plain_words_and_stores_the_same_checked_profile(self):
         calls = []
         record = lambda *args: calls.append(args) or 0

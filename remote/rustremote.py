@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 
 HOME = Path(os.environ.get('RUST_REMOTE_HOME') or Path.home() / '.config' / 'rust-server-installer')
-TYPES = ('ssh-linux', 'ssh-windows', 'pterodactyl', 'sftp')
+TYPES = ('ssh-linux', 'ssh-windows', 'pterodactyl', 'sftp', 'amp')
 
 # What each kind of profile can do. Anything else is refused with a reason, never attempted.
 # SSH profiles pass the word on to the manager installed there, which asks its own questions.
@@ -34,15 +34,23 @@ CAPABILITIES = {
     'pterodactyl': {'status', 'start', 'stop', 'restart', 'console', 'backups', 'backup', 'plugins', 'plugin-put', 'plugin-delete',
                     'files', 'download', 'backup-download', 'backup-restore'},
     'sftp': {'files', 'download', 'plugins', 'plugin-put', 'plugin-delete'},
+    'amp': {'status', 'start', 'stop', 'restart', 'console', 'backup', 'backups'},
 }
 HINT = {
     'pterodactyl': 'The panel decides what can be done here. Use your host\'s control panel for the rest.',
     'ssh-linux': 'That is not a command of the manager on the server.',
     'ssh-windows': 'That is not a command of the manager on the server.',
+    'amp': 'AMP is used here only for status, start, stop, restart, console, backup and backups. Use AMP itself for the rest.',
     'sftp': 'A host that only gives file access cannot start, stop or run anything. Use its own control panel for that.',
 }
 # Profiles that never run a command over there: every change asks for a typed phrase here instead.
-NO_SHELL = ('pterodactyl', 'sftp')
+NO_SHELL = ('pterodactyl', 'sftp', 'amp')
+AMPUSER = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}')
+AMPINSTANCE = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,63}')
+# AMP's state numbers, as published for its API. Any other number is shown as it is.
+AMP_STATES = {0: 'Stopped', 5: 'Pre-start', 7: 'Configuring', 10: 'Starting', 20: 'Ready', 30: 'Restarting', 40: 'Stopping',
+              45: 'Preparing for sleep', 50: 'Sleeping', 60: 'Waiting', 70: 'Installing', 75: 'Updating', 80: 'Awaiting input',
+              100: 'Failed', 200: 'Suspended', 250: 'Maintenance', 999: 'Indeterminate'}
 NAME = re.compile(r'[a-z]([a-z0-9-]{0,22}[a-z0-9])?')
 HOST = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}')
 USER = re.compile(r'[a-z_][a-z0-9_-]{0,31}')
@@ -121,16 +129,28 @@ def audit(profile, action, outcome):
 
 # Profiles.
 
+def panel_address(fields):
+    parsed = urllib.parse.urlsplit(fields.get('url', ''))
+    require(parsed.scheme == 'https' and parsed.hostname and HOST.fullmatch(parsed.hostname) and not parsed.username
+            and parsed.path in ('', '/') and not parsed.query and not parsed.fragment,
+            'The panel address must be a plain https address such as https://panel.example.com')
+    return f'https://{parsed.hostname}' + (f':{parsed.port}' if parsed.port else '')
+
+
 def check_profile(kind, fields):
     require(kind in TYPES, f'The type must be one of: {", ".join(TYPES)}.')
     out = dict(type=kind)
+    if kind == 'amp':
+        out['url'] = panel_address(fields)
+        require(AMPUSER.fullmatch(fields.get('user', '')), 'Give the AMP account name to sign in as.')
+        out['user'] = fields['user']
+        instance = fields.get('instance', '')
+        require(not instance or AMPINSTANCE.fullmatch(instance),
+                'The instance is the id AMP shows for the server, letters, digits and hyphens. Leave it empty for a panel of one server.')
+        out['instance'] = instance
+        return out
     if kind == 'pterodactyl':
-        url = fields.get('url', '')
-        parsed = urllib.parse.urlsplit(url)
-        require(parsed.scheme == 'https' and parsed.hostname and HOST.fullmatch(parsed.hostname) and not parsed.username
-                and parsed.path in ('', '/') and not parsed.query and not parsed.fragment,
-                'The panel address must be a plain https address such as https://panel.example.com')
-        out['url'] = f'https://{parsed.hostname}' + (f':{parsed.port}' if parsed.port else '')
+        out['url'] = panel_address(fields)
         require(SERVER.fullmatch(fields.get('server', '')), 'The server ID is the 8 letters and digits in the panel address.')
         out['server'] = fields['server']
         out['framework'] = fields.get('framework') or 'oxide'
@@ -437,6 +457,75 @@ def panel_sftp(profile, name, action, words, runner=None):
             'A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins')
 
 
+def amp_call(profile, path, body):
+    """One AMP API call over https. Redirects are refused and the answer is size limited."""
+    base = profile['url'] + '/API' + (f'/ADSModule/Servers/{profile["instance"]}/API' if profile.get('instance') and path != 'Core/Login' else '')
+    request = urllib.request.Request(f'{base}/{path}' if path != 'Core/Login' else f'{profile["url"]}/API/Core/Login', method='POST',
+                                     data=json.dumps(body).encode(),
+                                     headers={'Accept': 'text/javascript', 'Content-Type': 'application/json',
+                                              'User-Agent': 'rust-server-installer-remote'})
+    opener = urllib.request.build_opener(Refuse, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    try:
+        with opener.open(request, timeout=30) as response:
+            data = response.read(4 << 20)
+    except urllib.error.HTTPError as error:
+        raise ValueError(f'AMP answered {error.code}. The change may still have happened. Check status.') from None
+    except (urllib.error.URLError, OSError) as error:
+        raise ConnectionError(f'AMP could not be reached: {printable(getattr(error, "reason", error))} '
+                              'The change may still have happened. Check status.') from None
+    try:
+        value = json.loads(data) if data else {}
+    except ValueError:
+        raise ValueError('AMP answered in a form not understood.') from None
+    require(not (isinstance(value, dict) and value.get('Status') is False), 'AMP refused: ' + printable(value.get('Title') or value.get('Message') or ''))
+    return value
+
+
+def amp(profile, name, action, words, password, call=None):
+    """Status and the basic controls of one AMP server. The password signs in once and is never stored."""
+    call = call or amp_call
+    login = call(profile, 'Core/Login', {'username': profile['user'], 'password': password, 'token': '', 'rememberMe': False})
+    session = login.get('sessionID') if isinstance(login, dict) and login.get('success') else None
+    require(isinstance(session, str) and re.fullmatch(r'[A-Za-z0-9-]{8,128}', session), 'AMP did not accept the account name and password.')
+    try:
+        if action == 'status':
+            value = call(profile, 'Core/GetStatus', {'SESSIONID': session})
+            state = value.get('State')
+            shown = AMP_STATES.get(state, printable(state))
+            metrics = value.get('Metrics') if isinstance(value.get('Metrics'), dict) else {}
+            parts = [str(shown)]
+            for label in ('CPU Usage', 'Memory Usage', 'Active Users'):
+                raw = metrics.get(label, {}).get('RawValue') if isinstance(metrics.get(label), dict) else None
+                if isinstance(raw, (int, float)):
+                    parts.append(f'{label.lower()} {raw:g}')
+            return ' | '.join(parts)
+        if action in ('start', 'stop', 'restart'):
+            call(profile, 'Core/' + action.capitalize(), {'SESSIONID': session})
+            return f'Sent {action}. AMP carries it out; check status. Whether the game saved first is not reported.'
+        if action == 'console':
+            require(len(words) >= 1, 'Usage: console LINE')
+            line = ' '.join(words)
+            require(len(line) <= 200 and line.isascii() and line.isprintable(), 'A console line is up to 200 plain characters.')
+            call(profile, 'Core/SendConsoleMessage', {'SESSIONID': session, 'message': line})
+            return 'Sent. The console output is not read back here.'
+        if action == 'backup':
+            require(not words, 'Usage: backup')
+            call(profile, 'LocalFileBackupPlugin/TakeBackup',
+                 {'SESSIONID': session, 'Title': 'Remote backup ' + time.strftime('%Y-%m-%d %H:%M:%S'),
+                  'Description': 'Taken by the remote client', 'Sticky': False})
+            return 'Backup requested. Check with: backups'
+        require(action == 'backups' and not words, 'Usage: backups')
+        value = call(profile, 'LocalFileBackupPlugin/GetBackups', {'SESSIONID': session})
+        rows = value if isinstance(value, list) else value.get('result', []) if isinstance(value, dict) else []
+        shown = [f'{printable(row.get("Title", "?"))} | {printable(row.get("Id", "?"))}' for row in rows if isinstance(row, dict)]
+        return '\n'.join(shown) or 'No backups.'
+    finally:
+        try:
+            call(profile, 'Core/Logout', {'SESSIONID': session})
+        except (ValueError, ConnectionError, OSError):
+            pass
+
+
 def panel(profile, name, action, words):
     server = f'/servers/{profile["server"]}'
     if action == 'status':
@@ -476,7 +565,7 @@ def confirm(phrase, ask=input):
     require(ask(f'Type {phrase} to go on: ').strip() == phrase, 'Cancelled. Nothing was changed.')
 
 
-def run(name, action, words=(), ask=input, ssh=subprocess.run):
+def run(name, action, words=(), ask=input, ssh=subprocess.run, secret=None):
     profiles = load()
     require(name in profiles, f'No profile named {name}. Run: remote list')
     profile = profiles[name]
@@ -497,6 +586,10 @@ def run(name, action, words=(), ask=input, ssh=subprocess.run):
             code = 0
         elif profile['type'] == 'sftp':
             print(panel_sftp(profile, name, action, tuple(words)))
+            code = 0
+        elif profile['type'] == 'amp':
+            import getpass
+            print(amp(profile, name, action, tuple(words), (secret or getpass.getpass)(f'AMP password for {profile["user"]} (hidden, never stored): ')))
             code = 0
         else:
             code = ssh(ssh_command(profile, (action, *words))).returncode
@@ -529,12 +622,17 @@ def setup(ask=input, secret=None, test=None):
           '  1  A rented Linux computer (VPS or dedicated server), reached over SSH\n'
           '  2  A rented Windows computer, reached over SSH\n'
           '  3  A game host with a Pterodactyl control panel\n'
-          '  4  A host that only gives file access over SFTP (needs an SSH key)')
-    kind = {'1': 'ssh-linux', '2': 'ssh-windows', '3': 'pterodactyl', '4': 'sftp'}.get(ask('Number: ').strip())
-    require(kind, 'Choose 1, 2, 3 or 4. Nothing was saved.')
+          '  4  A host that only gives file access over SFTP (needs an SSH key)\n'
+          '  5  A server run by AMP (the panel asks for your AMP password each time)')
+    kind = {'1': 'ssh-linux', '2': 'ssh-windows', '3': 'pterodactyl', '4': 'sftp', '5': 'amp'}.get(ask('Number: ').strip())
+    require(kind, 'Choose 1, 2, 3, 4 or 5. Nothing was saved.')
     name = ask('A short name for it (lowercase letters, digits and hyphens): ').strip()
     fields = {}
-    if kind == 'pterodactyl':
+    if kind == 'amp':
+        fields['url'] = ask('AMP address, such as https://amp.example.com:8080: ').strip()
+        fields['user'] = ask('AMP account name: ').strip()
+        fields['instance'] = ask('Instance id of the server (empty if this AMP runs only one): ').strip()
+    elif kind == 'pterodactyl':
         fields['url'] = ask('Panel address, such as https://panel.example.com: ').strip()
         fields['server'] = ask('Server ID (the 8 letters and digits in the panel address): ').strip()
         fields['framework'] = ask('Plugin framework, oxide or carbon [oxide]: ').strip()
@@ -557,6 +655,8 @@ def setup(ask=input, secret=None, test=None):
         except ValueError as error:
             raise ValueError(f'{error} The profile {name} was saved without a key. Run: key {name}') from None
         print('Key stored. Every change through the panel will ask you to type CHANGE ' + name + '.')
+    elif kind == 'amp':
+        print(f'Your AMP password is asked for each time and never stored. Every change through AMP will ask you to type CHANGE {name}.')
     else:
         print('Connect once by hand so that your computer learns the server\'s host key, and check that it is the right one: '
               + (f'sftp -P {fields.get("port") or 22} {fields["user"]}@{fields["host"]}' if kind == 'sftp'

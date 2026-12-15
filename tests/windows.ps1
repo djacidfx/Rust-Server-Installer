@@ -1467,6 +1467,42 @@ Write-Host 'Uninstall all checks passed.'
         }
         Require ($script:sent.Count -eq $count) 'A refused sftp action was sent.'
         ${function:Invoke-Sftp} = $realSftp
+        # AMP: signs in per command, never stores the password, logs out, asks the typed phrase before the password.
+        foreach ($bad in @(@{url='http://amp.example.com'; user='admin'},@{url='https://amp.example.com/x'; user='admin'},@{url='https://amp.example.com'; user='a b'},@{url='https://amp.example.com'; user='admin'; instance='../x'})) { Reject { Get-RemoteProfile 'amp' $bad } }
+        Add-RemoteProfile amp1 amp @{url='https://amp.example.com:8080'; user='admin'; instance='1a2b3c4d-1111'}
+        Require ((Get-Content -LiteralPath (Join-Path $env:RUST_REMOTE_HOME 'remote.json') -Raw) -notmatch 'password') 'AMP profile stores a password.'
+        $realAmp = ${function:Invoke-AmpCall}; $realPwd = ${function:Read-AmpPassword}
+        $script:calls = @(); $script:asked = 0
+        function Read-AmpPassword([string]$User) { $script:asked++; return 'pw' }
+        function Invoke-AmpCall($Profile,[string]$Path,$Body) {
+            $script:calls += ,@($Path,$Body)
+            switch ($Path) {
+                'Core/Login' { return [pscustomobject]@{success=$true; sessionID='abcd1234-5678'} }
+                'Core/GetStatus' { return [pscustomobject]@{State=20; Metrics=[pscustomobject]@{'CPU Usage'=[pscustomobject]@{RawValue=12}; 'Active Users'=[pscustomobject]@{RawValue=3}}} }
+                'LocalFileBackupPlugin/GetBackups' { return @([pscustomobject]@{Title='one'; Id='x-1'}) }
+                default { return [pscustomobject]@{} }
+            }
+        }
+        $ampProfile = (Read-RemoteProfiles)['amp1']
+        Require ((Invoke-Amp $ampProfile 'amp1' 'status' @() 'pw') -ceq 'Ready | cpu usage 12 | active users 3') 'AMP status.'
+        Require ($script:calls[0][0] -ceq 'Core/Login' -and $script:calls[0][1].username -ceq 'admin' -and $script:calls[-1][0] -ceq 'Core/Logout') 'AMP login or logout.'
+        Require ((Invoke-Amp $ampProfile 'amp1' 'backups' @() 'pw') -ceq 'one | x-1') 'AMP backups.'
+        $script:calls = @()
+        $null = Invoke-Amp $ampProfile 'amp1' 'restart' @() 'pw'
+        Require (($script:calls | ForEach-Object { $_[0] }) -join ',' -ceq 'Core/Login,Core/Restart,Core/Logout') 'AMP restart calls.'
+        $script:answers.Clear(); $script:answers.Enqueue('no'); $script:asked = 0
+        Reject { Invoke-RemoteAction 'amp1' 'restart' @() }
+        Require ($script:asked -eq 0) 'The password was asked before the phrase.'
+        $script:answers.Clear(); $script:answers.Enqueue('CHANGE amp1'); $script:calls = @()
+        $null = Invoke-RemoteAction 'amp1' 'restart' @() 6>$null
+        Require ($script:asked -eq 1 -and $script:calls[1][0] -ceq 'Core/Restart') 'AMP restart through run.'
+        $script:asked = 0; $script:answers.Clear()
+        $null = Invoke-RemoteAction 'amp1' 'status' @() 6>$null
+        Require ($script:asked -eq 1) 'AMP status through run.'
+        $script:asked = 0
+        foreach ($action in 'files','download','wipe','backup-restore','plugins') { $script:answers.Clear(); $script:answers.Enqueue('CHANGE amp1'); Reject { Invoke-RemoteAction 'amp1' $action @() } }
+        Require ($script:asked -eq 0) 'A refused AMP action asked for the password.'
+        ${function:Invoke-AmpCall} = $realAmp; ${function:Read-AmpPassword} = $realPwd
         ${function:Receive-SignedFile} = $realReceive
         foreach ($address in 'http://node.example.com/x','https://u:p@node.example.com/x','ftp://node.example.com/x') { Reject { Receive-SignedFile $address 100 $env:RUST_REMOTE_HOME 'f' } }
         $script:answers.Clear()
