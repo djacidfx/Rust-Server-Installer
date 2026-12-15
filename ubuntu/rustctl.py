@@ -188,7 +188,7 @@ MENU = (
     ('MAINTENANCE', 'wipe', 'Wipe the world', 'Reset the world, learned blueprints or both. Destructive'),
     ('MAINTENANCE', 'wipes', 'Scheduled wipes', 'Plan automatic wipes'),
     ('MAINTENANCE', 'cleanup', 'Remove old version copies',
-     'Delete copies left by updates, wipes and restores. Rollback stays. Destructive'),
+     'Delete copies from earlier updates, wipes and restores. Destructive'),
     ('INFORMATION', 'appearance', 'Appearance', 'Choose display mode, menu view, arrow keys and remarks'),
     ('INFORMATION', 'about', 'About', 'Version, licence and project website'),
     ('INFORMATION', 'help', 'Help', 'What to do first, and where to read more'),
