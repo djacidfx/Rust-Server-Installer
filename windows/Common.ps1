@@ -56,6 +56,9 @@ $GameOptions = [ordered]@{
     Pve = @('server.pve', 'true|false')
     Website = @('server.url', 'https://[A-Za-z0-9.-]+(:[0-9]{2,5})?(/[A-Za-z0-9._~%/-]*)?(\?[A-Za-z0-9=&_.-]*)?')
     HeaderImage = @('server.headerimage', 'https://[A-Za-z0-9.-]+(:[0-9]{2,5})?/[A-Za-z0-9._~%/-]*\.(png|jpg|jpeg)(\?[A-Za-z0-9=&_.-]*)?')
+    Radiation = @('server.radiation', 'true|false')
+    Stability = @('server.stability', 'true|false')
+    DecayScale = @('decay.scale', '[0-9](\.[0-9]{1,2})?')
 }
 
 function Get-GameOption($Config,[string]$Name) {
