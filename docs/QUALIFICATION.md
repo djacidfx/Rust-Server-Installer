@@ -109,15 +109,15 @@ Commands below are written as on Ubuntu: `sudo rustctl COMMAND`. On Windows use 
 
 ## 9. Added after 2.0.0 (2.0.1 and 2.1.0 development)
 
-None of these has been tried on a real system. Items 9.1 to 9.4 belong to 2.0.1 and 9.5 to 9.7 to 2.1.0.
+None of these has been tried on a real system. Items 9.1 to 9.4 belong to 2.0.1 and 9.5 to 9.8 to 2.1.0. Every row is run on a real Rust server, as for the rest of this list.
 
 | # | Do | Expect |
 |---|---|---|
 | 9.1 | `config set radiation false`, `stability false`, `decayscale 0`; start; check in game. Use the editor's `/word` search. | The game honours `server.radiation`, `server.stability` and `decay.scale`, or the exact names are corrected. Search lists the right settings. |
-| 9.2 | `map` with a custom map link; change the file behind the link; `map use` it again. Cut the network and try again. | A changed file is refused until the link is set again; a network failure only warns; `map cache` lists and clears copies. |
-| 9.3 | `uninstall all` with two servers, one of them running a stand-in game. | Each is uninstalled in turn, the first server last; nothing else is touched. |
+| 9.2 | `map` with a custom map link; change the file behind the link; `map use` it again. Cut the network and try again. | A changed file is refused until the link is set again; a network failure only warns; with at least 5 GiB free, `map cache` lists and `map cache clear` removes the kept copies (both platforms). |
+| 9.3 | `uninstall all` (Ubuntu `sudo rustctl uninstall all`, Windows `.\Manage-RustServer.ps1 uninstall all`) with two real servers, one running. | Each server goes through its own uninstall and typed phrase, the first one last, and keeps its data unless you choose to delete it. Removing the last Ubuntu server also removes the `rustctl` command; SteamCMD and system packages stay. |
 | 9.4 | Windows: cut power during `restore` (as 3.5); then `restore undo`. Run `restore undo` again. | The earlier files are back, the restore's files are set aside, and a second run changes nothing. |
 | 9.5 | Remote client over SSH to Ubuntu and Windows hosts: `status`, `backup`, `restart`. Break the connection mid-command. | The manager's own prompts appear; a broken connection says the outcome is not known. |
-| 9.6 | Pterodactyl panel with a client key: `status`, `restart`, `backup`, `backups`, `console`. | Each does what the panel does; a wrong key gives a plain 401/403 message; no key appears in the audit log. |
-| 9.7 | Panel: `plugins`, `plugin-put` a harmless `.cs` file, `plugin-delete` it, with `framework=oxide` and `carbon`. | The file lands in `/oxide/plugins` or `/carbon/plugins` only, with the content type the panel accepts, and the panel's permissions decide. |
+| 9.6 | Pterodactyl panel with a client key: `status`, `restart`, `backup`, `backups`, `console`. | Each does what the panel does (`restart`, `backup` and `console` first ask you to type `CHANGE NAME`); a wrong key gives a plain 401/403 message; no key appears in the audit log. |
+| 9.7 | Panel: `plugins`, `plugin-put` a harmless `.cs` file, `plugin-delete` it, with `framework=oxide` and `carbon`. | `plugin-put` and `plugin-delete` first ask you to type `CHANGE NAME`. The file lands in `/oxide/plugins` or `/carbon/plugins` only, with the content type the panel accepts, and the panel's permissions decide. |
 | 9.8 | Windows `auto-update on` with a warning, players connected, then `auto-update cancel` in another window. Repeat with a wipe set 2 hours ahead. | Players see the in-game warnings at the start, 5 and 1 minutes; cancel stops the update; with the wipe close the update is postponed. |
