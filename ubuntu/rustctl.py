@@ -878,6 +878,7 @@ def about():
         places = (CONFIG / name, Path(__file__).resolve().parents[1] / name)
         found = next((path for path in places if path.is_file() and not path.is_symlink()), None)
         print(f'{name}: {found or "in the complete installer package"}')
+    print('Original project: https://github.com/djacidfx/Rust-Server-Installer')
     print('Website:', SITE)
     print('Donations are optional and unlock nothing:', SUPPORT)
 

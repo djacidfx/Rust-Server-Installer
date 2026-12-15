@@ -1697,7 +1697,7 @@ class Additions(unittest.TestCase):
         r.about()
         text = self.output.getvalue()
         for words in (r.PRODUCT, 'Copyright (C) 2026 WildCat Studio', 'GPL-3.0-only', 'no warranty',
-                      str(self.home / 'LICENSE'), 'THIRD_PARTY.md:', r.SITE, 'unlock nothing'):
+                      str(self.home / 'LICENSE'), 'THIRD_PARTY.md:', r.SITE, 'unlock nothing', 'Original project: https://github.com/djacidfx/Rust-Server-Installer'):
             self.assertIn(words, text)
 
 

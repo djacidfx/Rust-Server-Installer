@@ -1,0 +1,17 @@
+# Additional terms under GPLv3 section 7
+
+This project is licensed under the GNU General Public License version 3 only. The owner, WildCat Studio, adds the terms below under section 7 of that license. They apply to versions released **after** 2.0.0 and never to a version already released. They do not reduce any right the GPL gives, and they never require a payment, advertising or a donation.
+
+The unmodified license text is in [LICENSE](../LICENSE). If you receive this software with these terms and want to remove one of them, section 7 of the GPL lets you remove a term that is not permitted by that section. The terms below are written to be within what section 7(b), 7(c) and 7(e) permit.
+
+## The terms
+
+1. **Credit (section 7(b)).** Keep the line "Copyright (C) 2026 WildCat Studio" and the link to the original project, <https://github.com/djacidfx/Rust-Server-Installer>, in the source files and in the legal notices the program shows (the `about` command).
+2. **Website (section 7(b)).** Keep the link to <https://wildcatstudio.us/> in those same legal notices.
+3. **Donation link (a notice, not a payment).** The `about` output already shows the optional support link. Keep that line in the notices as it is. It is a link only. Nobody has to donate and no feature depends on it.
+4. **Origin (section 7(c)).** Do not present a modified version as the original, or as made, tested or endorsed by WildCat Studio. Mark a modified version in a reasonable way as different, for example in its name and in its `about` output.
+5. **Names (section 7(e)).** These terms grant no right to use the names "WildCat Studio" or "Rust Server Installer" as trademarks, beyond what is needed to say truthfully where the work comes from.
+
+## Status
+
+The owner has stated these as the intended terms. The copyright years and the ownership of every contribution are the owner's to confirm, and no lawyer has reviewed the wording. Until a release carries them, nothing here changes the license of an existing release.

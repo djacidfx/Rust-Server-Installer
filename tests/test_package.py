@@ -50,7 +50,7 @@ class ReleaseArchives(unittest.TestCase):
         tracked = subprocess.check_output(['git', 'ls-files'], cwd=ROOT, text=True).split()
         for platform, other in (('windows', 'ubuntu'), ('ubuntu', 'windows')):
             files = self.files(platform)
-            for name in ('LICENSE', 'COPYRIGHT', 'ATTRIBUTION.md', 'THIRD_PARTY.md', 'READ-ME-FIRST.txt', 'docs/PLATFORMS.md',
+            for name in ('LICENSE', 'COPYRIGHT', 'ATTRIBUTION.md', 'docs/ADDITIONAL_TERMS.md', 'THIRD_PARTY.md', 'READ-ME-FIRST.txt', 'docs/PLATFORMS.md',
                          'Rust_Server_Administrator_Handbook.html', 'RELEASE_NOTES.md', 'docs/MIGRATION.md'):
                 self.assertIn(name, files)
             self.assertFalse([name for name in files if name.startswith(other + '/')])

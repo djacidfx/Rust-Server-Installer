@@ -418,6 +418,7 @@ function Show-About([string]$Source) {
         $file = Join-Path $Source $name
         if (Test-Path -LiteralPath $file) { Write-Host "$name`: $file" }
     }
+    Write-Host 'Original project: https://github.com/djacidfx/Rust-Server-Installer'
     Write-Host "Website: $StudioSite"
     Write-Host "Donations are optional and unlock nothing: $SupportSite"
     Write-Host 'Independent community utility. Not affiliated with or endorsed by Facepunch Studios or Valve.'
