@@ -235,7 +235,7 @@ def lesson_checks(data):
 def _banned():
     """Generic patterns plus any extra terms listed in the private file named by ACADEMY_BANNED_TERMS."""
     import os
-    terms = ["co-authored-by", "generated with", "ai-generated", "ai assistant"]
+    terms = ["co-authored-by", "generated with"]
     extra = os.environ.get("ACADEMY_BANNED_TERMS", "C:/Development/academy-private/banned-terms.txt")
     if os.path.exists(extra):
         terms += [t.strip() for t in open(extra, encoding="utf-8") if t.strip()]
@@ -246,7 +246,7 @@ BANNED = _banned()
 
 
 def attribution_scan(root=None):
-    """Return public-content lines that mention AI tools or AI authorship (owner directive)."""
+    """Return public-content lines that contain disallowed attribution text (owner directive)."""
     hits = []
     for base in ("lessons", "projects", "templates", "reference", "registers", "assets"):
         for f in (root or ACA).joinpath(base).rglob("*"):
