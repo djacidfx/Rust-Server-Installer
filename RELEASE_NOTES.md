@@ -18,8 +18,9 @@ This is the work on the `develop/2.0.1` and `develop/2.1.0` branches. None of it
 
 - Windows automatic updates are postponed within three hours of a scheduled wipe, and can warn players with a countdown (`auto-update cancel` ends it).
 - New guides: [configuration reference](docs/CONFIGURATION.md), [backups and disaster recovery](docs/BACKUP_RECOVERY.md) and [troubleshooting](docs/TROUBLESHOOTING.md).
-- Remote maintenance of rented or hosted servers from your own computer, in Python and PowerShell: Linux and Windows servers over SSH (the manager on the server asks its own questions), and Pterodactyl panels over https (status, power, console, backups, and `.cs` plugin files). A guided `setup` asks in plain words. No agent is installed on the server and RCON is never opened. See [remote maintenance](docs/REMOTE.md).
-- Not included: AMP, SFTP-only hosts, other panels, file downloads and restores through a panel.
+- Remote maintenance of rented or hosted servers from your own computer, in Python and PowerShell: Linux and Windows servers over SSH (the manager on the server asks its own questions), Pterodactyl panels over https (status, power, console, backups, `.cs` plugin files, listing and downloading files, downloading backups and restoring a backup after a typed phrase), servers run by AMP (status, power, console and backups; the password is asked each time and never stored), and hosts that only offer SFTP (files and plugin files, with an SSH key). A guided `setup` asks in plain words, and `menu` lists your servers and what each can do (on Windows it is also option 6 of the installer's first menu). No agent is installed on the server and RCON is never opened. See [remote maintenance](docs/REMOTE.md).
+- Every remote feature is covered by tests with stand-ins only; none has been tried on a real host, panel or AMP, and the AMP calls come from its published API description. The real-system procedure is in [qualification](docs/QUALIFICATION.md), rows 9.5 to 9.12.
+- Not included: other control panels (each is only added when its interface can be honestly checked), restoring a backup or downloading files through AMP, and saved scheduling.
 
 ## 2.0.0-rc.2 (release candidate)
 
