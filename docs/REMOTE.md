@@ -81,6 +81,12 @@ An `sftp` profile has a host, an account, a port and a server folder (the top fo
 
 Restoring a backup, files and downloads through AMP; other control panels (a panel is only added when its interface can be honestly checked); saved scheduling; an entry in the Ubuntu installer (on Ubuntu start the remote menu from the extracted folder, see below); and uploading anything through a panel except `.cs` plugin files in the one plugin folder of the chosen framework. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
 
+## Other panels (checked 15 December 2026)
+
+- Pelican Panel started as a fork of Pterodactyl, and its own documentation says Pterodactyl API keys keep working after a migration. Its API reference is shown only inside a running panel after sign-in, so I could not read the client endpoints from public documentation. I have not added a profile type for it. A Pelican panel may work with the `pterodactyl` profile; if you try it, tell me the result (qualification row 9.13). It is not a supported panel until that is recorded.
+- PufferPanel documents OAuth2 with a `/oauth2/token` endpoint and bearer tokens, but its public documentation lists no status, power, console, file or backup endpoints. I have not added it.
+- TCAdmin, Multicraft, Nitrado and GPortal: I have not found official public API documentation that I could verify, so none is supported.
+
 ## Qualification still needed
 
 A disposable Ubuntu host and a Windows host reached over SSH (including the default shell of Windows OpenSSH), and a disposable server on a real Pterodactyl panel. Record the results in the release issue as described in [real-system qualification](QUALIFICATION.md).

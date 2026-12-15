@@ -330,7 +330,8 @@ function Invoke-Sftp($Profile,[string[]]$Commands,[string]$Folder) {
     $process = [Diagnostics.Process]::Start($info)
     try {
         $outTask = $process.StandardOutput.ReadToEndAsync(); $errTask = $process.StandardError.ReadToEndAsync()
-        $process.StandardInput.Write((($Commands | ForEach-Object { "$_`n" }) -join '')); $process.StandardInput.Close()
+        $writer = New-Object IO.StreamWriter($process.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
+        $writer.Write((($Commands | ForEach-Object { "$_`n" }) -join '')); $writer.Flush(); $writer.Close()
         if (-not $process.WaitForExit(300000)) { try { $process.Kill() } catch { }; throw 'The host did not finish in time. What happened there is not known.' }
         $out = $outTask.Result; $err = $errTask.Result
         if ($process.ExitCode -ne 0) {
@@ -352,7 +353,7 @@ function Invoke-PanelSftp($Profile,[string]$Name,[string]$Action,[string[]]$Word
     $join = { param($Path) $(if ($Profile.root -ceq '/') { '' } else { $Profile.root }) + $Path }
     $quote = { param($Text) '"' + $Text + '"' }
     $folder = Join-Path (Join-Path (Get-RemoteHome) 'downloads') $Name
-    $short = { param($Entry) ($Entry.Name -replace '[^\x20-\x7e]','').Substring($Entry.Name.LastIndexOf('/') + 1) }
+    $short = { param($Entry) ($Entry.Name.Substring($Entry.Name.LastIndexOf('/') + 1) -replace '[^\x20-\x7e]','') }
     if ($Action -ceq 'files') {
         Assert-Remote ($Words.Count -le 1) 'Usage: files [FOLDER]'
         $directory = if ($Words.Count) { Get-RemotePath $Words[0] } else { '/' }
