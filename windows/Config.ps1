@@ -153,8 +153,14 @@ function Write-StoreFile([string]$File,$Value) {
 # Written before the settings are, so no applied change is ever missing from the history.
 function Add-ConfigHistory([string]$Root,$Before,$After,[string]$Reason) {
     $folder = Get-StoreFolder $Root 'config-history'
-    $file = Join-Path $folder ((Get-TimeStamp) + '.json')
-    while (Test-Path -LiteralPath $file) { Start-Sleep -Milliseconds 2; $file = Join-Path $folder ((Get-TimeStamp) + '.json') }
+    $name = Get-TimeStamp
+    # Sorts in the order the changes were made, even after the clock has been set back.
+    $latest = Get-ChildItem -LiteralPath $folder -File | Where-Object Name -CMatch '\A[0-9]{8}-[0-9]{6}-[0-9]{3}\.json\z' | ForEach-Object BaseName | Sort-Object | Select-Object -Last 1
+    if ($latest -and [string]::CompareOrdinal($name,$latest) -le 0) {
+        $next = ([long]($latest -replace '-','') + 1).ToString('D17')
+        $name = '{0}-{1}-{2}' -f $next.Substring(0,8),$next.Substring(8,6),$next.Substring(14)
+    }
+    $file = Join-Path $folder ($name + '.json')
     Write-StoreFile $file ([ordered]@{format=1; time=(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'); reason=$Reason; before=$Before; after=$After})
     Require ((Read-StoreFile $file).before.Identity -ceq $Before.Identity) 'The earlier settings could not be kept. Nothing was changed.'
 }
@@ -385,6 +391,7 @@ function Restore-Configuration([string]$Root,[string]$File,[string]$Id) {
         if ($entry[0].Before.PSObject.Properties[$key]) { Set-Setting $new $key $entry[0].Before.$key }
     }
     Write-Host "Brings back the settings from before change $Id."
+    Assert-MapUnchanged $Root $current $new
     Publish-Settings $Root $File $current $new 'restored an earlier configuration'
 }
 
@@ -508,6 +515,7 @@ function Import-NamedConfiguration([string]$Root,[string]$File,[string]$Name) {
     $new = Copy-Settings $current
     foreach ($key in @('MapUrl') + @($GameOptions.get_Keys())) { Set-Setting $new $key $null }
     foreach ($property in $saved.PSObject.Properties) { Set-Setting $new $property.Name $property.Value }
+    Assert-MapUnchanged $Root $current $new
     Publish-Settings $Root $File $current $new "loaded configuration $Name"
 }
 
@@ -643,7 +651,8 @@ function Get-RotationStep([string]$Root,$Config,[string]$Kind) {
     if ((Get-MapUrl $new) -and (Test-WorldChange $Config $new)) {
         # A dead or changed link would leave a wiped server that cannot start.
         $digest = Get-MapDigest (Get-MapUrl $new) $Root
-        $expected = if ($map.PSObject.Properties['Sha256']) { [string]$map.Sha256 } else { '' }
+        $expected = Get-MapFingerprint $Root (Get-MapUrl $new)
+        if (-not $expected -and $map.PSObject.Properties['Sha256']) { $expected = [string]$map.Sha256 }
         Require (-not $expected -or $expected -ceq $digest) 'The next map in the rotation changed since it was saved. Nothing was wiped. Review map.'
     }
     return [pscustomobject]@{Name=$name; Settings=$new}
@@ -725,6 +734,7 @@ function Save-Map([string]$Root,[string]$File,[string]$Name,[string[]]$Source) {
     $book.Maps[$Name] = $map
     Assert-RotationWorlds $current $book @($book.Rotation)
     Write-MapBook $Root $book
+    if ($map.PSObject.Properties['Sha256'] -and $map.Sha256) { Set-MapFingerprint $Root $map.MapUrl $map.Sha256 }
     Write-Host "Saved map $Name`: $(Format-World (Get-MapSettings $current $map))."
 }
 
@@ -744,7 +754,11 @@ function Use-Map([string]$Root,[string]$File,[string]$Name) {
     $book = Read-MapBook $Root
     Require ($book.Maps.Contains($Name)) "No saved map named $Name."
     $current = Read-ServerConfig $File
-    Publish-Settings $Root $File $current (Get-MapSettings $current $book.Maps[$Name]) "saved map $Name"
+    $map = $book.Maps[$Name]
+    $new = Get-MapSettings $current $map
+    $expected = if ($map.PSObject.Properties['Sha256']) { [string]$map.Sha256 } else { '' }
+    Assert-MapUnchanged $Root $current $new $expected
+    Publish-Settings $Root $File $current $new "saved map $Name"
 }
 
 function Use-RandomMap([string]$Root,[string]$File,[string]$Size) {
@@ -804,8 +818,9 @@ function Invoke-MapCommand([string]$Root,[string]$File,[string[]]$Words) {
     if (-not $all.Count) { Open-MapMenu $Root $File; return }
     $word = $all[0]
     $rest = @($all | Select-Object -Skip 1)
-    $usage = 'Usage: map | map list | map LINK | map procedural | map save NAME [SEED SIZE | LINK] | map use NAME | map random [SIZE] | map rotation [NAME ... | off] | map forget NAME'
+    $usage = 'Usage: map | map list | map LINK | map procedural | map save NAME [SEED SIZE | LINK] | map use NAME | map random [SIZE] | map rotation [NAME ... | off] | map forget NAME | map cache [clear]'
     if ($word -eq 'list' -and -not $rest.Count) { Show-Maps $Root $File }
+    elseif ($word -eq 'cache' -and $rest.Count -le 1) { Show-MapCache $Root "$($rest | Select-Object -First 1)" }
     elseif ($word -eq 'save' -and $rest.Count -ge 1 -and $rest.Count -le 3) { Save-Map $Root $File $rest[0] @($rest | Select-Object -Skip 1) }
     elseif ($word -eq 'use' -and $rest.Count -eq 1) { Use-Map $Root $File $rest[0] }
     elseif ($word -eq 'forget' -and $rest.Count -eq 1) { Remove-Map $Root $rest[0] }

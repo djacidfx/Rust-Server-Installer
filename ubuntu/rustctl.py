@@ -2106,6 +2106,10 @@ def open_url(url):
     return urllib.request.build_opener(HttpsOnly()).open(request, timeout=60)
 
 
+class BrokenDownload(ValueError):
+    """The address could not be read to the end, as opposed to serving the wrong thing."""
+
+
 def read_url(url, limit, consume):
     """Pass the body of an https address to `consume` in blocks, refusing more than `limit` bytes."""
     total = 0
@@ -2116,7 +2120,8 @@ def read_url(url, limit, consume):
                 require(total <= limit, 'The download is larger than expected.')
                 consume(block)
     except http.client.HTTPException as error:
-        raise ValueError(f'The download broke off ({type(error).__name__}). Nothing was installed. Try again.') from None
+        raise BrokenDownload(f'The download broke off ({type(error).__name__}). Nothing was installed. '
+                             'Try again.') from None
     return total
 
 
@@ -2686,16 +2691,139 @@ def require_own_save_name(url):
 def map_digest(url):
     """Download the map once to show that the link serves a file. The game downloads it again itself."""
     digest, first = hashlib.sha256(), bytearray()
+    with map_copy() as keep:
+        def consume(block):
+            if not first:
+                first.extend(block[:1])
+            digest.update(block)
+            keep.write(block)
 
-    def consume(block):
-        if not first:
-            first.extend(block[:1])
-        digest.update(block)
-
-    size = read_url(url, 1 << 30, consume)
-    require(size >= 1024, 'The map file is implausibly small.')
-    require(first != b'<', 'The link returned a web page instead of a map. Use a direct download link.')
+        size = read_url(url, 1 << 30, consume)
+        require(size >= 1024, 'The map file is implausibly small.')
+        require(first != b'<', 'The link returned a web page instead of a map. Use a direct download link.')
+        keep.done(digest.hexdigest())
     return digest.hexdigest()
+
+
+# A copy of each checked map is kept, so that it can be uploaded again if its link stops working.
+MAP_COPIES = 3
+MAP_COPY_SPACE = 5 << 30
+
+
+class map_copy:
+    """Collects a download into map-cache. Keeping it is a convenience: a failure never fails the check."""
+
+    def __enter__(self):
+        self.stream = None
+        with contextlib.suppress(OSError):
+            folder = HOME / 'map-cache'
+            if shutil.disk_usage(HOME).free >= MAP_COPY_SPACE:
+                folder.mkdir(mode=0o700, exist_ok=True)
+                if not folder.is_symlink():
+                    self.stream = tempfile.NamedTemporaryFile(dir=folder, suffix='.part', delete=False)
+        return self
+
+    def write(self, block):
+        if self.stream:
+            try:
+                self.stream.write(block)
+            except OSError:
+                self.drop()
+
+    def done(self, digest):
+        if not self.stream:
+            return
+        with contextlib.suppress(OSError):
+            folder = Path(self.stream.name).parent
+            self.stream.close()
+            os.replace(self.stream.name, folder / (digest + '.map'))
+            self.stream = None
+            for old in sorted(folder.glob('*.map'), key=lambda path: path.stat().st_mtime)[:-MAP_COPIES]:
+                old.unlink()
+
+    def drop(self):
+        if self.stream:
+            with contextlib.suppress(OSError):
+                self.stream.close()
+            with contextlib.suppress(OSError):
+                os.unlink(self.stream.name)
+            self.stream = None
+
+    def __exit__(self, *error):
+        self.drop()
+
+
+def fingerprints():
+    """Link to SHA-256, as last accepted on this server."""
+    value = read_record('map-fingerprints.json')
+    return {url: digest for url, digest in value.items()
+            if isinstance(digest, str) and re.fullmatch('[a-f0-9]{64}', digest)}
+
+
+def remember_map(url, digest):
+    value = fingerprints()
+    value[url] = digest
+    write_record_file('map-fingerprints.json', value)
+
+
+def check_switch(c, updated, expected=None):
+    """Before settings move to another custom map: refuse a file that changed since it was last accepted."""
+    url = updated.get('mapurl')
+    if not url or url == c.get('mapurl'):
+        return
+    # The last accepted file counts, which may be newer than the one noted when the map was saved.
+    expected = fingerprints().get(url) or expected
+    print('Checking the map file.', flush=True)
+
+    def fetch():
+        try:
+            return map_digest(url)
+        except (OSError, BrokenDownload):
+            return None
+
+    # A link that serves something else than a map is refused by map_digest itself.
+    digest = as_account(fetch)
+    if digest is None:
+        # The game may still hold the file, so an unreachable link is reported and the choice stays yours.
+        say('INFO', 'The map link could not be checked. If it no longer works, the server may not start.', 'info')
+        return
+    require(not expected or expected == digest, 'The map at this link changed since it was last checked. Nothing '
+            f'was changed. To accept the new file, set the link again: {command()} map LINK')
+    if not expected:
+        remember_map(url, digest)
+
+
+def map_cache(args):
+    place = HOME / 'map-cache'
+
+    def kept():
+        if not place.is_dir() or place.is_symlink():
+            return []
+        return [(path.name, path.stat().st_size) for path in sorted(place.glob('*.map'))]
+
+    # The server account controls this folder, so it is only ever read and emptied as that account.
+    copies = as_account(kept)
+    if not args:
+        if not copies:
+            print('No kept map copies.')
+            return
+        links = {digest: url for url, digest in fingerprints().items()}
+        links.update({item['sha256']: item['mapurl'] for item in read_maps()['maps'].values() if 'sha256' in item})
+        for name, size in copies:
+            link = links.get(name[:-len('.map')], 'link not recorded')
+            print(f'{printable(place / name)}  {size_text(size)}  {printable(link)}')
+        return
+    require(args == ('clear',), 'Usage: map cache | map cache clear')
+    with exclusive(NAME):
+        confirm('CLEAR MAPS')
+
+        def clear():
+            if place.is_dir() and not place.is_symlink():
+                for path in [*place.glob('*.map'), *place.glob('*.part')]:
+                    path.unlink()
+
+        as_account(clear)
+    print('Deleted the kept map copies.')
 
 
 # Settings editor, history, presets, saved configurations, saved maps and map rotation.
@@ -2785,8 +2913,12 @@ def record_change(before, after, reason):
     place = SETTINGS.parent / 'history'
     public_directory(place, 0o700)
     now = time.time_ns()
-    # Sorts in the order the changes were made.
     name = time.strftime('%Y%m%d-%H%M%S-', time.localtime(now // 10**9)) + f'{now % 10**9:09d}'
+    # Sorts in the order the changes were made, even after the clock has been set back.
+    latest = max((path.stem for path in place.glob('*.json') if re.fullmatch(HISTORY_ID, path.stem)), default='')
+    if name <= latest:
+        digits = f'{int(latest.replace("-", "")) + 1:023d}'
+        name = f'{digits[:8]}-{digits[8:14]}-{digits[14:]}'
     entry = dict(format=1, time=datetime.now().isoformat(timespec='seconds'), reason=reason, before=before,
                  after=after)
     write_file(place / (name + '.json'), json.dumps(entry).encode(), 0o600)
@@ -2964,6 +3096,7 @@ def restore_configuration(name):
     updated = {key: value for key, value in c.items() if key not in ('mapurl', *OPTIONS)}
     updated.update({key: entry['before'][key] for key in RESTORABLE if key in entry['before']})
     print(f'Brings back the settings from before change {name}.')
+    check_switch(c, updated)
     apply_settings(c, updated, 'restored an earlier configuration')
 
 
@@ -3063,6 +3196,7 @@ def load_configuration(name):
     c = read_settings(SETTINGS)
     updated = {key: value for key, value in c.items() if key not in ('mapurl', *OPTIONS)}
     updated.update(saved)
+    check_switch(c, updated)
     apply_settings(c, updated, f'loaded configuration {name}')
 
 
@@ -3191,7 +3325,7 @@ def check_next_map(c, step):
     url = updated.get('mapurl')
     if not url or world_of(updated) == world_of(c):
         return
-    expected = read_maps()['maps'][name].get('sha256')
+    expected = fingerprints().get(url) or read_maps()['maps'][name].get('sha256')
     print(f'Checking the next map in the rotation, {name}.', flush=True)
     try:
         digest = as_account(lambda: map_digest(url))
@@ -3309,6 +3443,8 @@ def save_map(name, source=()):
         worlds = [world_of(with_map(c, book['maps'][item])) for item in book['rotation']]
         require(len(set(worlds)) == len(worlds), 'That map is already in the rotation under another name.')
         write_maps(book)
+        if 'sha256' in saved:
+            remember_map(saved['mapurl'], saved['sha256'])
     print(f'Saved map {name}: {describe_world(saved)}.')
 
 
@@ -3330,7 +3466,9 @@ def use_map(name):
     book = read_maps()
     require(name in book['maps'], f'No saved map named {name}.')
     c = read_settings(SETTINGS)
-    apply_settings(c, with_map(c, book['maps'][name]), f'saved map {name}')
+    updated = with_map(c, book['maps'][name])
+    check_switch(c, updated, book['maps'][name].get('sha256'))
+    apply_settings(c, updated, f'saved map {name}')
 
 
 def random_map(size=None):
@@ -3399,6 +3537,8 @@ def map_command(args):
     word, rest = args[0], args[1:]
     if word == 'list' and not rest:
         return show_maps()
+    if word == 'cache':
+        return map_cache(rest)
     if word == 'save' and 1 <= len(rest) <= 3:
         return save_map(rest[0], rest[1:])
     if word in ('use', 'forget') and len(rest) == 1:
@@ -3408,7 +3548,7 @@ def map_command(args):
     if word == 'rotation':
         return set_rotation(rest) if rest else show_maps()
     require(not rest, 'Usage: map | map list | map LINK | map procedural | map save NAME [SEED SIZE | LINK] | '
-            'map use NAME | map random [SIZE] | map rotation [NAME ... | off] | map forget NAME')
+            'map use NAME | map random [SIZE] | map rotation [NAME ... | off] | map forget NAME | map cache [clear]')
     change_map(word)
 
 
@@ -3430,6 +3570,9 @@ def change_map(url):
             digest = as_account(lambda: map_digest(url))
             require(not expected or expected == digest, 'The map does not match that SHA-256. Nothing was changed.')
             print('Map downloaded. SHA-256', digest)
+            if fingerprints().get(url, digest) != digest:
+                say('INFO', 'The file at this link differs from the one accepted before. Confirming accepts the new '
+                    'one.', 'info')
             print('The server and every player download this link again, so keep it online and unchanged.')
             print('Maps built for the RustEdit extension need it, and this installer does not provide it.')
             updated['mapurl'] = url
@@ -3438,6 +3581,8 @@ def change_map(url):
         final_backup(c['identity'])
         if os.path.lexists(SETTINGS.parent / 'wipe.json'):
             print(f'The wipe schedule was approved for the old map. Set it up again with {command()} wipes.')
+        if url != 'procedural':
+            remember_map(url, digest)
         record_change(c, updated, 'custom map' if url != 'procedural' else 'procedural map')
         write_file(SETTINGS, json.dumps(updated).encode(), 0o644)
     print(f'Saved. Run {command()} start and check the map before inviting players.')
@@ -6349,7 +6494,7 @@ def recover_update(c, reason):
 
 def changes_server(action, args):
     """Whether an administrator asking for this has taken the server in hand."""
-    read_only = {'plugins': ((),), 'config': (('show',), ('history',), ('saved',)), 'map': (('list',), ('rotation',))}
+    read_only = {'plugins': ((),), 'config': (('show',), ('history',), ('saved',)), 'map': (('list',), ('rotation',), ('cache',))}
     return action in ('start', 'stop', 'restart', 'update', 'rollback', 'framework', 'restore', 'wipe', 'backup',
                       'admin', 'remove', 'edit', 'cleanup', 'import', 'plugins', 'map', 'config', 'presets',
                       *MANAGE) and args not in read_only.get(action, ())

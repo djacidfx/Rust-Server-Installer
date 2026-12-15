@@ -1212,6 +1212,49 @@ Write-Host 'Plugin list, backup, restore and framework move checks passed.'
 Write-Host 'Network report checks passed.'
 
 & {
+    . "$PSScriptRoot/../windows/Frameworks.ps1"
+    function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing path' }
+    function Get-MapUrl($Value) { return [string]$Value.MapUrl }
+    function Write-StoreFile($Path,$Value) { $Value | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $Path -Encoding UTF8 }
+    function Read-StoreFile($Path) { return Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json }
+    function Save-Download([string]$Url,[string]$Path) {
+        if ($script:body -eq '') { throw 'no route' }
+        [IO.File]::WriteAllText($Path,$script:body)
+    }
+    $root = Join-Path $PSScriptRoot ('Maps ' + [guid]::NewGuid())
+    $url = 'https://maps.example.test/castle.map'
+    $old = [pscustomobject]@{MapUrl=''}
+    $new = [pscustomobject]@{MapUrl=$url}
+    try {
+        New-Item -ItemType Directory -Path $root | Out-Null
+        $script:body = 'first ' * 400
+        Assert-MapUnchanged $root $old $new '' 6>$null
+        $first = Get-MapFingerprint $root $url
+        Require ($first.Length -eq 64) 'First check not recorded.'
+        $script:body = 'second ' * 400
+        Reject { Assert-MapUnchanged $root $old $new '' 6>$null }
+        $script:body = '<html>' * 400
+        Set-MapFingerprint $root $url ('0' * 64)
+        Reject { Assert-MapUnchanged $root $old $new '' 6>$null }
+        # An unreachable link is only reported.
+        $script:body = ''
+        Assert-MapUnchanged $root $old $new '' 6>$null 3>$null
+        # A newer accepted file outranks the digest kept with the saved name.
+        $script:body = 'second ' * 400
+        Set-MapFingerprint $root $url (Get-MapDigest $url $root)
+        Assert-MapUnchanged $root $old $new $first 6>$null
+        foreach ($number in 1..4) { $script:body = "$number " * 2000; $null = Get-MapDigest $url $root }
+        if ((Get-PSDrive -Name ([IO.Path]::GetPathRoot($root).Substring(0,1))).Free -ge 5GB) {
+            Require (@(Get-ChildItem -LiteralPath "$root/map-cache").Count -eq 3) 'Wrong number of kept copies.'
+        }
+        function Read-Host { param($Prompt) return 'CLEAR MAPS' }
+        Show-MapCache $root 'clear' 6>$null
+        Require (-not (Get-ChildItem -LiteralPath $root -Recurse -Filter '*.map')) 'Copies left behind.'
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force }
+}
+Write-Host 'Custom map check passed.'
+
+& {
     . "$PSScriptRoot/../windows/Maintenance.ps1"
     function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing path' }
     function Read-Host { param($Prompt) return 'WIPE map rustserver' }
@@ -2103,6 +2146,15 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         Require ($id.Length -gt 0) "History: $said"
         Say @('APPLY gamma'); $null = Config 'restore',$id
         Require (-not (Now).PSObject.Properties['GameMode'] -and -not (Now).PSObject.Properties['Website'] -and (Now).MaxPlayers -eq 80) 'Restore did not return the earlier settings.'
+
+        # A clock set back must not put a new change behind an older one.
+        $last = @(Get-ChildItem -LiteralPath "$gamma/config-history" -File | Sort-Object Name)[-1]
+        Copy-Item -LiteralPath $last.FullName -Destination "$gamma/config-history/20990101-000000-999.json"
+        Say @('APPLY gamma'); $null = Config 'set','maxplayers','81'
+        $newest = "$gamma/config-history/20990101-000001-000.json"
+        Require ((Test-Path -LiteralPath $newest) -and (Config 'history') -match '(?s)20990101-000001-000.*20990101-000000-999') 'History order.'
+        Remove-Item -LiteralPath "$gamma/config-history/20990101-000000-999.json",$newest
+        Say @('APPLY gamma'); $null = Config 'set','maxplayers','80'
 
         # Editor: a wrong value is asked again, Enter applies after the phrase, running is view only.
         Say @('5','9999','60','','APPLY gamma'); $said = Run edit $gamma

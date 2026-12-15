@@ -122,16 +122,85 @@ function Assert-MapUrl([string]$Url) {
 }
 
 # Downloads once to prove the link serves a file. The game downloads it again itself.
+# A copy of each checked map is kept, so that it can be uploaded again if its link stops working.
+# Keeping it is a convenience: a failure never fails the check.
+function Save-MapCopy([string]$Root,[string]$File,[string]$Digest) {
+    try {
+        if ((Get-PSDrive -Name ([IO.Path]::GetPathRoot($Root).Substring(0,1))).Free -lt 5GB) { return }
+        $place = Join-Path $Root 'map-cache'
+        $null = [IO.Directory]::CreateDirectory($place)
+        Assert-Private $place
+        Move-Item -LiteralPath $File -Destination (Join-Path $place "$Digest.map") -Force
+        (Get-Item -LiteralPath (Join-Path $place "$Digest.map")).LastWriteTimeUtc = [datetime]::UtcNow
+        Get-ChildItem -LiteralPath $place -Filter '*.map' -File | Sort-Object LastWriteTimeUtc -Descending |
+            Select-Object -Skip 3 | ForEach-Object { Remove-Item -LiteralPath $_.FullName }
+    } catch { Write-Warning "A copy of the map was not kept: $($_.Exception.Message)" }
+}
+
+# Link to SHA-256, as last accepted on this server.
+function Get-MapFingerprint([string]$Root,[string]$Url) {
+    $file = Join-Path $Root 'map-fingerprints.json'
+    if (-not (Test-Path -LiteralPath $file)) { return '' }
+    try {
+        foreach ($entry in @((Read-StoreFile $file).maps)) {
+            if ([string]$entry.url -ceq $Url -and [string]$entry.sha256 -cmatch '\A[a-f0-9]{64}\z') { return [string]$entry.sha256 }
+        }
+    } catch { Write-Warning 'The record of checked maps cannot be read.' }
+    return ''
+}
+
+function Set-MapFingerprint([string]$Root,[string]$Url,[string]$Digest) {
+    $file = Join-Path $Root 'map-fingerprints.json'
+    $kept = @()
+    try { if (Test-Path -LiteralPath $file) { $kept = @((Read-StoreFile $file).maps | Where-Object { $_ -and [string]$_.url -cne $Url }) } } catch {}
+    Write-StoreFile $file ([ordered]@{format=1; maps=@($kept) + [ordered]@{url=$Url; sha256=$Digest}})
+}
+
+# Before settings move to another custom map: refuse a file that changed since it was last accepted.
+function Assert-MapUnchanged([string]$Root,$Current,$New,[string]$Expected) {
+    $url = Get-MapUrl $New
+    if (-not $url -or $url -ceq (Get-MapUrl $Current)) { return }
+    # The last accepted file counts, which may be newer than the one noted when the map was saved.
+    $known = Get-MapFingerprint $Root $url
+    if ($known) { $Expected = $known }
+    Write-Host 'Checking the map file.'
+    try { $digest = Get-MapDigest $url $Root }
+    catch [Net.WebException] {
+        # The game may still hold the file, so an unreachable link is reported and the choice stays yours.
+        Write-Warning 'The map link could not be checked. If it no longer works, the server may not start.'
+        return
+    }
+    Require (-not $Expected -or $Expected -ceq $digest) 'The map at this link changed since it was last checked. Nothing was changed. To accept the new file, set the link again with map LINK.'
+    if (-not $Expected) { Set-MapFingerprint $Root $url $digest }
+}
+
+function Show-MapCache([string]$Root,[string]$Choice) {
+    $place = Join-Path $Root 'map-cache'
+    $copies = @(Get-ChildItem -LiteralPath $place -Filter '*.map' -File -ErrorAction SilentlyContinue)
+    if ($Choice) {
+        Require ($Choice -ceq 'clear') 'Use map cache, or map cache clear.'
+        Require ("$(Read-Host 'Type CLEAR MAPS')" -ceq 'CLEAR MAPS') 'Cancelled.'
+        foreach ($copy in $copies) { Remove-Item -LiteralPath $copy.FullName }
+        Write-Host 'Deleted the kept map copies.'
+        return
+    }
+    if (-not $copies.Count) { Write-Host 'No kept map copies.'; return }
+    foreach ($copy in $copies) { Write-Host ('{0:0.0} MiB  {1}' -f ($copy.Length/1MB),$copy.FullName) }
+}
+
 function Get-MapDigest([string]$Url,[string]$WorkFolder) {
     Assert-MapUrl $Url
     $file = Join-Path $WorkFolder ([guid]::NewGuid().ToString() + '.map')
     try {
-        Save-Download $Url $file
+        # An unreadable address is told apart from one that serves something else than a map.
+        try { Save-Download $Url $file } catch { throw [Net.WebException]::new($_.Exception.Message) }
         $length = (Get-Item -LiteralPath $file).Length
         Require ($length -ge 1KB -and $length -le 1GB) 'The map file has an implausible size.'
         $stream = [IO.File]::OpenRead($file)
         try { $first = $stream.ReadByte() } finally { $stream.Dispose() }
         Require ($first -ne 60) 'The link returned a web page instead of a map. Use a direct download link.'
-        return (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+        $digest = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+        Save-MapCopy $WorkFolder $file $digest
+        return $digest
     } finally { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file } }
 }

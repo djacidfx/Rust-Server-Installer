@@ -90,6 +90,8 @@ Presets are starting points, not performance promises. Under 12 GiB of memory, s
 
 Saving a map link records its SHA-256. Before a rotation wipe removes anything, the next link is downloaded again; if it cannot be downloaded or has changed, nothing is wiped and the server keeps its map. A current map saved without giving its link has no recorded SHA-256, so only the download is checked. A rotation changes nothing until a wipe, and a blueprint-only wipe keeps the map. The wipe removes saves of the map you leave and of the map you enter, after a checked backup, so the next map starts fresh. A custom map file named `proceduralmap` is refused, because its saves could not be told from procedural worlds. An approved wipe schedule follows the rotation. Changing the map any other way means setting up the schedule again.
 
+Switching to another custom map with `map use`, `config load` or `config restore` downloads its link first and refuses if the file differs from the one last accepted; set the link again with `map LINK` to accept a new file. If the link cannot be reached you are warned and can still go on. A copy of the three most recently checked maps is kept when at least 5 GiB is free: `map cache` lists them, so you can upload one again if its link stops working, and `map cache clear` deletes them. The game does not use these copies itself. New in 2.0.1 development and not tried on a real system.
+
 ## Manage whole servers
 
 The commands in this section and in **Uninstall** are new and have not yet been qualified on a real system. Make your own copy of anything you cannot afford to lose.
