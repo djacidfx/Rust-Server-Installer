@@ -385,6 +385,7 @@ function Restore-Configuration([string]$Root,[string]$File,[string]$Id) {
         if ($entry[0].Before.PSObject.Properties[$key]) { Set-Setting $new $key $entry[0].Before.$key }
     }
     Write-Host "Brings back the settings from before change $Id."
+    Assert-MapUnchanged $Root $current $new
     Publish-Settings $Root $File $current $new 'restored an earlier configuration'
 }
 
@@ -508,6 +509,7 @@ function Import-NamedConfiguration([string]$Root,[string]$File,[string]$Name) {
     $new = Copy-Settings $current
     foreach ($key in @('MapUrl') + @($GameOptions.get_Keys())) { Set-Setting $new $key $null }
     foreach ($property in $saved.PSObject.Properties) { Set-Setting $new $property.Name $property.Value }
+    Assert-MapUnchanged $Root $current $new
     Publish-Settings $Root $File $current $new "loaded configuration $Name"
 }
 
@@ -725,6 +727,7 @@ function Save-Map([string]$Root,[string]$File,[string]$Name,[string[]]$Source) {
     $book.Maps[$Name] = $map
     Assert-RotationWorlds $current $book @($book.Rotation)
     Write-MapBook $Root $book
+    if ($map.PSObject.Properties['Sha256'] -and $map.Sha256) { Set-MapFingerprint $Root $map.MapUrl $map.Sha256 }
     Write-Host "Saved map $Name`: $(Format-World (Get-MapSettings $current $map))."
 }
 
@@ -744,7 +747,11 @@ function Use-Map([string]$Root,[string]$File,[string]$Name) {
     $book = Read-MapBook $Root
     Require ($book.Maps.Contains($Name)) "No saved map named $Name."
     $current = Read-ServerConfig $File
-    Publish-Settings $Root $File $current (Get-MapSettings $current $book.Maps[$Name]) "saved map $Name"
+    $map = $book.Maps[$Name]
+    $new = Get-MapSettings $current $map
+    $expected = if ($map.PSObject.Properties['Sha256']) { [string]$map.Sha256 } else { '' }
+    Assert-MapUnchanged $Root $current $new $expected
+    Publish-Settings $Root $File $current $new "saved map $Name"
 }
 
 function Use-RandomMap([string]$Root,[string]$File,[string]$Size) {
@@ -804,8 +811,9 @@ function Invoke-MapCommand([string]$Root,[string]$File,[string[]]$Words) {
     if (-not $all.Count) { Open-MapMenu $Root $File; return }
     $word = $all[0]
     $rest = @($all | Select-Object -Skip 1)
-    $usage = 'Usage: map | map list | map LINK | map procedural | map save NAME [SEED SIZE | LINK] | map use NAME | map random [SIZE] | map rotation [NAME ... | off] | map forget NAME'
+    $usage = 'Usage: map | map list | map LINK | map procedural | map save NAME [SEED SIZE | LINK] | map use NAME | map random [SIZE] | map rotation [NAME ... | off] | map forget NAME | map cache [clear]'
     if ($word -eq 'list' -and -not $rest.Count) { Show-Maps $Root $File }
+    elseif ($word -eq 'cache' -and $rest.Count -le 1) { Show-MapCache $Root "$($rest | Select-Object -First 1)" }
     elseif ($word -eq 'save' -and $rest.Count -ge 1 -and $rest.Count -le 3) { Save-Map $Root $File $rest[0] @($rest | Select-Object -Skip 1) }
     elseif ($word -eq 'use' -and $rest.Count -eq 1) { Use-Map $Root $File $rest[0] }
     elseif ($word -eq 'forget' -and $rest.Count -eq 1) { Remove-Map $Root $rest[0] }

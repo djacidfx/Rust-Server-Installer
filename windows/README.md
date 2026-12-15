@@ -117,6 +117,8 @@ Presets are starting points, not performance promises. Under 12 GiB of memory, s
 
 A rotation changes nothing until a wipe, and a blueprint-only wipe keeps the map. The wipe removes saves of the map you leave and of the map you enter, after a verified backup, so the next map starts fresh. Before a wipe moves to a different custom map in the rotation, its link is downloaded again; if that fails, nothing is wiped. A changed file is detected only when a SHA-256 was recorded for that saved map, as `map save NAME LINK` does. `map save NAME` without a link records none, so a changed file is not detected and the wipe goes ahead. A custom map file named `proceduralmap` is refused, because its saves could not be told from procedural worlds. An approved wipe schedule follows the rotation. Changing the map any other way means setting up the schedule again.
 
+Switching to another custom map with `map use`, `config load` or `config restore` downloads its link first and refuses if the file differs from the one last accepted; set the link again with `map LINK` to accept a new file. If the link cannot be reached you are warned and can still go on. A copy of the three most recently checked maps is kept when at least 5 GiB is free: `map cache` lists them, so you can upload one again if its link stops working, and `map cache clear` deletes them. The game does not use these copies itself. New in 2.0.1 development and not tried on a real system.
+
 The password for the remote console is not part of any of this and is never stored with settings.
 
 ## Oxide/uMod, Carbon and custom maps

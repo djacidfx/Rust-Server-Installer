@@ -133,10 +133,13 @@ function Set-CustomMap($Current,[string]$File,[string]$WorkFolder,[string]$Url) 
         $digest = Get-MapDigest $url $WorkFolder
         Require (-not $expected -or $expected -ceq $digest) 'The map does not match the expected digest.'
         Write-Host "Map downloaded. SHA-256 $digest"
+        $before = Get-MapFingerprint $WorkFolder $url
+        if ($before -and $before -cne $digest) { Write-Warning 'The file at this link differs from the one accepted before. Confirming accepts the new one.' }
         Write-Warning 'Players download this link too, so keep it online and unchanged. Maps built for the RustEdit extension need it, and this installer does not provide it.'
         $new.MapUrl = $url
     }
     Publish-Settings $WorkFolder $File $Current $new $(if ($new.MapUrl) { 'custom map' } else { 'procedural map' }) 'MAP'
+    if ($new.MapUrl) { Set-MapFingerprint $WorkFolder $new.MapUrl $digest }
 }
 
 function Set-Maintenance([string]$Root,[string]$Script,[string]$Operation) {
