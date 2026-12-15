@@ -1820,6 +1820,41 @@ echo "Success! App '258550' fully installed."
 
 
 class Servers(ServerTree):
+    def test_staff_are_not_banned_and_a_stopped_server_takes_bans_in_its_file(self):
+        r.select('second')
+        cfg = r.GAME / 'server/second/cfg'
+        (cfg / 'users.cfg').write_text('moderatorid 76561198000000001 "" ""\n')
+        (cfg / 'bans.cfg').write_bytes(b'banid 76561198000000002 "a" "b"')
+        sent = []
+        with patch.object(r, 'as_account', lambda work: work()), patch.object(r, 'console_send', sent.append):
+            with self.assertRaisesRegex(ValueError, 'owner or moderator'):
+                r.moderate('ban', ('76561198000000001',))
+            with self.answer('BAN 76561198000000009'):
+                r.moderate('ban', ('76561198000000009', 'raiding'))
+            self.assertEqual((cfg / 'bans.cfg').read_bytes(), b'banid 76561198000000002 "a" "b"\n'
+                             b'banid 76561198000000009 "banned" "raiding"\n')
+            before = self.snapshot_of('second')
+            with self.answer('UNBAN 76561198000000002'):
+                r.moderate('unban', ('76561198000000002',))
+            self.assertEqual((cfg / 'bans.cfg').read_bytes(), b'banid 76561198000000009 "banned" "raiding"\n')
+            self.assertNotEqual(self.snapshot_of('second'), before)
+            with self.answer('UNBAN 76561198000000002'), self.assertRaisesRegex(ValueError, 'not in the ban list'):
+                r.moderate('unban', ('76561198000000002',))
+        self.assertEqual(sent, [])
+
+    def test_backup_before_start_can_be_switched_after_setup(self):
+        r.select('second')
+        marker = r.SETTINGS.with_name('backup-before-start')
+        r.config_command(('set', 'backupbeforestart', 'true'))
+        self.assertTrue(marker.exists())
+        (r.HOME / 'backup-due').touch()
+        r.config_command(('set', 'backupbeforestart', 'false'))
+        self.assertFalse(marker.exists() or (r.HOME / 'backup-due').exists())
+        r.config_command(('show',))
+        self.assertIn('Backup before start: off', self.output.getvalue())
+        with self.assertRaisesRegex(ValueError, 'true or false'):
+            r.config_command(('set', 'backupbeforestart', 'maybe'))
+
     # Uninstall.
     def test_uninstall_keeps_the_world_and_touches_nothing_else(self):
         r.select('second')
@@ -3603,7 +3638,8 @@ class Console(unittest.TestCase):
     def test_moderation_needs_a_steam_id_and_a_typed_confirmation(self):
         sent = []
         with patch.object(r, 'console_send', lambda line: sent.append(r.check_command(line)) or ''), \
-                contextlib.redirect_stdout(io.StringIO()):
+                patch.object(r, 'read_settings', return_value=self.c), patch.object(r, 'as_account', return_value=False), \
+                patch.object(r, 'unit_state', return_value='active'), contextlib.redirect_stdout(io.StringIO()):
             for action, args in (('kick', ('Bob',)), ('ban', ('76561198000000009', 'x"; quit')),
                                  ('unban', ('1',)), ('kick', ()), ('say', ('a\nquit',))):
                 with self.assertRaises(ValueError, msg=(action, args)):
@@ -4746,6 +4782,15 @@ class Care(ServerTree):
         with self.assertRaises(ValueError):
             due(*[ValueError('down')] * 3)
         self.assertEqual(self.sent, ['wipe-skipped'])
+
+        self.sent.clear()
+        r.save_plan(dict(json.loads((r.SETTINGS.parent / 'wipe.json').read_text()), last=''))
+        with patch.object(r, 'clock', return_value=now), patch.object(r, 'rotation_step', return_value=None), \
+                patch.object(r, 'save_pattern', side_effect=ValueError('no saves')), \
+                patch.object(r, 'run', return_value=SimpleNamespace(stdout='inactive')), \
+                self.assertRaisesRegex(ValueError, 'no saves'):
+            r.run_due(c)
+        self.assertEqual(self.sent, ['wipe-failed'])
 
     # A restore cut off part way.
     def half_restore(self, moves_done):

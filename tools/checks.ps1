@@ -2,10 +2,12 @@
 # Copyright (C) 2026 WildCat Studio
 # Runs both workflows in .github/workflows on one commit from a Windows computer with WSL Ubuntu 24.04.
 # Keep the steps here and there the same. -Post records the results as commit statuses with gh.
+# -PullRequest also writes the commit, environment and each step's result as a comment on that pull request.
 [CmdletBinding()]
 param(
     [string]$Commit = 'HEAD',
     [switch]$Post,
+    [int]$PullRequest = 0,
     [string]$Pwsh = 'pwsh',
     [string]$Python = 'python',
     [string]$ShellCheck = 'shellcheck',
@@ -24,15 +26,30 @@ $env:NoDefaultCurrentDirectoryInExePath = $null
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ('checks-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $failed = @{ windows = @(); ubuntu = @() }
+$results = [Collections.Generic.List[string]]::new()
 
 function Invoke-Step([string]$Platform, [string]$Name, [scriptblock]$Run) {
     Write-Host "=== $Platform`: $Name"
-    $global:LASTEXITCODE = 0
+    # A program that never starts sets no exit code, so it must not inherit a success.
+    $global:LASTEXITCODE = -1
+    $output = @()
     # A program that writes to stderr is not a failure by itself; the exit code decides.
     $ErrorActionPreference = 'Continue'
-    & $Run | Out-Host
-    if ($LASTEXITCODE -ne 0) { $failed[$Platform] += $Name; Write-Host "--- FAILED: $Name (exit $LASTEXITCODE)" }
+    & $Run | Tee-Object -Variable output | Out-Host
+    $exit = $LASTEXITCODE
+    $counts = @($output | ForEach-Object { "$_" } | Where-Object { $_ -cmatch '\A(Ran [0-9]+ tests? in [0-9.]+s|OK( \([a-z0-9 =,]+\))?|FAILED \([a-z0-9 =,]+\))\z' }) -join '; '
+    $outcome = 'passed'
+    if ($exit -ne 0) { $outcome = "FAILED (exit $exit)"; $failed[$Platform] += $Name; Write-Host "--- FAILED: $Name (exit $exit)" }
+    $results.Add("| $Platform | $Name | $outcome$(if ($counts) { ": $counts" }) |")
 }
+
+# Checked before the run, and again before anything is recorded.
+function Assert-PullRequestHead {
+    Push-Location -LiteralPath $repository
+    try { $head = (& gh pr view $PullRequest --json headRefOid --jq .headRefOid) } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0 -or $head -cne $sha) { throw "Pull request $PullRequest is not at $sha, so nothing was recorded." }
+}
+if ($PullRequest) { Assert-PullRequestHead }
 
 try {
     & git clone -q --no-hardlinks $repository $work
@@ -64,7 +81,7 @@ git -c safe.directory='*' clone -q --no-hardlinks "$1" "$work/repo" || exit 1
 cd "$work/repo" && git -c advice.detachedHead=false checkout -q "$2" || exit 1
 status=0
 bash -n ubuntu-install.sh || status=1
-python3 -B -m unittest discover -s tests || status=1
+python3 -B -m unittest discover -s tests 2>&1 || status=1
 sed "s|/usr/local/bin/rustctl|$PWD/ubuntu/rustctl.py|" ubuntu/rust-dedicated.service > "$work/rust-dedicated.service"
 systemd-analyze verify "$work/rust-dedicated.service" || status=1
 exit $status
@@ -81,6 +98,7 @@ exit $status
 
 # gh takes the repository from the current folder.
 Push-Location -LiteralPath $repository
+if ($PullRequest) { Assert-PullRequestHead }
 foreach ($platform in @('windows', 'ubuntu')) {
     $state = 'success'; $text = 'Passed on a maintainer computer'
     if ($failed[$platform].Count) { $state = 'failure'; $text = 'Failed: ' + ($failed[$platform] -join ', ') }
@@ -90,6 +108,19 @@ foreach ($platform in @('windows', 'ubuntu')) {
         & gh api "repos/{owner}/{repo}/statuses/$sha" -f "state=$state" -f "context=local/$platform" -f "description=$text" --silent
         if ($LASTEXITCODE -ne 0) { throw 'The status was not recorded. Push the commit first.' }
     }
+}
+if ($PullRequest) {
+    # Versions only: no paths, account or computer name, because the comment is public.
+    $inside = (& wsl.exe -d $Distribution -- bash -c '. /etc/os-release; echo "$PRETTY_NAME, $(python3 --version)"')
+    $comment = @("Local checks of $sha with ``tools/checks.ps1``. They stand in for the hosted workflows and are not release qualification.", '',
+        "Environment: Windows $([Environment]::OSVersion.Version), Windows PowerShell $(& powershell -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'), PowerShell $(& $Pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'), $(& $Python --version), ShellCheck $(@(& $ShellCheck --version) -match '^version:' -replace '^version: '); WSL: $inside.", '',
+        '| Platform | Step | Result |', '|---|---|---|') + $results
+    $file = [IO.Path]::GetTempFileName()
+    try {
+        [IO.File]::WriteAllText($file, ($comment -join "`n"))
+        & gh pr comment $PullRequest --body-file $file | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'The comment was not recorded.' }
+    } finally { Remove-Item -LiteralPath $file }
 }
 Pop-Location
 if ($failed.windows.Count -or $failed.ubuntu.Count) { exit 1 }

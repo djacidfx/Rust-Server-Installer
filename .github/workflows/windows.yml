@@ -1,5 +1,6 @@
 name: Windows vanilla
-on: [push, pull_request]
+# Manual only while hosted runners are unavailable. CONTRIBUTING.md describes the local checks.
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
