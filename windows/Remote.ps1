@@ -10,11 +10,14 @@ $SshActions = @('status','start','stop','restart','logs','backup','snapshots','v
     'players','cleanup','wipe','restore','config','map','plugins','framework')
 $RemoteCapabilities = @{
     'ssh-linux' = $SshActions; 'ssh-windows' = $SshActions
-    'pterodactyl' = @('status','start','stop','restart','console','backups','backup','plugins','plugin-put','plugin-delete')
+    'pterodactyl' = @('status','start','stop','restart','console','backups','backup','plugins','plugin-put','plugin-delete','files','download','backup-download','backup-restore')
 }
 $PluginFolders = @{oxide='/oxide/plugins'; carbon='/carbon/plugins'}
 $PluginLimit = 1MB
-$RemoteChanges = @('start','stop','restart','backup','console','update','wipe','restore','cleanup','config','map','plugins','framework','plugin-put','plugin-delete')
+$FileLimit = 64MB
+$BackupLimit = 4GB
+$BackupId = '\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z'
+$RemoteChanges = @('start','stop','restart','backup','console','update','wipe','restore','cleanup','config','map','plugins','framework','plugin-put','plugin-delete','backup-restore')
 
 function Assert-Remote([bool]$Ok,[string]$Message) { if (-not $Ok) { throw $Message } }
 function Get-RemoteHome { if ($env:RUST_REMOTE_HOME) { $env:RUST_REMOTE_HOME } else { Join-Path $env:LOCALAPPDATA 'WildCatRustRemote' } }
@@ -216,6 +219,78 @@ function Invoke-PanelPlugins($Profile,[string]$Name,[string]$Action,[string[]]$W
     return "Sent $(Split-Path -Leaf $file), $($data.Length) bytes, SHA-256 $hash, to $folder. A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins"
 }
 
+# A folder or file on the server: absolute, plain parts, no dots-only parts.
+function Get-RemotePath([string]$Text) {
+    Assert-Remote ($Text.Length -le 300 -and $Text.StartsWith('/') -and -not $Text.EndsWith('//')) 'Give a path that starts with /, for example /server/rust/cfg'
+    $parts = @($Text.Split('/') | Where-Object { $_ -ne '' })
+    foreach ($part in $parts) { Assert-Remote ($part -cmatch '\A[A-Za-z0-9._-]{1,100}\z' -and $part -ne '.' -and $part -ne '..') 'A path has plain parts of letters, digits, . _ and - only, and no .. part.' }
+    return '/' + ($parts -join '/')
+}
+
+# Saves what a one-time https address returns: never overwrites, never follows a redirect, never sends the key.
+function Receive-SignedFile([string]$Url,[long]$Limit,[string]$Folder,[string]$FileName) {
+    $uri = $null
+    Assert-Remote ([Uri]::TryCreate($Url,[UriKind]::Absolute,[ref]$uri) -and $uri.Scheme -eq 'https' -and $uri.Host -and -not $uri.UserInfo) 'The panel gave a download address that is not plain https. Nothing was fetched.'
+    $null = New-Item -ItemType Directory -Path $Folder -Force
+    $target = Join-Path $Folder ((Get-Date).ToString('yyyyMMdd-HHmmss-',[Globalization.CultureInfo]::InvariantCulture) + $FileName)
+    $request = [Net.HttpWebRequest]::Create($uri)
+    $request.AllowAutoRedirect = $false; $request.Timeout = 60000; $request.ReadWriteTimeout = 60000; $request.UserAgent = 'rust-server-installer-remote'
+    $size = [long]0; $sha = [Security.Cryptography.SHA256]::Create(); $stream = $null; $response = $null; $done = $false
+    try {
+        try { $response = $request.GetResponse() } catch { throw "The download failed: $($_.Exception.Message -replace '[^\x20-\x7e]',''). Nothing was kept." }
+        Assert-Remote ([int]$response.StatusCode -eq 200) 'The host did not answer with the file. Nothing was kept.'
+        Assert-Remote ($response.ContentLength -lt 0 -or $response.ContentLength -le $Limit) 'The file is larger than this client takes. Nothing was saved.'
+        $input = $response.GetResponseStream()
+        $stream = [IO.File]::Open($target,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        $buffer = New-Object byte[] 1MB
+        while (($read = $input.Read($buffer,0,$buffer.Length)) -gt 0) {
+            $size += $read
+            Assert-Remote ($size -le $Limit) 'The file is larger than this client takes. Nothing was saved.'
+            $null = $sha.TransformBlock($buffer,0,$read,$null,0)
+            $stream.Write($buffer,0,$read)
+        }
+        $null = $sha.TransformFinalBlock([byte[]]::new(0),0,0)
+        $stream.Flush($true)
+        $done = $true
+    } finally {
+        if ($stream) { $stream.Dispose() }
+        if ($response) { $response.Dispose() }
+        if (-not $done -and (Test-Path -LiteralPath $target)) { Remove-Item -LiteralPath $target -Force }
+    }
+    return [pscustomobject]@{Path=$target; Size=$size; Hash=([BitConverter]::ToString($sha.Hash).Replace('-','').ToLowerInvariant())}
+}
+
+# Look at files and backups on the host and fetch them here. Only restoring a backup changes the server.
+function Invoke-PanelFiles($Profile,[string]$Name,[string]$Action,[string[]]$Words) {
+    $server = "/servers/$($Profile.server)"
+    $folder = Join-Path (Join-Path (Get-RemoteHome) 'downloads') $Name
+    if ($Action -ceq 'files') {
+        Assert-Remote ($Words.Count -le 1) 'Usage: files [FOLDER]'
+        $directory = if ($Words.Count) { Get-RemotePath $Words[0] } else { '/' }
+        $value = Invoke-PanelRequest $Profile $Name 'GET' "$server/files/list?directory=$([Uri]::EscapeDataString($directory))" $null
+        $rows = if ($value.PSObject.Properties['data']) { @($value.data | ForEach-Object { $_.attributes }) } else { @() }
+        if (-not $rows.Count) { return "Nothing in $directory." }
+        return (@($rows | ForEach-Object { '{0}{1} | {2} bytes' -f ($_.name -replace '[^\x20-\x7e]',''),$(if ($_.is_file) { '' } else { '/' }),$_.size }) -join [Environment]::NewLine)
+    }
+    if ($Action -ceq 'download') {
+        Assert-Remote ($Words.Count -eq 1) 'Usage: download FILE'
+        $path = Get-RemotePath $Words[0]
+        Assert-Remote ($path -ne '/') 'Name a file, not the top folder.'
+        $link = Invoke-PanelRequest $Profile $Name 'GET' "$server/files/download?file=$([Uri]::EscapeDataString($path))" $null
+        $saved = Receive-SignedFile $link.attributes.url $FileLimit $folder $path.Substring($path.LastIndexOf('/') + 1)
+        return "Saved $($saved.Size) bytes to $($saved.Path)$([Environment]::NewLine)SHA-256 $($saved.Hash)"
+    }
+    Assert-Remote ($Words.Count -eq 1 -and $Words[0] -cmatch $BackupId) "Usage: $Action BACKUP-ID (the long id shown by: backups)"
+    if ($Action -ceq 'backup-download') {
+        $link = Invoke-PanelRequest $Profile $Name 'GET' "$server/backups/$($Words[0])/download" $null
+        $saved = Receive-SignedFile $link.attributes.url $BackupLimit $folder "backup-$($Words[0]).tar.gz"
+        return "Saved $($saved.Size) bytes to $($saved.Path)$([Environment]::NewLine)SHA-256 $($saved.Hash)$([Environment]::NewLine)A backup copy on this computer is only as private as this folder."
+    }
+    # Never asks the panel to delete the existing files first; files not in the backup stay.
+    $null = Invoke-PanelRequest $Profile $Name 'POST' "$server/backups/$($Words[0])/restore" @{truncate=$false}
+    return "Restore requested. The panel needs the server stopped, replaces files with the backup's versions and keeps files that are not in it. Watch the result with: status"
+}
+
 function Invoke-PanelAction($Profile,[string]$Name,[string]$Action,[string[]]$Words) {
     $server = "/servers/$($Profile.server)"
     switch ($Action) {
@@ -241,10 +316,11 @@ function Invoke-PanelAction($Profile,[string]$Name,[string]$Action,[string[]]$Wo
             return 'Backup requested. It is made on the host; list it with: backups'
         }
         { $_ -in 'plugins','plugin-put','plugin-delete' } { return (Invoke-PanelPlugins $Profile $Name $Action $Words) }
+        { $_ -in 'files','download','backup-download','backup-restore' } { return (Invoke-PanelFiles $Profile $Name $Action $Words) }
         default {
             $rows = @((Invoke-PanelRequest $Profile $Name 'GET' "$server/backups" $null).data | ForEach-Object { $_.attributes })
             if (-not $rows.Count) { return 'No backups.' }
-            return (@($rows | ForEach-Object { '{0} | {1} MiB | {2}' -f ($_.name -replace '[^\x20-\x7e]',''),[long]($_.bytes/1MB),$(if ($_.completed_at) { 'done' } else { 'running' }) }) -join [Environment]::NewLine)
+            return (@($rows | ForEach-Object { '{0} | {1} | {2} MiB | {3}' -f $_.uuid,($_.name -replace '[^\x20-\x7e]',''),[long]($_.bytes/1MB),$(if ($_.completed_at) { 'done' } else { 'running' }) }) -join [Environment]::NewLine)
         }
     }
 }
@@ -299,7 +375,10 @@ function Invoke-RemoteAction([string]$Name,[string]$Action,[string[]]$Words) {
     $profile = $profiles[$Name]
     Assert-Remote ($Action -cin $RemoteCapabilities[$profile.type]) "$($profile.type) servers cannot do `"$Action`" from here. $(if ($profile.type -ceq 'pterodactyl') { "The panel decides what can be done here. Use your host's control panel for the rest." } else { 'That is not a command of the manager on the server.' })"
     $changes = if ($profile.type -ceq 'pterodactyl') { @($RemoteChanges | Where-Object { $_ -cne 'plugins' }) } else { $RemoteChanges }
-    if ($profile.type -ceq 'pterodactyl' -and $Action -cin $changes) {
+    if ($profile.type -ceq 'pterodactyl' -and $Action -ceq 'backup-restore') {
+        Assert-Remote ($Words.Count -eq 1 -and $Words[0] -cmatch $BackupId) 'Usage: backup-restore BACKUP-ID (the long id shown by: backups)'
+        Assert-Remote ("$(Read-Host "Type RESTORE $($Words[0]) to go on")".Trim() -ceq "RESTORE $($Words[0])") 'Cancelled. Nothing was changed.'
+    } elseif ($profile.type -ceq 'pterodactyl' -and $Action -cin $changes) {
         Assert-Remote ("$(Read-Host "Type CHANGE $Name to go on")".Trim() -ceq "CHANGE $Name") 'Cancelled. Nothing was changed.'
     }
     Write-RemoteAudit $Name $Action 'started'

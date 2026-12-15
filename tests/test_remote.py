@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2023-2026 WildCat Studio
 """Tests with stand-in transports. They are not a qualification of any real host or panel."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -221,6 +222,81 @@ class Remote(unittest.TestCase):
         self.assertTrue(text)
         self.assertNotIn(KEY, (m.HOME / 'remote-audit.log').read_text())
         self.assertIn('"action": "plugin-put"', (m.HOME / 'remote-audit.log').read_text())
+
+    def test_files_and_backups_are_fetched_checked_and_restored_only_after_a_typed_phrase(self):
+        m.add('panel', 'pterodactyl', dict(url='https://panel.example.com', server='1a7ce997'))
+        m.store_key('panel', KEY)
+        uuid = '0a1b2c3d-1111-2222-3333-444455556666'
+        calls = []
+
+        def fake(profile, name, method, path, body=None, raw=None):
+            calls.append((method, path, body))
+            if path.startswith('/servers/1a7ce997/files/list'):
+                return {'data': [{'attributes': {'name': 'cfg', 'size': 0, 'is_file': False}},
+                                 {'attributes': {'name': 'users.cfg', 'size': 5, 'is_file': True}}]}
+            if '/download' in path:
+                return {'attributes': {'url': 'https://node.example.com/download/file?token=abc'}}
+            if path.endswith('/backups'):
+                return {'data': [{'attributes': {'uuid': uuid, 'name': 'Nightly', 'bytes': 3 << 20, 'completed_at': 'x'}}]}
+            return {}
+
+        got = []
+
+        def saved(url, limit, folder, filename):
+            got.append((url, limit, folder, filename))
+            return folder / filename, 12, 'ab' * 32
+
+        with patch.object(m, 'panel_request', fake), patch.object(m, 'fetch_signed', saved):
+            self.assertIn('cfg/ | 0 bytes', m.panel(m.load()['panel'], 'panel', 'files', ('/server/rust',)))
+            self.assertEqual(calls[-1][1], '/servers/1a7ce997/files/list?directory=%2Fserver%2Frust')
+            self.assertIn(uuid, m.panel(m.load()['panel'], 'panel', 'backups', ()))
+            # Reading and fetching ask nothing and change nothing on the server.
+            m.run('panel', 'download', ('/server/rust/cfg/users.cfg',), ask=lambda prompt: self.fail('asked'))
+            self.assertEqual(got[-1][3], 'users.cfg')
+            self.assertEqual(got[-1][1], m.FILE_LIMIT)
+            m.run('panel', 'backup-download', (uuid,), ask=lambda prompt: self.fail('asked'))
+            self.assertEqual(got[-1][3], f'backup-{uuid}.tar.gz')
+            for action, words in (('files', ('relative',)), ('files', ('/a/../b',)), ('files', ('/a b',)), ('download', ('/',)),
+                                  ('download', ()), ('download', ('/a', '/b')), ('backup-download', ('nope',)), ('backup-restore', ())):
+                with self.assertRaises(ValueError, msg=(action, words)):
+                    m.run('panel', action, words, ask=lambda prompt: 'RESTORE x')
+            count = len(calls)
+            with self.assertRaisesRegex(ValueError, 'Cancelled'):
+                m.run('panel', 'backup-restore', (uuid,), ask=lambda prompt: 'CHANGE panel')
+            self.assertEqual(len(calls), count)
+            m.run('panel', 'backup-restore', (uuid,), ask=lambda prompt: f'RESTORE {uuid}')
+            self.assertEqual(calls[-1], ('POST', f'/servers/1a7ce997/backups/{uuid}/restore', {'truncate': False}))
+        self.assertNotIn(KEY, (m.HOME / 'remote-audit.log').read_text())
+
+    def test_a_signed_download_is_https_only_limited_never_overwritten_and_carries_no_key(self):
+        sent = []
+        body = [b'a' * 10, b'b' * 10]
+
+        class Response:
+            headers = {}
+            def __enter__(self): return self
+            def __exit__(self, *error): return False
+            def read(self, size): return body.pop(0) if body else b''
+
+        class Opener:
+            def open(self, request, timeout):
+                sent.append(request)
+                return Response()
+
+        folder = self.temp / 'dl'
+        with patch.object(m.urllib.request, 'build_opener', lambda *handlers: Opener()):
+            for bad in ('http://node.example.com/x', 'https://user:pw@node.example.com/x', 'ftp://node.example.com/x'):
+                with self.assertRaises(ValueError):
+                    m.fetch_signed(bad, 100, folder, 'f')
+            target, size, digest = m.fetch_signed('https://node.example.com/x?token=t', 100, folder, 'f.bin')
+            self.assertEqual((size, target.read_bytes()), (20, b'a' * 10 + b'b' * 10))
+            self.assertEqual(digest, hashlib.sha256(b'a' * 10 + b'b' * 10).hexdigest())
+            self.assertIsNone(sent[-1].get_header('Authorization'))
+            body[:] = [b'c' * 60, b'd' * 60]
+            before = sorted(p.name for p in folder.iterdir())
+            with self.assertRaisesRegex(ValueError, 'larger'):
+                m.fetch_signed('https://node.example.com/x', 100, folder, 'g.bin')
+            self.assertEqual(sorted(p.name for p in folder.iterdir()), before)
 
     def test_guided_setup_asks_in_plain_words_and_stores_the_same_checked_profile(self):
         calls = []

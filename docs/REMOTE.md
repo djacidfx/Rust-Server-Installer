@@ -19,7 +19,8 @@ A profile can only do what its type allows. Anything else is refused, with the r
 | `status`, `logs`, `snapshots`, `verify`, `check`, `doctor`, `network`, `players` | the manager's own command | `status` only |
 | `start`, `stop`, `restart` | the manager's own command, with its verified save | a power signal; the panel does the rest and does not report whether the game saved |
 | `backup`, `update`, `wipe`, `restore`, `cleanup`, `config`, `map`, `framework` | the manager's own command | `backup` (requests one) and `backups` (lists them) only |
-| `plugins` | the manager's own command | lists the `.cs` files in the plugin folder |
+| `plugins` | the manager's own command | lists the `.cs` files in the plugin folder |
+| `files [FOLDER]`, `download FILE`, `backup-download ID`, `backup-restore ID` | use the manager's own `restore` and `snapshots` there | `files` lists a folder; `download` and `backup-download` save one file or backup here (see below); `backup-restore` asks the panel to restore a backup |
 | `plugin-put FILE.cs`, `plugin-delete NAME.cs` | use the manager's `plugins` command there | `plugin-put` sends one plain-text file of up to 1 MiB from this computer to the plugin folder and prints its SHA-256; `plugin-delete` removes one `.cs` file from that folder. Both need `CHANGE NAME` |
 | `console LINE` | no; sign in with `ssh` yourself for the manager's console | yes, plain characters up to 200; the server does not say whether it understood |
 
@@ -49,6 +50,10 @@ Accept an SSH host's key once by hand first (`ssh user@host`). The client runs `
 
 For a panel, create a client API key in the panel's account settings, then run `key NAME` and paste it at the hidden prompt. Every change through a panel asks you to type `CHANGE NAME` first. If a change request cannot be completed, or the panel answers with a server error, the message says it may still have happened.
 
+## Files and backups through a panel
+
+`backups` shows each backup's long id. `files FOLDER` lists a folder (an absolute path made of letters, digits, `.`, `_` and `-`, with no `..` part). `download FILE` and `backup-download ID` ask the panel for a one-time https address and save what it returns in a `downloads` folder under the client's own folder, with the date in the name, never over an existing file, up to 64 MiB for a file and 4 GiB for a backup, and print the SHA-256. The panel key is never sent to that address and redirects are refused. `backup-restore ID` first asks you to type `RESTORE` and the id; it then asks the panel to restore that backup. It never asks the panel to delete the existing files first, so files that are not in the backup stay; the panel needs the server to be stopped. None of this has been tried on a real panel.
+
 ## Safety rules the code keeps
 
 - Profile values are checked: host names, account names, ports, instance names, Windows folders (no quotes, no trailing backslash, no `..`) and the panel address (plain `https`, no user, path or query).
@@ -60,7 +65,7 @@ For a panel, create a client API key in the panel's account settings, then run `
 
 ## Not implemented
 
-AMP (its API calls can only be read from a running panel, and none was available to check against), plugin and backup download, backup restore and other files through a panel (only `.cs` plugin files in the one plugin folder of the chosen framework can be listed, sent or deleted), SFTP-only hosts, other control panels, saved scheduling, and menu entries. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
+AMP (its API calls can only be read from a running panel, and none was available to check against), uploading anything through a panel except `.cs` plugin files in the one plugin folder of the chosen framework, SFTP-only hosts, other control panels, saved scheduling, and menu entries. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
 
 ## Qualification still needed
 
