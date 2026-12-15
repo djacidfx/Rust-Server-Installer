@@ -3475,4 +3475,12 @@ Write-Host 'Fresh settings checks passed.'
         }
     } finally { Remove-Item -LiteralPath $base -Recurse -Force }
 }
+& {
+    . "$PSScriptRoot/../windows/Interface.ps1"
+    $about = Show-About $PSScriptRoot 6>&1 | Out-String
+    foreach ($words in 'Copyright (C) 2026 WildCat Studio','GPL-3.0-only','Original project: https://github.com/djacidfx/Rust-Server-Installer','https://wildcatstudio.us/','unlock nothing') {
+        Require ($about.Contains($words)) "About shows $words"
+    }
+    Write-Host 'About notices checked.'
+}
 Write-Host 'Automatic update checks passed.'

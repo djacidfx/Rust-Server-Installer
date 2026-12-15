@@ -15,12 +15,12 @@ The license lets you use, study, share and change this software, including for c
 
 Please:
 
-- keep the copyright, license and third-party notices that are already in the files;
+- keep the copyright, license and third-party notices that are already in the files, and the link to this project and to <https://wildcatstudio.us/> in the `about` screen;
 - say clearly that a changed version is changed, and who changed it;
 - not suggest that WildCat Studio made, tested or endorsed your changed version;
 - point to the original project above so people can find the source and the official downloads.
 
-The GPL already requires you to keep its notices and to mark changes. These points are guidance. Any further condition under section 7 of the GPL would be separate and is only a [draft](docs/ADDITIONAL_TERMS_DRAFT.md) that is **not in effect**.
+The GPL already requires you to keep its notices and to mark changes. These points are guidance. The additional terms the owner has chosen under section 7 of the GPL are in [ADDITIONAL_TERMS.md](docs/ADDITIONAL_TERMS.md). They apply to versions released after 2.0.0.
 
 ## Unofficial forks and the name
 
@@ -32,4 +32,4 @@ Rust, Steam, SteamCMD, Oxide/uMod and Carbon belong to their owners. Their notic
 
 ## Limits of this file
 
-This file states the project's intended attribution. It is not legal advice. Ownership of every contribution, the copyright years and any additional license terms have not been reviewed by a lawyer.
+This file states the project's intended attribution. It is not legal advice. The copyright years and the ownership of every contribution are for the owner to confirm, and no lawyer has reviewed the additional terms.
