@@ -262,7 +262,7 @@ Base yield 200 times 3 is 600, which exceeds `MaxPerHit`, so the cap applies and
 :::
 
 :::details Solution 2
-Add `"sulfur.ore",` to the initialiser. Short names are part of the game's data and have changed between versions for some items, so check with the game or an item list before using one; a wrong name is not an error, it just never matches and the item is silently not boosted.
+Add `"sulfur.ore",` to the initialiser. Short names are part of the game's data and have changed between versions for some items, so check with the game or an item list before using one; a wrong name is not an error, it never matches and the item is silently not boosted.
 :::
 
 :::details Solution 3

@@ -290,7 +290,7 @@ Why it is unsafe:
 - `lang.GetMessage` reads from memory after the language files are loaded. Do not read or write the language file yourself on every command.
 - `string.Format` allocates a small string each time. For commands typed by hand that is irrelevant; do not format messages in hooks that run every frame.
 - Registering the same permission on every command call is wasteful and logs warnings. Register in `Init()`.
-- Do not keep a per-player dictionary just for help text; it is derived on demand from permissions.
+- Do not keep a per-player dictionary for help text; it is derived on demand from permissions.
 
 ## Practice exercises
 

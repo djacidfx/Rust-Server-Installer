@@ -1,0 +1,8 @@
+{
+  "Seconds between reports per player": 60,
+  "Minimum reason length": 5,
+  "Maximum reason length": 200,
+  "Maximum open reports per reporter": 5,
+  "Maximum open reports in total": 500,
+  "Maximum stored reports": 2000
+}

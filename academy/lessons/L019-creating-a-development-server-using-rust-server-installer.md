@@ -90,7 +90,7 @@ Read the whole list first. The order follows the installer's documentation, with
 
 12. **Locate your plugin folder.** Plugin source files are single `.cs` files. On Windows the installer's folders are under your installation folder, in `game\oxide\plugins` or `game\carbon\plugins`. On Ubuntu they are `/opt/rustserver/game/oxide/plugins` or `/opt/rustserver/game/carbon/plugins`. Lesson [Plugin directories and deployment](lesson:L025) shows how to copy files there.
 
-13. **Know the plugin helpers.** With a framework installed, the installer's `plugins` command lists the `.cs` files, tells you whether each has settings and data, and can disable or enable one while the server is stopped by moving the file aside. Nothing is deleted.
+13. **Know the plugin helpers.** With a framework installed, the installer's `plugins` command lists the `.cs` files, tells you whether each has settings and data, and can disable or enable one while the server is stopped by moving the file into a disabled-plugins folder beside the plugin folder. Nothing is deleted.
 
 ## Complete example
 
@@ -180,7 +180,7 @@ A development server competes with your editor, a browser and the Rust client fo
 
 1. Fill in the plan above for your own computer. Choose Oxide or Carbon and write one sentence explaining why.
 2. Write down which of these commands you would use to check the framework version on Oxide and on Carbon, and in which window you would type them.
-3. List the four plugin-related folders for your chosen framework (plugins, settings, data, and the disabled-plugins folder the installer uses), using the correct Oxide or Carbon names.
+3. List the four plugin-related folders for your chosen framework (plugins, settings, data, and the folder the installer moves disabled plugins into), using the correct Oxide or Carbon names.
 4. Write a "bad day" paragraph: if a plugin corrupted your development world, which backup would you restore, and how would you check it first?
 5. Explain in three sentences why the installer's guide asks you not to add a framework to a managed server by hand.
 
@@ -195,7 +195,7 @@ Oxide: `oxide.version`. Carbon: `c.version`. Type them in the server console win
 :::
 
 :::details Solution 3
-Oxide: `oxide/plugins`, `oxide/config`, `oxide/data`, and the installer's `disabled-plugins` folder beside `plugins`. Carbon: `carbon/plugins`, `carbon/configs` (note the extra s), `carbon/data` and the same `disabled-plugins` folder. The folders sit under the installer's `game` folder.
+Oxide: `oxide/plugins`, `oxide/config`, `oxide/data`, and the installer's disabled-plugins folder beside `plugins` (named `disabled-plugins` on Windows and `plugins-disabled` on Ubuntu). Carbon: `carbon/plugins`, `carbon/configs` (note the extra s), `carbon/data` and the same disabled folder. The folders sit under the installer's `game` folder.
 :::
 
 :::details Solution 4

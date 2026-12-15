@@ -270,7 +270,7 @@ A timer callback also runs on the main thread. Keep each callback short, and pre
 
 ### Pooling
 
-The game provides pooled lists for code that allocates in hot paths: the Oxide documentation shows `Pool.Get<List<T>>()` and `Pool.FreeUnmanaged(ref list)` in a `try`/`finally`. It is a game-assembly API, and one other pooling call mentioned online, `Pool.GetList`, is not documented. For a first plugin, a reusable list kept in a field and cleared before use is simpler and carries less risk.
+The game provides pooled lists for code that allocates in hot paths: the Oxide documentation shows `Pool.Get<List<T>>()` and `Pool.FreeUnmanaged(ref list)` in a `try`/`finally`. It is a game-assembly API. The call `Pool.GetList` is not documented in the Oxide guide, so this lesson does not use it. For a first plugin, a reusable list kept in a field and cleared before use is simpler and carries less risk.
 
 ```csharp fragment
 private readonly List<ulong> scratch = new List<ulong>();    // reused every call
@@ -352,13 +352,12 @@ Why: The cost of a hook is the time per call multiplied by how often it is calle
 :::
 
 :::check
-What does returning `true` from `OnEntityTakeDamage` do in the example's plugin?
-- [ ] Nothing
-- [ ] It counts the hit twice
-- [x] It tells the game to treat the hook as handled and blocks the damage, so the plugin returns null instead
-Why: For this hook any non-null return cancels the damage; `null` means "no opinion".
+What should the `OnEntityTakeDamage` hook in `LeanStats` return, and why?
+- [ ] `true`, to confirm the damage
+- [ ] `false`, to count the hit
+- [x] `null`, because any non-null return cancels the damage
+Why: For this hook a non-null return blocks the damage; `null` means "no opinion", so the plugin only observes.
 :::
-
 :::check
 Which of these is most likely to be a memory leak?
 - [ ] A readonly field that holds a dictionary

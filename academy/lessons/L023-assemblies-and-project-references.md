@@ -1,7 +1,7 @@
 ---
 id: L023
 title: Assemblies and project references
-summary: Point an editor project at your own server's game files so IntelliSense works, for Oxide by hand and for Carbon with Carbon.targets, without copying or sharing any game DLL.
+summary: Point an editor project at your own server's game files, via manual references for Oxide or Carbon.targets for Carbon, without sharing DLLs.
 objectives:
   - Explain what an assembly, a reference and a project file are
   - Create a net48 project that references the server's own assemblies in place

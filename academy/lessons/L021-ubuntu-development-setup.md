@@ -17,7 +17,7 @@ keywords: [Ubuntu, apt, bash, .NET SDK, Git, sudo, rustserver, permissions]
 
 Ubuntu is a Linux operating system. You control it mostly by typing commands into a **terminal**, a window where you type a line and press <kbd>Enter</kbd>. The terminal runs a **shell** called **bash**, which understands the commands in this lesson. Programs on Ubuntu come from **apt**, the package manager: you ask apt to install a named package, and it downloads the program and the other packages it needs from Ubuntu's own list.
 
-You have two jobs on Ubuntu. First, set up **your development tools**: the .NET SDK, Git and a code editor, so that your editor can underline mistakes before you copy a plugin to the server. Second, understand **who owns what**. The installer runs the Rust server as a separate, locked account called `rustserver`, not as you. That is good for safety, and it means you cannot simply drag a file into the plugin folder without telling Linux who should own it.
+You have two jobs on Ubuntu. First, set up **your development tools**: the .NET SDK, Git and a code editor, so that your editor can underline mistakes before you copy a plugin to the server. Second, understand **who owns what**. The installer runs the Rust server as a separate, locked account called `rustserver`, not as you. That is good for safety, and it means you cannot drag a file into the plugin folder without telling Linux who should own it.
 
 This lesson does not ask you to run the server installer. If you want it, lesson [Creating a development server using Rust Server Installer](lesson:L019) describes the sequence.
 

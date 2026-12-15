@@ -892,9 +892,9 @@
   {
     "name": "CanLootEntity",
     "category": "Player",
-    "signature": "object CanLootEntity(BasePlayer player, BaseEntity entity)",
+    "signature": "object CanLootEntity(BasePlayer player, <type> entity)",
     "returns": "Non-null denies in every patch read. The second parameter type varies by patch (LootableCorpse, ResourceContainer, DroppedItemContainer, RidableHorse, StorageContainer, ContainerIOEntity, IndustrialCrafter, WorldItem); the base or concrete type both bind.",
-    "summary": "A player tries to loot an entity. The BaseEntity form is the general one; B lists the concrete types per patch.",
+    "summary": "A player tries to loot an entity. The second parameter type varies by patch.",
     "frameworks": [
       "oxide"
     ],
@@ -1009,7 +1009,7 @@
   {
     "name": "CanUnlock",
     "category": "Player",
-    "signature": "object CanUnlock(BasePlayer player, CodeLock instance); object CanUnlock(BasePlayer player, KeyLock instance); object CanUnlock(BasePlayer player, ModularCarCodeLock instance, string codeEntered)",
+    "signature": "object CanUnlock(BasePlayer player, CodeLock/KeyLock instance); ModularCarCodeLock overload (player, lock, string codeEntered)",
     "returns": "CodeLock and KeyLock: non-null cancels the unlock RPC. ModularCarCodeLock: a bool result is used.",
     "summary": "A player tries to unlock a lock.",
     "frameworks": [

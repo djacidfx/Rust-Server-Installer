@@ -29,7 +29,7 @@ You will also meet three kinds of "ending":
 
 A good data plugin treats the third case as the design target. If you survive a crash, the other two follow.
 
-New words in this lesson: a **checkpoint** is a deliberate save of progress part-way through something long; a **timer** is a Oxide tool that runs a piece of your code after a delay or repeatedly; a **hook** is a method with a special name that the framework calls when something happens.
+New words in this lesson: a **checkpoint** is a deliberate save of progress part-way through something long; a **timer** is an Oxide tool that runs a piece of your code after a delay or repeatedly; a **hook** is a method with a special name that the framework calls when something happens.
 
 ## Compatibility and framework notes
 

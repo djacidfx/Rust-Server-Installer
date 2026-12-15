@@ -1,0 +1,7 @@
+{
+  "Autosave interval (minutes)": 10,
+  "Count joins": true,
+  "Count chat messages": true,
+  "Count respawns": true,
+  "Store display names": true
+}

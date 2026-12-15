@@ -34,7 +34,7 @@ Your plugin reaches these through two different attributes (an **attribute** is 
 
 The lesson-sized rule: **a console command can be run by an ordinary player from the F1 console.** The game is built so that clients can type console commands, and a plugin console command is registered into the same system. The Academy treats this as a design rule (inferred from how the system is built, not stated as a guarantee by the Oxide documentation): never write a console command that assumes only administrators can reach it. A command that is "safe because only admins use the console" is a command with no lock.
 
-The same logic applies to buttons in a custom on-screen interface: a button simply runs a console command string, so a player can send that string without ever seeing the button. Hiding a button is not access control.
+The same logic applies to buttons in a custom on-screen interface: a button runs a console command string, so a player can send that string without ever seeing the button. Hiding a button is not access control.
 
 > **Unverified:** The research behind this course confirms that `[ConsoleCommand("name")]` handlers take a `ConsoleSystem.Arg`, and that Carbon documents `arg.ReplyWith(...)`. It does not confirm `arg.Args` (the typed words), `arg.Player()` (the calling player, or null when there is none) or the exact behaviour of `arg.IsAdmin`. The example below uses `arg.Args` and `arg.Player()` because plugins commonly do, but you must confirm both in your IDE against your server's assemblies before relying on them.
 

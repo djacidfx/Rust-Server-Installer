@@ -154,7 +154,7 @@ namespace Oxide.Plugins
                 return;
             }
 
-            Item item = ItemManager.CreateByName(itemName, amount);
+            var item = ItemManager.CreateByName(itemName, amount);
             if (item == null)
             {
                 player.ChatMessage("The game does not know that item.");
@@ -245,7 +245,7 @@ namespace Oxide.Plugins
 
 **The limits are constants.** `MinAmount`, `MaxAmount`, `MaxPerCallerTotal` and the rest are named once at the top. An owner reading the file can see the policy, and you change it in one place.
 
-**The allow-list.** `AllowedItems` is a `HashSet<string>`, a collection that answers "is this value in the set?" quickly. It is built with `StringComparer.OrdinalIgnoreCase` so `Wood` and `wood` match. The code lower-cases the name and checks the set **before** calling the game, so a player cannot ask for `rocket.launcher` just by naming it. Think of it as a guest list: names not on it do not get in.
+**The allow-list.** `AllowedItems` is a `HashSet<string>`, a collection that answers "is this value in the set?" quickly. It is built with `StringComparer.OrdinalIgnoreCase` so `Wood` and `wood` match. The code lower-cases the name and checks the set **before** calling the game, so a player cannot obtain `rocket.launcher` by naming it. Think of it as a guest list: names not on it do not get in.
 
 **The argument gate.** `args.Length < 2 || args.Length > 3` rejects too few and too many words. It also protects `args[1]` and `args[2]` from being read when they do not exist.
 

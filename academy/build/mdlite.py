@@ -188,7 +188,7 @@ def parse(text):
         if ROW.match(line) and i + 1 < len(lines) and re.match(r"^\s*\|[\s:|-]+\|\s*$", lines[i + 1]):
             rows = []
             while i < len(lines) and ROW.match(lines[i]):
-                rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
+                rows.append([c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", lines[i].strip().strip("|"))])
                 i += 1
             blocks.append(("table", rows[0], rows[2:]))
             continue

@@ -1,0 +1,25 @@
+{
+  "Use UTC instead of the server clock": false,
+  "Events": [
+    {
+      "Name": "Respect reminder",
+      "Enabled": true,
+      "Type (time or interval)": "interval",
+      "Time of day (HH:mm)": "20:00",
+      "Interval minutes": 30,
+      "Warning minutes before (time type only, 0 = none)": 0,
+      "Announcement text": "Reminder: please be respectful to other players.",
+      "Warning text ({0} = minutes)": "An event starts in {0} minutes."
+    },
+    {
+      "Name": "Evening event",
+      "Enabled": true,
+      "Type (time or interval)": "time",
+      "Time of day (HH:mm)": "20:00",
+      "Interval minutes": 30,
+      "Warning minutes before (time type only, 0 = none)": 10,
+      "Announcement text": "The evening event starts now!",
+      "Warning text ({0} = minutes)": "The evening event starts in {0} minutes."
+    }
+  ]
+}

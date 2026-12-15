@@ -1,0 +1,16 @@
+{
+  "Default multiplier": 1.0,
+  "Resource multipliers (item shortname)": {
+    "wood": 2.0,
+    "stones": 2.0,
+    "metal.ore": 1.5,
+    "sulfur.ore": 1.5
+  },
+  "Permission tier multipliers": {
+    "vip": 1.5,
+    "elite": 2.0
+  },
+  "Apply to bonus items": true,
+  "Maximum combined multiplier": 20.0,
+  "Permission cache seconds": 60
+}

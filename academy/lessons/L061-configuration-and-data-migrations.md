@@ -382,7 +382,7 @@ protected override void SaveConfig()
 
 **Version checks in `LoadData`.** Three outcomes exist besides success. The file cannot be read: the plugin locks. The version is newer than `CurrentVersion`: the plugin locks too, because a file written by a newer plugin version has fields that this code does not understand, and saving would erase them. Migration throws: lock. *Locking* means `locked` is set, `data` is an empty object so that the plugin keeps running, and `SaveData` refuses to write. The console explains why. The original file stays exactly as it was.
 
-**`Migrate`.** For a version 0 or 1 file it reads the old layout, backs it up, and upgrades twice. For a version 2 file it starts at the second step. For a file at the current version it simply reads the current class. This is the *chain*: each step only knows its neighbour.
+**`Migrate`.** For a version 0 or 1 file it reads the old layout, backs it up, and upgrades twice. For a version 2 file it starts at the second step. For a file at the current version it reads the current class directly. This is the *chain*: each step only knows its neighbour.
 
 Notice that the backup is written from the freshly read old object using the old class. Because the old class describes the old layout completely, the backup contains the whole old file's information. A backup of the half-migrated new object would be worth much less.
 

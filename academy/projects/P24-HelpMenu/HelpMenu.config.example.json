@@ -1,0 +1,33 @@
+{
+  "Menu title": "Server Help",
+  "Panel color (r g b a)": "0.08 0.08 0.1 0.95",
+  "Tab color (r g b a)": "0.25 0.25 0.3 1",
+  "Selected tab color (r g b a)": "0.2 0.5 0.8 1",
+  "Pages": [
+    {
+      "Title": "Welcome",
+      "Permission (empty = no extra permission)": "",
+      "Lines": [
+        "Welcome to the server.",
+        "Be kind, read the rules and have fun.",
+        "Type /helpmenu at any time to open this menu."
+      ]
+    },
+    {
+      "Title": "Commands",
+      "Permission (empty = no extra permission)": "",
+      "Lines": [
+        "/helpmenu - open this menu",
+        "Ask an admin which other commands this server offers."
+      ]
+    },
+    {
+      "Title": "Staff",
+      "Permission (empty = no extra permission)": "helpmenu.staff",
+      "Lines": [
+        "This page is only shown to players with helpmenu.staff.",
+        "Use it for moderation reminders."
+      ]
+    }
+  ]
+}

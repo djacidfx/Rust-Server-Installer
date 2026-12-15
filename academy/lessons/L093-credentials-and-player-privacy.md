@@ -73,7 +73,19 @@ Add-Content .gitignore "carbon/configs/"
 printf 'oxide/config/\ncarbon/configs/\n' >> .gitignore
 ```
 
-9. Last, search your own plugin folder and logs for the address you used, to confirm that it appears only in the configuration file. In PowerShell: `Select-String -Path .\oxide\logs\*,.\oxide\plugins\* -Pattern "discord.com/api/webhooks"`. On Ubuntu: `grep -r "api/webhooks" oxide/logs oxide/plugins`. Replace the folder names with `carbon/...` on Carbon. The text pattern is only an example; search for a short, unique part of your own address.
+9. Last, search your own plugin folder and logs for a short, unique part of the address you used, to confirm that it appears only in the configuration file. On Windows (PowerShell), with your own text in place of `UNIQUE-PART`:
+
+```powershell
+Select-String -Path .\oxide\logs\*,.\oxide\plugins\* -Pattern "UNIQUE-PART"
+```
+
+On Ubuntu (bash):
+
+```bash
+grep -r "UNIQUE-PART" oxide/logs oxide/plugins
+```
+
+Use `carbon` in place of `oxide` on Carbon. No line should be listed. If one is, remove the secret from that file and replace the secret at its provider.
 
 ## Complete example
 
@@ -420,7 +432,7 @@ If the plugin loads you should see:
 - **Printing a configuration object while debugging.** `Puts(Config["WebhookUrl"])` writes the secret into the console, into the log files and possibly into screenshots.
 - **Posting the whole configuration file in a support request.** Remove or blank every secret first.
 - **Logging "player X (name, id, IP) joined" by default.** It feels useful, but the log file then holds data you must protect and eventually delete.
-- **Keeping data for ever "just in case".** Without a retention rule the file only grows.
+- **Keeping data for ever on the chance it is needed.** Without a retention rule the file only grows.
 - **Writing player text straight into a JSON body.** A quotation mark or backslash in a player's name breaks the message, and the plugin author is responsible for escaping. The example sends only constant text to avoid this.
 - **Forgetting that backups hold the data too.** A deletion from the live file does not reach older backups (see the lesson on backups, [Backups, rollback and safe updates](lesson:L095)).
 

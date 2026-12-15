@@ -102,7 +102,7 @@ If the plugin loads, the console should show that HelloWorld 1.0.0 was loaded. A
 ## Known limitations
 
 - Only the first word after `/hello` is used; extra words are ignored.
-- The permission is not given to anyone automatically; the greeting is silent for players who lack it apart from a short refusal.
+- The permission is not given to anyone automatically; players who lack it only see a short refusal message.
 - The greeting is plain text, not translated into the player's language (see the localization template for that).
 - Names with accented letters are kept (they are letters), but emoji and symbols are dropped.
 - Chat commands can be blocked or replaced by other plugins that handle the same word.

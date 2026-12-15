@@ -24,7 +24,7 @@ Using a permission has two halves:
 1. **Registration.** The plugin tells the permission system "this permission exists and I own it." In Oxide you do this with `permission.RegisterPermission("name", this)`. Registering has two jobs: it lets administrators see and grant the right (the console command `oxide.show perms` lists them), and it ties the name to the plugin that declared it. `this` means "the plugin that is running this line".
 2. **Checking.** When a player uses a command, the plugin asks `permission.UserHasPermission(playerId, "name")`. The answer is `true` or `false`. The plugin then either carries on or refuses.
 
-The `permission` word in your code is a **field** (a named piece of data) that every Oxide plugin receives from its base class. You never create it; you just use it. The research notes record that every C# plugin gets protected fields named `covalence`, `lang`, `plugins`, `permission`, `webrequest` and `timer`.
+The `permission` word in your code is a **field** (a named piece of data) that every Oxide plugin receives from its base class. You never create it; you only use it. The research notes record that every C# plugin gets protected fields named `covalence`, `lang`, `plugins`, `permission`, `webrequest` and `timer`.
 
 Why bother? Because **a command that anyone can run is a command anyone can abuse**. A command that gives items, teleports a player or changes the server must be restricted. Permissions let an administrator decide who may run it without editing code. This lesson teaches registration and checking; [Granting and revoking permissions](lesson:L046) and [Permission groups and roles](lesson:L047) teach how the rights are handed out. The hands-on version of everything is [the permission-controlled commands project](project:P08).
 
@@ -312,7 +312,7 @@ Why: It is declared as returning `bool`. Rights can come from groups too, which 
 
 :::check
 Which statement about `[Permission("x.y")]` on a chat command is correct?
-- [ ] It works on every Oxide plugin.
+- [ ] It is available on every Oxide plugin.
 - [ ] It replaces the need to register the permission.
 - [x] It is a Carbon feature, so a plugin that must also run on Oxide should check manually.
 - [ ] It grants the permission to everyone.

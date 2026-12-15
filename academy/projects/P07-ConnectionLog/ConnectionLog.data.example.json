@@ -1,0 +1,19 @@
+{
+  "Entries": [
+    {
+      "SteamID": "76561190000000001",
+      "Event": "connect",
+      "Time (UTC)": "2026-12-15T18:04:11Z"
+    },
+    {
+      "SteamID": "76561190000000002",
+      "Event": "connect",
+      "Time (UTC)": "2026-12-15T18:06:40Z"
+    },
+    {
+      "SteamID": "76561190000000001",
+      "Event": "disconnect",
+      "Time (UTC)": "2026-12-15T19:12:03Z"
+    }
+  ]
+}

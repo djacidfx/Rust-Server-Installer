@@ -1,0 +1,9 @@
+{
+  "Blacklisted item shortnames": [
+    "rocket.launcher",
+    "explosive.timed"
+  ],
+  "Block crafting": true,
+  "Block moving": true,
+  "Seconds between messages": 5
+}

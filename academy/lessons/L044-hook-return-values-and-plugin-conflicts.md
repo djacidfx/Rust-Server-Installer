@@ -243,7 +243,7 @@ private object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo info)
 
 This is unsafe because any non-null return cancels damage, so the plugin turns off all combat, raiding and animal damage, probably not what the author intended, and it makes every other damage plugin lose. It is also a very hot hook, so the plugin costs time on every hit.
 
-**Safer version.** Return `null` by default and a non-null value only for a narrow, tested condition, as the example does, and check permissions and null values before deciding. When two administrators write rules that overlap, a conflict warning is your signal to resolve them.
+**Safer version.** Return `null` by default and a non-null value only for a narrow, deliberate condition, as the example does, and check permissions and null values before deciding. When two administrators write rules that overlap, a conflict warning is your signal to resolve them.
 
 A second risk is **trusting another plugin's decision**: if your plugin allows an action by returning `true` from a bool hook, you also override restrictions meant for security, such as locks. Use `true` rarely and log why. Never return a value in order to hide an action from logs; that is concealment, not game design.
 

@@ -42,6 +42,8 @@ This lesson targets Oxide/uMod and works the same way on Carbon, because Carbon 
 
 > **Unverified:** What the client does when two elements with the same name are added is not recorded in the research. The example destroys any old copy before adding a new one so it never has to find out. The exact effect of `CursorEnabled` is also not fully read in the source notes; the guide describes the cursor component as the thing that lets players click buttons.
 
+> **Unverified:** Whether destroying a parent element also removes its children is client behaviour that the research did not read in source (the research lists it as an open question). The examples in this module rely on the common behaviour that children go with their parent. If a child remains on your client, destroy it by name as well.
+
 ## Step by step
 
 1. Create the file `FirstPanel.cs` (capital F and capital P; the file name equals the class name).
