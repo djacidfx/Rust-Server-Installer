@@ -20,7 +20,7 @@ Please:
 - not suggest that WildCat Studio made, tested or endorsed your changed version;
 - point to the original project above so people can find the source and the official downloads.
 
-The GPL already requires you to keep its notices and to mark changes. These points are guidance. The additional terms the owner has chosen under section 7 of the GPL are in [ADDITIONAL_TERMS.md](docs/ADDITIONAL_TERMS.md). They apply to versions released after 2.0.0.
+The GPL already requires you to keep its notices and to mark changes. These points are guidance. The additional terms I have chosen under section 7 of the GPL are in [ADDITIONAL_TERMS.md](docs/ADDITIONAL_TERMS.md). They apply to versions released after 2.0.0.
 
 ## Unofficial forks and the name
 
@@ -32,4 +32,4 @@ Rust, Steam, SteamCMD, Oxide/uMod and Carbon belong to their owners. Their notic
 
 ## Limits of this file
 
-This file states the project's intended attribution. It is not legal advice. The copyright years and the ownership of every contribution are for the owner to confirm, and no lawyer has reviewed the additional terms.
+This file states the project's intended attribution. It is not legal advice. The copyright years and the ownership of every contribution are for me to confirm, and no lawyer has reviewed the additional terms.

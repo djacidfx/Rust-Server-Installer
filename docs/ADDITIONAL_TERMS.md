@@ -1,8 +1,8 @@
 # Additional terms under GPLv3 section 7
 
-This project is licensed under the GNU General Public License version 3 only. The owner, WildCat Studio, adds the terms below under section 7 of that license. They apply to versions released **after** 2.0.0 and never to a version already released. They do not reduce any right the GPL gives, and they never require a payment, advertising or a donation.
+This project is licensed under the GNU General Public License version 3 only. WildCat Studio adds the terms below under section 7 of that license. They apply to versions released **after** 2.0.0 and never to a version already released. They do not reduce any right the GPL gives, and they never require a payment, advertising or a donation.
 
-The unmodified license text is in [LICENSE](../LICENSE). If you receive this software with these terms and want to remove one of them, section 7 of the GPL lets you remove a term that is not permitted by that section. Terms 1, 2, 4 and 5 are written to fit section 7(b), 7(c) and 7(e). Term 3 is the owner's request and may not be covered by section 7, so a recipient may be entitled to remove it; that is for the legal review to settle.
+The unmodified license text is in [LICENSE](../LICENSE). If you receive this software with these terms and want to remove one of them, section 7 of the GPL lets you remove a term that is not permitted by that section. Terms 1, 2, 4 and 5 are written to fit section 7(b), 7(c) and 7(e). Term 3 is my request and may not be covered by section 7, so a recipient may be entitled to remove it; that is for the legal review to settle.
 
 ## The terms
 
@@ -14,4 +14,4 @@ The unmodified license text is in [LICENSE](../LICENSE). If you receive this sof
 
 ## Status
 
-The owner has stated these as the intended terms. The copyright years and the ownership of every contribution are the owner's to confirm, and no lawyer has reviewed the wording. The terms take effect with the first release that contains them. They do not change the license of any release made before that.
+These are the terms I intend. I will confirm the copyright years and the ownership of every contribution, and no lawyer has reviewed the wording. The terms take effect with the first release that contains them. They do not change the license of any release made before that.
