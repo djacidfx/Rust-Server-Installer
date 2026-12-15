@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
+"""Maintain Rust servers that live somewhere else, from this computer.
+
+Profiles name a place and what it allows. Nothing here installs software on the remote side, opens RCON, or
+turns off any check that SSH or HTTPS make by themselves. See docs/REMOTE.md.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import ssl
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+HOME = Path(os.environ.get('RUST_REMOTE_HOME') or Path.home() / '.config' / 'rust-server-installer')
+TYPES = ('ssh-linux', 'ssh-windows', 'pterodactyl')
+
+# What each kind of profile can do. Anything else is refused with a reason, never attempted.
+# SSH profiles pass the word on to the manager installed there, which asks its own questions.
+CAPABILITIES = {
+    'ssh-linux': {'status', 'start', 'stop', 'restart', 'logs', 'backup', 'snapshots', 'verify', 'check', 'update',
+                  'doctor', 'network', 'players', 'cleanup', 'wipe', 'restore', 'config', 'map', 'plugins', 'framework'},
+    'ssh-windows': {'status', 'start', 'stop', 'restart', 'logs', 'backup', 'snapshots', 'verify', 'check', 'update',
+                    'doctor', 'network', 'players', 'cleanup', 'wipe', 'restore', 'config', 'map', 'plugins', 'framework'},
+    'pterodactyl': {'status', 'start', 'stop', 'restart', 'console', 'backups', 'backup'},
+}
+HINT = {
+    'pterodactyl': 'The panel decides what can be done here. Use your host\'s control panel for the rest.',
+    'ssh-linux': 'That is not a command of the manager on the server.',
+    'ssh-windows': 'That is not a command of the manager on the server.',
+}
+NAME = re.compile(r'[a-z]([a-z0-9-]{0,22}[a-z0-9])?')
+HOST = re.compile(r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}')
+USER = re.compile(r'[a-z_][a-z0-9_-]{0,31}')
+WINUSER = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.@\\-]{0,63}')
+RESERVED = {'list', 'add', 'remove', 'key'}
+WORD = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
+WINPATH = re.compile(r'[A-Za-z]:(\\[A-Za-z0-9_.-]([A-Za-z0-9 _.-]{0,100}[A-Za-z0-9_.-])?){1,10}')
+SERVER = re.compile(r'[a-z0-9]{8}')
+KEY = re.compile(r'ptlc_[A-Za-z0-9]{20,80}')
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def printable(text):
+    return ''.join(ch for ch in str(text) if ch.isprintable())
+
+
+# Storage. The folder and every file in it can be read only by this account.
+
+def private_folder(path):
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == 'posix':
+        require(not path.is_symlink() and path.stat().st_uid == os.getuid(), f'{path} is not your own folder.')
+        path.chmod(0o700)
+    return path
+
+
+def write_private(path, data):
+    private_folder(path.parent)
+    temporary = path.with_name(path.name + f'.{os.getpid()}.tmp')
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, 'wb') as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def load():
+    file = HOME / 'remote.json'
+    if not file.is_file():
+        return {}
+    value = json.loads(file.read_text(encoding='utf-8'))
+    require(isinstance(value, dict), 'The profile file cannot be read.')
+    return value
+
+
+def save(profiles):
+    write_private(HOME / 'remote.json', json.dumps(profiles, indent=2, sort_keys=True).encode())
+
+
+def audit(profile, action, outcome):
+    """One line per attempt. Never a secret, a file's content or a console line."""
+    private_folder(HOME)
+    line = json.dumps(dict(time=time.strftime('%Y-%m-%dT%H:%M:%S%z'), profile=profile, action=action, outcome=outcome))
+    descriptor = os.open(HOME / 'remote-audit.log', os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(descriptor, 'a', encoding='utf-8') as stream:
+        stream.write(line + '\n')
+
+
+# Profiles.
+
+def check_profile(kind, fields):
+    require(kind in TYPES, f'The type must be one of: {", ".join(TYPES)}.')
+    out = dict(type=kind)
+    if kind == 'pterodactyl':
+        url = fields.get('url', '')
+        parsed = urllib.parse.urlsplit(url)
+        require(parsed.scheme == 'https' and parsed.hostname and HOST.fullmatch(parsed.hostname) and not parsed.username
+                and parsed.path in ('', '/') and not parsed.query and not parsed.fragment,
+                'The panel address must be a plain https address such as https://panel.example.com')
+        out['url'] = f'https://{parsed.hostname}' + (f':{parsed.port}' if parsed.port else '')
+        require(SERVER.fullmatch(fields.get('server', '')), 'The server ID is the 8 letters and digits in the panel address.')
+        out['server'] = fields['server']
+        return out
+    require(HOST.fullmatch(fields.get('host', '')), 'Give the host name or address, without spaces.')
+    require((WINUSER if kind == 'ssh-windows' else USER).fullmatch(fields.get('user', '')),
+            'Give the account name to sign in as.')
+    port = str(fields.get('port') or '22')
+    require(port.isdigit() and 1 <= int(port) <= 65535, 'The port must be from 1 to 65535.')
+    out.update(host=fields['host'], user=fields['user'], port=int(port))
+    if kind == 'ssh-linux':
+        instance = fields.get('instance', '') or 'default'
+        require(instance == 'default' or NAME.fullmatch(instance),
+                'The instance is default, or the name given to an added server.')
+        out['instance'] = instance
+    else:
+        root = fields.get('root', '')
+        require(WINPATH.fullmatch(root) and not {'.', '..'} & set(root.split('\\')[1:]),
+                'Give the server folder, such as C:\\Users\\you\\AppData\\Local\\RustServer')
+        out['root'] = root
+    return out
+
+
+def add(name, kind, fields):
+    require(NAME.fullmatch(name) and name not in RESERVED,
+            'A profile name is lowercase letters, digits and hyphens, starting with a letter. list, add, remove and key are taken.')
+    profiles = load()
+    require(name not in profiles, f'A profile named {name} already exists.')
+    profiles[name] = check_profile(kind, fields)
+    save(profiles)
+
+
+def remove(name):
+    profiles = load()
+    require(name in profiles, f'No profile named {name}.')
+    del profiles[name]
+    save(profiles)
+    (HOME / 'keys' / name).unlink(missing_ok=True)
+
+
+def store_key(name, key):
+    require(name in load(), f'No profile named {name}. Add it first.')
+    require(load()[name]['type'] == 'pterodactyl', 'Only panel profiles use a key.')
+    require(KEY.fullmatch(key), 'That does not look like a panel client key. It starts with ptlc_.')
+    write_private(HOME / 'keys' / name, key.encode())
+
+
+def read_key(name):
+    file = HOME / 'keys' / name
+    require(file.is_file(), f'No key is stored for {name}. Run: remote key {name}')
+    require(os.name != 'posix' or file.stat().st_mode & 0o077 == 0, f'The key file {file} can be read by others. Store the key again.')
+    key = file.read_text(encoding='ascii').strip()
+    require(KEY.fullmatch(key), 'The stored key is damaged. Store it again.')
+    return key
+
+
+# SSH. The remote side's own manager asks its own questions, so the session is interactive.
+
+def remote_words(profile, words):
+    """The command line to run over there, built from checked pieces only."""
+    for word in words:
+        # Windows manager options such as -Snapshot name their value. On Linux only plain words are passed.
+        require(WORD.fullmatch(word) or (profile['type'] == 'ssh-windows' and re.fullmatch('-[A-Za-z]{2,20}', word)),
+                f'Unexpected word: {printable(word)}')
+    if profile['type'] == 'ssh-linux':
+        return ' '.join(['sudo', 'rustctl', *(['--instance', profile['instance']] if profile['instance'] != 'default' else []),
+                         *words])
+    manager = profile['root'] + '\\management\\Manage-RustServer.ps1'
+    action, rest = words[0], words[1:]
+    return (f'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{manager}" {action} -InstallRoot "{profile["root"]}"'
+            + ''.join(f' {word}' for word in rest))
+
+
+def ssh_command(profile, words):
+    return ['ssh', '-t', '-o', 'ConnectTimeout=15', '-o', 'BatchMode=no', '-p', str(profile['port']),
+            '-l', profile['user'], '--', profile['host'], remote_words(profile, words)]
+
+
+# Pterodactyl client API over https. Keys are sent only to the panel's own address; redirects are refused.
+
+class Refuse(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        raise urllib.error.URLError('The panel redirected the request. Nothing was sent on.')
+
+
+def panel_request(profile, name, method, path, body=None):
+    request = urllib.request.Request(
+        profile['url'] + '/api/client' + path, method=method,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={'Authorization': 'Bearer ' + read_key(name), 'Accept': 'Application/vnd.pterodactyl.v1+json',
+                 'Content-Type': 'application/json', 'User-Agent': 'rust-server-installer-remote'})
+    opener = urllib.request.build_opener(Refuse, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    try:
+        with opener.open(request, timeout=30) as response:
+            data = response.read(4 << 20)
+    except urllib.error.HTTPError as error:
+        raise ValueError(f'The panel answered {error.code}. ' + ('Check the key and its rights.' if error.code in (401, 403) else
+                                                               'Nothing was changed.' if error.code == 404 else
+                                                               'The change may still have happened. Check status.' if error.code >= 500 and method != 'GET' else '')) from None
+    except (urllib.error.URLError, OSError) as error:
+        raise ConnectionError(f'The panel could not be reached: {printable(getattr(error, "reason", error))}'
+                              + ('' if method == 'GET' else ' The change may still have happened. Check status.')) from None
+    return json.loads(data) if data else {}
+
+
+def panel(profile, name, action, words):
+    server = f'/servers/{profile["server"]}'
+    if action == 'status':
+        value = panel_request(profile, name, 'GET', server + '/resources')['attributes']
+        resources = value['resources']
+        return (f'{printable(value["current_state"])} | memory {resources["memory_bytes"] >> 20} MiB | '
+                f'disk {resources["disk_bytes"] >> 20} MiB | uptime {resources["uptime"] // 1000} s')
+    if action in ('start', 'stop', 'restart'):
+        panel_request(profile, name, 'POST', server + '/power', {'signal': action})
+        return f'Sent {action}. The panel carries it out; check status. Whether the game saved first is not reported.'
+    if action == 'console':
+        require(len(words) >= 1, 'Usage: console LINE')
+        line = ' '.join(words)
+        require(len(line) <= 200 and line.isascii() and line.isprintable(), 'A console line is up to 200 plain characters.')
+        panel_request(profile, name, 'POST', server + '/command', {'command': line})
+        return 'Sent. The server does not report whether it understood.'
+    if action == 'backup':
+        panel_request(profile, name, 'POST', server + '/backups', {})
+        return 'Backup requested. It is made on the host; list it with: backups'
+    value = panel_request(profile, name, 'GET', server + '/backups')
+    rows = [item['attributes'] for item in value.get('data', [])]
+    return '\n'.join(f'{printable(row["name"])} | {row["bytes"] >> 20} MiB | {"done" if row.get("completed_at") else "running"}'
+                     for row in rows) or 'No backups.'
+
+
+# Commands.
+
+CHANGES = {'start', 'stop', 'restart', 'backup', 'console', 'update', 'wipe', 'restore', 'cleanup', 'config', 'map', 'plugins',
+           'framework'}
+
+
+def confirm(phrase, ask=input):
+    require(ask(f'Type {phrase} to go on: ').strip() == phrase, 'Cancelled. Nothing was changed.')
+
+
+def run(name, action, words=(), ask=input, ssh=subprocess.run):
+    profiles = load()
+    require(name in profiles, f'No profile named {name}. Run: remote list')
+    profile = profiles[name]
+    require(action in CAPABILITIES[profile['type']],
+            f'{profile["type"]} servers cannot do "{printable(action)}" from here. {HINT[profile["type"]]}')
+    # The remote manager asks for its own phrases. Over the panel's API nothing else would, so this does.
+    if profile['type'] == 'pterodactyl' and action in CHANGES:
+        confirm(f'CHANGE {name}', ask)
+    audit(name, action, 'started')
+    outcome = 'interrupted'
+    try:
+        if profile['type'] == 'pterodactyl':
+            print(panel(profile, name, action, tuple(words)))
+            code = 0
+        else:
+            code = ssh(ssh_command(profile, (action, *words))).returncode
+            # 255 is ssh's own failure, so nothing is known about what the other side did.
+            require(code != 255, 'The connection failed or broke off. What happened on the server is not known: '
+                    f'look at it with: remote {name} status')
+        outcome = 'finished' if code == 0 else f'exit {code}'
+    except (ValueError, ConnectionError, OSError, KeyError) as error:
+        outcome = 'failed' if action not in CHANGES else 'outcome unknown or failed'
+        if isinstance(error, ValueError):
+            raise
+        raise ValueError(printable(error) if not isinstance(error, KeyError) else 'The panel answered in a form not understood.') from None
+    finally:
+        audit(name, action, outcome)
+    return code
+
+
+def usage():
+    return ('remote add NAME TYPE KEY=VALUE ...   TYPE is ssh-linux (host user [port instance]), ssh-windows '
+            '(host user [port] root) or pterodactyl (url server)\n'
+            'remote key NAME | list | remove NAME | NAME ACTION [WORDS]')
+
+
+def main(argv, ask=input):
+    if not argv:
+        print(usage())
+        return 0
+    word, rest = argv[0], argv[1:]
+    try:
+        if word == 'list':
+            for name, profile in sorted(load().items()):
+                place = profile.get('url') or f'{profile["user"]}@{profile["host"]}'
+                print(f'{name} | {profile["type"]} | {place}')
+        elif word == 'add' and len(rest) >= 2:
+            fields = dict(item.split('=', 1) for item in rest[2:] if '=' in item)
+            add(rest[0], rest[1], fields)
+            print(f'Saved {rest[0]}. Try it with: remote {rest[0]} status')
+        elif word == 'remove' and len(rest) == 1:
+            confirm(f'REMOVE {rest[0]}', ask)
+            remove(rest[0])
+        elif word == 'key' and len(rest) == 1:
+            import getpass
+            store_key(rest[0], getpass.getpass('Panel client key (hidden): ').strip())
+            print('Stored.')
+        elif len(rest) >= 1:
+            return run(word, rest[0], rest[1:], ask)
+        else:
+            print(usage())
+    except (ValueError, ConnectionError, OSError, json.JSONDecodeError, KeyError) as error:
+        print('Stopped:', printable(error), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
