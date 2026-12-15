@@ -4538,7 +4538,7 @@ def uninstall_all():
             run(str(TOOL), '--instance', name, 'uninstall')
         except subprocess.CalledProcessError:
             # The uninstall can succeed and the optional deletion of its data fail afterwards.
-            if name not in registered() and all(entry['name'] != name for entry in journals()):
+            if name not in registered() and not pending(name) and not os.path.lexists(layout(name)['HOME']):
                 print(f'{name} is uninstalled, but its data was not deleted. See the message above.')
                 continue
             left = ', '.join(names[done:])
