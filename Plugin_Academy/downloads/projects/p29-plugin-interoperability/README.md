@@ -43,7 +43,7 @@ Both files are complete plugins with their own class and file name. Install both
 | Command | Who can use it | What it does |
 | --- | --- | --- |
 | `/points` | Any player | PointsProvider: shows your own balance. |
-| `pointsprovider_give <steamid> <amount>` | Server console, or players with `pointsprovider.admin` | PointsProvider: adds points to a 17-digit Steam id. |
+| `pointsprovider_give <steamid> <amount>` | Players with `pointsprovider.admin` only; an unidentified caller (server console, RCON) is always refused | PointsProvider: adds points to a 17-digit Steam id. |
 | `/mypoints` | `pluginbridge.use` | PluginBridge: shows your balance, or says the system is unavailable. |
 | `/perk` | `pluginbridge.use` | PluginBridge: takes the configured cost and, if that worked, gives the perk message. |
 

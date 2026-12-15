@@ -50,7 +50,7 @@ The same logic applies to buttons in a custom on-screen interface: a button runs
 
 - **Targets:** Oxide-style `RustPlugin` source, which Carbon also loads. Source-reviewed only; not compiled or run.
 - **Same on both:** `[ConsoleCommand("name")]` with handler `void Name(ConsoleSystem.Arg arg)`; `permission.UserHasPermission(id, perm)`.
-- **Oxide fact that matters here:** `permission.UserHasPermission` returns `true` for the special id `server_console`. A command run from the server console therefore passes every permission check unless you deliberately handle it.
+- **Oxide fact that matters here:** `permission.UserHasPermission` returns `true` for the special id `server_console`. A caller that is wrongly mapped to that id would therefore pass every permission check, so this lesson never maps an unidentified caller to it.
 - **Carbon fact:** Carbon registers its own owner commands as console commands with the `c.` prefix (`c.grant`, `c.reload`...). Oxide uses `oxide.` (or `o.`). The Carbon documentation says `o.` commands are not recognised on Carbon.
 - **Covalence (a different API surface):** `[Command("name")]` on a `CovalencePlugin` (handler `IPlayer, string, string[]`) registers a command usable from chat and console in one place. Oxide's core library also has `covalence.RegisterCommand(...)`. This is the cross-game form; the Rust examples here do not use it.
 - **Game members:** `BasePlayer`, `BasePlayer.activePlayerList` and `ConsoleSystem.Arg` come from the game's assemblies.
@@ -96,7 +96,7 @@ Even with a context limit, keep a permission or an explicit "operator only" reas
 
 1. Create a file named exactly `ConsoleGate.cs` and paste in the complete example.
 2. Copy it into `oxide/plugins` (Carbon: `carbon/plugins`). Watch the console for the load line.
-3. In the **server console**, run each command. With the default setting a caller with no identified player is refused, so you should see "This command needs an identified caller." That refusal is the safe behaviour, and it also proves the commands are registered:
+3. In the **server console**, run each command. A caller with no identified player is always refused, so you should see "This command needs an identified caller." That refusal is the safe behaviour, and it also proves the commands are registered:
 
 ```text
 consolegate_status
@@ -128,12 +128,7 @@ namespace Oxide.Plugins
     {
         private const string PermStatus = "consolegate.status";
         private const string PermAnnounce = "consolegate.announce";
-        private const string ServerConsoleId = "server_console";
         private const int MaxAnnounceLength = 100;
-
-        // Fail closed: a command with no identified player is refused. Change this to true only after
-        // you have tested on a private server that arg.Player() is null just for the server console and RCON.
-        private bool allowServerConsole = false;
 
         private void Init()
         {
@@ -215,8 +210,8 @@ namespace Oxide.Plugins
                 return caller.UserIDString;
             }
 
-            // No player. Trust it as the server console only if the owner has chosen to (see allowServerConsole).
-            return allowServerConsole ? ServerConsoleId : null;
+            // No identified player: never treat this as a trusted caller.
+            return null;
         }
     }
 }
@@ -232,9 +227,9 @@ Source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 **`GetCallerId`.** This is the heart of the lesson. It calls `arg.Player()` to learn who ran the command. If a player ran it, the method returns that player's SteamID text and the permission check runs for that player. If the answer is `null` (nothing), the method returns `null` too, and each command refuses with "This command needs an identified caller." That is a **fail-closed** design: when the plugin cannot tell who is asking, it says no.
 
-**Why not trust "no player"?** Oxide's permission library answers `true` for the special id `server_console` on every permission. If the helper mapped "no player" to `server_console`, any situation that produced `null` (a command run by another plugin, or a caller the game could not map to a player) would be treated as the trusted operator. That is **fail-open**, and it is the mistake this lesson wants you to avoid.
+**Why not trust "no player"?** Oxide's permission library answers `true` for the special id `server_console` on every permission. If the helper mapped "no player" to that id, any situation that produced `null` (a command run by another plugin, or a caller the game could not map to a player) would be treated as the trusted operator. That is **fail-open**: an authorization bypass. This lesson never does it, and the example has no setting that turns it on.
 
-**Opting in.** The field `allowServerConsole` is `false`. Set it to `true` only after you have tested on a private server, step by step (exercise 5), that `arg.Player()` is `null` only for the server console and RCON. Which `ConsoleSystem.Arg` member would tell you more about the calling connection was not confirmed in the sources used for this course, so this lesson does not use one. Even with the opt-in, keep dangerous actions behind a permission you grant on purpose, and remember that anyone who holds the RCON password is, in effect, `server_console`.
+**A limitation, stated plainly.** Because the sources used for this course do not confirm a reliable way to tell the server console apart from any other caller without a player, the example does not offer privileged console functionality to the server console or RCON. These commands work for identified players holding the permission (for example from the F1 console). An operator at the server console who needs the same result can use Oxide's own commands (`oxide.grant`, `oxide.show`) or Carbon's `c.` commands, which the framework authorises itself, or can run the action as a player account that holds the permission. If a later version of the documentation confirms a dependable console identity, add that check deliberately and keep refusing everything it does not recognise.
 
 **Replying.** `arg.ReplyWith(text)` sends the answer back to whoever typed the command, so a player in the F1 console sees it there and an operator sees it in the server console. Carbon documents this call; confirm it for your Oxide build.
 
@@ -248,7 +243,7 @@ Source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 If the plugin loads, you should expect:
 
-- From the server console (and RCON), both commands answer "This command needs an identified caller." until you set `allowServerConsole` to `true`. With it set, they run without any grant, because the caller id is `server_console`.
+- From the server console and RCON, both commands always answer "This command needs an identified caller." and do nothing else.
 - From the F1 console as an ungranted player, both commands print "Permission denied." and do nothing else.
 - After a grant, `consolegate_status` prints "Connected players: N" to the person who typed it.
 - `consolegate_announce` with no words prints the usage line. With a message, every player sees `[Server] <message>` in chat.
@@ -327,7 +322,7 @@ This is unsafe for specific reasons:
 2. **Easy.** Change the maximum announcement length to 80 and make the error message use the constant instead of a typed number.
 3. **Medium.** Add a `consolegate_players` command that lists up to 20 connected SteamIDs, one per reply line, behind a new permission. Stop after 20 and say how many were not shown.
 4. **Medium.** Write a short table (on paper) of each command and which of the four contexts (chat, F1 console, server console, RCON) you intend to allow it from, and why. Then check each command against it.
-5. **Hard.** Describe how you would test the "null means server console" assumption on a private test server, step by step, without touching a live server. State what result would make you keep `allowServerConsole` set to `false`.
+5. **Hard.** Name two situations in which `arg.Player()` could be `null` for a caller who is not the server operator, and explain why refusing is safer than guessing. Then list how an operator at the server console can still achieve the result of each command without any plugin bypass.
 
 ## Exercise solutions
 
@@ -394,7 +389,7 @@ A sensible table: `consolegate_status` from F1 console, server console and RCON 
 <details>
 <summary>Solution 5</summary>
 
-On a private test server, run `consolegate_whoami` from the server console, then from the F1 console of a test account, then from an RCON tool connected to the test server. A player should see their own SteamID; the server console and RCON should print "Not identified." Only if every context behaves that way is it reasonable to consider setting `allowServerConsole` to `true`. If any context where a player is attached prints "Not identified.", or any context without a player prints a SteamID, keep the default and rely on explicit checks instead. Record the framework version you tested, because behaviour can change after game updates.
+A command run by another plugin through the console system, and a call the game cannot match to a connected player, are two possibilities; the sources do not list them all, which is the point. A rule that trusts "no player" opens the door for every case you did not think of, while refusing only inconveniences the operator. The operator's routes: run `consolegate_whoami`-style checks as a test account that holds the permission; use `oxide.show` or `c.show` and the framework's own grant commands for permission questions; and for announcements use a player account with `consolegate.announce`. None of these needs a bypass.
 
 </details>
 

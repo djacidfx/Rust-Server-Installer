@@ -135,6 +135,6 @@ Confidence: verified for all rows (Oxide.Core `Permission.cs` and docs). Carbon 
 
 - Check the permission in the handler of every privileged command, and again in every CUI button callback. A hidden button is not access control (inferred, see [CUI reference](ref:cui-elements)).
 - Validate argument count, type, range and target before acting; never trust `args`.
-- A returned permission check for `server_console` is always true, so a console path does not need a player.
+- A permission check for `server_console` is always true. Never map an unidentified caller to that id: it would bypass every check. Refuse callers you cannot identify.
 
 Sources: https://docs.oxidemod.com/guides/developers/attributes, https://docs.oxidemod.com/guides/developers/permissions, https://docs.oxidemod.com/guides/owners/permissions, https://docs.oxidemod.com/guides/owners/commands, https://docs.oxidemod.com/guides/developers/plugin-guidelines, https://carbonmod.gg/devs/features/commands, https://carbonmod.gg/devs/features/permissions, https://carbonmod.gg/owners/oxide-porting.

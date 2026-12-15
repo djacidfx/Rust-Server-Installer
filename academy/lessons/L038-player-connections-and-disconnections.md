@@ -339,7 +339,7 @@ Avoid expensive calls in `CanUserLogin`: it runs before the player exists, on th
 1. Run the plugin, join and leave twice, and compare the data file with the console lines. List which three differences you see between them, if any.
 2. Add an `OnPlayerKicked(BasePlayer instance, string reason, bool reserveSlot)` handler that records a `kicked` entry. Read the hook page first.
 3. Change the log so the oldest entries are removed when they are more than seven days old, instead of by count.
-4. Add a console command `connectionlog.recent` that prints the last five entries to the server console only. Think about who can run it and what it should print.
+4. Add a console command `connectionlog.recent` that replies with the last five entries, but only to an identified player who holds a permission you register (for example `connectionlog.admin`). Think about who can type a console command and what the reply should contain.
 5. Explain what could go wrong if a plugin implemented `CanClientLogin` and returned `false` unconditionally, and how you would recover a server where that happened.
 
 ## Exercise solutions
@@ -387,12 +387,25 @@ Keep the count limit as well so a burst of activity cannot grow the file.
 :::
 
 :::details Solution 4
-Use the console command attribute form with `ConsoleSystem.Arg`. Decide who may run it: the simplest safe rule is to allow it only from the server console, never from a client. Print with `Puts` rather than sending the log to a player.
+Use the console command attribute form with `ConsoleSystem.Arg`. Anyone who can reach the F1 console may type a plugin's console command, so the command must refuse a caller it cannot identify and check a permission for everyone else. Register the permission in `Init` with `permission.RegisterPermission("connectionlog.admin", this);`.
 
 ```csharp fragment
 [ConsoleCommand("connectionlog.recent")]
 private void CmdRecent(ConsoleSystem.Arg arg)
 {
+    BasePlayer caller = arg.Player();
+    if (caller == null)
+    {
+        arg.ReplyWith("This command needs an identified caller.");
+        return;
+    }
+
+    if (!permission.UserHasPermission(caller.UserIDString, "connectionlog.admin"))
+    {
+        arg.ReplyWith("You do not have permission to do that.");
+        return;
+    }
+
     if (data == null)
     {
         return;
@@ -403,11 +416,11 @@ private void CmdRecent(ConsoleSystem.Arg arg)
     for (int i = start; i < data.Entries.Count; i++)
     {
         LogEntry e = data.Entries[i];
-        Puts($"{e.TimeUtc} {e.Event} {e.Name} ({e.UserId})");
+        arg.ReplyWith($"{e.TimeUtc} {e.Event} {e.Name} ({e.UserId})");
     }
 }
 ```
-The sources used for this course do not settle how to read the caller from `arg` beyond the attribute and handler shape, so check the caller before you let ordinary players run it; the Academy's permission lessons cover this. As written, a console command like this can also be typed by a player in the game's F1 console, and this sketch does nothing to stop that.
+The sources used for this course do not confirm how to identify the server console, so an unidentified caller is always refused rather than trusted. An operator at the server console can read the log file instead, or use a player account that holds the permission. The reply contains player names and ids, so only grant the permission to people who may see them (see [Credentials and player privacy](lesson:L093)).
 :::
 
 :::details Solution 5

@@ -325,7 +325,7 @@ The complete example above fixes each point: permission first, argument count, e
 - **Hiding a command is not security.** Players can type any command name. Only the permission check counts.
 - **Granting `*` or a plugin wildcard hands over everything.** Grant one permission at a time, to a group, and keep the `protected` permission on the people who must not be kicked.
 - **Staff accounts are targets.** Anyone who steals an account that holds `adminbasics.kick` can use it. Keep the number of holders small.
-- **Server console is trusted.** On Oxide, `UserHasPermission` returns true for the special id `server_console`. That is why [console commands](Academy-L049-Console-commands-and-command-contexts) need their own thought.
+- **Server console is trusted.** On Oxide, `UserHasPermission` returns true for the special id `server_console`. That is why [console commands](Academy-L049-Console-commands-and-command-contexts) must refuse any caller they cannot identify instead of mapping it to that id.
 - **Check the framework's own rules too.** A player cannot become an admin by typing your command, but a plugin that runs `ownerid` for them can. Never write a command that grants staff rights from player input.
 
 ## Performance considerations

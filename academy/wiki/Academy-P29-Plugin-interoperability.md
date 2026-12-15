@@ -25,7 +25,7 @@ Both files are complete plugins with their own class and file name. Install both
 | Command | Who can use it | What it does |
 | --- | --- | --- |
 | `/points` | Any player | PointsProvider: shows your own balance. |
-| `pointsprovider_give <steamid> <amount>` | Server console, or players with `pointsprovider.admin` | PointsProvider: adds points to a 17-digit Steam id. |
+| `pointsprovider_give <steamid> <amount>` | Players with `pointsprovider.admin` only; an unidentified caller (server console, RCON) is always refused | PointsProvider: adds points to a 17-digit Steam id. |
 | `/mypoints` | `pluginbridge.use` | PluginBridge: shows your balance, or says the system is unavailable. |
 | `/perk` | `pluginbridge.use` | PluginBridge: takes the configured cost and, if that worked, gives the perk message. |
 
@@ -554,10 +554,17 @@ namespace Oxide.Plugins
         [ConsoleCommand("pointsprovider_give")]
         private void CcGive(ConsoleSystem.Arg arg)
         {
-            // UNVERIFIED: arg.Player() is null for the server console; arg.Args holds the words after the command.
+            // UNVERIFIED: arg.Player() is expected to be null for the server console, and arg.Args holds the words after the command.
             // Neither is confirmed by the Oxide or Carbon documentation.
             BasePlayer caller = arg.Player();
-            if (caller != null && !permission.UserHasPermission(caller.UserIDString, PermAdmin))
+            if (caller == null)
+            {
+                // An unidentified caller (server console, RCON or anything unexpected) is never trusted.
+                arg.ReplyWith("This command needs an identified caller.");
+                return;
+            }
+
+            if (!permission.UserHasPermission(caller.UserIDString, PermAdmin))
             {
                 caller.ChatMessage("You do not have permission to do that.");
                 return;

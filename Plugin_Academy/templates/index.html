@@ -199,8 +199,15 @@
             <span class="t-t">BasePlayer</span> caller = arg.<span class="t-t">Player</span>();
 
             <span class="t-c">// Console commands can be run by anyone who can reach the console, so privileged</span>
-            <span class="t-c">// commands must check permission here. The server console itself has no player.</span>
-            <span class="t-k">if</span> (caller != <span class="t-k">null</span> &amp;&amp; !permission.<span class="t-t">UserHasPermission</span>(caller.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
+            <span class="t-c">// commands must check permission here. A caller without a player is refused below.</span>
+            <span class="t-k">if</span> (caller == <span class="t-k">null</span>)
+            {
+                <span class="t-c">// An unidentified caller (server console, RCON or anything unexpected) is never trusted.</span>
+                arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;This command needs an identified caller.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(caller.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
             {
                 arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;You need the &quot;</span> + <span class="t-t">PermAdmin</span> + <span class="t-s">&quot; permission.&quot;</span>);
                 <span class="t-k">return</span>;
@@ -349,7 +356,14 @@
         <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CheckConsoleCommand</span>(<span class="t-t">ConsoleSystem</span>.<span class="t-t">Arg</span> arg)
         {
             <span class="t-t">BasePlayer</span> caller = arg.<span class="t-t">Player</span>(); <span class="t-c">// null when typed in the server console (confirm in your IDE)</span>
-            <span class="t-k">if</span> (caller != <span class="t-k">null</span> &amp;&amp; !permission.<span class="t-t">UserHasPermission</span>(caller.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
+            <span class="t-k">if</span> (caller == <span class="t-k">null</span>)
+            {
+                <span class="t-c">// An unidentified caller (server console, RCON or anything unexpected) is never trusted.</span>
+                arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;This command needs an identified caller.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(caller.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
             {
                 arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;You need the &quot;</span> + <span class="t-t">PermAdmin</span> + <span class="t-s">&quot; permission.&quot;</span>);
                 <span class="t-k">return</span>;
@@ -1682,7 +1696,14 @@
         <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">ResetConsoleCommand</span>(<span class="t-t">ConsoleSystem</span>.<span class="t-t">Arg</span> arg)
         {
             <span class="t-t">BasePlayer</span> caller = arg.<span class="t-t">Player</span>(); <span class="t-c">// null from the server console (confirm in your IDE)</span>
-            <span class="t-k">if</span> (caller != <span class="t-k">null</span> &amp;&amp; !permission.<span class="t-t">UserHasPermission</span>(caller.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
+            <span class="t-k">if</span> (caller == <span class="t-k">null</span>)
+            {
+                <span class="t-c">// An unidentified caller (server console, RCON or anything unexpected) is never trusted.</span>
+                arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;This command needs an identified caller.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(caller.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
             {
                 arg.<span class="t-t">ReplyWith</span>(<span class="t-t">Msg</span>(<span class="t-t">MsgNoPermission</span>, caller.<span class="t-t">UserIDString</span>));
                 <span class="t-k">return</span>;

@@ -109,12 +109,7 @@ namespace Oxide.Plugins
         private const string PermAudit = "admintoolkit.audit";
         private const string PermProtected = "admintoolkit.protected";
 
-        private const string ServerConsoleId = "server_console";
         private const string AuditFileName = "AdminToolkit_Audit";
-
-        // Fail closed: a console command with no identified player is refused. Set this to true only after
-        // you have tested on a private server that arg.Player() is null just for the server console and RCON.
-        private bool allowServerConsole = false;
 
         private const int MaxAuditEntries = 500;
         private const int AuditPageSize = 10;
@@ -250,22 +245,14 @@ namespace Oxide.Plugins
 
         private Caller FromConsole(ConsoleSystem.Arg arg)
         {
+            // Only an identified player counts. "No player" is never trusted as an administrator.
             BasePlayer player = arg.Player();
-            string id = null;
-            if (player != null)
-            {
-                id = player.UserIDString;
-            }
-            else if (allowServerConsole)
-            {
-                id = ServerConsoleId;
-            }
-
-            if (id == null)
+            if (player == null)
             {
                 return null;
             }
 
+            string id = player.UserIDString;
             return new Caller { Id = id, Reply = text => arg.ReplyWith(text) };
         }
 
@@ -435,7 +422,7 @@ namespace Oxide.Plugins
 
             long already;
             givenByActor.TryGetValue(caller.Id, out already);
-            if (caller.Id != ServerConsoleId && already + (long)amount > MaxGivePerActor)
+            if (already + (long)amount > MaxGivePerActor)
             {
                 caller.Reply("This would pass your give limit for this session.");
                 return;
@@ -625,17 +612,17 @@ Source-reviewed only: not compiled, not executed, not runtime-qualified.
 
 **`Loaded()`.** It reads the audit file through `Interface.Oxide.DataFileSystem.ReadObject<AuditData>`. Reading a file with malformed JSON throws an error, so the call is wrapped in `try`/`catch`. If reading fails, the plugin keeps the damaged file untouched (so an owner can inspect it), switches to a new, time-stamped file name for this session and logs a warning. It also repairs a file that loaded but lacked a list. If the file does not exist, the data library creates a default for you.
 
-**Entry points.** There are five chat commands and one console command. They are deliberately thin: each builds a `Caller` and calls `Run` with an action word. The console command `admintoolkit` takes the action as its first word and passes the remaining words on. A chat caller's `Id` is the SteamID string. A console caller's `Id` is the player's SteamID if `arg.Player()` returns one, or nothing at all when it returns nothing: the caller is then refused, unless you set `allowServerConsole` to `true` after testing, in which case the id is `server_console`.
+**Entry points.** There are five chat commands and one console command. They are deliberately thin: each builds a `Caller` and calls `Run` with an action word. The console command `admintoolkit` takes the action as its first word and passes the remaining words on. A chat caller's `Id` is the SteamID string. A console caller's `Id` is the player's SteamID if `arg.Player()` returns one, or nothing at all when it returns nothing: the caller is then always refused.
 
 **`Run`.** A `switch` statement chooses what to do based on the action word. Unknown actions get a neutral "Unknown command." that reveals nothing.
 
-**`Authorize`.** The first thing every action does. It asks `permission.UserHasPermission(caller.Id, perm)`. On failure it tells the caller and logs a `DENIED` line with the caller id and the permission that was needed. For `server_console`, Oxide's library answers true, so the operator passes.
+**`Authorize`.** The first thing every action does. It asks `permission.UserHasPermission(caller.Id, perm)`. On failure it tells the caller and logs a `DENIED` line with the caller id and the permission that was needed. Only identified callers reach this check; an unidentified console caller was already refused.
 
 **Per-action methods.** Each follows the same shape: authorise, check the argument count, resolve the target, apply extra rules, act, tell the caller, record.
 
 - `DoHeal` sets the target's health to its maximum.
 - `DoKick` additionally refuses self-targeting and protected players, cleans and shortens the reason, then kicks. The reason is never stored in the audit.
-- `DoGive` applies the allow-list, digits-only parsing, the range check, the `long` arithmetic for the per-actor cap, and a null check on the created item. The cap does not apply to the `server_console` identity, which is the operator at the machine.
+- `DoGive` applies the allow-list, digits-only parsing, the range check, the `long` arithmetic for the per-actor cap, and a null check on the created item. The cap applies to every caller, because no caller is exempt.
 - `DoPlayers` lists at most 20 players and states how many were not shown.
 - `DoAudit` pages through the stored entries, newest first, with a validated page number.
 
@@ -739,7 +726,7 @@ Use this list on any administration plugin, yours or someone else's.
 
 ### Remaining risks
 
-- **Console identity is fail-closed by default.** `FromConsole` returns no caller when `arg.Player()` is null, so the console command refuses it with "This command needs an identified caller." Oxide's permission library answers true for the special id `server_console`, so if you set `allowServerConsole` to `true`, anything that produces a null player passes every check, including `give` and `kick`. Only enable it on a server where you tested the null rule step by step (see [Console commands and command contexts](lesson:L049)). Which `ConsoleSystem.Arg` member would identify the calling connection was not confirmed in the sources used for this course, so the lesson does not use one. Anyone holding the RCON password also acts as `server_console` when it is enabled.
+- **Console identity is fail-closed, with no override.** `FromConsole` returns no caller when `arg.Player()` is null, so the console command always refuses an unidentified caller with "This command needs an identified caller." There is no setting that treats such a caller as `server_console`, because Oxide's permission library answers true for that id and any wrongly mapped caller would pass every check, including `give` and `kick`. The sources used for this course do not confirm a reliable way to identify the server console, so the plugin offers no privileged console path for the operator at the server console or RCON; use identified player accounts, or Oxide's and Carbon's own commands. If you can confirm a dependable console identity in your framework's documentation, add that check deliberately.
 - The `DENIED` console line is unbounded: a hostile player could spam it. Rate limit denials (see [Cooldowns and rate limiting](lesson:L051)) if your logs are shipped somewhere.
 - Compromised staff accounts can use their granted permissions. Grant narrowly and remove permissions when people leave.
 - The audit list lives in a JSON file that anyone with file access can edit. It is an operational record, not tamper-proof evidence.

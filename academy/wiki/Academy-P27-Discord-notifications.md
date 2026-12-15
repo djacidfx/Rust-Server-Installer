@@ -23,13 +23,13 @@ DiscordNotifier posts short messages to a Discord channel when something happens
 
 | Command | Who can use it | What it does |
 | --- | --- | --- |
-| `discordnotifier_test` | Server console, or players with `discordnotifier.admin` | Queues one test message and reports whether it was queued. |
+| `discordnotifier_test` | Players with `discordnotifier.admin` only; an unidentified caller (server console, RCON) is always refused | Queues one test message and reports whether it was queued. |
 
 ## Permissions
 
 | Permission | Purpose |
 | --- | --- |
-| `discordnotifier.admin` | Run the test command as a player. The server console needs no permission. |
+| `discordnotifier.admin` | Run the test command as a player. There is no console bypass. |
 
 ## Configuration
 
@@ -74,7 +74,7 @@ A Discord webhook. In Discord, the channel owner opens the channel settings, Int
 3. Edit the configuration file and paste the webhook URL. Do not paste it into chat, screenshots or a support post.
 4. Optionally grant the test permission. Oxide: `oxide.grant user <name or id> discordnotifier.admin`. Carbon: `c.grant user <name or id> discordnotifier.admin`.
 5. Reload. Oxide: `oxide.reload DiscordNotifier`. Carbon: `c.reload DiscordNotifier`.
-6. Run `discordnotifier_test` in the server console.
+6. Run `discordnotifier_test` from the F1 console as a player who holds `discordnotifier.admin`.
 
 ## Customization
 
@@ -104,7 +104,7 @@ Unverified assumptions that matter here:
 
 - `webrequest.Enqueue` with the signature published in Oxide's source, and that the callback is not called after unload.
 - The `OnServerInitialized(bool)` parameter meaning (true on first boot, false on a runtime load).
-- `arg.Player()` being null for the server console, and `arg.ReplyWith(...)` (both used in `CcTest`).
+- `arg.Player()` being null for callers without a player (refused in `CcTest`), and `arg.ReplyWith(...)`.
 - Discord behaviour: 204 on success, 429 body with `retry_after`, 404 for deleted webhooks, as described in Discord's documentation; not exercised.
 - Carbon: whether timers and pending web requests are cleaned up on unload.
 
@@ -388,7 +388,14 @@ namespace Oxide.Plugins
         {
             // UNVERIFIED: arg.Player() returns null when run from the server console; this is not confirmed by the Oxide or Carbon documentation.
             BasePlayer caller = arg == null ? null : arg.Player();
-            if (caller != null && !permission.UserHasPermission(caller.UserIDString, PermAdmin))
+            if (caller == null)
+            {
+                // An unidentified caller (server console, RCON or anything unexpected) is never trusted.
+                arg.ReplyWith("This command needs an identified caller.");
+                return;
+            }
+
+            if (!permission.UserHasPermission(caller.UserIDString, PermAdmin))
             {
                 caller.ChatMessage("You do not have permission to do that.");
                 return;

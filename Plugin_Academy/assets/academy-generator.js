@@ -339,7 +339,14 @@
       if (c.perm) {
         add('            // arg.Player() is expected to be null when the command is typed in the server console. Confirm in your IDE.');
         add('            var caller = arg.Player();');
-        add('            if (caller != null && !permission.UserHasPermission(caller.UserIDString, Perm' + pascal(c.perm) + '))');
+        add('            if (caller == null)');
+        add('            {');
+        add('                // An unidentified caller (server console, RCON or anything unexpected) is never trusted.');
+        add('                arg.ReplyWith("This command needs an identified caller.");');
+        add('                return;');
+        add('            }');
+        add('');
+        add('            if (!permission.UserHasPermission(caller.UserIDString, Perm' + pascal(c.perm) + '))');
         add('            {');
         add('                arg.ReplyWith("You do not have permission to use this command.");');
         add('                return;');

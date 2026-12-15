@@ -12,12 +12,7 @@ namespace Oxide.Plugins
     {
         private const string PermStatus = "consolegate.status";
         private const string PermAnnounce = "consolegate.announce";
-        private const string ServerConsoleId = "server_console";
         private const int MaxAnnounceLength = 100;
-
-        // Fail closed: a command with no identified player is refused. Change this to true only after
-        // you have tested on a private server that arg.Player() is null just for the server console and RCON.
-        private bool allowServerConsole = false;
 
         private void Init()
         {
@@ -99,8 +94,8 @@ namespace Oxide.Plugins
                 return caller.UserIDString;
             }
 
-            // No player. Trust it as the server console only if the owner has chosen to (see allowServerConsole).
-            return allowServerConsole ? ServerConsoleId : null;
+            // No identified player: never treat this as a trusted caller.
+            return null;
         }
     }
 }

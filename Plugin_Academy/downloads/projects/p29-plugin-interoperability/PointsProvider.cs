@@ -183,10 +183,17 @@ namespace Oxide.Plugins
         [ConsoleCommand("pointsprovider_give")]
         private void CcGive(ConsoleSystem.Arg arg)
         {
-            // UNVERIFIED: arg.Player() is null for the server console; arg.Args holds the words after the command.
+            // UNVERIFIED: arg.Player() is expected to be null for the server console, and arg.Args holds the words after the command.
             // Neither is confirmed by the Oxide or Carbon documentation.
             BasePlayer caller = arg.Player();
-            if (caller != null && !permission.UserHasPermission(caller.UserIDString, PermAdmin))
+            if (caller == null)
+            {
+                // An unidentified caller (server console, RCON or anything unexpected) is never trusted.
+                arg.ReplyWith("This command needs an identified caller.");
+                return;
+            }
+
+            if (!permission.UserHasPermission(caller.UserIDString, PermAdmin))
             {
                 caller.ChatMessage("You do not have permission to do that.");
                 return;

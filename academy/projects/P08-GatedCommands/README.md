@@ -55,7 +55,7 @@ It also shows how to treat free text typed by players as untrusted: messages are
 | `/shout <message>` | Players with `gatedcommands.shout` | Broadcasts the message to everyone with a coloured `[Shout]` prefix and the sender's cleaned name. |
 | `/staffchat <message>` | Players with `gatedcommands.staff` | Sends the message to every connected player who also has `gatedcommands.staff`, then tells the sender how many received it. |
 | `/gated` | Everyone | Lists the gated commands the caller may use. |
-| `gated_list` (console) | Players with `gatedcommands.admin`; the server console and RCON only after you set `allowServerConsole` to `true` in the source | Prints each gated command, its permission, the groups that hold it and the users with a direct grant. |
+| `gated_list` (console) | Players with `gatedcommands.admin` only. The server console and RCON are always refused. | Prints each gated command, its permission, the groups that hold it and the users with a direct grant. |
 
 ## Permissions
 
@@ -64,7 +64,7 @@ It also shows how to treat free text typed by players as untrusted: messages are
 | `gatedcommands.perks` | Use `/perks`. |
 | `gatedcommands.shout` | Use `/shout`. |
 | `gatedcommands.staff` | Use `/staffchat` and receive staff chat. |
-| `gatedcommands.admin` | Run `gated_list` as a player. The server console is refused by default. |
+| `gatedcommands.admin` | Run `gated_list` as a player with this permission. The server console is always refused. |
 
 ## Configuration
 
@@ -102,7 +102,7 @@ None.
    - Carbon on Ubuntu: `<server folder>/carbon/plugins/`
 3. Check the console for a loading line and for compiler errors.
 4. Grant permissions. Oxide examples: `oxide.grant group default gatedcommands.perks`, `oxide.grant user <name or SteamID> gatedcommands.shout`, `oxide.grant group admin gatedcommands.staff`. Carbon: replace `oxide.grant` with `c.grant`.
-5. To see who holds what, run `gated_list` as a player with `gatedcommands.admin` (to use the server console instead, first read the Known limitations and set `allowServerConsole` to `true`). You can also use the native commands `oxide.show perm gatedcommands.shout` (Carbon: `c.show perm ...`, command spelling not verified here).
+5. To see who holds what, run `gated_list` as a player with `gatedcommands.admin` (the server console and RCON are refused; use `oxide.show perm` or `c.show perm` there). You can also use the native commands `oxide.show perm gatedcommands.shout` (Carbon: `c.show perm ...`, command spelling not verified here).
 6. After editing the configuration or lang file, reload. Oxide: `oxide.reload GatedCommands`. Carbon: `c.reload GatedCommands`.
 
 ## Customization
@@ -115,7 +115,7 @@ None.
 
 ## Expected behavior
 
-If the plugin loads, the console shows a loading line and the config and lang files appear. A player without a permission who types `/shout hello` should see the permission message and nobody else should see anything. After `oxide.grant user <player> gatedcommands.shout`, the same command should broadcast `[Shout] <name>: hello`. Text such as `<size=60>big</size>` should arrive with the angle brackets removed. `/gated` should list only the allowed commands. `gated_list` in the console should print a block per command.
+If the plugin loads, the console shows a loading line and the config and lang files appear. A player without a permission who types `/shout hello` should see the permission message and nobody else should see anything. After `oxide.grant user <player> gatedcommands.shout`, the same command should broadcast `[Shout] <name>: hello`. Text such as `<size=60>big</size>` should arrive with the angle brackets removed. `/gated` should list only the allowed commands. `gated_list` typed by a player who holds `gatedcommands.admin` should print a block per command.
 
 ## Known limitations
 
@@ -124,7 +124,7 @@ If the plugin loads, the console shows a loading line and the config and lang fi
 - `gated_list` asks the permission library about each group once; this project does not verify whether `GroupHasPermission` also counts permissions a group inherits from a parent group, so check the output against `oxide.show perm`.
 - User entries come from the permission library as returned; their exact text format (id only or id with name) is not verified.
 - A player granted `gatedcommands.*` or `*` passes every gate, because the plugin trusts the permission library's answer.
-- The console command identifies the caller through game console members that this project could not verify (see below). So the server console and RCON are refused by default (fail closed); enable them only after testing on a private server.
+- The console command identifies the caller through game console members that this project could not verify (see below). So an unidentified caller, including the server console and RCON, is always refused (fail closed); there is no setting to change that.
 - Removing angle brackets also removes harmless uses such as `<3`.
 
 ## Qualification status

@@ -22,12 +22,7 @@ namespace Oxide.Plugins
         private const string PermAudit = "admintoolkit.audit";
         private const string PermProtected = "admintoolkit.protected";
 
-        private const string ServerConsoleId = "server_console";
         private const string AuditFileName = "AdminToolkit_Audit";
-
-        // Fail closed: a console command with no identified player is refused. Set this to true only after
-        // you have tested on a private server that arg.Player() is null just for the server console and RCON.
-        private bool allowServerConsole = false;
 
         private const int MaxAuditEntries = 500;
         private const int AuditPageSize = 10;
@@ -163,22 +158,14 @@ namespace Oxide.Plugins
 
         private Caller FromConsole(ConsoleSystem.Arg arg)
         {
+            // Only an identified player counts. "No player" is never trusted as an administrator.
             BasePlayer player = arg.Player();
-            string id = null;
-            if (player != null)
-            {
-                id = player.UserIDString;
-            }
-            else if (allowServerConsole)
-            {
-                id = ServerConsoleId;
-            }
-
-            if (id == null)
+            if (player == null)
             {
                 return null;
             }
 
+            string id = player.UserIDString;
             return new Caller { Id = id, Reply = text => arg.ReplyWith(text) };
         }
 
@@ -348,7 +335,7 @@ namespace Oxide.Plugins
 
             long already;
             givenByActor.TryGetValue(caller.Id, out already);
-            if (caller.Id != ServerConsoleId && already + (long)amount > MaxGivePerActor)
+            if (already + (long)amount > MaxGivePerActor)
             {
                 caller.Reply("This would pass your give limit for this session.");
                 return;

@@ -12,7 +12,7 @@
 <h2 id="features">Features<a class="ac-anchor" href="#features" aria-label="Link to this section">#</a></h2>
 <ul><li>Provider: <code>GetPoints</code>, <code>AddPoints</code>, <code>TakePoints</code>, <code>ApiVersion</code>, with validation of the id and the amounts, a maximum balance and a maximum per call.</li><li>Provider: balances stored in a data file, written only when something changed, and on unload.</li><li>Bridge: <code>[PluginReference]</code> field that can be null; every call goes through small wrapper methods that return &quot;unknown&quot; (-1) or false when the provider is missing.</li><li>Bridge: checks the provider&#x27;s API version before using it.</li><li>Bridge: reacts to the provider being loaded or unloaded, and re-checks the provider on demand, so it recovers even if those hooks never fire.</li><li>Bridge: timer-based playtime award and a purchase that takes points before giving anything.</li></ul>
 <h2 id="commands">Commands<a class="ac-anchor" href="#commands" aria-label="Link to this section">#</a></h2>
-<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Command</th><th scope="col">Who can use it</th><th scope="col">What it does</th></tr></thead><tbody><tr><td><code>/points</code></td><td>Any player</td><td>PointsProvider: shows your own balance.</td></tr><tr><td><code>pointsprovider_give &lt;steamid&gt; &lt;amount&gt;</code></td><td>Server console, or players with <code>pointsprovider.admin</code></td><td>PointsProvider: adds points to a 17-digit Steam id.</td></tr><tr><td><code>/mypoints</code></td><td><code>pluginbridge.use</code></td><td>PluginBridge: shows your balance, or says the system is unavailable.</td></tr><tr><td><code>/perk</code></td><td><code>pluginbridge.use</code></td><td>PluginBridge: takes the configured cost and, if that worked, gives the perk message.</td></tr></tbody></table></div>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Command</th><th scope="col">Who can use it</th><th scope="col">What it does</th></tr></thead><tbody><tr><td><code>/points</code></td><td>Any player</td><td>PointsProvider: shows your own balance.</td></tr><tr><td><code>pointsprovider_give &lt;steamid&gt; &lt;amount&gt;</code></td><td>Players with <code>pointsprovider.admin</code> only; an unidentified caller (server console, RCON) is always refused</td><td>PointsProvider: adds points to a 17-digit Steam id.</td></tr><tr><td><code>/mypoints</code></td><td><code>pluginbridge.use</code></td><td>PluginBridge: shows your balance, or says the system is unavailable.</td></tr><tr><td><code>/perk</code></td><td><code>pluginbridge.use</code></td><td>PluginBridge: takes the configured cost and, if that worked, gives the perk message.</td></tr></tbody></table></div>
 <h2 id="permissions">Permissions<a class="ac-anchor" href="#permissions" aria-label="Link to this section">#</a></h2>
 <div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Permission</th><th scope="col">Plugin</th><th scope="col">Purpose</th></tr></thead><tbody><tr><td><code>pointsprovider.admin</code></td><td>PointsProvider</td><td>Use the give command as a player.</td></tr><tr><td><code>pluginbridge.use</code></td><td>PluginBridge</td><td>Use <code>/mypoints</code> and <code>/perk</code>.</td></tr></tbody></table></div>
 <h2 id="configuration">Configuration<a class="ac-anchor" href="#configuration" aria-label="Link to this section">#</a></h2>
@@ -460,10 +460,17 @@
         [<span class="t-t">ConsoleCommand</span>(<span class="t-s">&quot;pointsprovider_give&quot;</span>)]
         <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CcGive</span>(<span class="t-t">ConsoleSystem</span>.<span class="t-t">Arg</span> arg)
         {
-            <span class="t-c">// UNVERIFIED: arg.Player() is null for the server console; arg.Args holds the words after the command.</span>
+            <span class="t-c">// UNVERIFIED: arg.Player() is expected to be null for the server console, and arg.Args holds the words after the command.</span>
             <span class="t-c">// Neither is confirmed by the Oxide or Carbon documentation.</span>
             <span class="t-t">BasePlayer</span> caller = arg.<span class="t-t">Player</span>();
-            <span class="t-k">if</span> (caller != <span class="t-k">null</span> &amp;&amp; !permission.<span class="t-t">UserHasPermission</span>(caller.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
+            <span class="t-k">if</span> (caller == <span class="t-k">null</span>)
+            {
+                <span class="t-c">// An unidentified caller (server console, RCON or anything unexpected) is never trusted.</span>
+                arg.<span class="t-t">ReplyWith</span>(<span class="t-s">&quot;This command needs an identified caller.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(caller.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
             {
                 caller.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;You do not have permission to do that.&quot;</span>);
                 <span class="t-k">return</span>;

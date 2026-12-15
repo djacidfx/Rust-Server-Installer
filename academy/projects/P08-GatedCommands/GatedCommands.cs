@@ -289,7 +289,7 @@ namespace Oxide.Plugins
 
         #region Console command
 
-        // gated_list - from the server console, RCON or a player holding gatedcommands.admin.
+        // gated_list - only for an identified player holding gatedcommands.admin; every other caller is refused.
         [ConsoleCommand("gated_list")]
         private void CcmdList(ConsoleSystem.Arg arg)
         {
@@ -336,10 +336,9 @@ namespace Oxide.Plugins
 
         // UNVERIFIED: the members of ConsoleSystem.Arg used below (Connection, Player(), ReplyWith)
         // come from the game's assemblies, not from the Oxide or Carbon notes. Confirm them in your
-        // IDE. The rule implemented: a caller with no Connection (the server console or RCON) is allowed
-        // only if allowServerConsole is true, and it is false by default (fail closed). Otherwise the
-        // caller must be a player holding gatedcommands.admin.
-        private bool allowServerConsole = false;
+        // IDE. The rule implemented: only an identified player holding gatedcommands.admin is allowed.
+        // A caller with no Connection or no player (the server console, RCON, or anything unexpected)
+        // is always refused, because nothing here can prove who it is.
 
         private bool ConsoleCallerAllowed(ConsoleSystem.Arg arg)
         {
@@ -349,7 +348,7 @@ namespace Oxide.Plugins
             }
             if (arg.Connection == null)
             {
-                return allowServerConsole;
+                return false;
             }
             BasePlayer caller = arg.Player();
             return caller != null && permission.UserHasPermission(caller.UserIDString, PermAdmin);

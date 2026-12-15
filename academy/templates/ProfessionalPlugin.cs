@@ -214,7 +214,14 @@ namespace Oxide.Plugins
         private void ResetConsoleCommand(ConsoleSystem.Arg arg)
         {
             BasePlayer caller = arg.Player(); // null from the server console (confirm in your IDE)
-            if (caller != null && !permission.UserHasPermission(caller.UserIDString, PermAdmin))
+            if (caller == null)
+            {
+                // An unidentified caller (server console, RCON or anything unexpected) is never trusted.
+                arg.ReplyWith("This command needs an identified caller.");
+                return;
+            }
+
+            if (!permission.UserHasPermission(caller.UserIDString, PermAdmin))
             {
                 arg.ReplyWith(Msg(MsgNoPermission, caller.UserIDString));
                 return;

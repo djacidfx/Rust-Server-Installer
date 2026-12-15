@@ -253,7 +253,14 @@ namespace Oxide.Plugins
         {
             // UNVERIFIED: arg.Player() returns null when run from the server console; this is not confirmed by the Oxide or Carbon documentation.
             BasePlayer caller = arg == null ? null : arg.Player();
-            if (caller != null && !permission.UserHasPermission(caller.UserIDString, PermAdmin))
+            if (caller == null)
+            {
+                // An unidentified caller (server console, RCON or anything unexpected) is never trusted.
+                arg.ReplyWith("This command needs an identified caller.");
+                return;
+            }
+
+            if (!permission.UserHasPermission(caller.UserIDString, PermAdmin))
             {
                 caller.ChatMessage("You do not have permission to do that.");
                 return;

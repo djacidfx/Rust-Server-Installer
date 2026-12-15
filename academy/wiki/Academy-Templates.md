@@ -211,8 +211,15 @@ namespace Oxide.Plugins
             BasePlayer caller = arg.Player();
 
             // Console commands can be run by anyone who can reach the console, so privileged
-            // commands must check permission here. The server console itself has no player.
-            if (caller != null && !permission.UserHasPermission(caller.UserIDString, PermAdmin))
+            // commands must check permission here. A caller without a player is refused below.
+            if (caller == null)
+            {
+                // An unidentified caller (server console, RCON or anything unexpected) is never trusted.
+                arg.ReplyWith("This command needs an identified caller.");
+                return;
+            }
+
+            if (!permission.UserHasPermission(caller.UserIDString, PermAdmin))
             {
                 arg.ReplyWith("You need the " + PermAdmin + " permission.");
                 return;
@@ -369,7 +376,14 @@ namespace Oxide.Plugins
         private void CheckConsoleCommand(ConsoleSystem.Arg arg)
         {
             BasePlayer caller = arg.Player(); // null when typed in the server console (confirm in your IDE)
-            if (caller != null && !permission.UserHasPermission(caller.UserIDString, PermAdmin))
+            if (caller == null)
+            {
+                // An unidentified caller (server console, RCON or anything unexpected) is never trusted.
+                arg.ReplyWith("This command needs an identified caller.");
+                return;
+            }
+
+            if (!permission.UserHasPermission(caller.UserIDString, PermAdmin))
             {
                 arg.ReplyWith("You need the " + PermAdmin + " permission.");
                 return;
@@ -1766,7 +1780,14 @@ namespace Oxide.Plugins
         private void ResetConsoleCommand(ConsoleSystem.Arg arg)
         {
             BasePlayer caller = arg.Player(); // null from the server console (confirm in your IDE)
-            if (caller != null && !permission.UserHasPermission(caller.UserIDString, PermAdmin))
+            if (caller == null)
+            {
+                // An unidentified caller (server console, RCON or anything unexpected) is never trusted.
+                arg.ReplyWith("This command needs an identified caller.");
+                return;
+            }
+
+            if (!permission.UserHasPermission(caller.UserIDString, PermAdmin))
             {
                 arg.ReplyWith(Msg(MsgNoPermission, caller.UserIDString));
                 return;
