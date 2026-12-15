@@ -980,7 +980,7 @@ def build_html_edition(data, mode, out, shell_path=None):
         return [p[0] for p in pages]
     if out.name == "Plugin_Academy":  # keep line endings fixed for the committed offline edition
         shutil.copyfile(ACA / ".gitattributes", out / ".gitattributes")
-    (out / "CONTENT-VERSION.txt").write_text("Plugin Development Academy content version %s\n%s\n" % (data["version"], STATUS), encoding="utf-8")
+    (out / "CONTENT-VERSION.txt").write_text("Plugin Development Academy content version %s\n%s\n" % (data["version"], STATUS), encoding="utf-8", newline="\n")
     return [p[0] for p in pages]
 
 
@@ -1245,7 +1245,7 @@ def cmd_check(data, strict=True):
     if unknown:
         print("note: %d external links are not listed verbatim in the source register" % len(unknown))
         rep = ACA / "registers" / "unregistered-links.txt"
-        rep.write_text("\n".join(sorted({"%s %s" % (o, u) for o, u in unknown})) + "\n", encoding="utf-8")
+        rep.write_text("\n".join(sorted({"%s %s" % (o, u) for o, u in unknown})) + "\n", encoding="utf-8", newline="\n")
     for h in attribution_scan():
         problems.append("attribution: " + h)
     for p in problems:
