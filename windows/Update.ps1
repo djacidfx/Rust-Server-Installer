@@ -51,7 +51,6 @@ function Assert-UpdateSpace([string]$Root) {
     Require ($free -ge 20GB) "Free at least 20 GiB before updating ($([Math]::Floor($free/1GB)) GiB free). The cleanup action deletes old version copies."
 }
 
-# Deletes only the set-aside copies that updates leave behind. Saves, backups and the rollback copy stay.
 # Folders that wipes, restores and stopped updates leave behind. Only a folder with a known layout is listed.
 function Get-LeftoverCopies([string]$Root) {
     foreach ($place in @($Root,(Join-Path $Root 'backups'))) {
@@ -65,6 +64,7 @@ function Get-LeftoverCopies([string]$Root) {
     }
 }
 
+# Deletes only set-aside and left-over copies. Live saves, backups and the rollback copy stay.
 function Remove-OldVersionCopies([string]$Root,[string]$Identity) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     Require ($null -eq (Get-WipeRecord $Root)) 'A wipe was interrupted. Run wipe to put the world back first. Nothing was deleted.'
@@ -84,6 +84,7 @@ function Remove-OldVersionCopies([string]$Root,[string]$Identity) {
         $mods = @('oxide','carbon' | Where-Object { Test-Path -LiteralPath (Join-Path $copy.FullName "game/$_") })
         $note = if ($copy.Kind) { "  $($copy.Kind)" } else { '' }
         if ($mods.Count) { $note += "  holds $($mods -join ' and ') plugin data" }
+        if (Test-Path -LiteralPath (Join-Path $copy.FullName 'previous-mods')) { $note += '  holds replaced plugin files' }
         Write-Host ('{0,6:0.0} GiB  {1}{2}' -f ($size/1GB),$copy.FullName,$note)
     }
     Write-Danger 'These older copies of the game or world, with their saves, plugins, plugin data and added files, are removed for good.'

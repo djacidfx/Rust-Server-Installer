@@ -3455,6 +3455,8 @@ def cleanup(identity):
         mods = [mod for mod in ('oxide', 'carbon') if os.path.isdir(HOME / name / 'game' / mod)]
         if mods:
             note += f'  holds {" and ".join(mods)} plugin data'
+        if os.path.isdir(HOME / name / 'plugins-previous'):
+            note += '  holds replaced plugin files'
         print(f'{HOME / name}  {size_text(size)}  from {made:%Y-%m-%d %H:%M}{note}')
     print(f'{len(names)} copies, {size_text(total)}. Each holds an earlier installation or world, saves included.')
     print('The copy used by rollback, previous, and your backups are kept. Deletion cannot be undone.')
