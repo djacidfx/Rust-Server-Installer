@@ -106,3 +106,18 @@ Commands below are written as on Ubuntu: `sudo rustctl COMMAND`. On Windows use 
 | 8.2 | Use every launcher, arrow keys, numbers, `?` and `/`; each display mode, Windows Terminal, the old console, SSH. | Readable and usable everywhere; no stray control characters. |
 | 8.3 | Use the plain display with Narrator or Orca; open the handbook on a phone with a screen reader. | Menus and results can be followed. |
 | 8.4 | Someone new to servers installs and backs up using only the guides. | They finish without help. |
+
+## 9. Added after 2.0.0 (2.0.1 and 2.1.0 development)
+
+None of these has been tried on a real system. Items 9.1 to 9.4 belong to 2.0.1 and 9.5 to 9.7 to 2.1.0.
+
+| # | Do | Expect |
+|---|---|---|
+| 9.1 | `config set radiation false`, `stability false`, `decayscale 0`; start; check in game. Use the editor's `/word` search. | The game honours `server.radiation`, `server.stability` and `decay.scale`, or the exact names are corrected. Search lists the right settings. |
+| 9.2 | `map` with a custom map link; change the file behind the link; `map use` it again. Cut the network and try again. | A changed file is refused until the link is set again; a network failure only warns; `map cache` lists and clears copies. |
+| 9.3 | `uninstall all` with two servers, one of them running a stand-in game. | Each is uninstalled in turn, the first server last; nothing else is touched. |
+| 9.4 | Windows: cut power during `restore` (as 3.5); then `restore undo`. Run `restore undo` again. | The earlier files are back, the restore's files are set aside, and a second run changes nothing. |
+| 9.5 | Remote client over SSH to Ubuntu and Windows hosts: `status`, `backup`, `restart`. Break the connection mid-command. | The manager's own prompts appear; a broken connection says the outcome is not known. |
+| 9.6 | Pterodactyl panel with a client key: `status`, `restart`, `backup`, `backups`, `console`. | Each does what the panel does; a wrong key gives a plain 401/403 message; no key appears in the audit log. |
+| 9.7 | Panel: `plugins`, `plugin-put` a harmless `.cs` file, `plugin-delete` it, with `framework=oxide` and `carbon`. | The file lands in `/oxide/plugins` or `/carbon/plugins` only, with the content type the panel accepts, and the panel's permissions decide. |
+| 9.8 | Windows `auto-update on` with a warning, players connected, then `auto-update cancel` in another window. Repeat with a wipe set 2 hours ahead. | Players see the in-game warnings at the start, 5 and 1 minutes; cancel stops the update; with the wipe close the update is postponed. |
