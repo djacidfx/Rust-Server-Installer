@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L034 Complete beginner utility plugin · WildCat Studio Plugin Academy</title><meta name="description" content="Combine a welcome message, a /rules command and timed announcements into one configurable, permission-checked plugin that cleans up after itself.">
+<link rel="stylesheet" href="../../assets/academy.css">
+<link rel="stylesheet" href="../../assets/theme-offline.css">
+<script>try{if(localStorage.getItem('ac-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>
+</head><body class="ac-page ac-offline"><a class="ac-skip" href="#main">Skip to content</a>
+<header class="ac-topbar"><a class="ac-brand" href="../../index.html">WildCat Studio <span>Plugin Development Academy</span></a><nav aria-label="Handbook"><a href="../../../Rust_Server_Administrator_Handbook.html">Back to the handbook</a> <button type="button" id="ac-theme" class="ac-btn" hidden>Dark mode</button></nav></header>
+<main id="main"><div class="ac-layout"><div class="ac-side"><button type="button" class="ac-btn ac-toggle" aria-controls="ac-nav" aria-expanded="false" hidden>Course menu</button><nav id="ac-nav" class="ac-navbox" aria-label="Course navigation"><div class="ac-nav-tools"><label for="ac-search">Search the course</label><input type="search" id="ac-search" placeholder="Try hook, permission or JSON" autocomplete="off" hidden><div class="ac-filters" hidden><label>Level <select id="ac-f-diff"><option value="">All</option><option value="b">Beginner</option><option value="i">Intermediate</option><option value="a">Advanced</option></select></label><label>Framework <select id="ac-f-fw"><option value="">All</option><option value="o">Oxide</option><option value="c">Carbon</option><option value="b">Both</option><option value="g">General</option></select></label></div><p class="ac-progress-line" role="status" hidden></p><div id="ac-results" class="ac-results" hidden></div></div><ul class="ac-nav-top"><li><a href="../../index.html">Academy home</a></li><li><a href="../../learning-paths/index.html">Learning paths</a></li><li><a href="../../projects/index.html">Projects</a></li><li><a href="../../templates/index.html">Templates</a></li><li><a href="../../generator/index.html">Template generator</a></li><li><a href="../../reference/index.html">Reference library</a></li></ul><details class="ac-mod"><summary>Module 1 · Introduction to Rust modding</summary><ul><li data-id="L001" data-d="b" data-f="g"><a href="../../lessons/l001-what-is-a-rust-server-plugin/index.html">L001 What is a Rust server plugin?</a></li><li data-id="L002" data-d="b" data-f="g"><a href="../../lessons/l002-vanilla-versus-modded-servers/index.html">L002 Vanilla versus modded servers</a></li><li data-id="L003" data-d="b" data-f="o"><a href="../../lessons/l003-understanding-oxide-and-umod-terminology/index.html">L003 Understanding Oxide and uMod terminology</a></li><li data-id="L004" data-d="b" data-f="c"><a href="../../lessons/l004-understanding-carbon/index.html">L004 Understanding Carbon</a></li><li data-id="L005" data-d="b" data-f="g"><a href="../../lessons/l005-plugins-versus-extensions-versus-client-modifications/index.html">L005 Plugins versus extensions versus client modifications</a></li><li data-id="L006" data-d="b" data-f="g"><a href="../../lessons/l006-planning-your-first-plugin/index.html">L006 Planning your first plugin</a></li></ul></details><details class="ac-mod"><summary>Module 2 · C# fundamentals</summary><ul><li data-id="L007" data-d="b" data-f="g"><a href="../../lessons/l007-c-syntax/index.html">L007 C# syntax</a></li><li data-id="L008" data-d="b" data-f="g"><a href="../../lessons/l008-variables-and-data-types/index.html">L008 Variables and data types</a></li><li data-id="L009" data-d="b" data-f="g"><a href="../../lessons/l009-strings-and-interpolation/index.html">L009 Strings and interpolation</a></li><li data-id="L010" data-d="b" data-f="g"><a href="../../lessons/l010-mathematical-and-comparison-operators/index.html">L010 Mathematical and comparison operators</a></li><li data-id="L011" data-d="b" data-f="g"><a href="../../lessons/l011-boolean-logic-and-conditionals/index.html">L011 Boolean logic and conditionals</a></li><li data-id="L012" data-d="b" data-f="g"><a href="../../lessons/l012-loops/index.html">L012 Loops</a></li><li data-id="L013" data-d="b" data-f="g"><a href="../../lessons/l013-arrays-lists-and-collections/index.html">L013 Arrays, lists and collections</a></li><li data-id="L014" data-d="b" data-f="g"><a href="../../lessons/l014-dictionaries/index.html">L014 Dictionaries</a></li><li data-id="L015" data-d="b" data-f="g"><a href="../../lessons/l015-methods-parameters-and-return-values/index.html">L015 Methods, parameters and return values</a></li><li data-id="L016" data-d="b" data-f="g"><a href="../../lessons/l016-classes-objects-and-inheritance/index.html">L016 Classes, objects and inheritance</a></li><li data-id="L017" data-d="b" data-f="g"><a href="../../lessons/l017-null-values-and-exception-handling/index.html">L017 Null values and exception handling</a></li><li data-id="L018" data-d="b" data-f="g"><a href="../../lessons/l018-attributes-namespaces-and-access-modifiers/index.html">L018 Attributes, namespaces and access modifiers</a></li><li data-id="L101" data-d="b" data-f="g"><a href="../../lessons/l101-enums-constants-and-static-members/index.html">L101 Enums, constants and static members</a></li><li data-id="L102" data-d="i" data-f="g"><a href="../../lessons/l102-lambdas-delegates-and-linq-basics/index.html">L102 Lambdas, delegates and LINQ basics</a></li><li data-id="L108" data-d="b" data-f="g"><a href="../../lessons/l108-writing-readable-code-naming-comments-and-structure/index.html">L108 Writing readable code: naming, comments and structure</a></li></ul></details><details class="ac-mod"><summary>Module 3 · Development environment</summary><ul><li data-id="L019" data-d="b" data-f="g"><a href="../../lessons/l019-creating-a-development-server-using-rust-server-installer/index.html">L019 Creating a development server using Rust Server Installer</a></li><li data-id="L020" data-d="b" data-f="g"><a href="../../lessons/l020-windows-development-setup/index.html">L020 Windows development setup</a></li><li data-id="L021" data-d="b" data-f="g"><a href="../../lessons/l021-ubuntu-development-setup/index.html">L021 Ubuntu development setup</a></li><li data-id="L022" data-d="b" data-f="g"><a href="../../lessons/l022-code-editor-configuration/index.html">L022 Code editor configuration</a></li><li data-id="L023" data-d="i" data-f="b"><a href="../../lessons/l023-assemblies-and-project-references/index.html">L023 Assemblies and project references</a></li><li data-id="L024" data-d="b" data-f="g"><a href="../../lessons/l024-git-and-version-control/index.html">L024 Git and version control</a></li><li data-id="L025" data-d="b" data-f="b"><a href="../../lessons/l025-plugin-directories-and-deployment/index.html">L025 Plugin directories and deployment</a></li><li data-id="L103" data-d="b" data-f="b"><a href="../../lessons/l103-reading-logs-and-the-console-while-developing/index.html">L103 Reading logs and the console while developing</a></li></ul></details><details class="ac-mod" open><summary>Module 4 · Your first plugins</summary><ul><li data-id="L026" data-d="b" data-f="o"><a href="../../lessons/l026-creating-an-empty-plugin/index.html">L026 Creating an empty plugin</a></li><li data-id="L027" data-d="b" data-f="o"><a href="../../lessons/l027-metadata-and-naming-conventions/index.html">L027 Metadata and naming conventions</a></li><li data-id="L028" data-d="b" data-f="o"><a href="../../lessons/l028-first-chat-command/index.html">L028 First chat command</a></li><li data-id="L029" data-d="b" data-f="o"><a href="../../lessons/l029-console-logging/index.html">L029 Console logging</a></li><li data-id="L030" data-d="b" data-f="o"><a href="../../lessons/l030-individual-player-messages/index.html">L030 Individual player messages</a></li><li data-id="L031" data-d="b" data-f="o"><a href="../../lessons/l031-server-broadcasts/index.html">L031 Server broadcasts</a></li><li data-id="L032" data-d="b" data-f="o"><a href="../../lessons/l032-configurable-welcome-messages/index.html">L032 Configurable welcome messages</a></li><li data-id="L033" data-d="b" data-f="o"><a href="../../lessons/l033-timed-announcements/index.html">L033 Timed announcements</a></li><li data-id="L034" data-d="b" data-f="o"><a href="../../lessons/l034-complete-beginner-utility-plugin/index.html" aria-current="page">L034 Complete beginner utility plugin</a></li></ul></details><details class="ac-mod"><summary>Module 5 · Hooks and game events</summary><ul><li data-id="L035" data-d="b" data-f="g"><a href="../../lessons/l035-event-driven-programming/index.html">L035 Event-driven programming</a></li><li data-id="L036" data-d="i" data-f="o"><a href="../../lessons/l036-finding-and-interpreting-hook-documentation/index.html">L036 Finding and interpreting hook documentation</a></li><li data-id="L037" data-d="i" data-f="o"><a href="../../lessons/l037-plugin-and-server-lifecycle/index.html">L037 Plugin and server lifecycle</a></li><li data-id="L038" data-d="i" data-f="o"><a href="../../lessons/l038-player-connections-and-disconnections/index.html">L038 Player connections and disconnections</a></li><li data-id="L039" data-d="i" data-f="o"><a href="../../lessons/l039-death-and-respawning/index.html">L039 Death and respawning</a></li><li data-id="L040" data-d="i" data-f="o"><a href="../../lessons/l040-damage-and-combat-events/index.html">L040 Damage and combat events</a></li><li data-id="L041" data-d="i" data-f="o"><a href="../../lessons/l041-items-and-inventory-events/index.html">L041 Items and inventory events</a></li><li data-id="L042" data-d="i" data-f="o"><a href="../../lessons/l042-building-and-entity-events/index.html">L042 Building and entity events</a></li><li data-id="L043" data-d="i" data-f="o"><a href="../../lessons/l043-gathering-and-crafting-events/index.html">L043 Gathering and crafting events</a></li><li data-id="L044" data-d="i" data-f="o"><a href="../../lessons/l044-hook-return-values-and-plugin-conflicts/index.html">L044 Hook return values and plugin conflicts</a></li></ul></details><details class="ac-mod"><summary>Module 6 · Permissions and commands</summary><ul><li data-id="L045" data-d="i" data-f="o"><a href="../../lessons/l045-permission-registration/index.html">L045 Permission registration</a></li><li data-id="L046" data-d="i" data-f="o"><a href="../../lessons/l046-granting-and-revoking-permissions/index.html">L046 Granting and revoking permissions</a></li><li data-id="L047" data-d="i" data-f="o"><a href="../../lessons/l047-permission-groups-and-roles/index.html">L047 Permission groups and roles</a></li><li data-id="L048" data-d="i" data-f="o"><a href="../../lessons/l048-administrative-commands/index.html">L048 Administrative commands</a></li><li data-id="L049" data-d="i" data-f="o"><a href="../../lessons/l049-console-commands-and-command-contexts/index.html">L049 Console commands and command contexts</a></li><li data-id="L050" data-d="i" data-f="o"><a href="../../lessons/l050-arguments-and-input-validation/index.html">L050 Arguments and input validation</a></li><li data-id="L105" data-d="i" data-f="o"><a href="../../lessons/l105-designing-commands-names-help-text-and-conflicts/index.html">L105 Designing commands: names, help text and conflicts</a></li><li data-id="L051" data-d="i" data-f="o"><a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">L051 Cooldowns and rate limiting</a></li><li data-id="L052" data-d="i" data-f="o"><a href="../../lessons/l052-complete-permission-controlled-administration-plugin/index.html">L052 Complete permission-controlled administration plugin</a></li></ul></details><details class="ac-mod"><summary>Module 7 · Configuration and data storage</summary><ul><li data-id="L053" data-d="b" data-f="g"><a href="../../lessons/l053-json-fundamentals/index.html">L053 JSON fundamentals</a></li><li data-id="L054" data-d="i" data-f="o"><a href="../../lessons/l054-configuration-classes/index.html">L054 Configuration classes</a></li><li data-id="L055" data-d="i" data-f="o"><a href="../../lessons/l055-default-configuration-generation/index.html">L055 Default configuration generation</a></li><li data-id="L056" data-d="i" data-f="o"><a href="../../lessons/l056-reading-and-saving-settings/index.html">L056 Reading and saving settings</a></li><li data-id="L057" data-d="i" data-f="o"><a href="../../lessons/l057-configuration-validation/index.html">L057 Configuration validation</a></li><li data-id="L058" data-d="i" data-f="o"><a href="../../lessons/l058-malformed-configuration-recovery/index.html">L058 Malformed configuration recovery</a></li><li data-id="L059" data-d="i" data-f="o"><a href="../../lessons/l059-persistent-player-data/index.html">L059 Persistent player data</a></li><li data-id="L060" data-d="i" data-f="o"><a href="../../lessons/l060-data-across-server-restarts/index.html">L060 Data across server restarts</a></li><li data-id="L104" data-d="i" data-f="o"><a href="../../lessons/l104-wipes-and-data-lifetime/index.html">L104 Wipes and data lifetime</a></li><li data-id="L061" data-d="a" data-f="o"><a href="../../lessons/l061-configuration-and-data-migrations/index.html">L061 Configuration and data migrations</a></li><li data-id="L062" data-d="i" data-f="o"><a href="../../lessons/l062-localization/index.html">L062 Localization</a></li></ul></details><details class="ac-mod"><summary>Module 8 · Gameplay modifications</summary><ul><li data-id="L063" data-d="i" data-f="o"><a href="../../lessons/l063-player-objects/index.html">L063 Player objects</a></li><li data-id="L064" data-d="i" data-f="o"><a href="../../lessons/l064-health-hunger-and-hydration/index.html">L064 Health, hunger and hydration</a></li><li data-id="L065" data-d="i" data-f="o"><a href="../../lessons/l065-item-creation-and-distribution/index.html">L065 Item creation and distribution</a></li><li data-id="L066" data-d="i" data-f="o"><a href="../../lessons/l066-inventory-management/index.html">L066 Inventory management</a></li><li data-id="L067" data-d="i" data-f="o"><a href="../../lessons/l067-resource-multipliers/index.html">L067 Resource multipliers</a></li><li data-id="L068" data-d="i" data-f="o"><a href="../../lessons/l068-crafting-adjustments/index.html">L068 Crafting adjustments</a></li><li data-id="L069" data-d="i" data-f="o"><a href="../../lessons/l069-spawn-and-respawn-behavior/index.html">L069 Spawn and respawn behavior</a></li><li data-id="L070" data-d="i" data-f="o"><a href="../../lessons/l070-entity-ownership-and-building-restrictions/index.html">L070 Entity ownership and building restrictions</a></li><li data-id="L071" data-d="a" data-f="o"><a href="../../lessons/l071-pve-protection/index.html">L071 PvE protection</a></li><li data-id="L072" data-d="a" data-f="o"><a href="../../lessons/l072-configurable-reward-systems/index.html">L072 Configurable reward systems</a></li></ul></details><details class="ac-mod"><summary>Module 9 · Custom user interfaces</summary><ul><li data-id="L073" data-d="i" data-f="o"><a href="../../lessons/l073-rust-cui-fundamentals/index.html">L073 Rust CUI fundamentals</a></li><li data-id="L074" data-d="i" data-f="o"><a href="../../lessons/l074-first-interface-panel/index.html">L074 First interface panel</a></li><li data-id="L075" data-d="i" data-f="o"><a href="../../lessons/l075-labels-colors-and-typography/index.html">L075 Labels, colors and typography</a></li><li data-id="L076" data-d="i" data-f="o"><a href="../../lessons/l076-buttons-and-callbacks/index.html">L076 Buttons and callbacks</a></li><li data-id="L077" data-d="i" data-f="o"><a href="../../lessons/l077-anchors-offsets-and-screen-scaling/index.html">L077 Anchors, offsets and screen scaling</a></li><li data-id="L078" data-d="a" data-f="o"><a href="../../lessons/l078-interface-updates-and-cleanup/index.html">L078 Interface updates and cleanup</a></li><li data-id="L079" data-d="a" data-f="o"><a href="../../lessons/l079-complete-interactive-player-menu/index.html">L079 Complete interactive player menu</a></li></ul></details><details class="ac-mod"><summary>Module 10 · Advanced development</summary><ul><li data-id="L080" data-d="a" data-f="o"><a href="../../lessons/l080-plugin-dependencies/index.html">L080 Plugin dependencies</a></li><li data-id="L081" data-d="a" data-f="o"><a href="../../lessons/l081-inter-plugin-communication/index.html">L081 Inter-plugin communication</a></li><li data-id="L082" data-d="a" data-f="o"><a href="../../lessons/l082-reusable-plugin-apis/index.html">L082 Reusable plugin APIs</a></li><li data-id="L083" data-d="i" data-f="o"><a href="../../lessons/l083-timers-and-scheduled-tasks/index.html">L083 Timers and scheduled tasks</a></li><li data-id="L084" data-d="a" data-f="o"><a href="../../lessons/l084-coroutines-and-asynchronous-operations/index.html">L084 Coroutines and asynchronous operations</a></li><li data-id="L085" data-d="a" data-f="o"><a href="../../lessons/l085-http-requests-and-external-apis/index.html">L085 HTTP requests and external APIs</a></li><li data-id="L086" data-d="a" data-f="o"><a href="../../lessons/l086-discord-webhook-integrations/index.html">L086 Discord webhook integrations</a></li><li data-id="L087" data-d="a" data-f="o"><a href="../../lessons/l087-database-integration/index.html">L087 Database integration</a></li><li data-id="L088" data-d="a" data-f="c"><a href="../../lessons/l088-carbon-specific-features-and-compatibility/index.html">L088 Carbon-specific features and compatibility</a></li></ul></details><details class="ac-mod"><summary>Module 11 · Security and troubleshooting</summary><ul><li data-id="L089" data-d="b" data-f="b"><a href="../../lessons/l089-compiler-errors/index.html">L089 Compiler errors</a></li><li data-id="L090" data-d="i" data-f="b"><a href="../../lessons/l090-runtime-exceptions/index.html">L090 Runtime exceptions</a></li><li data-id="L106" data-d="i" data-f="g"><a href="../../lessons/l106-manual-test-plans-and-bug-reports/index.html">L106 Manual test plans and bug reports</a></li><li data-id="L091" data-d="a" data-f="o"><a href="../../lessons/l091-hook-debugging-and-plugin-conflicts/index.html">L091 Hook debugging and plugin conflicts</a></li><li data-id="L092" data-d="a" data-f="o"><a href="../../lessons/l092-secure-commands-and-permissions/index.html">L092 Secure commands and permissions</a></li><li data-id="L093" data-d="a" data-f="g"><a href="../../lessons/l093-credentials-and-player-privacy/index.html">L093 Credentials and player privacy</a></li><li data-id="L094" data-d="a" data-f="o"><a href="../../lessons/l094-performance-and-memory-management/index.html">L094 Performance and memory management</a></li><li data-id="L095" data-d="i" data-f="g"><a href="../../lessons/l095-backups-rollback-and-safe-updates/index.html">L095 Backups, rollback and safe updates</a></li></ul></details><details class="ac-mod"><summary>Module 12 · Publishing and maintenance</summary><ul><li data-id="L096" data-d="i" data-f="g"><a href="../../lessons/l096-semantic-versioning-and-changelogs/index.html">L096 Semantic versioning and changelogs</a></li><li data-id="L097" data-d="i" data-f="g"><a href="../../lessons/l097-licensing-and-intellectual-property/index.html">L097 Licensing and intellectual property</a></li><li data-id="L098" data-d="i" data-f="g"><a href="../../lessons/l098-packaging-and-documentation/index.html">L098 Packaging and documentation</a></li><li data-id="L099" data-d="i" data-f="g"><a href="../../lessons/l099-publishing-free-and-commercial-plugins/index.html">L099 Publishing free and commercial plugins</a></li><li data-id="L100" data-d="a" data-f="b"><a href="../../lessons/l100-maintaining-compatibility-after-rust-updates/index.html">L100 Maintaining compatibility after Rust updates</a></li><li data-id="L107" data-d="i" data-f="g"><a href="../../lessons/l107-support-issue-tracking-and-community-etiquette/index.html">L107 Support, issue tracking and community etiquette</a></li></ul></details></nav></div><article class="ac-article"><nav class="ac-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../../index.html">Academy</a></li><li><span aria-current="page">Lesson L034</span></li></ol></nav><header class="ac-lesson-head"><p class="ac-kicker">Module 4 · Your first plugins · Lesson L034</p><h1>Complete beginner utility plugin</h1><ul class="ac-meta"><li><span class="ac-badge ac-diff ac-beginner">Beginner</span></li><li>About 60 minutes</li><li><span class="ac-badge ac-fw ac-oxide">Oxide</span></li><li class="ac-id">L034</li></ul><p class="ac-status">Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.</p></header><section class="ac-box ac-objectives" aria-labelledby="obj-h"><h2 id="obj-h">What you will learn</h2><ul><li>Combine configuration, a hook, chat commands and a timer in one plugin file</li><li>Organise a plugin into small methods with one job each</li><li>Apply input checks, a permission, a rate limit and timer cleanup together</li><li>Review a finished plugin against a checklist before copying it to a server</li></ul><h3>Before you start</h3><ul><li><a href="../../lessons/l026-creating-an-empty-plugin/index.html">L026 Creating an empty plugin</a></li><li><a href="../../lessons/l027-metadata-and-naming-conventions/index.html">L027 Metadata and naming conventions</a></li><li><a href="../../lessons/l028-first-chat-command/index.html">L028 First chat command</a></li><li><a href="../../lessons/l029-console-logging/index.html">L029 Console logging</a></li><li><a href="../../lessons/l030-individual-player-messages/index.html">L030 Individual player messages</a></li><li><a href="../../lessons/l031-server-broadcasts/index.html">L031 Server broadcasts</a></li><li><a href="../../lessons/l032-configurable-welcome-messages/index.html">L032 Configurable welcome messages</a></li><li><a href="../../lessons/l033-timed-announcements/index.html">L033 Timed announcements</a></li></ul></section><p class="ac-downloads"><strong>Download:</strong> <a href="../../downloads/lessons/L034/BeginnerUtility.cs" download>BeginnerUtility.cs</a></p><p class="ac-related">Related project: <a href="../../projects/p04-server-rules/index.html">P04 Server rules</a></p><div class="ac-body"><h2 id="in-plain-english">In plain English<a class="ac-anchor" href="#in-plain-english" aria-label="Link to this section">#</a></h2>
+<p>You now know every piece of a small server utility: the file layout, the <code>Info</code> label, chat commands, logging, private messages, broadcasts, a configuration file and a repeating timer. This lesson puts them together into one plugin that a real server owner could use.</p>
+<p>The plugin, called <code>BeginnerUtility</code>, does three jobs:</p>
+<ol><li><strong>Welcome.</strong> When a player joins, it sends them a greeting.</li><li><strong>Rules.</strong> A player can type <code>/rules</code> at any time to see the server rules.</li><li><strong>Announcements.</strong> Every few minutes it sends a rotating tip to everybody. A staff member with a permission can also trigger the next tip at once with <code>/announce_now</code>.</li></ol>
+<p>Everything the owner would want to change, the texts, the delay, the interval and the rules, lives in a JSON configuration file. The plugin checks each value it reads and replaces unusable ones with safe defaults, so a typing mistake in the file should not break it.</p>
+<p>Putting several features into one file creates a new problem: the file becomes long and hard to read. The skill this lesson teaches is <strong>structure</strong>: small methods with one job each and clear names, grouped in the same order every time (settings, load and save, start-up, features, clean-up). That is the habit of <a href="../../lessons/l108-writing-readable-code-naming-comments-and-structure/index.html">writing readable code</a>.</p>
+<p>The same ideas appear in the course projects <a href="../../projects/p02-server-information/index.html">Server information (P02)</a> and <a href="../../projects/p04-server-rules/index.html">Server rules (P04)</a>, which are good places to practise.</p>
+<h2 id="compatibility-and-framework-notes">Compatibility and framework notes<a class="ac-anchor" href="#compatibility-and-framework-notes" aria-label="Link to this section">#</a></h2>
+<p>This lesson targets <strong>Oxide-style plugins</strong> (<code>RustPlugin</code>), expected to load on <strong>Carbon</strong>. Each feature was explained in an earlier lesson, so here are only the differences to remember:</p>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Item</th><th scope="col">Oxide</th><th scope="col">Carbon</th></tr></thead><tbody><tr><td>Folder for the plugin</td><td><code>oxide/plugins</code></td><td><code>carbon/plugins</code></td></tr><tr><td>Configuration file</td><td><code>oxide/config/BeginnerUtility.json</code></td><td><code>carbon/configs/BeginnerUtility.json</code></td></tr><tr><td>Reload</td><td><code>oxide.reload BeginnerUtility</code></td><td><code>c.reload BeginnerUtility</code></td></tr><tr><td>Grant the permission</td><td><code>oxide.grant user &lt;id&gt; beginnerutility.admin</code></td><td><code>c.grant user &lt;id&gt; beginnerutility.admin</code></td></tr></tbody></table></div>
+<p>Carbon-only attributes such as <code>[Permission]</code> and <code>[Cooldown]</code> are not used, so the file stays portable. The permission check is written by hand with <code>permission.UserHasPermission</code>, which exists on both. Carbon&#x27;s behaviour for plugin configuration and timer cleanup on unload is inferred or unconfirmed in the sources used for this course, as explained in lessons L032 and L033; the code protects itself by cleaning up explicitly.</p>
+<aside class="ac-callout ac-unverified" role="note"><p class="ac-callout-title">Unverified</p><p>Everything here is source-reviewed only: not compiled, not executed, not runtime-qualified. Game members such as <code>BasePlayer</code>, <code>player.displayName</code>, <code>player.IsConnected</code>, <code>player.userID</code>, <code>player.ChatMessage(...)</code> and <code>BasePlayer.activePlayerList</code> come from the game&#x27;s own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server&#x27;s assemblies.</p></aside>
+<aside class="ac-callout ac-unverified" role="note"><p class="ac-callout-title">Unverified</p><p>Carbon&#x27;s configuration pattern (<code>LoadDefaultConfig</code>, <code>Config.ReadObject</code>) and whether it destroys timers on unload are not confirmed by the sources used for this course. Test on Carbon before relying on them.</p></aside>
+<h2 id="step-by-step">Step by step<a class="ac-anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
+<h3 id="1-make-a-plan">1. Make a plan<a class="ac-anchor" href="#1-make-a-plan" aria-label="Link to this section">#</a></h3>
+<p>Before typing, write the plan in plain words. Features: welcome, rules, announcements, admin trigger. Settings: for each feature, an on/off switch and its texts. Commands: <code>/rules</code> and <code>/announce_now</code>. Permission: <code>beginnerutility.admin</code>. Things that run on their own: one timer. This is the same planning habit as <a href="../../lessons/l006-planning-your-first-plugin/index.html">lesson L006</a>.</p>
+<h3 id="2-create-the-file">2. Create the file<a class="ac-anchor" href="#2-create-the-file" aria-label="Link to this section">#</a></h3>
+<p>Create <code>BeginnerUtility.cs</code>. The class is <code>BeginnerUtility</code>.</p>
+<h3 id="3-type-the-example-in-sections">3. Type the example in sections<a class="ac-anchor" href="#3-type-the-example-in-sections" aria-label="Link to this section">#</a></h3>
+<p>Type the complete example from the next section in this order, and keep it saved and loadable after each part: attributes and fields, configuration, load and save, the hook, the commands, the timer, <code>Unload</code>. If you reload after each part, an error points at the section you just wrote.</p>
+<h3 id="4-copy-to-the-server">4. Copy to the server<a class="ac-anchor" href="#4-copy-to-the-server" aria-label="Link to this section">#</a></h3>
+<p>Windows (PowerShell):</p>
+<figure class="ac-code" data-lang="powershell"><figcaption>POWERSHELL</figcaption><pre tabindex="0"><code class="language-powershell"><span class="t-k">Copy-Item</span> .\BeginnerUtility.cs <span class="t-s">&quot;C:\RustServer\oxide\plugins\BeginnerUtility.cs&quot;</span></code></pre></figure>
+<p>Ubuntu (bash):</p>
+<figure class="ac-code" data-lang="bash"><figcaption>BASH</figcaption><pre tabindex="0"><code class="language-bash">cp ./BeginnerUtility.cs /home/rust/server/oxide/plugins/BeginnerUtility.cs</code></pre></figure>
+<p>Carbon users copy to <code>carbon/plugins</code>.</p>
+<h3 id="5-read-the-first-load">5. Read the first load<a class="ac-anchor" href="#5-read-the-first-load" aria-label="Link to this section">#</a></h3>
+<p>Check the console for the load line and for the warning that a configuration file was created. Open the new JSON file and read every setting.</p>
+<h3 id="6-grant-the-admin-permission">6. Grant the admin permission<a class="ac-anchor" href="#6-grant-the-admin-permission" aria-label="Link to this section">#</a></h3>
+<p>Oxide:</p>
+<figure class="ac-code" data-lang="text"><figcaption>Text</figcaption><pre tabindex="0"><code class="language-text">oxide.grant user YourSteamId beginnerutility.admin</code></pre></figure>
+<p>Carbon: <code>c.grant user YourSteamId beginnerutility.admin</code>.</p>
+<h3 id="7-run-the-test-list">7. Run the test list<a class="ac-anchor" href="#7-run-the-test-list" aria-label="Link to this section">#</a></h3>
+<p>Work through this checklist on a development server:</p>
+<ul><li>Join: the welcome line arrives after the delay.</li><li><code>/rules</code>: the numbered rules appear; a second <code>/rules</code> immediately is refused politely.</li><li><code>/announce_now</code> as staff: everyone sees an announcement; as a normal player: refusal.</li><li>Wait one interval: an announcement arrives by itself.</li><li>Reload five times: still only one announcement per interval.</li><li>Break the JSON, reload: warning, defaults, plugin still works.</li><li>Set the interval to <code>1</code>: warning and a 30 second rhythm.</li></ul>
+<h3 id="8-review-before-using-it">8. Review before using it<a class="ac-anchor" href="#8-review-before-using-it" aria-label="Link to this section">#</a></h3>
+<p>Read your own file once from top to bottom with the &quot;Security considerations&quot; and &quot;Performance considerations&quot; lists beside it.</p>
+<h2 id="complete-example">Complete example<a class="ac-anchor" href="#complete-example" aria-label="Link to this section">#</a></h2>
+<figure class="ac-code" data-lang="csharp"><figcaption>BeginnerUtility.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Text</span>;
+<span class="t-k">using</span> <span class="t-t">Newtonsoft</span>.<span class="t-t">Json</span>;
+<span class="t-k">using</span> <span class="t-t">UnityEngine</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;Beginner Utility&quot;</span>, <span class="t-s">&quot;YourName&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Welcome message, /rules command and timed announcements in one plugin.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">BeginnerUtility</span> : <span class="t-t">RustPlugin</span>
+    {
+        <span class="t-c">// ---------- constants ----------</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">AdminPermission</span> = <span class="t-s">&quot;beginnerutility.admin&quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">Prefix</span> = <span class="t-s">&quot;&lt;color=#55aaff&gt;[Server]&lt;/color&gt; &quot;</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">float</span> <span class="t-t">MinimumInterval</span> = <span class="t-n">30f</span>;
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">float</span> <span class="t-t">RulesDelaySeconds</span> = <span class="t-n">5f</span>;
+
+        <span class="t-c">// ---------- state ----------</span>
+        <span class="t-k">private</span> <span class="t-t">Configuration</span> config;
+        <span class="t-k">private</span> <span class="t-t">Timer</span> announceTimer;
+        <span class="t-k">private</span> <span class="t-k">int</span> nextIndex;
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-k">float</span>&gt; lastRules = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-k">float</span>&gt;();
+
+        <span class="t-c">// ---------- configuration ----------</span>
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">Configuration</span>
+        {
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Welcome enabled&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">bool</span> <span class="t-t">WelcomeEnabled</span> = <span class="t-k">true</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Welcome message&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">WelcomeMessage</span> = <span class="t-s">&quot;Welcome to {server}, {player}! Type /rules to read the rules.&quot;</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Server name&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">string</span> <span class="t-t">ServerName</span> = <span class="t-s">&quot;My Rust Server&quot;</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Welcome delay seconds&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">float</span> <span class="t-t">WelcomeDelay</span> = <span class="t-n">5f</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Rules&quot;</span>, <span class="t-t">ObjectCreationHandling</span> = <span class="t-t">ObjectCreationHandling</span>.<span class="t-t">Replace</span>)]
+            <span class="t-k">public</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; <span class="t-t">Rules</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;
+            {
+                <span class="t-s">&quot;Be respectful to other players.&quot;</span>,
+                <span class="t-s">&quot;No cheating or exploiting bugs.&quot;</span>,
+                <span class="t-s">&quot;Listen to the staff.&quot;</span>
+            };
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Announcements enabled&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">bool</span> <span class="t-t">AnnouncementsEnabled</span> = <span class="t-k">true</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Seconds between announcements&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">float</span> <span class="t-t">AnnouncementInterval</span> = <span class="t-n">300f</span>;
+
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Announcements&quot;</span>, <span class="t-t">ObjectCreationHandling</span> = <span class="t-t">ObjectCreationHandling</span>.<span class="t-t">Replace</span>)]
+            <span class="t-k">public</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt; <span class="t-t">Announcements</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;
+            {
+                <span class="t-s">&quot;Type /rules to read the server rules.&quot;</span>,
+                <span class="t-s">&quot;Ask an administrator if you need help.&quot;</span>
+            };
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultConfig</span>()
+        {
+            config = <span class="t-k">new</span> <span class="t-t">Configuration</span>();
+            <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Creating a new configuration file with default values.&quot;</span>);
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadConfig</span>()
+        {
+            <span class="t-k">base</span>.<span class="t-t">LoadConfig</span>();
+
+            <span class="t-k">try</span>
+            {
+                config = <span class="t-t">Config</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">Configuration</span>&gt;();
+                <span class="t-k">if</span> (config == <span class="t-k">null</span>)
+                {
+                    <span class="t-k">throw</span> <span class="t-k">new</span> <span class="t-t">Exception</span>(<span class="t-s">&quot;the file was empty&quot;</span>);
+                }
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Could not read the configuration (&quot;</span> + ex.<span class="t-t">Message</span> + <span class="t-s">&quot;). Using defaults.&quot;</span>);
+                <span class="t-t">LoadDefaultConfig</span>();
+                <span class="t-t">SaveConfig</span>();
+            }
+
+            <span class="t-t">Validate</span>();
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">SaveConfig</span>()
+        {
+            <span class="t-t">Config</span>.<span class="t-t">WriteObject</span>(config, <span class="t-k">true</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Validate</span>()
+        {
+            <span class="t-k">bool</span> changed = <span class="t-k">false</span>;
+
+            <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(config.<span class="t-t">WelcomeMessage</span>))
+            {
+                config.<span class="t-t">WelcomeMessage</span> = <span class="t-s">&quot;Welcome to {server}, {player}!&quot;</span>;
+                changed = <span class="t-k">true</span>;
+            }
+
+            <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(config.<span class="t-t">ServerName</span>))
+            {
+                config.<span class="t-t">ServerName</span> = <span class="t-s">&quot;My Rust Server&quot;</span>;
+                changed = <span class="t-k">true</span>;
+            }
+
+            <span class="t-k">if</span> (config.<span class="t-t">WelcomeDelay</span> &lt; <span class="t-n">0f</span> || config.<span class="t-t">WelcomeDelay</span> &gt; <span class="t-n">60f</span>)
+            {
+                config.<span class="t-t">WelcomeDelay</span> = <span class="t-n">5f</span>;
+                changed = <span class="t-k">true</span>;
+            }
+
+            <span class="t-k">if</span> (config.<span class="t-t">Rules</span> == <span class="t-k">null</span>)
+            {
+                config.<span class="t-t">Rules</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;();
+                changed = <span class="t-k">true</span>;
+            }
+
+            <span class="t-k">if</span> (config.<span class="t-t">Announcements</span> == <span class="t-k">null</span>)
+            {
+                config.<span class="t-t">Announcements</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;();
+                changed = <span class="t-k">true</span>;
+            }
+
+            <span class="t-k">if</span> (config.<span class="t-t">AnnouncementInterval</span> &lt; <span class="t-t">MinimumInterval</span>)
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;The announcement interval is below &quot;</span> + <span class="t-t">MinimumInterval</span> + <span class="t-s">&quot; seconds. Using &quot;</span> + <span class="t-t">MinimumInterval</span> + <span class="t-s">&quot;.&quot;</span>);
+                config.<span class="t-t">AnnouncementInterval</span> = <span class="t-t">MinimumInterval</span>;
+                changed = <span class="t-k">true</span>;
+            }
+
+            <span class="t-k">if</span> (changed)
+            {
+                <span class="t-t">SaveConfig</span>();
+            }
+        }
+
+        <span class="t-c">// ---------- start-up ----------</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">AdminPermission</span>, <span class="t-k">this</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnServerInitialized</span>()
+        {
+            <span class="t-t">StartAnnouncements</span>();
+        }
+
+        <span class="t-c">// ---------- welcome ----------</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerConnected</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-k">if</span> (!config.<span class="t-t">WelcomeEnabled</span> || player == <span class="t-k">null</span>)
+            {
+                <span class="t-k">return</span>;
+            }
+
+            timer.<span class="t-t">Once</span>(config.<span class="t-t">WelcomeDelay</span>, () =&gt;
+            {
+                <span class="t-k">if</span> (player != <span class="t-k">null</span> &amp;&amp; player.<span class="t-t">IsConnected</span>)
+                {
+                    player.<span class="t-t">ChatMessage</span>(<span class="t-t">Prefix</span> + <span class="t-t">BuildWelcome</span>(player));
+                }
+            });
+        }
+
+        <span class="t-k">private</span> <span class="t-k">string</span> <span class="t-t">BuildWelcome</span>(<span class="t-t">BasePlayer</span> player)
+        {
+            <span class="t-k">return</span> config.<span class="t-t">WelcomeMessage</span>
+                .<span class="t-t">Replace</span>(<span class="t-s">&quot;{player}&quot;</span>, <span class="t-t">RemoveTags</span>(player.displayName))
+                .<span class="t-t">Replace</span>(<span class="t-s">&quot;{server}&quot;</span>, config.<span class="t-t">ServerName</span>);
+        }
+
+        <span class="t-c">// ---------- rules ----------</span>
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;rules&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">RulesCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">float</span> now = <span class="t-t">Time</span>.realtimeSinceStartup;
+            <span class="t-k">float</span> last;
+            <span class="t-k">if</span> (lastRules.<span class="t-t">TryGetValue</span>(player.userID, <span class="t-k">out</span> last) &amp;&amp; now - last &lt; <span class="t-t">RulesDelaySeconds</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Prefix</span> + <span class="t-s">&quot;Please wait a moment before asking again.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            lastRules[player.userID] = now;
+
+            <span class="t-k">if</span> (config.<span class="t-t">Rules</span>.<span class="t-t">Count</span> == <span class="t-n">0</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Prefix</span> + <span class="t-s">&quot;No rules have been set.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            player.<span class="t-t">ChatMessage</span>(<span class="t-t">Prefix</span> + <span class="t-s">&quot;Server rules:&quot;</span>);
+            <span class="t-k">for</span> (<span class="t-k">int</span> i = <span class="t-n">0</span>; i &lt; config.<span class="t-t">Rules</span>.<span class="t-t">Count</span>; i++)
+            {
+                player.<span class="t-t">ChatMessage</span>((i + <span class="t-n">1</span>) + <span class="t-s">&quot;. &quot;</span> + config.<span class="t-t">Rules</span>[i]);
+            }
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerDisconnected</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> reason)
+        {
+            lastRules.<span class="t-t">Remove</span>(player.userID);
+        }
+
+        <span class="t-c">// ---------- announcements ----------</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">StartAnnouncements</span>()
+        {
+            <span class="t-t">StopAnnouncements</span>();
+
+            <span class="t-k">if</span> (!config.<span class="t-t">AnnouncementsEnabled</span>)
+            {
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (config.<span class="t-t">Announcements</span>.<span class="t-t">Count</span> == <span class="t-n">0</span>)
+            {
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;There are no announcements. The timer was not started.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            nextIndex = <span class="t-n">0</span>;
+            announceTimer = timer.<span class="t-t">Every</span>(config.<span class="t-t">AnnouncementInterval</span>, <span class="t-t">SendNextAnnouncement</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">StopAnnouncements</span>()
+        {
+            <span class="t-k">if</span> (announceTimer != <span class="t-k">null</span>)
+            {
+                announceTimer.<span class="t-t">Destroy</span>();
+                announceTimer = <span class="t-k">null</span>;
+            }
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">SendNextAnnouncement</span>()
+        {
+            <span class="t-k">if</span> (config.<span class="t-t">Announcements</span>.<span class="t-t">Count</span> == <span class="t-n">0</span>)
+            {
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (nextIndex &gt;= config.<span class="t-t">Announcements</span>.<span class="t-t">Count</span>)
+            {
+                nextIndex = <span class="t-n">0</span>;
+            }
+
+            <span class="t-k">string</span> text = config.<span class="t-t">Announcements</span>[nextIndex];
+            nextIndex++;
+            <span class="t-t">BroadcastToAll</span>(text);
+        }
+
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;announce_now&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">AnnounceNowCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">AdminPermission</span>))
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;You do not have permission to use this command.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">if</span> (config.<span class="t-t">Announcements</span>.<span class="t-t">Count</span> == <span class="t-n">0</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-s">&quot;There are no announcements to send.&quot;</span>);
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-t">SendNextAnnouncement</span>();
+            <span class="t-t">Puts</span>(<span class="t-s">&quot;Announcement triggered by &quot;</span> + <span class="t-t">RemoveTags</span>(player.displayName));
+        }
+
+        <span class="t-c">// ---------- helpers ----------</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">BroadcastToAll</span>(<span class="t-k">string</span> message)
+        {
+            <span class="t-k">foreach</span> (<span class="t-t">BasePlayer</span> target <span class="t-k">in</span> <span class="t-t">BasePlayer</span>.activePlayerList)
+            {
+                <span class="t-k">if</span> (target != <span class="t-k">null</span> &amp;&amp; target.<span class="t-t">IsConnected</span>)
+                {
+                    target.<span class="t-t">ChatMessage</span>(<span class="t-t">Prefix</span> + message);
+                }
+            }
+        }
+
+        <span class="t-k">private</span> <span class="t-k">string</span> <span class="t-t">RemoveTags</span>(<span class="t-k">string</span> text)
+        {
+            <span class="t-k">if</span> (<span class="t-k">string</span>.<span class="t-t">IsNullOrEmpty</span>(text))
+            {
+                <span class="t-k">return</span> <span class="t-k">string</span>.<span class="t-t">Empty</span>;
+            }
+
+            <span class="t-t">StringBuilder</span> builder = <span class="t-k">new</span> <span class="t-t">StringBuilder</span>();
+            <span class="t-k">foreach</span> (<span class="t-k">char</span> letter <span class="t-k">in</span> text)
+            {
+                <span class="t-k">if</span> (letter != <span class="t-s">&#x27;&lt;&#x27;</span> &amp;&amp; letter != <span class="t-s">&#x27;&gt;&#x27;</span> &amp;&amp; !<span class="t-k">char</span>.<span class="t-t">IsControl</span>(letter))
+                {
+                    builder.<span class="t-t">Append</span>(letter);
+                }
+            }
+
+            <span class="t-k">return</span> builder.<span class="t-t">ToString</span>();
+        }
+
+        <span class="t-c">// ---------- clean-up ----------</span>
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            <span class="t-t">StopAnnouncements</span>();
+        }
+    }
+}</code></pre></figure>
+<h2 id="how-the-code-works">How the code works<a class="ac-anchor" href="#how-the-code-works" aria-label="Link to this section">#</a></h2>
+<p>The file is arranged in labelled blocks. Comments such as <code>// ---------- welcome ----------</code> are only for readers, but they make a long file easy to scan.</p>
+<p><strong>Constants and state.</strong> The permission, label, minimum interval and rules delay are constants. State is the settings (<code>config</code>), the announcement timer, the rotation index and a dictionary of when each player last asked for the rules.</p>
+<p><strong>Configuration.</strong> One <code>Configuration</code> class holds every setting, grouped by name: welcome, rules and announcements. The two lists use <code>ObjectCreationHandling.Replace</code> so the file replaces the defaults. <code>LoadDefaultConfig</code>, <code>LoadConfig</code> and <code>SaveConfig</code> are the same as in <a href="../../lessons/l032-configurable-welcome-messages/index.html">lesson L032</a>: create defaults, read inside <code>try</code>, recover from a damaged file, then <code>Validate</code>. <code>Validate</code> makes each value safe: texts are never empty, the welcome delay is between 0 and 60, the lists are never <code>null</code>, and the interval is at least 30 seconds.</p>
+<p><strong>Start-up.</strong> <code>Init</code> registers <code>beginnerutility.admin</code>, with the plugin name as prefix. <code>OnServerInitialized</code> starts the announcement timer; it runs after a reload on a running server too.</p>
+<p><strong>Welcome.</strong> <code>OnPlayerConnected</code> returns early when the feature is off. Otherwise it uses <code>timer.Once</code> and, inside the callback, checks the player again. <code>BuildWelcome</code> replaces <code>{player}</code> with the player&#x27;s display name (with angle brackets removed) and <code>{server}</code> with the configured server name. The method is a chain of two <code>Replace</code> calls written on separate lines for readability.</p>
+<p><strong>Rules.</strong> <code>/rules</code> first applies a small per-player delay: if the last request was less than 5 seconds ago the player is told to wait. The time is recorded before anything else is sent. If the list is empty a clear sentence is shown. Otherwise a header line is followed by one line per rule. The <code>for</code> loop counts <code>i</code> from 0 up to the number of rules; <code>(i + 1) + &quot;. &quot; + rule</code> produces <code>1. Be respectful...</code>. <code>OnPlayerDisconnected</code> removes the leaver from the dictionary.</p>
+<p><strong>Announcements.</strong> <code>StartAnnouncements</code> stops any existing timer first, returns when disabled or empty, resets the index and stores the timer returned by <code>timer.Every</code>. <code>SendNextAnnouncement</code> wraps the index, takes the text and sends it with <code>BroadcastToAll</code>. <code>/announce_now</code> checks the permission first, calls the same method (so the staff trigger and the timer share one path and one rotation), and logs who did it.</p>
+<p><strong>Helpers.</strong> <code>BroadcastToAll</code> is the loop from <a href="../../lessons/l031-server-broadcasts/index.html">lesson L031</a>. <code>RemoveTags</code> removes angle brackets and control characters, and is used for every piece of player-controlled text we insert.</p>
+<p><strong>Clean-up.</strong> <code>Unload</code> stops the timer.</p>
+<h2 id="expected-behavior">Expected behavior<a class="ac-anchor" href="#expected-behavior" aria-label="Link to this section">#</a></h2>
+<p>If the plugin loads you should see its load line and, the first time, a warning that a configuration file was created at <code>oxide/config/BeginnerUtility.json</code> (Carbon: <code>carbon/configs/BeginnerUtility.json</code>). That file should list the welcome settings, the three default rules and the two default announcements.</p>
+<p>In game you should see: a welcome line a few seconds after joining; a numbered list of rules for <code>/rules</code>; a polite refusal for a second <code>/rules</code> within five seconds; one announcement per interval to every player, rotating through the list; and for <code>/announce_now</code> a refusal for players without the permission and an immediate announcement for staff, which also moves the rotation forward by one. After reloads there should still be only one announcement per interval. A damaged configuration should produce a warning and defaults, not a stopped plugin.</p>
+<h2 id="common-mistakes">Common mistakes<a class="ac-anchor" href="#common-mistakes" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Writing the whole file before testing anything.</strong> One typo then hides many errors. Build and load in small steps.</li><li><strong>Two features sharing one setting by accident.</strong> If the welcome and the announcements both read the same name, editing one changes the other. Give each setting its own clear name.</li><li><strong>Doing the same job in two places.</strong> The staff trigger and the timer both call <code>SendNextAnnouncement</code>; copying that logic into the command would let the two drift apart.</li><li><strong>Forgetting the permission registration.</strong> Register every permission in <code>Init</code>, as the plugin guidelines expect, so the name exists and can be granted and listed.</li><li><strong>Not cleaning in <code>Unload</code>.</strong> Duplicate announcements after reloads.</li><li><strong>Editing the file and forgetting to reload.</strong> The plugin uses the values it read at load.</li><li><strong>Giving the admin permission to the default group.</strong> Then everyone is staff.</li></ul>
+<h2 id="troubleshooting">Troubleshooting<a class="ac-anchor" href="#troubleshooting" aria-label="Link to this section">#</a></h2>
+<p><strong>The plugin does not load.</strong> Read the first compile error. A missing <code>using</code> line is common: <code>Dictionary</code> needs <code>System.Collections.Generic</code>, <code>StringBuilder</code> needs <code>System.Text</code>, <code>Time</code> needs <code>UnityEngine</code>, <code>JsonProperty</code> needs <code>Newtonsoft.Json</code>.</p>
+<p><strong>The configuration file is not created.</strong> <code>LoadDefaultConfig</code> must be spelled exactly and marked <code>override</code>; the plugin must have loaded without errors.</p>
+<p><strong><code>/rules</code> shows no rules.</strong> The <code>&quot;Rules&quot;</code> list in the file is empty. Fill it in or delete the file to restore defaults.</p>
+<p><strong><code>/announce_now</code> always refuses.</strong> The permission was not granted to your player id, or is misspelled. Check <code>oxide.show user YourSteamId</code>.</p>
+<p><strong>Announcements double after a reload.</strong> Compare <code>StartAnnouncements</code> and <code>Unload</code> with the example; the old timer must be destroyed.</p>
+<p><strong>Welcome text still shows <code>{player}</code>.</strong> The placeholder in the file does not exactly match the code: <code>{player}</code> and <code>{server}</code> in lower case.</p>
+<h2 id="security-considerations">Security considerations<a class="ac-anchor" href="#security-considerations" aria-label="Link to this section">#</a></h2>
+<p>Walk through the plugin as an attacker, then as a careless administrator.</p>
+<p><strong>What a player controls:</strong> the display name (shown in welcome text and logs), the timing of <code>/rules</code> and <code>/announce_now</code>, and who is online. <strong>What an administrator controls:</strong> the JSON file.</p>
+<p><strong>Naive version of the rules command and welcome:</strong></p>
+<figure class="ac-code" data-lang="csharp"><figcaption>Fragment · not a complete file</figcaption><pre tabindex="0"><code class="language-csharp">[<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;rules&quot;</span>)]
+<span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">RulesCommand</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+{
+    <span class="t-k">foreach</span> (<span class="t-k">string</span> rule <span class="t-k">in</span> config.<span class="t-t">Rules</span>)
+    {
+        player.<span class="t-t">ChatMessage</span>(rule);
+    }
+}
+
+<span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerConnected</span>(<span class="t-t">BasePlayer</span> player)
+{
+    player.<span class="t-t">ChatMessage</span>(config.<span class="t-t">WelcomeMessage</span>.<span class="t-t">Replace</span>(<span class="t-s">&quot;{player}&quot;</span>, player.displayName));
+}</code></pre></figure>
+<p><strong>Why it is unsafe.</strong> Anyone can call <code>/rules</code> hundreds of times and the plugin answers each one with a full list, so one player can generate steady server work. A display name with formatting tags changes how the welcome looks. A <code>null</code> list from a damaged file raises an error inside the command. A welcome sent the instant the hook fires can be missed. And with no permission around the staff trigger, any player could force announcements.</p>
+<p><strong>Safer version:</strong> the example limits <code>/rules</code> per player, strips tags from names, validates the lists, waits before welcoming, rechecks the player in the callback, requires a permission for <code>/announce_now</code>, and logs who used it. The remaining trust is in the owner&#x27;s file: formatting tags there are the owner&#x27;s decision, and the file should be writable only by people you trust.</p>
+<aside class="ac-callout ac-security" role="note"><p class="ac-callout-title">Security</p><p>Review a finished plugin by listing every input (player text, names, timing, configuration), then confirm each one is checked, limited or cleaned before use.</p></aside>
+<p>Keep secrets out of this plugin. It has none; if you later add a web hook (a link that posts into a chat channel), keep the address in a separate configuration value, never print it, and treat it like a password.</p>
+<h2 id="performance-considerations">Performance considerations<a class="ac-anchor" href="#performance-considerations" aria-label="Link to this section">#</a></h2>
+<p>Count the work. Joins cause one timer and one chat message each. <code>/rules</code> causes a handful of chat messages, and the delay caps how often one player can do that. The announcement timer wakes once per interval and sends one message per online player. The dictionary holds one small entry per player who asked for rules, and entries are removed on disconnect.</p>
+<p>Nothing runs on every frame or every tick, and no hot hooks are used: <code>OnPlayerConnected</code> and <code>OnPlayerDisconnected</code> fire once per join and leave. That is the right design for a utility plugin. Do not add per-tick work. Configuration is read once at load, not per command.</p>
+<p>The welcome uses a short <code>timer.Once</code> that the plugin does not store; its callback re-checks the player, and the delay is capped at 60 seconds, so a late callback is harmless. The most important performance habit is the cleanup you already did: one timer, destroyed before replacement and on unload. A forgotten timer is a slow leak that only shows after days of reloads.</p>
+<h2 id="practice-exercises">Practice exercises<a class="ac-anchor" href="#practice-exercises" aria-label="Link to this section">#</a></h2>
+<ol><li>Add a third default rule and a third default announcement; delete the config, reload, and confirm both appear.</li><li>Add a setting <code>&quot;Log welcomes&quot;</code> that writes a console line for each welcome. Keep it <code>false</code> by default.</li><li>Add a staff command <code>/rules_reload</code> (permission <code>beginnerutility.admin</code>) that re-reads the configuration with <code>LoadConfig()</code> and restarts the timer. Explain what must be called after loading.</li><li>Add a <code>{count}</code> placeholder to the welcome text that shows the number of players online.</li><li>Review the finished file with the security checklist: list every input to the plugin and write one sentence on how each is checked. Add one more check you think is missing.</li></ol>
+<h2 id="exercise-solutions">Exercise solutions<a class="ac-anchor" href="#exercise-solutions" aria-label="Link to this section">#</a></h2>
+<details class="ac-details"><summary>Solution 1</summary><p>Add strings to the two list initialisers in <code>Configuration</code>. Delete <code>BeginnerUtility.json</code> so the plugin writes a fresh file from the new defaults, then reload. Without deleting the file, the old lists in the file keep winning.</p></details>
+<details class="ac-details"><summary>Solution 2</summary><p>Add <code>[JsonProperty(&quot;Log welcomes&quot;)] public bool LogWelcomes = false;</code> to <code>Configuration</code>. In the timer callback, after sending, add <code>if (config.LogWelcomes) { Puts(&quot;Welcomed &quot; + RemoveTags(player.displayName)); }</code>. Delete the old config file or edit it by hand so the new key appears.</p></details>
+<details class="ac-details"><summary>Solution 3</summary><p>Write a <code>[ChatCommand(&quot;rules_reload&quot;)]</code> method with the usual three parameters, check <code>permission.UserHasPermission(player.UserIDString, AdminPermission)</code> first, then call <code>LoadConfig();</code> and <code>StartAnnouncements();</code>. Loading changes the settings, but the running timer still uses the old interval, so the timer must be restarted; <code>StartAnnouncements</code> does that because it stops the old timer first. Reply with a short confirmation.</p></details>
+<details class="ac-details"><summary>Solution 4</summary><p>In <code>BuildWelcome</code> count players: <code>int online = 0; foreach (BasePlayer other in BasePlayer.activePlayerList) { online++; }</code>, and add <code>.Replace(&quot;{count}&quot;, online.ToString())</code> to the chain. Then put <code>{count}</code> into the message text in the JSON file.</p></details>
+<details class="ac-details"><summary>Solution 5</summary><p>Inputs: display name (tags removed); <code>/rules</code> timing (5 second delay per player); <code>/announce_now</code> (permission); configuration texts (empty check); configuration lists (null check, empty check); interval (minimum 30); welcome delay (0 to 60). A reasonable extra check: limit the number of rules or the length of each line when reading the file, so a huge list cannot send a hundred lines per <code>/rules</code>.</p></details>
+<h2 id="knowledge-check">Knowledge check<a class="ac-anchor" href="#knowledge-check" aria-label="Link to this section">#</a></h2>
+<form class="ac-check" data-check><fieldset><legend>Why do both the timer and /announce_now call SendNextAnnouncement?</legend><ul><li><label><input type="radio" name="q1" value="0" data-correct="0"> Because commands cannot use timers</label></li><li><label><input type="radio" name="q1" value="1" data-correct="1"> So both use one piece of logic and one rotation, which cannot drift apart</label></li><li><label><input type="radio" name="q1" value="2" data-correct="0"> To save memory</label></li><li><label><input type="radio" name="q1" value="3" data-correct="0"> Because Oxide requires it</label></li></ul><button type="button" class="ac-btn ac-check-btn" hidden>Check answer</button><p class="ac-check-result" role="status"></p><details class="ac-details"><summary>Show the answer and explanation</summary><p>Reusing one method avoids duplicated code and keeps behaviour consistent.</p></details></fieldset></form>
+<form class="ac-check" data-check><fieldset><legend>Which of these is player-controlled text in this plugin?</legend><ul><li><label><input type="radio" name="q2" value="0" data-correct="0"> The configured rules</label></li><li><label><input type="radio" name="q2" value="1" data-correct="0"> The server name from the file</label></li><li><label><input type="radio" name="q2" value="2" data-correct="1"> The display name inserted into the welcome message</label></li><li><label><input type="radio" name="q2" value="3" data-correct="0"> The permission name</label></li></ul><button type="button" class="ac-btn ac-check-btn" hidden>Check answer</button><p class="ac-check-result" role="status"></p><details class="ac-details"><summary>Show the answer and explanation</summary><p>Players choose their display names, so the plugin removes angle brackets before inserting them.</p></details></fieldset></form>
+<form class="ac-check" data-check><fieldset><legend>What must happen to the old timer before StartAnnouncements creates a new one?</legend><ul><li><label><input type="radio" name="q3" value="0" data-correct="0"> Nothing</label></li><li><label><input type="radio" name="q3" value="1" data-correct="1"> It must be destroyed</label></li><li><label><input type="radio" name="q3" value="2" data-correct="0"> It must be renamed</label></li><li><label><input type="radio" name="q3" value="3" data-correct="0"> It must be saved to the config</label></li></ul><button type="button" class="ac-btn ac-check-btn" hidden>Check answer</button><p class="ac-check-result" role="status"></p><details class="ac-details"><summary>Show the answer and explanation</summary><p>Otherwise two timers run and announcements are duplicated.</p></details></fieldset></form>
+<form class="ac-check" data-check><fieldset><legend>Why is the staff permission given to a group other than default?</legend><ul><li><label><input type="radio" name="q4" value="0" data-correct="0"> Default cannot hold permissions</label></li><li><label><input type="radio" name="q4" value="1" data-correct="1"> Everyone is in the default group, so granting it there would make every player staff</label></li><li><label><input type="radio" name="q4" value="2" data-correct="0"> Permissions only work for groups</label></li><li><label><input type="radio" name="q4" value="3" data-correct="0"> It makes the command faster</label></li></ul><button type="button" class="ac-btn ac-check-btn" hidden>Check answer</button><p class="ac-check-result" role="status"></p><details class="ac-details"><summary>Show the answer and explanation</summary><p>The default group contains all players.</p></details></fieldset></form>
+<h2 id="further-reading">Further reading<a class="ac-anchor" href="#further-reading" aria-label="Link to this section">#</a></h2>
+<ul><li><a href="https://docs.oxidemod.com/guides/developers/my-first-plugin" rel="noopener noreferrer" target="_blank">Oxide: your first plugin</a> - the official tutorial that combines a hook, a command, permission and configuration.</li><li><a href="https://docs.oxidemod.com/guides/developers/plugin-guidelines" rel="noopener noreferrer" target="_blank">Oxide plugin guidelines</a> - the checklist behind the review step: naming, logging, input validation, performance.</li><li><a href="https://docs.oxidemod.com/guides/developers/best-practices" rel="noopener noreferrer" target="_blank">Oxide best practices</a> - source control, testing and security habits for plugin authors.</li><li><a href="https://docs.oxidemod.com/guides/developers/data-storage" rel="noopener noreferrer" target="_blank">Oxide data storage</a> - configuration and data file locations and JSON settings.</li><li><a href="https://docs.oxidemod.com/guides/developers/timers" rel="noopener noreferrer" target="_blank">Oxide timers</a> - repeating timers and destroying them.</li><li><a href="https://carbonmod.gg/devs/creating-your-first-plugin" rel="noopener noreferrer" target="_blank">Carbon: creating your first plugin</a> - how the same kind of plugin looks on Carbon.</li></ul></div><div class="ac-done"><button type="button" class="ac-btn ac-mark" data-id="L034" hidden>Mark this lesson complete</button></div><nav class="ac-pager" aria-label="Lesson navigation"><a class="ac-pg ac-prev" href="../../lessons/l033-timed-announcements/index.html"><small>Previous lesson</small>L033 Timed announcements</a><a class="ac-pg ac-next" href="../../lessons/l035-event-driven-programming/index.html"><small>Next lesson</small>L035 Event-driven programming</a></nav></article><nav class="ac-toc" aria-label="On this page"><p class="ac-toc-title">On this page</p><ol><li><a href="#in-plain-english">In plain English</a></li><li><a href="#compatibility-and-framework-notes">Compatibility and framework notes</a></li><li><a href="#step-by-step">Step by step</a></li><li><a href="#complete-example">Complete example</a></li><li><a href="#how-the-code-works">How the code works</a></li><li><a href="#expected-behavior">Expected behavior</a></li><li><a href="#common-mistakes">Common mistakes</a></li><li><a href="#troubleshooting">Troubleshooting</a></li><li><a href="#security-considerations">Security considerations</a></li><li><a href="#performance-considerations">Performance considerations</a></li><li><a href="#practice-exercises">Practice exercises</a></li><li><a href="#exercise-solutions">Exercise solutions</a></li><li><a href="#knowledge-check">Knowledge check</a></li><li><a href="#further-reading">Further reading</a></li></ol></nav></div></main>
+<footer class="ac-footer"><p>WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.</p><p>Content version 0.1.0. Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.</p></footer>
+<script src="../../assets/search-index.js" defer></script><script src="../../assets/academy.js" defer></script></body></html>

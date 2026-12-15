@@ -1,0 +1,1532 @@
+[
+  {
+    "name": "Init",
+    "category": "Server",
+    "signature": "void Init()",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Earliest plugin hook. Runs before dependencies are available. An exception aborts the load.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "Loaded",
+    "category": "Server",
+    "signature": "void Loaded()",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Runs after Init, just before the plugin is registered. An exception rolls the load back.",
+    "frameworks": [
+      "oxide",
+      "carbon"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "Unload",
+    "category": "Server",
+    "signature": "void Unload()",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Runs when the plugin is unloaded, after hook routing is disabled. Clean up timers and UI here.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnServerInitialized",
+    "category": "Server",
+    "signature": "void OnServerInitialized(bool serverInitialized)",
+    "returns": "No effect: the return value is ignored. Oxide also accepts the parameterless form (inferred).",
+    "summary": "Server finished starting. For a plugin loaded after boot, Oxide calls it with false on load.",
+    "frameworks": [
+      "oxide",
+      "carbon"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnServerSave",
+    "category": "Server",
+    "signature": "void OnServerSave()",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Fires at the start of the automated server save.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "low",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnNewSave",
+    "category": "Server",
+    "signature": "void OnNewSave(string strFilename)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Fires when the save file does not exist (new map or wipe).",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnServerShutdown",
+    "category": "Server",
+    "signature": "void OnServerShutdown()",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "The server is shutting down.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnTick",
+    "category": "Server",
+    "signature": "void OnTick()",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Runs every server tick (injected into ServerMgr.DoTick).",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnFrame",
+    "category": "Server",
+    "signature": "void OnFrame(float delta)",
+    "returns": "No effect: the return value is ignored. Hook page lists object[] args; the plugin method takes float delta.",
+    "summary": "Called each frame.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPluginLoaded",
+    "category": "Server",
+    "signature": "void OnPluginLoaded(Plugin plugin)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Any plugin finished loading. Not the same as Loaded.",
+    "frameworks": [
+      "oxide",
+      "carbon"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPluginUnloaded",
+    "category": "Server",
+    "signature": "void OnPluginUnloaded(Plugin plugin)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Any plugin was unloaded.",
+    "frameworks": [
+      "oxide",
+      "carbon"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnServerCommand",
+    "category": "Server",
+    "signature": "object OnServerCommand(ConsoleSystem.Arg arg); object OnServerCommand(string cmd, string[] args)",
+    "returns": "Non-null blocks the command. chat.say, teamsay and localsay are not passed to this hook.",
+    "summary": "A server console command ran. Two forms exist (game and Covalence).",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "medium",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnServerMessage",
+    "category": "Server",
+    "signature": "object OnServerMessage(string message, string username, string color, ulong userid)",
+    "returns": "Documented as returning a value to override; the exact effect of the return value was not read.",
+    "summary": "Patched on ConVar.Chat.Broadcast.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "inferred"
+  },
+  {
+    "name": "OnRconCommand",
+    "category": "Server",
+    "signature": "object OnRconCommand(IPAddress ipAddress, string command, string[] args)",
+    "returns": "Non-null blocks the command. A second overload with IPEndPoint UserEndPoint is documented on RemoteConsole.OnMessage (inferred).",
+    "summary": "An RCON command arrived.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnRconMessage",
+    "category": "Server",
+    "signature": "object OnRconMessage(IPAddress ipAddress, RemoteMessage message)",
+    "returns": "Non-null blocks the message.",
+    "summary": "An RCON message arrived.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerSetInfo",
+    "category": "Player",
+    "signature": "void OnPlayerSetInfo(Connection connection, string key, string val)",
+    "returns": "No effect: the return value is ignored. A ServerMgr.ClientReady overload (Connection, string name, string value) also exists.",
+    "summary": "A client set an info key.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "LoadDefaultConfig",
+    "category": "Server",
+    "signature": "void LoadDefaultConfig()",
+    "returns": "Not examined; the Plugin base method is overridden to write default config.",
+    "summary": "Override to create the default configuration. Listed under Server; not examined further.",
+    "frameworks": [
+      "oxide",
+      "carbon"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "unverified"
+  },
+  {
+    "name": "LoadDefaultMessages",
+    "category": "Server",
+    "signature": "void LoadDefaultMessages()",
+    "returns": "Not examined; override to register default lang messages.",
+    "summary": "Override to register default messages. Listed under Server; not examined further.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "unverified"
+  },
+  {
+    "name": "CanClientLogin",
+    "category": "Server",
+    "signature": "object CanClientLogin(Connection connection)",
+    "returns": "A string rejects with that string as the reason; false rejects with the ConnectionRejected message; null or true allows. A non-null result masks CanUserLogin, but both hooks are still called.",
+    "summary": "Login check with the Connection object.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanUserLogin",
+    "category": "Server",
+    "signature": "object CanUserLogin(string playerName, string connectionId, string connectionIp)",
+    "returns": "A string or false rejects; true does NOT reject; null allows. The IP has the port stripped. Fires before a BasePlayer exists.",
+    "summary": "Covalence login check.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnUserApprove",
+    "category": "Server",
+    "signature": "object OnUserApprove(Connection connection)",
+    "returns": "A non-null result is returned to the game as the patch result; the exact stock effect of a non-null return was not read.",
+    "summary": "Called after login checks during approval.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "inferred"
+  },
+  {
+    "name": "OnUserApproved",
+    "category": "Server",
+    "signature": "object OnUserApproved(string username, string userid, string ipaddr)",
+    "returns": "Same result path as OnUserApprove (specific result, else Covalence result). The docs say object, the lifecycle guide says void; use the patched call.",
+    "summary": "Covalence twin of OnUserApprove.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnClientAuth",
+    "category": "Player",
+    "signature": "void OnClientAuth(Connection connection)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Oxide's own handler strips <...> tags from the username.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerConnected",
+    "category": "Player",
+    "signature": "void OnPlayerConnected(BasePlayer player)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Fires after OnUserConnected. The player is connected but may still be loading; sleeper or respawn state varies.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnUserConnected",
+    "category": "Player",
+    "signature": "void OnUserConnected(IPlayer iplayer)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Covalence connect hook. Fires first, before OnPlayerConnected.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerDisconnected",
+    "category": "Player",
+    "signature": "void OnPlayerDisconnected(BasePlayer basePlayer, string strReason)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Injected before basePlayer.OnDisconnected().",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnUserDisconnected",
+    "category": "Player",
+    "signature": "void OnUserDisconnected(IPlayer iplayer, string reason)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Covalence disconnect hook. Fires before Covalence removes the player.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerKicked",
+    "category": "Player",
+    "signature": "void OnPlayerKicked(BasePlayer instance, string reason, bool reserveSlot)",
+    "returns": "No effect: the return value is ignored. A second overload (Connection connection, string toString) fires from an EAC action.",
+    "summary": "A player was kicked.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnUserKicked",
+    "category": "Server",
+    "signature": "void OnUserKicked(IPlayer iplayer, string reason)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Covalence kick hook.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerBanned",
+    "category": "Player",
+    "signature": "void OnPlayerBanned(string playerName, ulong steamId, string Address, string reason, long expiry)",
+    "returns": "No effect: the return value is ignored. Overloads: (Connection connection, string status) for publisher/VAC bans and (Network.Connection connection, string toString) for EAC; chosen by argument types.",
+    "summary": "A player was banned.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnUserBanned",
+    "category": "Server",
+    "signature": "void OnUserBanned(string playerName, string steamId, string Address, string reason, long expiry)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Covalence ban hook (string ids).",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerUnbanned",
+    "category": "Player",
+    "signature": "void OnPlayerUnbanned(string playerName, ulong steamId, string address)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Fires only for entries whose group was Banned and only after server init.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnUserUnbanned",
+    "category": "Server",
+    "signature": "void OnUserUnbanned(string playerName, string steamId, string address)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Covalence unban hook. Same conditions as OnPlayerUnbanned.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerSleep",
+    "category": "Player",
+    "signature": "void OnPlayerSleep(BasePlayer instance)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Injected after the IsSleeping() early-out.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerSleepEnd",
+    "category": "Player",
+    "signature": "object OnPlayerSleepEnd(BasePlayer instance)",
+    "returns": "Documented as cancellable (runs before EndSleeping); the exact effect of the return was not read.",
+    "summary": "A player is about to wake from sleep.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "inferred"
+  },
+  {
+    "name": "OnPlayerSleepEnded",
+    "category": "Player",
+    "signature": "void OnPlayerSleepEnded(BasePlayer instance)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "A player finished waking from sleep.",
+    "frameworks": [
+      "oxide",
+      "carbon"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerRespawn",
+    "category": "Player",
+    "signature": "object OnPlayerRespawn(BasePlayer instance, BasePlayer.SpawnPoint spawnPoint); object OnPlayerRespawn(BasePlayer player, SleepingBag sleepingBag2)",
+    "returns": "Return a BasePlayer.SpawnPoint (or SleepingBag, matching the overload) to replace where the player spawns; any other value is ignored.",
+    "summary": "A player is about to respawn.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerRespawned",
+    "category": "Player",
+    "signature": "void OnPlayerRespawned(BasePlayer instance)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Injected in RespawnAt.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerDeath",
+    "category": "Player",
+    "signature": "object OnPlayerDeath(BasePlayer instance, HitInfo info)",
+    "returns": "Non-null cancels death processing (base Die and SleepingBag.OnPlayerDeath do not run, so no corpse). Not fired when the player is wounded instead.",
+    "summary": "A player is dying.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerWound",
+    "category": "Player",
+    "signature": "object OnPlayerWound(BasePlayer instance, HitInfo info)",
+    "returns": "Non-null cancels wounding. Skipped if already wounded. OnPlayerWounded does not exist.",
+    "summary": "A player is about to be wounded.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanBeWounded",
+    "category": "Player",
+    "signature": "object CanBeWounded(BasePlayer instance, HitInfo info)",
+    "returns": "A bool is honoured: true = eligible for wounding, false = not (overrides the woundingenabled logic). A non-bool is ignored.",
+    "summary": "Decides whether a player can be wounded.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerRecover",
+    "category": "Player",
+    "signature": "object OnPlayerRecover(BasePlayer instance)",
+    "returns": "Non-null prevents recovery (default health restore skipped).",
+    "summary": "Fires from RecoverFromWounded.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerRecovered",
+    "category": "Player",
+    "signature": "void OnPlayerRecovered(BasePlayer instance)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "A player recovered from wounded.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerAttack",
+    "category": "Player",
+    "signature": "object OnPlayerAttack(BasePlayer attacker, HitInfo info)",
+    "returns": "Non-null cancels attack processing (melee: before GetAttackStats; projectile: only when a hit entity exists). The melee patch passes the owner player, not the BaseMelee the hook page lists.",
+    "summary": "A player attacked.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerInput",
+    "category": "Player",
+    "signature": "object OnPlayerInput(BasePlayer instance, InputState serverInput)",
+    "returns": "Non-null skips the rest of the tick processing (also skips spectating handling).",
+    "summary": "Fired inside OnReceiveTick, many times per second per player.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerTick",
+    "category": "Player",
+    "signature": "object OnPlayerTick(BasePlayer instance, PlayerTick msg, bool wasPlayerStalled)",
+    "returns": "Non-null skips the whole tick handling (movement). Can freeze or rubber-band the player.",
+    "summary": "Client tick received.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerChat",
+    "category": "Player",
+    "signature": "object OnPlayerChat(BasePlayer player, string message, Chat.ChatChannel channel)",
+    "returns": "Conventionally non-null cancels the chat. A returned bool is passed through to the stock result variable, but the polarity of that variable was not read. Slash commands are intercepted before the hook.",
+    "summary": "A player sent a chat message. OnUserChat is used only if this returned null.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "medium",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "inferred"
+  },
+  {
+    "name": "OnUserChat",
+    "category": "Player",
+    "signature": "object OnUserChat(IPlayer iplayer, string message)",
+    "returns": "Covalence twin; its result is used only if OnPlayerChat returned null.",
+    "summary": "Covalence chat hook.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "medium",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerOfflineChat",
+    "category": "Player",
+    "signature": "object OnPlayerOfflineChat(ulong playerId, string playerName, string message, Chat.ChatChannel channel)",
+    "returns": "The result is returned to the caller (Rust+ app chat); exact effect not read.",
+    "summary": "Chat from the Rust+ app for an offline player.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerCommand",
+    "category": "Player",
+    "signature": "object OnPlayerCommand(BasePlayer player, string cmd, string[] args)",
+    "returns": "Non-null blocks the chat command.",
+    "summary": "A player ran a chat command.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnUserCommand",
+    "category": "Player",
+    "signature": "object OnUserCommand(IPlayer, string, string[])",
+    "returns": "Covalence twin of OnPlayerCommand. The return type is inferred to match (non-null blocks); this was not read directly. Parameter names were not recorded.",
+    "summary": "Covalence chat command hook.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "inferred"
+  },
+  {
+    "name": "OnPlayerHealthChange",
+    "category": "Player",
+    "signature": "object OnPlayerHealthChange(BasePlayer instance, float oldvalue, float newvalue)",
+    "returns": "Non-null skips the base OnHealthChanged logic.",
+    "summary": "A player's health is changing.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerCorpseSpawn",
+    "category": "Player",
+    "signature": "object OnPlayerCorpseSpawn(BasePlayer instance)",
+    "returns": "Non-null makes the method return null, so no corpse is created. It does not accept a BaseCorpse.",
+    "summary": "A player corpse is about to spawn.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerCorpseSpawned",
+    "category": "Player",
+    "signature": "void OnPlayerCorpseSpawned(...)  [signature not read; check the hook page]",
+    "returns": "Not read.",
+    "summary": "Listed in the hook index; the signature was not read.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "unverified"
+  },
+  {
+    "name": "OnRunPlayerMetabolism",
+    "category": "Player",
+    "signature": "object OnRunPlayerMetabolism(PlayerMetabolism instance, BaseCombatEntity ownerEntity, float delta)",
+    "returns": "Non-null skips the metabolism run.",
+    "summary": "Metabolism update for a player.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnPlayerMetabolize",
+    "category": "Player",
+    "signature": "void OnPlayerMetabolize(PlayerMetabolism instance, BaseCombatEntity ownerEntity, float delta)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Runs after ServerUpdate of the metabolism.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnEntityTakeDamage",
+    "category": "Entity",
+    "signature": "object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hitInfo)",
+    "returns": "Non-null blocks the damage (the Facepunch wiki example returns false). You may instead modify HitInfo; zero damage is allowed, but without a non-null return players still get a damage indicator.",
+    "summary": "An entity is taking damage. Called for players only after serverInitialized and not for dead players or NPCPlayer.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "very hot",
+    "source": "https://wiki.facepunch.com/rust/Hooks",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnEntityDeath",
+    "category": "Entity",
+    "signature": "void OnEntityDeath(BaseCombatEntity instance, HitInfo info)",
+    "returns": "No effect: the return value is ignored. It cannot cancel death.",
+    "summary": "Fires after health reaches 0 and lifestate is dead.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "medium",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnEntityKill",
+    "category": "Entity",
+    "signature": "object OnEntityKill(BaseNetworkable instance)",
+    "returns": "Non-null cancels removal of the entity (Kill does nothing).",
+    "summary": "Fires for every entity removal, including ones already dying.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnEntitySpawned",
+    "category": "Entity",
+    "signature": "void OnEntitySpawned(BaseNetworkable instance)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Fires for every spawn, including each entity at server load.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot at load",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnEntitySaved",
+    "category": "Entity",
+    "signature": "void OnEntitySaved(BaseNetworkable baseNetworkable, BaseNetworkable.SaveInfo saveInfo)",
+    "returns": "No effect: the return value is ignored. Forwarded only after serverInitialized and when saveInfo.forConnection is not null.",
+    "summary": "An entity was serialized for a connection (network save, not a disk save).",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "very hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanNetworkTo",
+    "category": "Network",
+    "signature": "object CanNetworkTo(BaseNetworkable instance, BasePlayer player); object CanNetworkTo(BasePlayer instance, BasePlayer player)",
+    "returns": "A bool is honoured: false hides the entity from that player, true forces it visible. A non-bool is ignored.",
+    "summary": "Runs once per entity per player on network update.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "very hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnEntityBuilt",
+    "category": "Structure",
+    "signature": "void OnEntityBuilt(Planner instance, UnityEngine.GameObject gameObject)",
+    "returns": "No effect: the return value is ignored. Use gameObject.ToBaseEntity() to get the entity.",
+    "summary": "Called after placement with the placed GameObject.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanBuild",
+    "category": "Structure",
+    "signature": "object CanBuild(Planner planner, Construction construction, Construction.Target target)",
+    "returns": "Non-null cancels placement, silently (no client message).",
+    "summary": "A player is trying to place a building part.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "medium",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnStructureUpgrade",
+    "category": "Structure",
+    "signature": "object OnStructureUpgrade(BuildingBlock instance, BasePlayer player, BuildingGrade.Enum type, ulong skin)",
+    "returns": "Non-null cancels the upgrade, before the affordability check.",
+    "summary": "A building block is about to be upgraded.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnStructureUpgraded",
+    "category": "Structure",
+    "signature": "void OnStructureUpgraded(BuildingBlock instance, BasePlayer player, BuildingGrade.Enum type, ulong skin)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Fires after the upgrade (same parameters as OnStructureUpgrade).",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanChangeGrade",
+    "category": "Structure",
+    "signature": "object CanChangeGrade(BasePlayer player, BuildingBlock instance, BuildingGrade.Enum iGrade, ulong iSkin)",
+    "returns": "A bool is honoured and overrides the permission check.",
+    "summary": "Decides whether a player may change a block's grade.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanPickupEntity",
+    "category": "Player",
+    "signature": "object CanPickupEntity(BasePlayer player, BaseCombatEntity entity)",
+    "returns": "A bool: false denies, true allows. For DoorCloser and RFTimedExplosive only false has an effect.",
+    "summary": "A player tries to pick up an entity.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanLootEntity",
+    "category": "Player",
+    "signature": "object CanLootEntity(BasePlayer player, BaseEntity entity)",
+    "returns": "Non-null denies in every patch read. The second parameter type varies by patch (LootableCorpse, ResourceContainer, DroppedItemContainer, RidableHorse, StorageContainer, ContainerIOEntity, IndustrialCrafter, WorldItem); the base or concrete type both bind.",
+    "summary": "A player tries to loot an entity. The second parameter type varies by patch.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanLootPlayer",
+    "category": "Player",
+    "signature": "object CanLootPlayer(BasePlayer target, BasePlayer looter)",
+    "returns": "A bool is honoured; overrides CanBeLooted.",
+    "summary": "Decides whether one player may loot another. First argument is the looted player.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnLootEntity",
+    "category": "Player",
+    "signature": "void OnLootEntity(BasePlayer player, BaseEntity entity)",
+    "returns": "No effect: the return value is ignored. The hook page lists PlayerLoot instance, but the real call passes the BasePlayer.",
+    "summary": "Fires after looting an entity starts.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnLootPlayer",
+    "category": "Player",
+    "signature": "void OnLootPlayer(BasePlayer instance, BasePlayer player)",
+    "returns": "No effect: the return value is ignored. First argument is the looted player, second the looter (inferred from this/RPC player).",
+    "summary": "Fires after looting a player starts.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "inferred"
+  },
+  {
+    "name": "OnLootItem",
+    "category": "Player",
+    "signature": "void OnLootItem(BasePlayer player, Item item)",
+    "returns": "No effect: the return value is ignored. The hook page lists PlayerLoot; the real call passes the BasePlayer.",
+    "summary": "A player looted an item.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnContainerDropItems",
+    "category": "Entity",
+    "signature": "object OnContainerDropItems(ItemContainer container)",
+    "returns": "Non-null cancels the drop (items are not dropped).",
+    "summary": "A container is about to drop its items.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnCupboardAuthorize",
+    "category": "Structure",
+    "signature": "object OnCupboardAuthorize(BuildingPrivlidge privlidge, BasePlayer player)",
+    "returns": "Non-null cancels the authorize. A VehiclePrivilege overload also exists. The game class is spelled BuildingPrivlidge.",
+    "summary": "A player is authorizing on a tool cupboard.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnCupboardAssign",
+    "category": "Entity",
+    "signature": "object OnCupboardAssign(BuildingPrivlidge, ulong userID, BasePlayer player)",
+    "returns": "Non-null cancels the assignment.",
+    "summary": "Called when someone else is assigned to a cupboard. Only the call arguments were recorded, not the full declaration, so the exact parameter names and return type are inferred.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "inferred"
+  },
+  {
+    "name": "CanUseLockedEntity",
+    "category": "Player",
+    "signature": "object CanUseLockedEntity(BasePlayer player, BaseLock lockEntity)",
+    "returns": "A bool: true allows, false denies (overrides the lock check). CodeLock and KeyLock overloads exist.",
+    "summary": "A player tries to use a locked entity.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanUnlock",
+    "category": "Player",
+    "signature": "object CanUnlock(BasePlayer player, CodeLock instance); object CanUnlock(BasePlayer player, KeyLock instance); ModularCarCodeLock overload (player, lock, string codeEntered)",
+    "returns": "CodeLock and KeyLock: non-null cancels the unlock RPC. ModularCarCodeLock: a bool result is used.",
+    "summary": "A player tries to unlock a lock.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnDoorOpened",
+    "category": "Structure",
+    "signature": "void OnDoorOpened(Door instance, BasePlayer player)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "A door was opened.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanMountEntity",
+    "category": "Player",
+    "signature": "object CanMountEntity(BasePlayer player, BaseMountable entity)",
+    "returns": "Non-null cancels mounting.",
+    "summary": "A player tries to mount an entity.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanDismountEntity",
+    "category": "Player",
+    "signature": "object CanDismountEntity(BasePlayer player, BaseMountable entity)",
+    "returns": "Non-null cancels dismounting.",
+    "summary": "A player tries to dismount.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnItemAddedToContainer",
+    "category": "Item",
+    "signature": "void OnItemAddedToContainer(ItemContainer container, Item item, BasePlayer sourcePlayer)",
+    "returns": "No effect: the return value is ignored. sourcePlayer may be null.",
+    "summary": "After an item is inserted. Includes server-created items.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnItemRemovedFromContainer",
+    "category": "Item",
+    "signature": "void OnItemRemovedFromContainer(ItemContainer container, Item item, BasePlayer sourcePlayer)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "After an item is removed from a container.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanMoveItem",
+    "category": "Item",
+    "signature": "object CanMoveItem(Item item, PlayerInventory playerLoot, ItemContainerId targetContainer, int targetSlot, int amount, ItemMoveModifier modifier)",
+    "returns": "Non-null cancels the move. The hook page names two parameters num and num2.",
+    "summary": "A player tries to move an item.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanAcceptItem",
+    "category": "Item",
+    "signature": "object CanAcceptItem(ItemContainer container, Item item, int targetPos, BasePlayer player)",
+    "returns": "Return an ItemContainer.CanAcceptResult (CanAccept, CannotAccept, CannotAcceptRightNow); other types are ignored.",
+    "summary": "Decides whether a container accepts an item.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanWearItem",
+    "category": "Item",
+    "signature": "object CanWearItem(PlayerInventory inventory, Item item, int targetSlot, BasePlayer player)",
+    "returns": "A bool is honoured.",
+    "summary": "Decides whether a player may wear an item.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanEquipItem",
+    "category": "Item",
+    "signature": "object CanEquipItem(PlayerInventory instance, Item item, int targetSlot, BasePlayer player)",
+    "returns": "A bool is honoured.",
+    "summary": "Decides whether a player may equip an item.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnItemAction",
+    "category": "Item",
+    "signature": "object OnItemAction(Item item, string action, BasePlayer player)",
+    "returns": "Non-null cancels the item action. action is the client command text.",
+    "summary": "A player performed an item action (drop, consume and so on).",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnItemUse",
+    "category": "Item",
+    "signature": "object OnItemUse(Item item, int amountToConsume)",
+    "returns": "Return an int to REPLACE the consume amount (not a cancel). 0 consumes nothing.",
+    "summary": "An item is being used up.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "medium",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnItemPickup",
+    "category": "Item",
+    "signature": "object OnItemPickup(Item item, BasePlayer player, WorldItem instance)",
+    "returns": "Non-null cancels picking up the dropped item.",
+    "summary": "A player picks up a dropped item.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnItemDropped",
+    "category": "Item",
+    "signature": "void OnItemDropped(Item item, BaseEntity entity)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "After an item is dropped.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnActiveItemChange",
+    "category": "Player",
+    "signature": "object OnActiveItemChange(BasePlayer player, Item oldItem, ItemId newItemId)",
+    "returns": "Non-null cancels the change. The hook page names the parameters activeItem and itemID.",
+    "summary": "A player is switching the held item.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "medium",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnActiveItemChanged",
+    "category": "Player",
+    "signature": "void OnActiveItemChanged(BasePlayer player, Item oldItem, Item newItem)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "After the held item changed.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "medium",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnMaxStackable",
+    "category": "Item",
+    "signature": "object OnMaxStackable(Item item)",
+    "returns": "Return an int as the maximum stack size; any other type is ignored.",
+    "summary": "Called whenever stack size is evaluated.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnLoseCondition",
+    "category": "Item",
+    "signature": "void OnLoseCondition(Item item, ref float amount)",
+    "returns": "No effect: the return value is ignored. Modify amount (by ref) to change the durability loss.",
+    "summary": "An item is losing condition.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnHealingItemUse",
+    "category": "Item",
+    "signature": "object OnHealingItemUse(MedicalTool tool, BasePlayer player, IMedicalToolTarget target)",
+    "returns": "Non-null cancels the effects.",
+    "summary": "A healing item is used.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnItemCraft",
+    "category": "Item",
+    "signature": "object OnItemCraft(ItemCraftTask task, BasePlayer owner, Item fromTempBlueprint); object OnItemCraft(IndustrialCrafter, ItemBlueprint)",
+    "returns": "Player-craft patch: checks for a bool and changes flow, but the effect of true versus false was not read. Industrial patch: non-null cancels.",
+    "summary": "A craft is starting.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "inferred"
+  },
+  {
+    "name": "OnItemCraftFinished",
+    "category": "Item",
+    "signature": "void OnItemCraftFinished(ItemCraftTask task, Item item, ItemCrafter crafter)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "A craft finished.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnItemCraftCancelled",
+    "category": "Item",
+    "signature": "void OnItemCraftCancelled(ItemCraftTask task, ItemCrafter crafter)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "Fires after queue removal, before the refund.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "CanCraft",
+    "category": "Crafting",
+    "signature": "object CanCraft(ItemCrafter crafter, ItemBlueprint bp, int amount, bool free); object CanCraft(PlayerBlueprints, ItemDefinition, int skinItemId)",
+    "returns": "A bool overrides the default result.",
+    "summary": "Decides whether a craft is allowed.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnDispenserGather",
+    "category": "Resource",
+    "signature": "object OnDispenserGather(ResourceDispenser dispenser, BasePlayer player, Item item)",
+    "returns": "Non-null stops the default ownership/giving. The item is already created, so you must hand it out.",
+    "summary": "A player gathers from a resource dispenser, once per hit.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnDispenserBonus",
+    "category": "Resource",
+    "signature": "object OnDispenserBonus(ResourceDispenser dispenser, BasePlayer player, Item item)",
+    "returns": "Return an Item to replace the bonus item.",
+    "summary": "Bonus item from a dispenser.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnCollectiblePickup",
+    "category": "Resource",
+    "signature": "object OnCollectiblePickup(CollectibleEntity entity, BasePlayer player, bool eat)",
+    "returns": "Non-null cancels. Older docs listed a 3-argument form with Item.",
+    "summary": "A player picks up a collectible.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnGrowableGather",
+    "category": "Resource",
+    "signature": "object OnGrowableGather(GrowableEntity plant, BasePlayer player, bool eat)",
+    "returns": "Non-null cancels picking.",
+    "summary": "A player gathers from a growable plant. OnCropGather does not exist.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnTeamCreate",
+    "category": "Team",
+    "signature": "object OnTeamCreate(BasePlayer player)",
+    "returns": "Non-null cancels creation.",
+    "summary": "A player is creating a team.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnTeamMemberInvite",
+    "category": "Team",
+    "signature": "object OnTeamMemberInvite(RelationshipManager.PlayerTeam team, BasePlayer inviter, ulong targetUserId, bool offline)",
+    "returns": "Non-null cancels the invite. The last argument is the literal true (offline invite) or false (online invite).",
+    "summary": "A player is inviting someone to a team. OnTeamInvite does not exist.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnTeamAcceptInvite",
+    "category": "Team",
+    "signature": "object OnTeamAcceptInvite(RelationshipManager.PlayerTeam team, BasePlayer player)",
+    "returns": "Non-null cancels.",
+    "summary": "A player accepts a team invite.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnTeamLeave",
+    "category": "Team",
+    "signature": "object OnTeamLeave(RelationshipManager.PlayerTeam team, BasePlayer player)",
+    "returns": "Non-null cancels.",
+    "summary": "A player leaves a team.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnUserPermissionGranted",
+    "category": "Permission",
+    "signature": "void OnUserPermissionGranted(string playerId, string permission)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "A permission was granted to a user.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnUserPermissionRevoked",
+    "category": "Permission",
+    "signature": "void OnUserPermissionRevoked(string playerId, string permission)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "A permission was revoked from a user.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnGroupPermissionGranted",
+    "category": "Permission",
+    "signature": "void OnGroupPermissionGranted(string groupName, string permission)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "A permission was granted to a group.",
+    "frameworks": [
+      "oxide",
+      "carbon"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnUserGroupAdded",
+    "category": "Permission",
+    "signature": "void OnUserGroupAdded(string playerId, string groupName)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "A user was added to a group.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnUserGroupRemoved",
+    "category": "Permission",
+    "signature": "void OnUserGroupRemoved(string playerId, string groupName)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "A user was removed from a group.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnGroupCreated",
+    "category": "Permission",
+    "signature": "void OnGroupCreated(string name)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "A permission group was created.",
+    "frameworks": [
+      "oxide",
+      "carbon"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnGroupDeleted",
+    "category": "Permission",
+    "signature": "void OnGroupDeleted(string name)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "A permission group was deleted.",
+    "frameworks": [
+      "oxide",
+      "carbon"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnRocketLaunched",
+    "category": "Weapon",
+    "signature": "void OnRocketLaunched(BasePlayer player, BaseEntity entity)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "A player launched a rocket.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "not noted",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  },
+  {
+    "name": "OnWeaponFired",
+    "category": "Weapon",
+    "signature": "void OnWeaponFired(BaseProjectile projectile, BasePlayer player, ItemModProjectile mod, ProtoBuf.ProjectileShoot projectileShoot)",
+    "returns": "No effect: the return value is ignored.",
+    "summary": "A projectile weapon was fired.",
+    "frameworks": [
+      "oxide"
+    ],
+    "performance": "hot",
+    "source": "https://docs.oxidemod.com/hooks/",
+    "confidence": "verified"
+  }
+]

@@ -1,0 +1,8 @@
+{
+  "Enabled": true,
+  "Delay seconds": 5.0,
+  "Welcome lines": [
+    "Welcome to the server, {player}!",
+    "Type /rules to read the rules."
+  ]
+}

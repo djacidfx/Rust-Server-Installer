@@ -1,0 +1,450 @@
+// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----
+// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/
+// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.
+// SPDX-License-Identifier: MIT
+// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.
+// ---- end notice ----
+// ServerEssentials - Rust Plugin Academy capstone project P30 (advanced).
+// One well-structured plugin that combines: a welcome message, /rules, rotating announcements,
+// per-player statistics (/stats), player reports (/report, /reports) and a help command (/serverhelp).
+// It follows the structure of the professional template: constants, permissions, configuration,
+// data, localization, lifecycle, hooks, commands, helpers, cleanup.
+//
+// Framework: Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project).
+// Status: source-reviewed only. Not compiled, not executed on a Rust server.
+// WildCat Studio is an unofficial community project and is not affiliated with Facepunch Studios.
+
+using System;
+using System.Collections.Generic;
+using System.Text;
+using Newtonsoft.Json;
+using Oxide.Core;
+using UnityEngine;
+
+namespace Oxide.Plugins
+{
+    [Info("Server Essentials", "WildCat Studio", "1.0.0")]
+    [Description("Welcome, rules, announcements, statistics, reports and help in one plugin.")]
+    public class ServerEssentials : RustPlugin
+    {
+        #region Constants and fields
+        private const string PermAdmin = "serveressentials.admin";
+        private const string DataName = "ServerEssentials";
+        private const int MaxReasonLength = 200;
+
+        private Configuration config;
+        private StoredData data;
+        private Timer announceTimer;
+        private int nextAnnouncement;
+        private bool dataDirty;
+        private bool dataReadable = true; // false when the data file could not be read: then nothing is written
+
+        // In-memory only: when each connected player's session began, and report cooldowns.
+        private readonly Dictionary<ulong, float> sessionStart = new Dictionary<ulong, float>();
+        private readonly Dictionary<ulong, float> lastReport = new Dictionary<ulong, float>();
+        #endregion
+
+        #region Configuration
+        private class Configuration
+        {
+            // CUSTOMIZE: shown a few seconds after a player connects. {0} is the player's name.
+            [JsonProperty("Welcome message ({0} = name, empty = off)")]
+            public string Welcome = "Welcome, {0}! Type /rules and /serverhelp to get started.";
+
+            [JsonProperty("Seconds to wait before the welcome message")]
+            public float WelcomeDelay = 5f;
+
+            // CUSTOMIZE: your server rules, one per line.
+            [JsonProperty("Rules", ObjectCreationHandling = ObjectCreationHandling.Replace)]
+            public List<string> Rules = new List<string>
+            {
+                "1. Be respectful to other players.",
+                "2. No cheating or exploiting bugs.",
+                "3. Follow the instructions of the staff."
+            };
+
+            // CUSTOMIZE: messages sent in turn. Leave the list empty to turn announcements off.
+            [JsonProperty("Announcements", ObjectCreationHandling = ObjectCreationHandling.Replace)]
+            public List<string> Announcements = new List<string>
+            {
+                "Tip: type /rules to read the server rules.",
+                "Tip: type /report <player> <reason> if someone breaks the rules."
+            };
+
+            [JsonProperty("Minutes between announcements")]
+            public float AnnouncementMinutes = 10f;
+
+            [JsonProperty("Seconds between reports from one player")]
+            public float ReportCooldown = 60f;
+
+            [JsonProperty("Maximum stored reports")]
+            public int MaxReports = 100;
+        }
+
+        protected override void LoadDefaultConfig() => config = new Configuration();
+
+        private void LoadConfiguration()
+        {
+            bool readable = true;
+            try { config = Config.ReadObject<Configuration>(); }
+            catch (Exception ex)
+            {
+                readable = false;
+                config = null;
+                PrintWarning($"Configuration unreadable, using defaults in memory and leaving the file as it is: {ex.Message}");
+            }
+            if (config == null) { config = new Configuration(); readable = false; }
+            if (config.Rules == null) config.Rules = new List<string>();
+            if (config.Announcements == null) config.Announcements = new List<string>();
+            config.WelcomeDelay = Mathf.Clamp(config.WelcomeDelay, 0f, 60f);
+            config.AnnouncementMinutes = Mathf.Clamp(config.AnnouncementMinutes, 1f, 1440f);
+            config.ReportCooldown = Mathf.Clamp(config.ReportCooldown, 5f, 3600f);
+            config.MaxReports = Mathf.Clamp(config.MaxReports, 10, 1000);
+            if (readable) SaveConfig(); // never overwrite a file we could not read
+        }
+
+        protected override void SaveConfig() => Config.WriteObject(config, true);
+        #endregion
+
+        #region Data
+        private class StoredData
+        {
+            // Key: Steam id as text.
+            public Dictionary<string, PlayerStats> Players = new Dictionary<string, PlayerStats>();
+            public List<Report> Reports = new List<Report>();
+        }
+
+        private class PlayerStats
+        {
+            public string FirstSeenUtc;
+            public string LastSeenUtc;
+            public int Visits;
+            public double MinutesPlayed;
+        }
+
+        private class Report
+        {
+            public string TimeUtc;
+            public string ReporterId;
+            public string ReporterName;
+            public string TargetId;
+            public string TargetName;
+            public string Reason;
+        }
+
+        private void LoadData()
+        {
+            try { data = Interface.Oxide.DataFileSystem.ReadObject<StoredData>(DataName); }
+            catch (Exception ex)
+            {
+                dataReadable = false;
+                data = null;
+                PrintError($"Data file unreadable. Statistics and reports are kept in memory only and the file is left untouched; fix or move it, then reload: {ex.GetType().Name}");
+            }
+            if (data == null) data = new StoredData();
+            if (data.Players == null) data.Players = new Dictionary<string, PlayerStats>();
+            if (data.Reports == null) data.Reports = new List<Report>();
+        }
+
+        private void SaveData()
+        {
+            if (!dataReadable) return; // never replace a damaged file with an empty one
+            Interface.Oxide.DataFileSystem.WriteObject(DataName, data);
+            dataDirty = false;
+        }
+        #endregion
+
+        #region Localization
+        protected override void LoadDefaultMessages()
+        {
+            lang.RegisterMessages(new Dictionary<string, string>
+            {
+                ["NoPermission"] = "You do not have permission to do that.",
+                ["RulesHeader"] = "Server rules:",
+                ["NoRules"] = "No rules have been set.",
+                ["Stats"] = "Visits: {0}. Time played: {1} minutes. First seen: {2}.",
+                ["NoStats"] = "No statistics are recorded for you yet.",
+                ["ReportUsage"] = "Usage: /report <player name> <reason>",
+                ["NoSuchPlayer"] = "No online player matches '{0}'.",
+                ["ManyPlayers"] = "More than one player matches '{0}'. Type more of the name.",
+                ["CannotSelf"] = "You cannot report yourself.",
+                ["TooFast"] = "Please wait {0} seconds before sending another report.",
+                ["ReportSaved"] = "Thank you. Your report about {0} was recorded.",
+                ["AdminAlert"] = "New report about {0}. Use /reports to read it.",
+                ["ReportsHeader"] = "Reports ({0}):",
+                ["ReportLine"] = "{0} | {1} reported {2}: {3}",
+                ["NoReports"] = "There are no reports.",
+                ["ReportsCleared"] = "All reports were deleted.",
+                ["HelpHeader"] = "Available commands:",
+                ["HelpRules"] = "/rules - read the server rules",
+                ["HelpStats"] = "/stats - your own statistics",
+                ["HelpReport"] = "/report <player> <reason> - report a player to the staff",
+                ["HelpHelp"] = "/serverhelp - this list",
+                ["HelpReports"] = "/reports [clear] - read or delete reports (staff)"
+            }, this, "en");
+        }
+
+        private string Msg(string key, string userId, params object[] args)
+        {
+            string text = lang.GetMessage(key, this, userId);
+            return args == null || args.Length == 0 ? text : string.Format(text, args);
+        }
+
+        private void Reply(BasePlayer player, string key, params object[] args)
+        {
+            if (player != null && player.IsConnected) player.ChatMessage(Msg(key, player.UserIDString, args));
+        }
+        #endregion
+
+        #region Lifecycle
+        private void Init()
+        {
+            permission.RegisterPermission(PermAdmin, this);
+        }
+
+        private void Loaded()
+        {
+            LoadConfiguration();
+            LoadData();
+        }
+
+        private void OnServerInitialized(bool initial)
+        {
+            // Players who are already online (after a reload) get a session start now.
+            foreach (BasePlayer player in BasePlayer.activePlayerList)
+                if (player != null && player.IsConnected) StartSession(player);
+            if (config.Announcements.Count > 0)
+                announceTimer = timer.Every(config.AnnouncementMinutes * 60f, Announce);
+        }
+
+        private void OnServerSave()
+        {
+            // Add the time played so far, then write the data file.
+            foreach (BasePlayer player in BasePlayer.activePlayerList)
+                if (player != null) CloseSession(player, true);
+            if (dataDirty) SaveData();
+        }
+
+        private void Unload()
+        {
+            if (announceTimer != null) timer.Destroy(ref announceTimer);
+            foreach (BasePlayer player in BasePlayer.activePlayerList)
+                if (player != null) CloseSession(player, false);
+            if (data != null) SaveData();
+            sessionStart.Clear();
+            lastReport.Clear();
+        }
+        #endregion
+
+        #region Hooks
+        private void OnPlayerConnected(BasePlayer player)
+        {
+            if (player == null) return;
+            StartSession(player);
+            PlayerStats stats = GetStats(player.UserIDString, true);
+            stats.Visits++;
+            stats.LastSeenUtc = NowText();
+            dataDirty = true;
+
+            if (string.IsNullOrWhiteSpace(config.Welcome)) return;
+            ulong id = player.userID;
+            timer.Once(config.WelcomeDelay, () =>
+            {
+                // The player may have left during the delay: look them up again instead of keeping the object.
+                BasePlayer still = FindOnlineById(id);
+                if (still != null) still.ChatMessage(SafeFormat(config.Welcome, CleanName(still.displayName)));
+            });
+        }
+
+        private void OnPlayerDisconnected(BasePlayer player, string reason)
+        {
+            if (player == null) return;
+            CloseSession(player, false);
+            sessionStart.Remove(player.userID);
+            lastReport.Remove(player.userID);
+        }
+        #endregion
+
+        #region Commands
+        [ChatCommand("rules")]
+        private void CmdRules(BasePlayer player, string command, string[] args)
+        {
+            if (config.Rules.Count == 0) { Reply(player, "NoRules"); return; }
+            Reply(player, "RulesHeader");
+            foreach (string rule in config.Rules) player.ChatMessage(rule);
+        }
+
+        [ChatCommand("stats")]
+        private void CmdStats(BasePlayer player, string command, string[] args)
+        {
+            CloseSession(player, true); // fold the current session into the totals first
+            PlayerStats stats = GetStats(player.UserIDString, false);
+            if (stats == null) { Reply(player, "NoStats"); return; }
+            Reply(player, "Stats", stats.Visits, (int)stats.MinutesPlayed, stats.FirstSeenUtc ?? "?");
+        }
+
+        [ChatCommand("report")]
+        private void CmdReport(BasePlayer player, string command, string[] args)
+        {
+            if (args == null || args.Length < 2) { Reply(player, "ReportUsage"); return; }
+
+            float last, now = Time.realtimeSinceStartup;
+            if (lastReport.TryGetValue(player.userID, out last) && now - last < config.ReportCooldown)
+            {
+                Reply(player, "TooFast", Mathf.CeilToInt(config.ReportCooldown - (now - last)));
+                return;
+            }
+
+            BasePlayer target;
+            string error = FindByName(args[0], out target);
+            if (error != null) { Reply(player, error, args[0]); return; }
+            if (target == player) { Reply(player, "CannotSelf"); return; }
+
+            string reason = string.Join(" ", args, 1, args.Length - 1).Trim();
+            if (reason.Length > MaxReasonLength) reason = reason.Substring(0, MaxReasonLength);
+            if (reason.Length == 0) { Reply(player, "ReportUsage"); return; }
+
+            data.Reports.Add(new Report
+            {
+                TimeUtc = NowText(),
+                ReporterId = player.UserIDString,
+                ReporterName = CleanName(player.displayName),
+                TargetId = target.UserIDString,
+                TargetName = CleanName(target.displayName),
+                Reason = CleanText(reason)
+            });
+            int extra = data.Reports.Count - config.MaxReports;
+            if (extra > 0) data.Reports.RemoveRange(0, extra);
+            lastReport[player.userID] = now;
+            SaveData();
+
+            Reply(player, "ReportSaved", CleanName(target.displayName));
+            foreach (BasePlayer p in BasePlayer.activePlayerList)
+                if (p != null && p != player && permission.UserHasPermission(p.UserIDString, PermAdmin))
+                    Reply(p, "AdminAlert", CleanName(target.displayName));
+        }
+
+        [ChatCommand("reports")]
+        private void CmdReports(BasePlayer player, string command, string[] args)
+        {
+            if (!permission.UserHasPermission(player.UserIDString, PermAdmin)) { Reply(player, "NoPermission"); return; }
+            if (args != null && args.Length > 0 && args[0].ToLowerInvariant() == "clear")
+            {
+                data.Reports.Clear();
+                SaveData();
+                Reply(player, "ReportsCleared");
+                return;
+            }
+            if (data.Reports.Count == 0) { Reply(player, "NoReports"); return; }
+            Reply(player, "ReportsHeader", data.Reports.Count);
+            // Show at most the newest ten so the chat is not flooded.
+            for (int i = Math.Max(0, data.Reports.Count - 10); i < data.Reports.Count; i++)
+            {
+                Report r = data.Reports[i];
+                Reply(player, "ReportLine", r.TimeUtc, r.ReporterName, r.TargetName, r.Reason);
+            }
+        }
+
+        [ChatCommand("serverhelp")]
+        private void CmdHelp(BasePlayer player, string command, string[] args)
+        {
+            Reply(player, "HelpHeader");
+            Reply(player, "HelpRules");
+            Reply(player, "HelpStats");
+            Reply(player, "HelpReport");
+            Reply(player, "HelpHelp");
+            // Only list staff commands to staff. Hiding is a courtesy; the command itself checks permission.
+            if (permission.UserHasPermission(player.UserIDString, PermAdmin)) Reply(player, "HelpReports");
+        }
+        #endregion
+
+        #region Helpers
+        private void Announce()
+        {
+            if (config.Announcements.Count == 0) return;
+            if (nextAnnouncement >= config.Announcements.Count) nextAnnouncement = 0;
+            string text = config.Announcements[nextAnnouncement++];
+            if (string.IsNullOrWhiteSpace(text)) return;
+            foreach (BasePlayer player in BasePlayer.activePlayerList)
+                if (player != null && player.IsConnected) player.ChatMessage(text);
+        }
+
+        private PlayerStats GetStats(string id, bool create)
+        {
+            PlayerStats stats;
+            if (data.Players.TryGetValue(id, out stats)) return stats;
+            if (!create) return null;
+            stats = new PlayerStats { FirstSeenUtc = NowText() };
+            data.Players[id] = stats;
+            return stats;
+        }
+
+        private void StartSession(BasePlayer player)
+        {
+            sessionStart[player.userID] = Time.realtimeSinceStartup;
+        }
+
+        // Adds the minutes played since the session started to the totals. When keepOpen is true the
+        // session continues from now; otherwise it is closed.
+        private void CloseSession(BasePlayer player, bool keepOpen)
+        {
+            float started;
+            if (!sessionStart.TryGetValue(player.userID, out started)) return;
+            float minutes = (Time.realtimeSinceStartup - started) / 60f;
+            PlayerStats stats = GetStats(player.UserIDString, true);
+            stats.MinutesPlayed += Math.Max(0f, minutes);
+            stats.LastSeenUtc = NowText();
+            dataDirty = true;
+            if (keepOpen) sessionStart[player.userID] = Time.realtimeSinceStartup;
+            else sessionStart.Remove(player.userID);
+        }
+
+        private BasePlayer FindOnlineById(ulong id)
+        {
+            foreach (BasePlayer p in BasePlayer.activePlayerList)
+                if (p != null && p.userID == id && p.IsConnected) return p;
+            return null;
+        }
+
+        // Returns null on success, or the lang key of the error. A full match wins over partial matches.
+        private string FindByName(string text, out BasePlayer found)
+        {
+            found = null;
+            if (string.IsNullOrWhiteSpace(text) || text.Length > 40) return "NoSuchPlayer";
+            int partial = 0;
+            foreach (BasePlayer p in BasePlayer.activePlayerList)
+            {
+                if (p == null || !p.IsConnected || p.displayName == null) continue;
+                if (string.Equals(p.displayName, text, StringComparison.OrdinalIgnoreCase)) { found = p; return null; }
+                if (p.displayName.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0) { found = p; partial++; }
+            }
+            if (partial == 1) return null;
+            found = null;
+            return partial == 0 ? "NoSuchPlayer" : "ManyPlayers";
+        }
+
+        private static string NowText() => DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture) + "Z";
+
+        private static string SafeFormat(string template, string name)
+        {
+            try { return string.Format(template, name); }
+            catch (FormatException) { return template; } // a mistake in the config must not break the hook
+        }
+
+        // Player-supplied text is shown to staff in chat: strip rich-text brackets and control characters.
+        private static string CleanText(string text)
+        {
+            var sb = new StringBuilder(text.Length);
+            foreach (char ch in text)
+                if (ch != '<' && ch != '>' && !char.IsControl(ch)) sb.Append(ch);
+            return sb.ToString();
+        }
+
+        private static string CleanName(string name)
+        {
+            string cleaned = CleanText(name ?? "?");
+            return cleaned.Length > 24 ? cleaned.Substring(0, 24) : cleaned;
+        }
+        #endregion
+    }
+}

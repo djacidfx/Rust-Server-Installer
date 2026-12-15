@@ -1,0 +1,13 @@
+{
+  "Show online player count": true,
+  "Show health": true,
+  "Show server clock": true,
+  "Clock format": "HH:mm",
+  "Update interval (seconds)": 2.0,
+  "Separator": " | ",
+  "Anchor min (x y)": "0.01 0.95",
+  "Anchor max (x y)": "0.30 0.99",
+  "Background color (r g b a)": "0 0 0 0.45",
+  "Text color (r g b a)": "1 1 1 1",
+  "Font size": 14
+}

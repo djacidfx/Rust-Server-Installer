@@ -1,0 +1,13 @@
+{
+  "Enabled": true,
+  "Interval in seconds": 300.0,
+  "Chat prefix": "[Server]",
+  "Random order": false,
+  "Skip when no players are online": true,
+  "Messages": [
+    "Welcome to the server! Please read the rules and have fun.",
+    "Found a bug or a cheater? Tell an administrator.",
+    "Be kind to other players. Everyone started as a naked newcomer once.",
+    "Tip: keep spare tools and ammunition in a second storage box."
+  ]
+}

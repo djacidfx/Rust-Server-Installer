@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P21 PvE protection · WildCat Studio Plugin Academy</title><meta name="description" content="Blocks player-versus-player damage with configurable exceptions for sleepers, explosions, self damage and admins.">
+<link rel="stylesheet" href="../../assets/academy.css">
+<link rel="stylesheet" href="../../assets/theme-offline.css">
+<script>try{if(localStorage.getItem('ac-theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>
+</head><body class="ac-page ac-offline"><a class="ac-skip" href="#main">Skip to content</a>
+<header class="ac-topbar"><a class="ac-brand" href="../../index.html">WildCat Studio <span>Plugin Development Academy</span></a><nav aria-label="Handbook"><a href="../../../Rust_Server_Administrator_Handbook.html">Back to the handbook</a> <button type="button" id="ac-theme" class="ac-btn" hidden>Dark mode</button></nav></header>
+<main id="main"><div class="ac-layout"><div class="ac-side"><button type="button" class="ac-btn ac-toggle" aria-controls="ac-nav" aria-expanded="false" hidden>Course menu</button><nav id="ac-nav" class="ac-navbox" aria-label="Course navigation"><div class="ac-nav-tools"><label for="ac-search">Search the course</label><input type="search" id="ac-search" placeholder="Try hook, permission or JSON" autocomplete="off" hidden><div class="ac-filters" hidden><label>Level <select id="ac-f-diff"><option value="">All</option><option value="b">Beginner</option><option value="i">Intermediate</option><option value="a">Advanced</option></select></label><label>Framework <select id="ac-f-fw"><option value="">All</option><option value="o">Oxide</option><option value="c">Carbon</option><option value="b">Both</option><option value="g">General</option></select></label></div><p class="ac-progress-line" role="status" hidden></p><div id="ac-results" class="ac-results" hidden></div></div><ul class="ac-nav-top"><li><a href="../../index.html">Academy home</a></li><li><a href="../../learning-paths/index.html">Learning paths</a></li><li><a href="../../projects/index.html">Projects</a></li><li><a href="../../templates/index.html">Templates</a></li><li><a href="../../generator/index.html">Template generator</a></li><li><a href="../../reference/index.html">Reference library</a></li></ul><details class="ac-mod"><summary>Module 1 · Introduction to Rust modding</summary><ul><li data-id="L001" data-d="b" data-f="g"><a href="../../lessons/l001-what-is-a-rust-server-plugin/index.html">L001 What is a Rust server plugin?</a></li><li data-id="L002" data-d="b" data-f="g"><a href="../../lessons/l002-vanilla-versus-modded-servers/index.html">L002 Vanilla versus modded servers</a></li><li data-id="L003" data-d="b" data-f="o"><a href="../../lessons/l003-understanding-oxide-and-umod-terminology/index.html">L003 Understanding Oxide and uMod terminology</a></li><li data-id="L004" data-d="b" data-f="c"><a href="../../lessons/l004-understanding-carbon/index.html">L004 Understanding Carbon</a></li><li data-id="L005" data-d="b" data-f="g"><a href="../../lessons/l005-plugins-versus-extensions-versus-client-modifications/index.html">L005 Plugins versus extensions versus client modifications</a></li><li data-id="L006" data-d="b" data-f="g"><a href="../../lessons/l006-planning-your-first-plugin/index.html">L006 Planning your first plugin</a></li></ul></details><details class="ac-mod"><summary>Module 2 · C# fundamentals</summary><ul><li data-id="L007" data-d="b" data-f="g"><a href="../../lessons/l007-c-syntax/index.html">L007 C# syntax</a></li><li data-id="L008" data-d="b" data-f="g"><a href="../../lessons/l008-variables-and-data-types/index.html">L008 Variables and data types</a></li><li data-id="L009" data-d="b" data-f="g"><a href="../../lessons/l009-strings-and-interpolation/index.html">L009 Strings and interpolation</a></li><li data-id="L010" data-d="b" data-f="g"><a href="../../lessons/l010-mathematical-and-comparison-operators/index.html">L010 Mathematical and comparison operators</a></li><li data-id="L011" data-d="b" data-f="g"><a href="../../lessons/l011-boolean-logic-and-conditionals/index.html">L011 Boolean logic and conditionals</a></li><li data-id="L012" data-d="b" data-f="g"><a href="../../lessons/l012-loops/index.html">L012 Loops</a></li><li data-id="L013" data-d="b" data-f="g"><a href="../../lessons/l013-arrays-lists-and-collections/index.html">L013 Arrays, lists and collections</a></li><li data-id="L014" data-d="b" data-f="g"><a href="../../lessons/l014-dictionaries/index.html">L014 Dictionaries</a></li><li data-id="L015" data-d="b" data-f="g"><a href="../../lessons/l015-methods-parameters-and-return-values/index.html">L015 Methods, parameters and return values</a></li><li data-id="L016" data-d="b" data-f="g"><a href="../../lessons/l016-classes-objects-and-inheritance/index.html">L016 Classes, objects and inheritance</a></li><li data-id="L017" data-d="b" data-f="g"><a href="../../lessons/l017-null-values-and-exception-handling/index.html">L017 Null values and exception handling</a></li><li data-id="L018" data-d="b" data-f="g"><a href="../../lessons/l018-attributes-namespaces-and-access-modifiers/index.html">L018 Attributes, namespaces and access modifiers</a></li><li data-id="L101" data-d="b" data-f="g"><a href="../../lessons/l101-enums-constants-and-static-members/index.html">L101 Enums, constants and static members</a></li><li data-id="L102" data-d="i" data-f="g"><a href="../../lessons/l102-lambdas-delegates-and-linq-basics/index.html">L102 Lambdas, delegates and LINQ basics</a></li><li data-id="L108" data-d="b" data-f="g"><a href="../../lessons/l108-writing-readable-code-naming-comments-and-structure/index.html">L108 Writing readable code: naming, comments and structure</a></li></ul></details><details class="ac-mod"><summary>Module 3 · Development environment</summary><ul><li data-id="L019" data-d="b" data-f="g"><a href="../../lessons/l019-creating-a-development-server-using-rust-server-installer/index.html">L019 Creating a development server using Rust Server Installer</a></li><li data-id="L020" data-d="b" data-f="g"><a href="../../lessons/l020-windows-development-setup/index.html">L020 Windows development setup</a></li><li data-id="L021" data-d="b" data-f="g"><a href="../../lessons/l021-ubuntu-development-setup/index.html">L021 Ubuntu development setup</a></li><li data-id="L022" data-d="b" data-f="g"><a href="../../lessons/l022-code-editor-configuration/index.html">L022 Code editor configuration</a></li><li data-id="L023" data-d="i" data-f="b"><a href="../../lessons/l023-assemblies-and-project-references/index.html">L023 Assemblies and project references</a></li><li data-id="L024" data-d="b" data-f="g"><a href="../../lessons/l024-git-and-version-control/index.html">L024 Git and version control</a></li><li data-id="L025" data-d="b" data-f="b"><a href="../../lessons/l025-plugin-directories-and-deployment/index.html">L025 Plugin directories and deployment</a></li><li data-id="L103" data-d="b" data-f="b"><a href="../../lessons/l103-reading-logs-and-the-console-while-developing/index.html">L103 Reading logs and the console while developing</a></li></ul></details><details class="ac-mod"><summary>Module 4 · Your first plugins</summary><ul><li data-id="L026" data-d="b" data-f="o"><a href="../../lessons/l026-creating-an-empty-plugin/index.html">L026 Creating an empty plugin</a></li><li data-id="L027" data-d="b" data-f="o"><a href="../../lessons/l027-metadata-and-naming-conventions/index.html">L027 Metadata and naming conventions</a></li><li data-id="L028" data-d="b" data-f="o"><a href="../../lessons/l028-first-chat-command/index.html">L028 First chat command</a></li><li data-id="L029" data-d="b" data-f="o"><a href="../../lessons/l029-console-logging/index.html">L029 Console logging</a></li><li data-id="L030" data-d="b" data-f="o"><a href="../../lessons/l030-individual-player-messages/index.html">L030 Individual player messages</a></li><li data-id="L031" data-d="b" data-f="o"><a href="../../lessons/l031-server-broadcasts/index.html">L031 Server broadcasts</a></li><li data-id="L032" data-d="b" data-f="o"><a href="../../lessons/l032-configurable-welcome-messages/index.html">L032 Configurable welcome messages</a></li><li data-id="L033" data-d="b" data-f="o"><a href="../../lessons/l033-timed-announcements/index.html">L033 Timed announcements</a></li><li data-id="L034" data-d="b" data-f="o"><a href="../../lessons/l034-complete-beginner-utility-plugin/index.html">L034 Complete beginner utility plugin</a></li></ul></details><details class="ac-mod"><summary>Module 5 · Hooks and game events</summary><ul><li data-id="L035" data-d="b" data-f="g"><a href="../../lessons/l035-event-driven-programming/index.html">L035 Event-driven programming</a></li><li data-id="L036" data-d="i" data-f="o"><a href="../../lessons/l036-finding-and-interpreting-hook-documentation/index.html">L036 Finding and interpreting hook documentation</a></li><li data-id="L037" data-d="i" data-f="o"><a href="../../lessons/l037-plugin-and-server-lifecycle/index.html">L037 Plugin and server lifecycle</a></li><li data-id="L038" data-d="i" data-f="o"><a href="../../lessons/l038-player-connections-and-disconnections/index.html">L038 Player connections and disconnections</a></li><li data-id="L039" data-d="i" data-f="o"><a href="../../lessons/l039-death-and-respawning/index.html">L039 Death and respawning</a></li><li data-id="L040" data-d="i" data-f="o"><a href="../../lessons/l040-damage-and-combat-events/index.html">L040 Damage and combat events</a></li><li data-id="L041" data-d="i" data-f="o"><a href="../../lessons/l041-items-and-inventory-events/index.html">L041 Items and inventory events</a></li><li data-id="L042" data-d="i" data-f="o"><a href="../../lessons/l042-building-and-entity-events/index.html">L042 Building and entity events</a></li><li data-id="L043" data-d="i" data-f="o"><a href="../../lessons/l043-gathering-and-crafting-events/index.html">L043 Gathering and crafting events</a></li><li data-id="L044" data-d="i" data-f="o"><a href="../../lessons/l044-hook-return-values-and-plugin-conflicts/index.html">L044 Hook return values and plugin conflicts</a></li></ul></details><details class="ac-mod"><summary>Module 6 · Permissions and commands</summary><ul><li data-id="L045" data-d="i" data-f="o"><a href="../../lessons/l045-permission-registration/index.html">L045 Permission registration</a></li><li data-id="L046" data-d="i" data-f="o"><a href="../../lessons/l046-granting-and-revoking-permissions/index.html">L046 Granting and revoking permissions</a></li><li data-id="L047" data-d="i" data-f="o"><a href="../../lessons/l047-permission-groups-and-roles/index.html">L047 Permission groups and roles</a></li><li data-id="L048" data-d="i" data-f="o"><a href="../../lessons/l048-administrative-commands/index.html">L048 Administrative commands</a></li><li data-id="L049" data-d="i" data-f="o"><a href="../../lessons/l049-console-commands-and-command-contexts/index.html">L049 Console commands and command contexts</a></li><li data-id="L050" data-d="i" data-f="o"><a href="../../lessons/l050-arguments-and-input-validation/index.html">L050 Arguments and input validation</a></li><li data-id="L105" data-d="i" data-f="o"><a href="../../lessons/l105-designing-commands-names-help-text-and-conflicts/index.html">L105 Designing commands: names, help text and conflicts</a></li><li data-id="L051" data-d="i" data-f="o"><a href="../../lessons/l051-cooldowns-and-rate-limiting/index.html">L051 Cooldowns and rate limiting</a></li><li data-id="L052" data-d="i" data-f="o"><a href="../../lessons/l052-complete-permission-controlled-administration-plugin/index.html">L052 Complete permission-controlled administration plugin</a></li></ul></details><details class="ac-mod"><summary>Module 7 · Configuration and data storage</summary><ul><li data-id="L053" data-d="b" data-f="g"><a href="../../lessons/l053-json-fundamentals/index.html">L053 JSON fundamentals</a></li><li data-id="L054" data-d="i" data-f="o"><a href="../../lessons/l054-configuration-classes/index.html">L054 Configuration classes</a></li><li data-id="L055" data-d="i" data-f="o"><a href="../../lessons/l055-default-configuration-generation/index.html">L055 Default configuration generation</a></li><li data-id="L056" data-d="i" data-f="o"><a href="../../lessons/l056-reading-and-saving-settings/index.html">L056 Reading and saving settings</a></li><li data-id="L057" data-d="i" data-f="o"><a href="../../lessons/l057-configuration-validation/index.html">L057 Configuration validation</a></li><li data-id="L058" data-d="i" data-f="o"><a href="../../lessons/l058-malformed-configuration-recovery/index.html">L058 Malformed configuration recovery</a></li><li data-id="L059" data-d="i" data-f="o"><a href="../../lessons/l059-persistent-player-data/index.html">L059 Persistent player data</a></li><li data-id="L060" data-d="i" data-f="o"><a href="../../lessons/l060-data-across-server-restarts/index.html">L060 Data across server restarts</a></li><li data-id="L104" data-d="i" data-f="o"><a href="../../lessons/l104-wipes-and-data-lifetime/index.html">L104 Wipes and data lifetime</a></li><li data-id="L061" data-d="a" data-f="o"><a href="../../lessons/l061-configuration-and-data-migrations/index.html">L061 Configuration and data migrations</a></li><li data-id="L062" data-d="i" data-f="o"><a href="../../lessons/l062-localization/index.html">L062 Localization</a></li></ul></details><details class="ac-mod"><summary>Module 8 · Gameplay modifications</summary><ul><li data-id="L063" data-d="i" data-f="o"><a href="../../lessons/l063-player-objects/index.html">L063 Player objects</a></li><li data-id="L064" data-d="i" data-f="o"><a href="../../lessons/l064-health-hunger-and-hydration/index.html">L064 Health, hunger and hydration</a></li><li data-id="L065" data-d="i" data-f="o"><a href="../../lessons/l065-item-creation-and-distribution/index.html">L065 Item creation and distribution</a></li><li data-id="L066" data-d="i" data-f="o"><a href="../../lessons/l066-inventory-management/index.html">L066 Inventory management</a></li><li data-id="L067" data-d="i" data-f="o"><a href="../../lessons/l067-resource-multipliers/index.html">L067 Resource multipliers</a></li><li data-id="L068" data-d="i" data-f="o"><a href="../../lessons/l068-crafting-adjustments/index.html">L068 Crafting adjustments</a></li><li data-id="L069" data-d="i" data-f="o"><a href="../../lessons/l069-spawn-and-respawn-behavior/index.html">L069 Spawn and respawn behavior</a></li><li data-id="L070" data-d="i" data-f="o"><a href="../../lessons/l070-entity-ownership-and-building-restrictions/index.html">L070 Entity ownership and building restrictions</a></li><li data-id="L071" data-d="a" data-f="o"><a href="../../lessons/l071-pve-protection/index.html">L071 PvE protection</a></li><li data-id="L072" data-d="a" data-f="o"><a href="../../lessons/l072-configurable-reward-systems/index.html">L072 Configurable reward systems</a></li></ul></details><details class="ac-mod"><summary>Module 9 · Custom user interfaces</summary><ul><li data-id="L073" data-d="i" data-f="o"><a href="../../lessons/l073-rust-cui-fundamentals/index.html">L073 Rust CUI fundamentals</a></li><li data-id="L074" data-d="i" data-f="o"><a href="../../lessons/l074-first-interface-panel/index.html">L074 First interface panel</a></li><li data-id="L075" data-d="i" data-f="o"><a href="../../lessons/l075-labels-colors-and-typography/index.html">L075 Labels, colors and typography</a></li><li data-id="L076" data-d="i" data-f="o"><a href="../../lessons/l076-buttons-and-callbacks/index.html">L076 Buttons and callbacks</a></li><li data-id="L077" data-d="i" data-f="o"><a href="../../lessons/l077-anchors-offsets-and-screen-scaling/index.html">L077 Anchors, offsets and screen scaling</a></li><li data-id="L078" data-d="a" data-f="o"><a href="../../lessons/l078-interface-updates-and-cleanup/index.html">L078 Interface updates and cleanup</a></li><li data-id="L079" data-d="a" data-f="o"><a href="../../lessons/l079-complete-interactive-player-menu/index.html">L079 Complete interactive player menu</a></li></ul></details><details class="ac-mod"><summary>Module 10 · Advanced development</summary><ul><li data-id="L080" data-d="a" data-f="o"><a href="../../lessons/l080-plugin-dependencies/index.html">L080 Plugin dependencies</a></li><li data-id="L081" data-d="a" data-f="o"><a href="../../lessons/l081-inter-plugin-communication/index.html">L081 Inter-plugin communication</a></li><li data-id="L082" data-d="a" data-f="o"><a href="../../lessons/l082-reusable-plugin-apis/index.html">L082 Reusable plugin APIs</a></li><li data-id="L083" data-d="i" data-f="o"><a href="../../lessons/l083-timers-and-scheduled-tasks/index.html">L083 Timers and scheduled tasks</a></li><li data-id="L084" data-d="a" data-f="o"><a href="../../lessons/l084-coroutines-and-asynchronous-operations/index.html">L084 Coroutines and asynchronous operations</a></li><li data-id="L085" data-d="a" data-f="o"><a href="../../lessons/l085-http-requests-and-external-apis/index.html">L085 HTTP requests and external APIs</a></li><li data-id="L086" data-d="a" data-f="o"><a href="../../lessons/l086-discord-webhook-integrations/index.html">L086 Discord webhook integrations</a></li><li data-id="L087" data-d="a" data-f="o"><a href="../../lessons/l087-database-integration/index.html">L087 Database integration</a></li><li data-id="L088" data-d="a" data-f="c"><a href="../../lessons/l088-carbon-specific-features-and-compatibility/index.html">L088 Carbon-specific features and compatibility</a></li></ul></details><details class="ac-mod"><summary>Module 11 · Security and troubleshooting</summary><ul><li data-id="L089" data-d="b" data-f="b"><a href="../../lessons/l089-compiler-errors/index.html">L089 Compiler errors</a></li><li data-id="L090" data-d="i" data-f="b"><a href="../../lessons/l090-runtime-exceptions/index.html">L090 Runtime exceptions</a></li><li data-id="L106" data-d="i" data-f="g"><a href="../../lessons/l106-manual-test-plans-and-bug-reports/index.html">L106 Manual test plans and bug reports</a></li><li data-id="L091" data-d="a" data-f="o"><a href="../../lessons/l091-hook-debugging-and-plugin-conflicts/index.html">L091 Hook debugging and plugin conflicts</a></li><li data-id="L092" data-d="a" data-f="o"><a href="../../lessons/l092-secure-commands-and-permissions/index.html">L092 Secure commands and permissions</a></li><li data-id="L093" data-d="a" data-f="g"><a href="../../lessons/l093-credentials-and-player-privacy/index.html">L093 Credentials and player privacy</a></li><li data-id="L094" data-d="a" data-f="o"><a href="../../lessons/l094-performance-and-memory-management/index.html">L094 Performance and memory management</a></li><li data-id="L095" data-d="i" data-f="g"><a href="../../lessons/l095-backups-rollback-and-safe-updates/index.html">L095 Backups, rollback and safe updates</a></li></ul></details><details class="ac-mod"><summary>Module 12 · Publishing and maintenance</summary><ul><li data-id="L096" data-d="i" data-f="g"><a href="../../lessons/l096-semantic-versioning-and-changelogs/index.html">L096 Semantic versioning and changelogs</a></li><li data-id="L097" data-d="i" data-f="g"><a href="../../lessons/l097-licensing-and-intellectual-property/index.html">L097 Licensing and intellectual property</a></li><li data-id="L098" data-d="i" data-f="g"><a href="../../lessons/l098-packaging-and-documentation/index.html">L098 Packaging and documentation</a></li><li data-id="L099" data-d="i" data-f="g"><a href="../../lessons/l099-publishing-free-and-commercial-plugins/index.html">L099 Publishing free and commercial plugins</a></li><li data-id="L100" data-d="a" data-f="b"><a href="../../lessons/l100-maintaining-compatibility-after-rust-updates/index.html">L100 Maintaining compatibility after Rust updates</a></li><li data-id="L107" data-d="i" data-f="g"><a href="../../lessons/l107-support-issue-tracking-and-community-etiquette/index.html">L107 Support, issue tracking and community etiquette</a></li></ul></details></nav></div><article class="ac-article"><nav class="ac-breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../../index.html">Academy</a></li><li><a href="../../projects/index.html">Projects</a></li><li><span aria-current="page">PvE protection</span></li></ol></nav><header class="ac-lesson-head"><p class="ac-kicker">Project P21</p><h1>PvE protection</h1><ul class="ac-meta"><li><span class="ac-badge ac-diff ac-advanced">Advanced</span></li><li>Oxide RustPlugin (Carbon runs Oxide-style plugins; not verified by this project)</li><li class="ac-id">P21</li></ul><p class="ac-status">Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.</p></header><div class="ac-body"><h2 id="overview">Overview<a class="ac-anchor" href="#overview" aria-label="Link to this section">#</a></h2>
+<p>PveShield turns a server into a player-versus-environment (PvE) server by cancelling damage that one player deals to another. It uses the <code>OnEntityTakeDamage</code> hook, which Oxide documents with the signature <code>object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hitInfo)</code>. Returning a non-null value blocks the damage; returning <code>null</code> lets everything continue.</p>
+<p>Because this hook runs for every hit in the world, the plugin is written so that most hits leave after one or two cheap checks.</p>
+<h2 id="features">Features<a class="ac-anchor" href="#features" aria-label="Link to this section">#</a></h2>
+<ul><li>Master switch in the config and an in-game <code>/pveshield on|off|status</code> command.</li><li>Optional protection of sleeping players.</li><li>Raid exception: a setting that lets explosion damage through.</li><li>Admin exception: holders of <code>pveshield.admin</code> can damage players (for events or moderation).</li><li>Self-damage setting, so a player is not blocked from hurting themselves with their own explosives.</li><li>A rate-limited chat notice that tells the attacker why nothing happened.</li><li>Damage from animals, hunger, falls and other non-player sources is never touched.</li></ul>
+<h2 id="commands">Commands<a class="ac-anchor" href="#commands" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Command</th><th scope="col">Who can use it</th><th scope="col">What it does</th></tr></thead><tbody><tr><td><code>/pveshield</code> or <code>/pveshield status</code></td><td>Players with <code>pveshield.admin</code></td><td>Shows whether the shield is on and the main exceptions.</td></tr><tr><td><code>/pveshield on</code></td><td>Players with <code>pveshield.admin</code></td><td>Turns the shield on and saves the config.</td></tr><tr><td><code>/pveshield off</code></td><td>Players with <code>pveshield.admin</code></td><td>Turns the shield off and saves the config.</td></tr></tbody></table></div>
+<h2 id="permissions">Permissions<a class="ac-anchor" href="#permissions" aria-label="Link to this section">#</a></h2>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Permission</th><th scope="col">Purpose</th></tr></thead><tbody><tr><td><code>pveshield.admin</code></td><td>Use <code>/pveshield</code>, and (if the config allows it) deal damage to players while the shield is on. Treat it as a staff permission.</td></tr></tbody></table></div>
+<h2 id="configuration">Configuration<a class="ac-anchor" href="#configuration" aria-label="Link to this section">#</a></h2>
+<p>The file <code>oxide/config/PveShield.json</code> (Carbon: <code>carbon/configs/PveShield.json</code>) is created on first load.</p>
+<div class="ac-scroll" tabindex="0" role="region" aria-label="Table"><table><thead><tr><th scope="col">Setting</th><th scope="col">Meaning</th></tr></thead><tbody><tr><td><code>Shield enabled</code></td><td>Master switch. When false the hook returns immediately.</td></tr><tr><td><code>Protect sleeping players</code></td><td>When false, sleeping players can be damaged.</td></tr><tr><td><code>Allow explosion damage to players (raid exception)</code></td><td>When true, damage that includes explosion damage is not blocked.</td></tr><tr><td><code>Allow damage from players with the admin permission</code></td><td>When true, <code>pveshield.admin</code> holders bypass the shield.</td></tr><tr><td><code>Allow self damage</code></td><td>When true, a player can damage themselves.</td></tr><tr><td><code>Seconds between protected notices (0 = never)</code></td><td>Minimum gap between chat notices to the same attacker (0 to 600).</td></tr></tbody></table></div>
+<p>Default file:</p>
+<figure class="ac-code" data-lang="json"><figcaption>PveShield.config.json · complete file</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Shield enabled&quot;</span>: <span class="t-k">true</span>,
+  <span class="t-p">&quot;Protect sleeping players&quot;</span>: <span class="t-k">true</span>,
+  <span class="t-p">&quot;Allow explosion damage to players (raid exception)&quot;</span>: <span class="t-k">false</span>,
+  <span class="t-p">&quot;Allow damage from players with the admin permission&quot;</span>: <span class="t-k">true</span>,
+  <span class="t-p">&quot;Allow self damage&quot;</span>: <span class="t-k">true</span>,
+  <span class="t-p">&quot;Seconds between protected notices (0 = never)&quot;</span>: <span class="t-n">5</span>
+}</code></pre></figure>
+<h2 id="dependencies">Dependencies<a class="ac-anchor" href="#dependencies" aria-label="Link to this section">#</a></h2>
+<p>None.</p>
+<h2 id="installation">Installation<a class="ac-anchor" href="#installation" aria-label="Link to this section">#</a></h2>
+<ol><li>Copy <code>PveShield.cs</code> into the plugin folder (plugins hot-load; no restart is needed).<ul><li>Oxide, Windows: <code>&lt;server&gt;\oxide\plugins\</code></li><li>Oxide, Ubuntu: <code>&lt;server&gt;/oxide/plugins/</code></li><li>Carbon, Windows: <code>&lt;server&gt;\carbon\plugins\</code></li><li>Carbon, Ubuntu: <code>&lt;server&gt;/carbon/plugins/</code></li></ul></li><li>Before relying on it, read the two methods in the section &quot;Game-member helpers&quot; and confirm the member names in your IDE (see Qualification status). If the server reports a compile error there, fix only those methods.</li><li>Grant the staff permission. Oxide: <code>oxide.grant group admin pveshield.admin</code>. Carbon: <code>c.grant group admin pveshield.admin</code>.</li><li>Reload after code or config edits: Oxide <code>oxide.reload PveShield</code>, Carbon <code>c.reload PveShield</code>.</li></ol>
+<h2 id="customization">Customization<a class="ac-anchor" href="#customization" aria-label="Link to this section">#</a></h2>
+<ul><li>Turn on the raid exception to allow explosives while still blocking bullets and melee.</li><li>Turn off <code>Protect sleeping players</code> if you want offline raiding of players but not of bases.</li><li>Set the notice interval to 0 to silence the chat message.</li><li>Extend <code>OnEntityTakeDamage</code> with extra rules (for example a time window) but keep the cheap checks first and the permission lookup last.</li><li>Add buildings or vehicles by checking the entity type after the player check (needs confirmed game types; not included).</li></ul>
+<h2 id="expected-behavior">Expected behavior<a class="ac-anchor" href="#expected-behavior" aria-label="Link to this section">#</a></h2>
+<p>If the plugin loads and the shield is enabled, a player who hits another player should deal no damage and, at most once per notice interval, see &quot;This player is protected...&quot;. Fall damage, animals and starvation should still hurt. With the raid exception on, explosions should still hurt players. A player holding <code>pveshield.admin</code> should be able to damage players while the admin exception is on.</p>
+<h2 id="known-limitations">Known limitations<a class="ac-anchor" href="#known-limitations" aria-label="Link to this section">#</a></h2>
+<ul><li>Gameplay impact: this removes all player-versus-player combat, including duels, events and consensual fights. Any other plugin that relies on damage (arena, duel, boss or kill-reward plugins) will not see damage while PveShield is active.</li><li>Only the player entity type is protected. Bases, vehicles and deployables are not covered, so a griefer can still destroy a player&#x27;s base unless you add rules or another plugin.</li><li>Damage that has no player attacker (for example a trap or a fire started by a player) may count as environmental and pass through. How the game attributes such damage is not covered by the Oxide or Carbon documentation, so it has not been checked.</li><li>The hook is a hot path; other plugins that also return values from it can conflict (see <a href="../../lessons/l044-hook-return-values-and-plugin-conflicts/index.html">Hook return values and plugin conflicts</a>). The last non-null return wins.</li><li>Config changes made by editing the file need <code>oxide.reload PveShield</code> to apply.</li></ul>
+<h2 id="qualification-status">Qualification status<a class="ac-anchor" href="#qualification-status" aria-label="Link to this section">#</a></h2>
+<p>Source-reviewed only. Not compiled. Not executed on a Rust server. Oxide status: source-level compatible in intent, not run. Carbon status: not run.</p>
+<p>Unverified assumptions that matter here:</p>
+<ul><li><code>HitInfo.InitiatorPlayer</code> (attacker) and <code>HitInfo.damageTypes.Has(Rust.DamageType.Explosion)</code> are not confirmed by the Oxide or Carbon documentation. They are isolated in <code>AttackerOf</code> and <code>IsExplosion</code>; confirm the names in your IDE.</li><li><code>player.ChatMessage(...)</code> is not confirmed by the Oxide or Carbon documentation.</li><li><code>IsSleeping()</code> and <code>IsConnected</code> come from the game assemblies.</li><li>The <code>OnEntityTakeDamage</code> signature and the &quot;non-null blocks damage&quot; rule are from Oxide&#x27;s hook documentation; Carbon behaviour for this hook is not verified here.</li><li>Whether the game still shows a damage indicator to the victim when the hook returns non-null is documented as depending on the return value; behaviour was not observed.</li></ul>
+<aside class="ac-callout ac-unverified" role="note"><p class="ac-callout-title">Unverified</p><p>Game members such as <code>BasePlayer</code> and <code>HitInfo</code> members come from the game&#x27;s own assemblies, not from Oxide or Carbon documentation. Confirm names and signatures in your IDE after referencing your server&#x27;s assemblies.</p></aside><h2 id="source-files">Source files</h2><details class="ac-details"><summary>PveShield.config.example.json</summary><figure class="ac-code" data-lang="json"><figcaption>PveShield.config.example.json · complete file</figcaption><pre tabindex="0"><code class="language-json">{
+  <span class="t-p">&quot;Shield enabled&quot;</span>: <span class="t-k">true</span>,
+  <span class="t-p">&quot;Protect sleeping players&quot;</span>: <span class="t-k">true</span>,
+  <span class="t-p">&quot;Allow explosion damage to players (raid exception)&quot;</span>: <span class="t-k">false</span>,
+  <span class="t-p">&quot;Allow damage from players with the admin permission&quot;</span>: <span class="t-k">true</span>,
+  <span class="t-p">&quot;Allow self damage&quot;</span>: <span class="t-k">true</span>,
+  <span class="t-p">&quot;Seconds between protected notices (0 = never)&quot;</span>: <span class="t-n">5</span>
+}
+</code></pre></figure><p><a href="../../downloads/projects/p21-pve-protection/PveShield.config.example.json" download>Download PveShield.config.example.json</a></p></details><details class="ac-details"><summary>PveShield.cs</summary><figure class="ac-code" data-lang="csharp"><figcaption>PveShield.cs · complete file</figcaption><pre tabindex="0"><code class="language-csharp"><span class="t-c">// ---- WildCat Studio notice (managed by the Academy build; edit academy/licence.json) ----</span>
+<span class="t-c">// Copyright (c) 2026 WildCat Studio - https://wildcatstudio.us/</span>
+<span class="t-c">// Educational example from the WildCat Studio Plugin Development Academy. Source-reviewed only: not compiled or run on a Rust server.</span>
+<span class="t-c">// SPDX-License-Identifier: MIT</span>
+<span class="t-c">// The full MIT licence text is in LICENSING.txt in the Academy download and in the Academy licence register.</span>
+<span class="t-c">// ---- end notice ----</span>
+<span class="t-c">// PveShield - configurable protection from player-versus-player damage.</span>
+<span class="t-c">// Framework: Oxide RustPlugin style (Carbon loads Oxide-style plugins; not verified by this project).</span>
+<span class="t-c">// Status: source-reviewed only. Not compiled, not executed on a Rust server.</span>
+<span class="t-c">// WildCat Studio is unofficial and is not affiliated with Facepunch, Oxide or Carbon.</span>
+<span class="t-k">using</span> <span class="t-t">System</span>;
+<span class="t-k">using</span> <span class="t-t">System</span>.<span class="t-t">Collections</span>.<span class="t-t">Generic</span>;
+<span class="t-k">using</span> <span class="t-t">Newtonsoft</span>.<span class="t-t">Json</span>;
+<span class="t-k">using</span> <span class="t-t">UnityEngine</span>;
+
+<span class="t-k">namespace</span> <span class="t-t">Oxide</span>.<span class="t-t">Plugins</span>
+{
+    [<span class="t-t">Info</span>(<span class="t-s">&quot;PveShield&quot;</span>, <span class="t-s">&quot;WildCat Studio&quot;</span>, <span class="t-s">&quot;1.0.0&quot;</span>)]
+    [<span class="t-t">Description</span>(<span class="t-s">&quot;Blocks damage that one player deals to another, with admin and explosion exceptions.&quot;</span>)]
+    <span class="t-k">public</span> <span class="t-k">class</span> <span class="t-t">PveShield</span> : <span class="t-t">RustPlugin</span>
+    {
+        #region <span class="t-t">Constants</span> and state
+
+        <span class="t-c">// Players with this permission may damage other players (for admin tools or events).</span>
+        <span class="t-k">private</span> <span class="t-k">const</span> <span class="t-k">string</span> <span class="t-t">PermAdmin</span> = <span class="t-s">&quot;pveshield.admin&quot;</span>;
+
+        <span class="t-k">private</span> <span class="t-t">ConfigData</span> _config;
+
+        <span class="t-c">// Attacker id -&gt; time the last &quot;protected&quot; notice was shown (limits chat spam).</span>
+        <span class="t-k">private</span> <span class="t-k">readonly</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-k">float</span>&gt; _lastNotice = <span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">ulong</span>, <span class="t-k">float</span>&gt;();
+
+        #endregion
+
+        #region <span class="t-t">Configuration</span>
+
+        <span class="t-k">private</span> <span class="t-k">class</span> <span class="t-t">ConfigData</span>
+        {
+            <span class="t-c">// CUSTOMIZE: master switch. Can also be flipped in game with /pveshield on|off.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Shield enabled&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">bool</span> <span class="t-t">Enabled</span> = <span class="t-k">true</span>;
+
+            <span class="t-c">// CUSTOMIZE: protect players who are logged out and lying asleep.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Protect sleeping players&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">bool</span> <span class="t-t">ProtectSleepers</span> = <span class="t-k">true</span>;
+
+            <span class="t-c">// CUSTOMIZE: raid exception. When true, explosion damage is NOT blocked.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Allow explosion damage to players (raid exception)&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">bool</span> <span class="t-t">AllowExplosions</span> = <span class="t-k">false</span>;
+
+            <span class="t-c">// CUSTOMIZE: when true, holders of pveshield.admin can damage players.</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Allow damage from players with the admin permission&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">bool</span> <span class="t-t">AllowAdminDamage</span> = <span class="t-k">true</span>;
+
+            <span class="t-c">// CUSTOMIZE: when true, a player can still hurt themselves (their own explosives).</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Allow self damage&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">bool</span> <span class="t-t">AllowSelfDamage</span> = <span class="t-k">true</span>;
+
+            <span class="t-c">// CUSTOMIZE: tell the attacker why nothing happened (0 turns the notice off).</span>
+            [<span class="t-t">JsonProperty</span>(<span class="t-s">&quot;Seconds between protected notices (0 = never)&quot;</span>)]
+            <span class="t-k">public</span> <span class="t-k">int</span> <span class="t-t">NoticeSeconds</span> = <span class="t-n">5</span>;
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultConfig</span>()
+        {
+            _config = <span class="t-k">new</span> <span class="t-t">ConfigData</span>();
+        }
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">SaveConfig</span>()
+        {
+            <span class="t-t">Config</span>.<span class="t-t">WriteObject</span>(_config, <span class="t-k">true</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">LoadSettings</span>()
+        {
+            <span class="t-k">bool</span> parsed = <span class="t-k">true</span>;
+            <span class="t-k">try</span>
+            {
+                _config = <span class="t-t">Config</span>.<span class="t-t">ReadObject</span>&lt;<span class="t-t">ConfigData</span>&gt;();
+            }
+            <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
+            {
+                parsed = <span class="t-k">false</span>;
+                _config = <span class="t-k">null</span>;
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Could not read the config file: &quot;</span> + ex.<span class="t-t">Message</span>);
+            }
+            <span class="t-k">if</span> (_config == <span class="t-k">null</span>)
+            {
+                _config = <span class="t-k">new</span> <span class="t-t">ConfigData</span>();
+                parsed = <span class="t-k">false</span>;
+            }
+            _config.<span class="t-t">NoticeSeconds</span> = <span class="t-t">Mathf</span>.<span class="t-t">Clamp</span>(_config.<span class="t-t">NoticeSeconds</span>, <span class="t-n">0</span>, <span class="t-n">600</span>);
+            <span class="t-k">if</span> (parsed) <span class="t-t">SaveConfig</span>(); <span class="t-c">// do not overwrite a file we could not read</span>
+        }
+
+        #endregion
+
+        #region <span class="t-t">Localization</span>
+
+        <span class="t-k">protected</span> <span class="t-k">override</span> <span class="t-k">void</span> <span class="t-t">LoadDefaultMessages</span>()
+        {
+            lang.<span class="t-t">RegisterMessages</span>(<span class="t-k">new</span> <span class="t-t">Dictionary</span>&lt;<span class="t-k">string</span>, <span class="t-k">string</span>&gt;
+            {
+                [<span class="t-s">&quot;Protected&quot;</span>] = <span class="t-s">&quot;This player is protected from player damage on this server.&quot;</span>,
+                [<span class="t-s">&quot;NoPermission&quot;</span>] = <span class="t-s">&quot;You do not have permission to use this command.&quot;</span>,
+                [<span class="t-s">&quot;Status&quot;</span>] = <span class="t-s">&quot;PveShield is {0}. Sleepers protected: {1}. Explosions allowed: {2}.&quot;</span>,
+                [<span class="t-s">&quot;On&quot;</span>] = <span class="t-s">&quot;enabled&quot;</span>,
+                [<span class="t-s">&quot;Off&quot;</span>] = <span class="t-s">&quot;disabled&quot;</span>,
+                [<span class="t-s">&quot;Yes&quot;</span>] = <span class="t-s">&quot;yes&quot;</span>,
+                [<span class="t-s">&quot;No&quot;</span>] = <span class="t-s">&quot;no&quot;</span>,
+                [<span class="t-s">&quot;Usage&quot;</span>] = <span class="t-s">&quot;Usage: /pveshield [on|off|status]&quot;</span>
+            }, <span class="t-k">this</span>, <span class="t-s">&quot;en&quot;</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">string</span> <span class="t-t">Msg</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> key, <span class="t-k">params</span> <span class="t-k">object</span>[] args)
+        {
+            <span class="t-k">string</span> text = lang.<span class="t-t">GetMessage</span>(key, <span class="t-k">this</span>, player != <span class="t-k">null</span> ? player.<span class="t-t">UserIDString</span> : <span class="t-k">null</span>);
+            <span class="t-k">return</span> args != <span class="t-k">null</span> &amp;&amp; args.<span class="t-t">Length</span> &gt; <span class="t-n">0</span> ? <span class="t-k">string</span>.<span class="t-t">Format</span>(text, args) : text;
+        }
+
+        #endregion
+
+        #region <span class="t-t">Lifecycle</span>
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Init</span>()
+        {
+            permission.<span class="t-t">RegisterPermission</span>(<span class="t-t">PermAdmin</span>, <span class="t-k">this</span>);
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Loaded</span>()
+        {
+            <span class="t-t">LoadSettings</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">Unload</span>()
+        {
+            _lastNotice.<span class="t-t">Clear</span>();
+        }
+
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">OnPlayerDisconnected</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> reason)
+        {
+            <span class="t-k">if</span> (player != <span class="t-k">null</span>) _lastNotice.<span class="t-t">Remove</span>(player.userID);
+        }
+
+        #endregion
+
+        #region <span class="t-t">Hooks</span>
+
+        <span class="t-c">// Hook signature (documented for Oxide): object OnEntityTakeDamage(BaseCombatEntity entity, HitInfo hitInfo)</span>
+        <span class="t-c">// Returning non-null blocks the damage (the Facepunch wiki example returns false).</span>
+        <span class="t-c">// Returning null lets other plugins and the game continue as normal.</span>
+        <span class="t-c">// This hook runs for EVERY hit in the world, so the checks are ordered cheapest first and</span>
+        <span class="t-c">// the function leaves as early as it can.</span>
+        <span class="t-k">private</span> <span class="t-k">object</span> <span class="t-t">OnEntityTakeDamage</span>(<span class="t-t">BaseCombatEntity</span> entity, <span class="t-t">HitInfo</span> info)
+        {
+            <span class="t-c">// 1. Cheapest checks: configuration and type.</span>
+            <span class="t-k">if</span> (_config == <span class="t-k">null</span> || !_config.<span class="t-t">Enabled</span>) <span class="t-k">return</span> <span class="t-k">null</span>;
+            <span class="t-t">BasePlayer</span> victim = entity <span class="t-k">as</span> <span class="t-t">BasePlayer</span>;
+            <span class="t-k">if</span> (victim == <span class="t-k">null</span>) <span class="t-k">return</span> <span class="t-k">null</span>;           <span class="t-c">// animals, buildings, vehicles: not our business</span>
+            <span class="t-k">if</span> (info == <span class="t-k">null</span>) <span class="t-k">return</span> <span class="t-k">null</span>;
+
+            <span class="t-c">// 2. Is the damage from another player? (Falls, hunger, animals have no player attacker.)</span>
+            <span class="t-t">BasePlayer</span> attacker = <span class="t-t">AttackerOf</span>(info);
+            <span class="t-k">if</span> (attacker == <span class="t-k">null</span>) <span class="t-k">return</span> <span class="t-k">null</span>;
+
+            <span class="t-c">// 3. Configuration exceptions that need no permission lookup.</span>
+            <span class="t-k">if</span> (attacker.userID == victim.userID) <span class="t-k">return</span> _config.<span class="t-t">AllowSelfDamage</span> ? <span class="t-k">null</span> : <span class="t-t">Block</span>(attacker);
+            <span class="t-k">if</span> (!_config.<span class="t-t">ProtectSleepers</span> &amp;&amp; victim.<span class="t-t">IsSleeping</span>()) <span class="t-k">return</span> <span class="t-k">null</span>;
+            <span class="t-k">if</span> (_config.<span class="t-t">AllowExplosions</span> &amp;&amp; <span class="t-t">IsExplosion</span>(info)) <span class="t-k">return</span> <span class="t-k">null</span>;
+
+            <span class="t-c">// 4. The permission lookup is last because it is the most expensive check.</span>
+            <span class="t-k">if</span> (_config.<span class="t-t">AllowAdminDamage</span> &amp;&amp; permission.<span class="t-t">UserHasPermission</span>(attacker.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>)) <span class="t-k">return</span> <span class="t-k">null</span>;
+
+            <span class="t-k">return</span> <span class="t-t">Block</span>(attacker);
+        }
+
+        <span class="t-c">// Returns false (non-null) to block the damage and optionally tells the attacker.</span>
+        <span class="t-k">private</span> <span class="t-k">object</span> <span class="t-t">Block</span>(<span class="t-t">BasePlayer</span> attacker)
+        {
+            <span class="t-k">if</span> (_config.<span class="t-t">NoticeSeconds</span> &gt; <span class="t-n">0</span> &amp;&amp; attacker.<span class="t-t">IsConnected</span>)
+            {
+                <span class="t-k">float</span> now = <span class="t-t">Time</span>.realtimeSinceStartup;
+                <span class="t-k">float</span> last;
+                <span class="t-k">if</span> (!_lastNotice.<span class="t-t">TryGetValue</span>(attacker.userID, <span class="t-k">out</span> last) || now - last &gt;= _config.<span class="t-t">NoticeSeconds</span>)
+                {
+                    _lastNotice[attacker.userID] = now;
+                    attacker.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(attacker, <span class="t-s">&quot;Protected&quot;</span>));
+                }
+            }
+            <span class="t-k">return</span> <span class="t-k">false</span>;
+        }
+
+        #endregion
+
+        #region <span class="t-t">Game</span>-member helpers (confirm these <span class="t-k">in</span> your <span class="t-t">IDE</span>)
+
+        <span class="t-c">// UNVERIFIED: HitInfo.InitiatorPlayer is a commonly used member that gives the player who</span>
+        <span class="t-c">// caused the damage (or null). It is not confirmed by the Oxide or Carbon documentation. Confirm the name in</span>
+        <span class="t-c">// your IDE. If it differs, only this method needs to change.</span>
+        <span class="t-k">private</span> <span class="t-t">BasePlayer</span> <span class="t-t">AttackerOf</span>(<span class="t-t">HitInfo</span> info)
+        {
+            <span class="t-k">return</span> info.<span class="t-t">InitiatorPlayer</span>;
+        }
+
+        <span class="t-c">// UNVERIFIED: this assumes HitInfo.damageTypes exposes Has(Rust.DamageType.Explosion).</span>
+        <span class="t-c">// Confirm the member names in your IDE. A wrong guess here would break compilation, so</span>
+        <span class="t-c">// this is the single place to adjust. Returning false means &quot;treat as not an explosion&quot;.</span>
+        <span class="t-k">private</span> <span class="t-k">bool</span> <span class="t-t">IsExplosion</span>(<span class="t-t">HitInfo</span> info)
+        {
+            <span class="t-k">return</span> info.damageTypes != <span class="t-k">null</span> &amp;&amp; info.damageTypes.<span class="t-t">Has</span>(<span class="t-t">Rust</span>.<span class="t-t">DamageType</span>.<span class="t-t">Explosion</span>);
+        }
+
+        #endregion
+
+        #region <span class="t-t">Commands</span>
+
+        <span class="t-c">// CUSTOMIZE: command name. Console commands and chat commands are separate registrations.</span>
+        [<span class="t-t">ChatCommand</span>(<span class="t-s">&quot;pveshield&quot;</span>)]
+        <span class="t-k">private</span> <span class="t-k">void</span> <span class="t-t">CmdShield</span>(<span class="t-t">BasePlayer</span> player, <span class="t-k">string</span> command, <span class="t-k">string</span>[] args)
+        {
+            <span class="t-k">if</span> (player == <span class="t-k">null</span>) <span class="t-k">return</span>;
+            <span class="t-k">if</span> (!permission.<span class="t-t">UserHasPermission</span>(player.<span class="t-t">UserIDString</span>, <span class="t-t">PermAdmin</span>))
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(player, <span class="t-s">&quot;NoPermission&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">string</span> action = args != <span class="t-k">null</span> &amp;&amp; args.<span class="t-t">Length</span> &gt; <span class="t-n">0</span> ? args[<span class="t-n">0</span>].<span class="t-t">ToLowerInvariant</span>() : <span class="t-s">&quot;status&quot;</span>;
+            <span class="t-k">if</span> (args != <span class="t-k">null</span> &amp;&amp; args.<span class="t-t">Length</span> &gt; <span class="t-n">1</span>)
+            {
+                player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(player, <span class="t-s">&quot;Usage&quot;</span>));
+                <span class="t-k">return</span>;
+            }
+
+            <span class="t-k">switch</span> (action)
+            {
+                <span class="t-k">case</span> <span class="t-s">&quot;on&quot;</span>:
+                    _config.<span class="t-t">Enabled</span> = <span class="t-k">true</span>;
+                    <span class="t-t">SaveConfig</span>();
+                    <span class="t-k">break</span>;
+                <span class="t-k">case</span> <span class="t-s">&quot;off&quot;</span>:
+                    _config.<span class="t-t">Enabled</span> = <span class="t-k">false</span>;
+                    <span class="t-t">SaveConfig</span>();
+                    <span class="t-k">break</span>;
+                <span class="t-k">case</span> <span class="t-s">&quot;status&quot;</span>:
+                    <span class="t-k">break</span>;
+                <span class="t-k">default</span>:
+                    player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(player, <span class="t-s">&quot;Usage&quot;</span>));
+                    <span class="t-k">return</span>;
+            }
+
+            player.<span class="t-t">ChatMessage</span>(<span class="t-t">Msg</span>(player, <span class="t-s">&quot;Status&quot;</span>,
+                <span class="t-t">Msg</span>(player, _config.<span class="t-t">Enabled</span> ? <span class="t-s">&quot;On&quot;</span> : <span class="t-s">&quot;Off&quot;</span>),
+                <span class="t-t">Msg</span>(player, _config.<span class="t-t">ProtectSleepers</span> ? <span class="t-s">&quot;Yes&quot;</span> : <span class="t-s">&quot;No&quot;</span>),
+                <span class="t-t">Msg</span>(player, _config.<span class="t-t">AllowExplosions</span> ? <span class="t-s">&quot;Yes&quot;</span> : <span class="t-s">&quot;No&quot;</span>)));
+        }
+
+        #endregion
+    }
+}
+</code></pre></figure><p><a href="../../downloads/projects/p21-pve-protection/PveShield.cs" download>Download PveShield.cs</a></p></details><p><a class="ac-btn" href="../../downloads/projects/p21-pve-protection.zip" download>Download the project (ZIP)</a></p><p class="ac-related">Taught in lessons: <a href="../../lessons/l040-damage-and-combat-events/index.html">L040</a>, <a href="../../lessons/l044-hook-return-values-and-plugin-conflicts/index.html">L044</a>, <a href="../../lessons/l045-permission-registration/index.html">L045</a>, <a href="../../lessons/l071-pve-protection/index.html">L071</a>, <a href="../../lessons/l094-performance-and-memory-management/index.html">L094</a></p></div><nav class="ac-pager"><a class="ac-pg" href="../../projects/index.html">All projects</a></nav></article><nav class="ac-toc" aria-label="On this page"><p class="ac-toc-title">On this page</p><ol><li><a href="#overview">Overview</a></li><li><a href="#features">Features</a></li><li><a href="#commands">Commands</a></li><li><a href="#permissions">Permissions</a></li><li><a href="#configuration">Configuration</a></li><li><a href="#dependencies">Dependencies</a></li><li><a href="#installation">Installation</a></li><li><a href="#customization">Customization</a></li><li><a href="#expected-behavior">Expected behavior</a></li><li><a href="#known-limitations">Known limitations</a></li><li><a href="#qualification-status">Qualification status</a></li><li><a href="#source-files">Source files</a></li></ol></nav></div></main>
+<footer class="ac-footer"><p>WildCat Studio is an independent, unofficial educational resource. It is not made, endorsed or supported by Facepunch Studios, Oxide, uMod or Carbon. Rust is a trademark of Facepunch Studios.</p><p>Content version 0.1.0. Source-reviewed only. The examples in this course have not been compiled, executed or runtime-qualified against a live Rust server. Licensing: the example plugins, lesson example code and starter templates are MIT licensed, copyright WildCat Studio (Carbon-native examples stay GPL-3.0-only for now). The lesson text, the Academy software and everything else stay GPL-3.0-only. See About, licensing and sources.</p></footer>
+<script src="../../assets/search-index.js" defer></script><script src="../../assets/academy.js" defer></script></body></html>

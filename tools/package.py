@@ -54,6 +54,28 @@ def images(commit):
     return git('ls-tree', '-r', '--name-only', commit, '--', 'img').decode().split()
 
 
+def academy(commit):
+    """The Plugin Development Academy, an offline site of plain files beside the handbook.
+
+    Hundreds of small files, so they are read in two git calls instead of two per file.
+    """
+    listing = git('ls-tree', '-r', '-z', commit, '--', 'Plugin_Academy').split(b'\0')
+    entries = [line.split(b'\t', 1) for line in listing if line]
+    names = [path.decode() for _, path in entries]
+    shas = [meta.split()[2].decode() for meta, _ in entries]
+    if any(meta.split()[0] not in (b'100644', b'100755') for meta, _ in entries):
+        raise ValueError('Expected only tracked regular files under Plugin_Academy')
+    out = subprocess.run(['git', 'cat-file', '--batch'], input=''.join(sha + '\n' for sha in shas).encode(),
+                         stdout=subprocess.PIPE, check=True).stdout
+    blobs, at = {}, 0
+    for name in names:
+        header_end = out.index(b'\n', at)
+        size = int(out[at:header_end].split()[2])
+        blobs[name] = out[header_end + 1:header_end + 1 + size]
+        at = header_end + size + 2
+    return blobs
+
+
 def linked(commit, name, blob, files):
     """Point links that leave this archive at the published copy; refuse links to nothing."""
     def rewrite(match):
@@ -72,9 +94,10 @@ def linked(commit, name, blob, files):
 
 def archive(output, commit, platform, stamp):
     files = {name: content(commit, name) for name in COMMON + images(commit) + PLATFORMS[platform]}
+    files.update(academy(commit))
     files['READ-ME-FIRST.txt'] = content(commit, f'{platform}/READ-ME-FIRST.txt')
     for name, blob in files.items():
-        if name.endswith('.md'):
+        if name.endswith('.md') and not name.startswith('Plugin_Academy/'):
             files[name] = linked(commit, name, blob, files)
         elif name.endswith(('.bat', '.txt')) and platform == 'windows':
             # cmd can miss labels in LF files, and the archive carries raw repository bytes.

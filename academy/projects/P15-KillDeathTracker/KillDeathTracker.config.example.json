@@ -1,0 +1,7 @@
+{
+  "Count suicides as deaths": true,
+  "Count deaths without a player killer": true,
+  "Repeat kill window (seconds, 0 = off)": 60,
+  "Top list size": 5,
+  "Autosave interval (minutes)": 10
+}

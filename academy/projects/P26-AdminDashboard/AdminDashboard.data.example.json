@@ -1,0 +1,12 @@
+{
+  "Entries": [
+    {
+      "TimeUtc": "2026-12-15 18:04:11Z",
+      "AdminId": "76561198000000001",
+      "AdminName": "ExampleAdmin",
+      "Action": "notice",
+      "TargetId": "76561198000000002",
+      "TargetName": "ExamplePlayer"
+    }
+  ]
+}
