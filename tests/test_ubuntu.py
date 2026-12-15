@@ -1602,6 +1602,28 @@ class Additions(unittest.TestCase):
         ports.assert_not_called()
         run.assert_not_called()
 
+    def test_cleanup_removes_copies_left_by_wipes_and_restores(self):
+        game = self.home / 'game'
+        (self.home / 'previous').mkdir()
+        old = [game / '.wipe-ab12cd34', game / '.restore-ab12cd34']
+        kept = [game / 'server', game / '.wipe-note']
+        for folder in old + kept:
+            folder.mkdir(parents=True)
+            (folder / 'file').write_text('data')
+        journal = self.home / r.RESTORE_JOURNAL
+        journal.write_text('{}')
+        with patch('builtins.input', return_value='CLEANUP rustserver'), \
+                self.assertRaisesRegex(ValueError, 'restore undo'):
+            r.cleanup('rustserver')
+        self.assertTrue(all(folder.exists() for folder in old + kept))
+        journal.unlink()
+        with patch('builtins.input', return_value='CLEANUP rustserver'):
+            r.cleanup('rustserver')
+        self.assertFalse(any(folder.exists() for folder in old))
+        self.assertTrue(all((folder / 'file').exists() for folder in kept))
+        for words in ('world from before a wipe', 'files from before a restore'):
+            self.assertIn(words, self.output.getvalue())
+
     def test_cleanup_removes_the_leftover_of_a_failed_first_update(self):
         leftover = self.home / '.version-ab12cd34'
         leftover.mkdir()

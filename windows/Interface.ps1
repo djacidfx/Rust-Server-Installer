@@ -76,7 +76,7 @@ function Get-MenuItems {
         'MAINTENANCE|rollback|0|Return to the previous installation and its older saves. Destructive',
         'MAINTENANCE|wipe|1|Reset the world, learned blueprints or both. Destructive',
         'MAINTENANCE|wipes|1|Plan automatic wipes',
-        'MAINTENANCE|cleanup|0|Delete old version copies kept by earlier updates. Destructive',
+        'MAINTENANCE|cleanup|0|Delete old copies kept by updates, wipes and restores. Destructive',
         'MAINTENANCE|upgrade|0|Install newer management scripts from a newer package',
         'INFORMATION|doctor|1|Read-only health check with the next step for each problem',
         'INFORMATION|support-report|0|Write a text file without private details to ask for help',

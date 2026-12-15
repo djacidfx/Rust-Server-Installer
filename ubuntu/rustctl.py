@@ -188,7 +188,7 @@ MENU = (
     ('MAINTENANCE', 'wipe', 'Wipe the world', 'Reset the world, learned blueprints or both. Destructive'),
     ('MAINTENANCE', 'wipes', 'Scheduled wipes', 'Plan automatic wipes'),
     ('MAINTENANCE', 'cleanup', 'Remove old version copies',
-     'Delete copies left by earlier updates. The rollback copy stays. Destructive'),
+     'Delete copies from earlier updates, wipes and restores. Destructive'),
     ('INFORMATION', 'appearance', 'Appearance', 'Choose display mode, menu view, arrow keys and remarks'),
     ('INFORMATION', 'about', 'About', 'Version, licence and project website'),
     ('INFORMATION', 'help', 'Help', 'What to do first, and where to read more'),
@@ -3453,21 +3453,32 @@ def cleanup(identity):
         # previous only goes missing after it was set aside as a .retained copy.
         require(not names or os.path.isdir(HOME / 'previous'),
                 'The rollback copy named previous is missing. Nothing was deleted.')
+        require(not os.path.lexists(HOME / RESTORE_JOURNAL),
+                f'A restore did not finish. Run {command()} restore undo first.')
     names += unfinished
+    if os.path.isdir(HOME / 'game'):
+        with folder('game') as game, os.scandir(game) as entries:
+            names += sorted(f'game/{entry.name}' for entry in entries
+                            if re.fullmatch(r'\.(wipe|restore)-[a-z0-9_]{8}', entry.name)
+                            and entry.is_dir(follow_symlinks=False))
     if not names:
-        print('No old version copies. Nothing to remove.')
+        print('No old copies. Nothing to remove.')
         return
     total = 0
     for name in names:
-        with folder(name) as fd:
+        with folder(*name.split('/')) as fd:
             size, made = tree_size(fd), datetime.fromtimestamp(os.fstat(fd).st_mtime)
         total += size
-        note = '  unfinished update' if name.startswith('.version-') else ''
+        note = ('  unfinished update' if name.startswith('.version-') else
+                '  world from before a wipe' if name.startswith('game/.wipe-') else
+                '  files from before a restore' if name.startswith('game/.restore-') else '')
         mods = [mod for mod in ('oxide', 'carbon') if os.path.isdir(HOME / name / 'game' / mod)]
         if mods:
             note += f'  holds {" and ".join(mods)} plugin data'
+        if os.path.isdir(HOME / name / 'plugins-previous'):
+            note += '  holds replaced plugin files'
         print(f'{HOME / name}  {size_text(size)}  from {made:%Y-%m-%d %H:%M}{note}')
-    print(f'{len(names)} copies, {size_text(total)}. Each is an earlier installation, saves included.')
+    print(f'{len(names)} copies, {size_text(total)}. Each holds an earlier installation or world, saves included.')
     print('The copy used by rollback, previous, and your backups are kept. Deletion cannot be undone.')
     phrase = f'CLEANUP {identity}'
     require(input(f'Type {phrase} to delete these copies: ') == phrase, 'Cancelled.')
