@@ -480,9 +480,8 @@ echo "Success! App '258550' fully installed."
         with patch.object(r, 'supervise', return_value=0), (r.HOME / 'lock-test').open('w') as lock:
             (r.SETTINGS.with_name('backup-before-start')).touch()
             r.serve(c, lock)
-        with self.answer('', 'Renamed', '', '', 'APPLY'), patch.object(r, 'run') as run:
-            run.return_value.stdout = 'inactive\n'
-            r.edit_settings(c)
+        r.record_change(c, dict(c, hostname='Renamed'), 'config set hostname')
+        r.write_file(r.SETTINGS, json.dumps(dict(c, hostname='Renamed')).encode(), 0o644)
         with self.answer('4', f'KEEP 4 {identity}'):
             r.set_retention(c)
         r.save_plan(dict(first='2026-01-31', days=7, last='', enabled=True, time='03:15', scope='map',

@@ -601,6 +601,35 @@ Write-Host 'Preference, menu, reply, cleanup, log and resume tests passed.'
         $second = Get-Content -LiteralPath "$dir/b.cfg" -Raw
         Require ($first -cne $second -and $first -cmatch '[a-f0-9]{64}') 'Credential uniqueness failed.'
         Require (-not (Test-Steam64 '76561190000000000')) 'Steam account range failed.'
+
+        # A mistyped answer is asked again; Enter keeps the default; endless nonsense stops.
+        & {
+            $script:replies = [Collections.Generic.Queue[string]]::new([string[]]@('70000','abc','28025',''))
+            function Read-Host { param($Prompt) $script:replies.Dequeue() }
+            function Write-Warning($Message) {}
+            Require ((Read-Answer 'Port' '28015' { param($v) ValidPort $v } 'Bad') -ceq '28025') 'A wrong value was not asked again.'
+            Require ((Read-Answer 'Port' '28015' { param($v) ValidPort $v } 'Bad') -ceq '28015') 'Enter did not keep the default.'
+            function Read-Host { param($Prompt) 'x' }
+            Reject { Read-Answer 'Port' '28015' { param($v) ValidPort $v } 'Bad' }
+        }
+
+        # A failed SteamCMD download is tried three times and leaves no partial file.
+        & {
+            $script:tries = 0
+            function Write-Warning($Message) {}
+            function Invoke-WebRequest { param($Uri,$OutFile,[switch]$UseBasicParsing,$MaximumRedirection,$TimeoutSec)
+                $script:tries++
+                Set-Content -LiteralPath $OutFile -Value 'partial'
+                if ($script:tries -lt $script:works) { throw 'network' }
+            }
+            $script:works = 3
+            Get-SteamArchive "$dir/steam.zip" 0
+            Require ($script:tries -eq 3 -and (Test-Path -LiteralPath "$dir/steam.zip")) 'Download was not retried.'
+            Remove-Item -LiteralPath "$dir/steam.zip"
+            $script:tries = 0; $script:works = 9
+            Reject { Get-SteamArchive "$dir/steam.zip" 0 }
+            Require ($script:tries -eq 3 -and -not (Test-Path -LiteralPath "$dir/steam.zip")) 'A failed download stayed.'
+        }
     } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
 }
 Write-Host 'Credential generation and account range tests passed.'

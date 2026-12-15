@@ -92,17 +92,17 @@ if ($resume) {
     $rconPort = $free.RconPort
     $branch = 'stable'
     $bind = '127.0.0.1'
-    $hostname = Ask 'Name shown in the game' 'My Rust Server'
-    $description = Ask 'Short description for players' 'Welcome to our Rust server'
+    $hostname = Read-Answer 'Name shown in the game' 'My Rust Server' { param($v) $v -cmatch '\A[\w][\w .,!()-]{0,79}\z' } 'Use letters, digits, spaces and . , ! ( ) - only, up to 80.'
+    $description = Read-Answer 'Short description for players' 'Welcome to our Rust server' { param($v) $v -cmatch '\A[\w][\w .,!()-]{0,119}\z' } 'Use letters, digits, spaces and . , ! ( ) - only, up to 120.'
     if ($advanced) {
-        $identity = Ask 'Save folder name, letters or digits first' $identity
-        $seed = Ask 'World seed, a number that determines the terrain' $seed
-        $world = Ask 'World size 1000-6000. Larger maps use more memory' $world
-        $players = Ask 'Maximum players 1-500' $players
-        $gamePort = Ask 'Game UDP port for players' $gamePort
-        $queryPort = Ask 'Query UDP port for server listings' $queryPort
-        $rconPort = Ask 'Reserved local administration port. RCON disabled' $rconPort
-        $branch = Ask 'Build, stable or experimental staging' $branch
+        $identity = Read-Answer 'Save folder name, letters or digits first' $identity { param($v) $v -cmatch '\A[A-Za-z0-9][A-Za-z0-9_-]{0,31}\z' -and $v -notmatch '^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])$' } 'Use up to 32 letters, digits, - or _, starting with a letter or digit.'
+        $seed = Read-Answer 'World seed, a number that determines the terrain' $seed { param($v) Test-Whole $v 1 2147483647 } 'Choose a number from 1 to 2147483647.'
+        $world = Read-Answer 'World size 1000-6000. Larger maps use more memory' $world { param($v) Test-Whole $v 1000 6000 } 'Choose a number from 1000 to 6000.'
+        $players = Read-Answer 'Maximum players 1-500' $players { param($v) Test-Whole $v 1 500 } 'Choose a number from 1 to 500.'
+        $gamePort = Read-Answer 'Game UDP port for players' $gamePort { param($v) ValidPort $v } 'Choose a port from 1024 to 65535.'
+        $queryPort = Read-Answer 'Query UDP port for server listings' $queryPort { param($v) (ValidPort $v) -and [int]$v -ne [int]$gamePort } 'Choose a port from 1024 to 65535, different from the game port.'
+        $rconPort = Read-Answer 'Reserved local administration port. RCON disabled' $rconPort { param($v) (ValidPort $v) -and [int]$v -notin @([int]$gamePort,[int]$queryPort) } 'Choose a port from 1024 to 65535, different from the other two.'
+        $branch = Read-Answer 'Build, stable or experimental staging' $branch { param($v) $v -cin @('stable','staging') } 'Type stable or staging.'
         if (AskYes 'Allow network play on all interfaces? Review firewall rules first') { $bind = '0.0.0.0' }
     }
     foreach ($number in @($seed,$world,$players,$gamePort,$queryPort,$rconPort)) {
@@ -176,7 +176,7 @@ $archive = Join-Path $steamDir 'steamcmd.zip'
 if (-not (Test-Path -LiteralPath $steamExe)) {
     if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
     try {
-        Invoke-WebRequest -Uri 'https://steamcdn-a.akamaihd.net/client/installer/steamcmd.zip' -OutFile $archive -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 120
+        Get-SteamArchive $archive
         Expand-Steam $archive $steamExe
     } finally {
         if (Test-Path -LiteralPath $archive) { Remove-Item -LiteralPath $archive }
