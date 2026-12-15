@@ -978,6 +978,8 @@ def build_html_edition(data, mode, out, shell_path=None):
     if mode == "site":
         apply_site_link_policy(out, shell_path)
         return [p[0] for p in pages]
+    if out.name == "Plugin_Academy":  # keep line endings fixed for the committed offline edition
+        shutil.copyfile(ACA / ".gitattributes", out / ".gitattributes")
     (out / "CONTENT-VERSION.txt").write_text("Plugin Development Academy content version %s\n%s\n" % (data["version"], STATUS), encoding="utf-8")
     return [p[0] for p in pages]
 

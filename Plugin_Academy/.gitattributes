@@ -1,0 +1,5 @@
+# Academy source and generated output are LF on every platform so builds are reproducible.
+* text=auto eol=lf
+*.zip binary
+*.webp binary
+*.png binary
