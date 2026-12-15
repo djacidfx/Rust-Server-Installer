@@ -4,8 +4,8 @@
 
 [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
-> [!IMPORTANT]
-> **This copy describes 2.0.0-rc.2, a release candidate that has not yet been qualified on a real system.** Published archives are on the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases); check the version of the archive you take. Read the [platforms and limitations](docs/PLATFORMS.md) and keep verified backups.
+> [!WARNING]
+> **This copy is 2.1.0-alpha.1. PRE-RELEASE — ACTIVE DEVELOPMENT.** An experimental remote administration preview. Full real-world qualification is not complete. Use it only in disposable or non-production environments, and back up existing server files and configurations first. Read its section at the top of the [release notes](RELEASE_NOTES.md). The guides and the handbook still describe 2.0.0-rc.2; what this version changes is listed in the release notes.
 
 [![License GPL v3](https://img.shields.io/badge/license-GPL_v3-blue)](LICENSE)
 [![Release candidate](https://img.shields.io/badge/status-release_candidate-orange)](RELEASE_NOTES.md)

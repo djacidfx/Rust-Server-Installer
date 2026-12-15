@@ -494,8 +494,9 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 // A typo in the JSON must not take the plugin down. Fall back to defaults.
-                PrintWarning("Configuration could not be read (" + ex.Message + "). Using defaults. "
+                PrintWarning("Configuration could not be read (" + ex.GetType().Name + "). Using defaults. "
                     + "Fix or delete the file, then reload the plugin.");
+                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
                 LoadDefaultConfig();
             }
         }
@@ -1303,7 +1304,8 @@ namespace Oxide.Plugins
             catch (Exception ex)
             {
                 // The other plugin threw, or the result was not a number.
-                PrintWarning("Economics call failed: " + ex.Message);
+                PrintWarning("Economics call failed: " + ex.GetType().Name);
+                PrintWarning("Check that the Economics plugin is loaded and that its API matches the calls in this plugin.");
                 return false;
             }
         }
@@ -1410,7 +1412,8 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Configuration could not be read (" + ex.Message + "). Using defaults.");
+                PrintWarning("Configuration could not be read (" + ex.GetType().Name + "). Using defaults.");
+                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
                 LoadDefaultConfig();
             }
             SaveConfig();
@@ -1650,7 +1653,8 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Configuration could not be read (" + ex.Message + "). Using defaults.");
+                PrintWarning("Configuration could not be read (" + ex.GetType().Name + "). Using defaults.");
+                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
                 LoadDefaultConfig();
             }
             SaveConfig();

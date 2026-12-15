@@ -214,7 +214,8 @@ namespace Oxide.Plugins
             {
                 parsed = false;
                 _config = null;
-                PrintWarning("Could not read the config file: " + ex.Message);
+                PrintWarning("Could not read the config file: " + ex.GetType().Name);
+                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
             }
             if (_config == null)
             {

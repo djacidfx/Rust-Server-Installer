@@ -233,7 +233,8 @@ namespace Oxide.Plugins
                 // Malformed JSON throws, so recover with defaults and do NOT overwrite the file.
                 parsed = false;
                 _config = null;
-                PrintWarning("Could not read the config file: " + ex.Message);
+                PrintWarning("Could not read the config file: " + ex.GetType().Name);
+                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
             }
 
             if (_config == null)
@@ -619,7 +620,8 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Teleport failed: " + ex.Message);
+                PrintWarning("Teleport failed: " + ex.GetType().Name);
+                PrintWarning("Check that the destination is valid and that this teleport method exists on your server build.");
                 return false;
             }
         }

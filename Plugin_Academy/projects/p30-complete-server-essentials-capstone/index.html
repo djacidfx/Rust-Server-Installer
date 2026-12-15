@@ -156,7 +156,8 @@
             {
                 readable = <span class="t-k">false</span>;
                 config = <span class="t-k">null</span>;
-                <span class="t-t">PrintWarning</span>(<span class="t-s">$&quot;Configuration unreadable, using defaults in memory and leaving the file as it is: {ex.Message}&quot;</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">$&quot;Configuration unreadable, using defaults in memory and leaving the file as it is: {ex.GetType().Name}&quot;</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.&quot;</span>);
             }
             <span class="t-k">if</span> (config == <span class="t-k">null</span>) { config = <span class="t-k">new</span> <span class="t-t">Configuration</span>(); readable = <span class="t-k">false</span>; }
             <span class="t-k">if</span> (config.<span class="t-t">Rules</span> == <span class="t-k">null</span>) config.<span class="t-t">Rules</span> = <span class="t-k">new</span> <span class="t-t">List</span>&lt;<span class="t-k">string</span>&gt;();

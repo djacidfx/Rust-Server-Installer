@@ -140,7 +140,8 @@
             }
             <span class="t-k">catch</span> (<span class="t-t">Exception</span> ex)
             {
-                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Configuration could not be read (&quot;</span> + ex.<span class="t-t">Message</span> + <span class="t-s">&quot;). Using defaults.&quot;</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;Configuration could not be read (&quot;</span> + ex.<span class="t-t">GetType</span>().<span class="t-t">Name</span> + <span class="t-s">&quot;). Using defaults.&quot;</span>);
+                <span class="t-t">PrintWarning</span>(<span class="t-s">&quot;To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.&quot;</span>);
                 <span class="t-t">LoadDefaultConfig</span>();
             }
 

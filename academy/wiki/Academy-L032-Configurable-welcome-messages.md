@@ -173,7 +173,8 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Could not read the configuration (" + ex.Message + "). Using defaults.");
+                PrintWarning("Could not read the configuration (" + ex.GetType().Name + "). Using defaults.");
+                PrintWarning("To fix it: check the plugin configuration file with a JSON validator (look for a missing comma, quote or bracket), then reload the plugin.");
                 LoadDefaultConfig();
                 SaveConfig();
             }
@@ -384,7 +385,7 @@ In `Validate`, add: `if (config.WelcomeMessage.Length > 200) { config.WelcomeMes
 <details>
 <summary>Solution 5</summary>
 
-A missing quote or a trailing comma makes the JSON invalid; the warning should contain the JSON library's error text and the plugin should use defaults. Text where a true/false value is expected also fails to read into a `bool`, producing a read error. In each case the plugin must keep running. If one case crashed it, wrap the read in the `try` block as shown.
+A missing quote or a trailing comma makes the JSON invalid; the warning should show the exception type and a line telling you what to check, and the plugin should use defaults. Text where a true/false value is expected also fails to read into a `bool`, producing a read error. In each case the plugin must keep running. If one case crashed it, wrap the read in the `try` block as shown.
 
 </details>
 

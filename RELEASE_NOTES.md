@@ -2,27 +2,78 @@
 
 [Product page](https://wildcatstudio.us/rust-server-installer/) · [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/) · [Downloads](https://github.com/djacidfx/Rust-Server-Installer/releases)
 
-## In development after 2.0.0 (not released and not offered)
+## 2.1.0-alpha.1 (experimental remote administration preview)
 
-This is the work on the `develop/2.0.1` and `develop/2.1.0` branches. None of it is part of 2.0.0, none of it has been tried on a real system, and no download contains it yet.
+> **PRE-RELEASE — ACTIVE DEVELOPMENT**
+>
+> I am making this version available for early testing and community feedback. Although automated checks have been performed, full real-world qualification is not yet complete. Bugs, compatibility problems and unexpected behavior may remain.
+>
+> I recommend using this version only in disposable or non-production environments. Back up existing server files and configurations before testing.
+>
+> Development is ongoing, and additional fixes, improvements and compatibility testing are planned.
 
-### Planned for 2.0.1
+Based on 2.0.1-beta.1, with the changes below. Everything listed for 2.0.1-beta.1 and 2.0.0-rc.2, including the known limitations, applies to this version too.
+
+### New since 2.0.1-beta.1
+
+- Windows automatic updates are postponed within three hours of a scheduled wipe, and can warn players with a countdown (`auto-update cancel` ends it).
+- New guides: [configuration reference](docs/CONFIGURATION.md), [backups and disaster recovery](docs/BACKUP_RECOVERY.md) and [troubleshooting](docs/TROUBLESHOOTING.md).
+- Experimental remote maintenance of rented or hosted servers from your own computer, in Python (`python3 remote/rustremote.py menu`) and PowerShell (option 6 of the Windows installer menu): Linux and Windows servers over SSH, Pterodactyl panels over https, servers run by AMP, and hosts that only offer SFTP. What each one can do, and its safety rules, are in [remote maintenance](docs/REMOTE.md).
+
+### Known limitations
+
+- No remote feature has been tried against a real host, panel or AMP installation. They are tested with stand-ins only, and the AMP calls come from its published API description. Try them only on a disposable server, with a key or account created for the test.
+- Other control panels, Pelican and PufferPanel included, are not supported. AMP cannot restore backups or download files through this tool, and there is no saved remote scheduling.
+- RCON is not offered.
+
+### What has been tested, and what has not
+
+- Done: the automated test suites on Windows (PowerShell 5.1 and 7) and Ubuntu 24.04 (under WSL2), with stand-ins for the game, Steam, system services, hosts and panels; an independent review; reproducible archives.
+- Not done: any run of this version against a real Rust server, remote host or hosting panel. See rows 9.5 to 9.13 of the [qualification procedure](https://github.com/djacidfx/Rust-Server-Installer/blob/develop/2.1.0/docs/QUALIFICATION.md), in addition to everything outstanding for the two versions above.
+
+### Reporting a bug
+
+Open an [issue](https://github.com/djacidfx/Rust-Server-Installer/issues/new) with the version, your operating system (and PowerShell or Python version), the kind of host or panel, what you typed or chose, what you expected and what happened. Never post passwords, API keys, private keys, panel or host addresses, Steam IDs, IP addresses or raw logs. For a security problem, follow [SECURITY.md](SECURITY.md) and do not open a public issue.
+
+## 2.0.1-beta.1 (maintenance and feature preview)
+
+> **PRE-RELEASE — ACTIVE DEVELOPMENT**
+>
+> I am making this version available for early testing and community feedback. Although automated checks have been performed, full real-world qualification is not yet complete. Bugs, compatibility problems and unexpected behavior may remain.
+>
+> I recommend using this version only in disposable or non-production environments. Back up existing server files and configurations before testing.
+>
+> Development is ongoing, and additional fixes, improvements and compatibility testing are planned.
+
+Based on 2.0.0-rc.2, with the changes below. Everything listed for 2.0.0-rc.2, including its known limitations, applies to this version too.
+
+### New since 2.0.0-rc.2
 
 - More settings in the editor (radiation, building stability, decay speed) and a search with `/word`.
 - Switching to a custom map checks its fingerprint against the one last accepted, and keeps a copy of the three most recently checked maps.
 - A change history that stays in order across clock changes.
 - `uninstall all` on both platforms, one server at a time, each with its own typed phrase.
 - `restore undo` on Windows, as on Ubuntu.
+- Copyright and attribution notices: `COPYRIGHT`, `ATTRIBUTION.md` and the additional terms under GPLv3 section 7 in `docs/ADDITIONAL_TERMS.md`, which apply from the first published version after 2.0.0 that contains them.
 
-### Planned for 2.1.0
+### What has been tested, and what has not
 
-- Windows automatic updates are postponed within three hours of a scheduled wipe, and can warn players with a countdown (`auto-update cancel` ends it).
-- New guides: [configuration reference](docs/CONFIGURATION.md), [backups and disaster recovery](docs/BACKUP_RECOVERY.md) and [troubleshooting](docs/TROUBLESHOOTING.md).
-- Remote maintenance of rented or hosted servers from your own computer, in Python and PowerShell: Linux and Windows servers over SSH (the manager on the server asks its own questions), Pterodactyl panels over https (status, power, console, backups, `.cs` plugin files, listing and downloading files, downloading backups and restoring a backup after a typed phrase), servers run by AMP (status, power, console and backups; the password is asked each time and never stored), and hosts that only offer SFTP (files and plugin files, with an SSH key). A guided `setup` asks in plain words, and `menu` lists your servers and what each can do (on Windows it is also option 6 of the installer's first menu). No agent is installed on the server and RCON is never opened. See [remote maintenance](docs/REMOTE.md).
-- Every remote feature is covered by tests with stand-ins only; none has been tried on a real host, panel or AMP, and the AMP calls come from its published API description. The real-system procedure is in [qualification](docs/QUALIFICATION.md), rows 9.5 to 9.12.
-- Not included: other control panels (Pelican, PufferPanel and others are not supported; see docs/REMOTE.md), restoring a backup or downloading files through AMP, and saved scheduling.
+- Done: the automated test suites on Windows (PowerShell 5.1 and 7) and Ubuntu 24.04 (under WSL2), which use stand-ins for the game, Steam and the system services; an independent review; reproducible archives.
+- Not done: any run of this version against a real Rust server, on either platform. The new settings have not been checked in game, and `uninstall all`, `restore undo` on Windows and the map checks have run only in tests. All of that is outstanding, in addition to everything outstanding for 2.0.0-rc.2 in the [qualification procedure](docs/QUALIFICATION.md).
+
+### Reporting a bug
+
+Open an [issue](https://github.com/djacidfx/Rust-Server-Installer/issues/new) with the version, your operating system (and PowerShell version on Windows), what you typed or chose, what you expected and what happened. `support-report` in the manager prepares a summary; read it before you post it. Never post passwords, tokens, webhook addresses, Steam IDs, IP addresses or raw logs. For a security problem, follow [SECURITY.md](SECURITY.md) and do not open a public issue.
 
 ## 2.0.0-rc.2 (release candidate)
+
+> **PRE-RELEASE — ACTIVE DEVELOPMENT**
+>
+> I am making this version available for early testing and community feedback. Although automated checks have been performed, full real-world qualification is not yet complete. Bugs, compatibility problems and unexpected behavior may remain.
+>
+> I recommend using this version only in disposable or non-production environments. Back up existing server files and configurations before testing.
+>
+> Development is ongoing, and additional fixes, improvements and compatibility testing are planned.
 
 Everything here is new since 2.0.0-rc.1. It is covered by automated tests; **2.0.0-rc.2 has not yet been qualified on a real system.** Published archives are on the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases).
 
@@ -68,6 +119,17 @@ Stop every server. On Windows, run `upgrade` from the newer package once for eac
 - Windows: restarting the PC or signing out while an automatic update is still starting the server may leave it stopped.
 - Windows: players, moderation, history and the automatic update's save and quit work by typing into the server window. Replies that cannot be read back are reported as `sent, not confirmed`.
 - Remote console (RCON) is not offered; it is planned for consideration in 2.1.0. See the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65).
+
+### What has been tested, and what has not
+
+- Done for this version: the automated test suites on Windows (PowerShell 5.1 and 7) and Ubuntu 24.04 (under WSL2), which use stand-ins for the game, Steam and the system services; an independent review of each change; and checks that the two archives build reproducibly and contain what they should.
+- Not done yet: any run of this version against a real Rust server, on either platform. That includes installing, starting, saving, backup and restore, wipes, updates, Oxide/uMod and Carbon, and joining with a game client. The results for 2.0.0-rc.1 do not carry over. The full list is in the [qualification procedure](docs/QUALIFICATION.md).
+- The C# examples in the Plugin Development Academy are source-reviewed. They have not been compiled or run on a server.
+- Most handbook screenshots are from 2.0.0-rc.1.
+
+### Reporting a bug
+
+Open an [issue](https://github.com/djacidfx/Rust-Server-Installer/issues/new) and tell me the version, your operating system (and PowerShell version on Windows), what you typed or chose, what you expected and what happened. `support-report` in the manager prepares a summary; read it before you post it. Never post passwords, tokens, webhook addresses, Steam IDs, IP addresses or raw logs. For a security problem, follow [SECURITY.md](SECURITY.md) and do not open a public issue.
 
 ## 2.0.0-rc.1 (release candidate)
 

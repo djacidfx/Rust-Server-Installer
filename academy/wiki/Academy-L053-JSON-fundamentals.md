@@ -202,7 +202,7 @@ namespace Oxide.Plugins
             }
             catch (Exception ex)
             {
-                PrintWarning("Case '" + label + "' failed: " + ex.Message);
+                PrintWarning("Case '" + label + "' failed: " + ex.GetType().Name);
             }
         }
     }
@@ -221,7 +221,7 @@ Take it from the top.
 - `JsonConvert.SerializeObject(original, Formatting.Indented)` turns the object into text. `Formatting.Indented` asks for line breaks and indentation so a person can read it. The text it returns is JSON with the field names as keys: `WelcomeMessage`, `ShowOnConnect`, `DelaySeconds` and `BlockedNames`.
 - `Puts(...)` writes a line to the server console and log.
 - `JsonConvert.DeserializeObject<DemoSettings>(text)` goes the other way. The part in angle brackets, `<DemoSettings>`, tells the library what kind of object to build.
-- `TryRead` wraps the conversion in a `try` / `catch` block. Code in `try` runs normally; if it throws an *exception* (an error object, covered in [Null values and exception handling](Academy-L017-Null-values-and-exception-handling)), execution jumps to `catch`, where the plugin logs a warning instead of crashing. `ex.Message` is the human-readable description of what went wrong, normally including a line and position.
+- `TryRead` wraps the conversion in a `try` / `catch` block. Code in `try` runs normally; if it throws an *exception* (an error object, covered in [Null values and exception handling](Academy-L017-Null-values-and-exception-handling)), execution jumps to `catch`, where the plugin logs a warning instead of crashing. `ex.GetType().Name` is the kind of error, such as `JsonReaderException`. The warning leaves out `ex.Message`, because a parser message can repeat part of the text it was reading. To find the exact line, paste the JSON into a validator on your own computer, without any secrets in it.
 - `PrintWarning(...)` logs a line at warning level so it stands out.
 
 ## Expected behavior
@@ -284,7 +284,8 @@ try
 }
 catch (Exception ex)
 {
-    PrintWarning("Could not read settings: " + ex.Message);
+    PrintWarning("Could not read settings: " + ex.GetType().Name);
+    PrintWarning("Check the JSON text with a validator.");
 }
 if (settings == null)
 {

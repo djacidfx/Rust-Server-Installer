@@ -2685,8 +2685,10 @@ function Get-TaskPrefix([string]$Root) { 'WildCat Rust S-1-5-21-1 ' + [IO.Path]:
         $null = Run support-report $alpha @{Destination=$away}
         $report = Get-Content -Raw -LiteralPath (Get-ChildItem -LiteralPath $away -Filter 'support-report-*.txt').FullName
         Require ($report.Contains('oxide 2.0.1') -and $report.Contains('Plugin files: 1, disabled: 0') -and $report.Contains('Server Doctor')) "Report incomplete: $report"
+        # The product line carries the version, which may contain a word such as alpha; the server's name must still not appear.
+        $checked = [regex]::Replace($report,'Rust Server Installer \| \d+\.\d+\.\d+(-[a-z]+\.\d+)?','Rust Server Installer |')
         foreach ($secret in ('a1' * 16),'76561198000000001','Secretname','203.0.113',$base,'alpha','rcon.password','ownerid') {
-            Require (-not $report.Contains($secret)) "Report leaks $secret : $report"
+            Require (-not $checked.Contains($secret)) "Report leaks $secret : $report"
         }
         & {
             . "$repo/windows/Doctor.ps1"
