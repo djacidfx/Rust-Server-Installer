@@ -19,7 +19,7 @@ cd OUTPUT_DIRECTORY && sha256sum -c SHA256SUMS
 
 For every item give: date, commit SHA, archive SHA-256, operating system and version, PowerShell version on Windows, the commands typed, what was expected, what happened, and pass or fail. Put the record on the release issue. A failure gets its own issue and the item stays open until it passes on a build that holds the fix.
 
-Commands below are written as on Ubuntu: `sudo rustctl COMMAND`. On Windows use the menu, or `.\Manage-RustServer.ps1 COMMAND` without the extra word, which the manager then asks for (`-Snapshot`, `-Scope` and `-Framework` give it on the command line). Run the Windows items twice, in Windows PowerShell 5.1 and PowerShell 7.
+Commands below are written as on Ubuntu: `sudo rustctl COMMAND`. On Windows use the menu, or `.\Manage-RustServer.ps1 COMMAND`. Words after `config`, `map`, `history`, `notify`, `auto-update`, `ban` and `unban` work as written. For `verify`, `restore`, `wipe` and `framework`, leave the word out and answer the prompt, or pass `-Snapshot`, `-Scope` or `-Framework`. For `admin` and `remove`, use the menu or pass `-Role` and `-SteamId`. Run the Windows items twice, in Windows PowerShell 5.1 and PowerShell 7.
 
 ## 1. Installation
 
