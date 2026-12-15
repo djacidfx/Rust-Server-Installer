@@ -606,9 +606,12 @@ class Shell:
                    '<meta property="og:title" content="%s"><meta property="og:description" content="%s">\n'
                    '<meta property="og:url" content="%s"><meta property="og:locale" content="en_US">\n'
                    '<meta property="og:image" content="https://wildcatstudio.us/art/social/rust-server-installer.jpg">\n'
-                   '<meta property="og:image:alt" content="WildCat Studio Rust Server Installer social preview">\n'
+                   '<meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">\n'
+                   '<meta property="og:image:alt" content="WildCat Studio — Rust Server Installer social preview">\n'
                    '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="%s">\n'
                    '<meta name="twitter:description" content="%s">\n'
+                   '<meta name="twitter:image" content="https://wildcatstudio.us/art/social/rust-server-installer.jpg">\n'
+                   '<meta name="twitter:image:alt" content="WildCat Studio — Rust Server Installer social preview">\n'
                    '<script type="application/ld+json">%s</script>\n<script type="application/ld+json">%s</script>\n%s'
                    '<!-- END WILDCAT SEO -->\n') % (
                 esc(full_title), esc(description), "noindex, follow" if noindex else "index, follow, max-image-preview:large", url, s["icons"],
