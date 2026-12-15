@@ -20,7 +20,7 @@ COMMON = ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'TH
           'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/PLATFORMS.md', 'docs/MIGRATION.md',
           'docs/OPERATIONS.md', 'docs/EXTENSIONS.md']
 PLATFORMS = {
-    'windows': ['Setup.bat', 'Install-RustServer.ps1', 'Manage-RustServer.ps1', 'windows/README.md',
+    'windows': ['Start-Installer.bat', 'Install-RustServer.ps1', 'Manage-RustServer.ps1', 'windows/README.md',
                 'windows/Common.ps1', 'windows/Prerequisites.ps1', 'windows/Update.ps1', 'windows/Lifecycle.ps1',
                 'windows/Maintenance.ps1', 'windows/Interface.ps1', 'windows/ConsoleCommand.ps1',
                 'windows/ServerLaunch.ps1', 'windows/Theme.ps1', 'windows/Frameworks.ps1', 'windows/Plugins.ps1',
