@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily check for a new version of the Rust server management software
+[Timer]
+OnCalendar=*-*-* 05:30:00
+RandomizedDelaySec=600
+Persistent=false
+[Install]
+WantedBy=timers.target

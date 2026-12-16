@@ -106,3 +106,19 @@ Commands below are written as on Ubuntu: `sudo rustctl COMMAND`. On Windows use 
 | 8.2 | Use every launcher, arrow keys, numbers, `?` and `/`; each display mode, Windows Terminal, the old console, SSH. | Readable and usable everywhere; no stray control characters. |
 | 8.3 | Use the plain display with Narrator or Orca; open the handbook on a phone with a screen reader. | Menus and results can be followed. |
 | 8.4 | Someone new to servers installs and backs up using only the guides. | They finish without help. |
+
+## 9. Updating the management software
+
+Use a test signing key and a test update index. Record the game process ID, its start time and a checksum listing of worlds, settings, plugins and backups before and after each row.
+
+| # | Do | Expect |
+|---|---|---|
+| 9.1 | Install a management update with one server running and a player connected, then with two servers running. | Same processes and start times; players stay connected; data listing unchanged. |
+| 9.2 | Offer an index signed with another key, then an archive with one byte changed. | Both refused before anything is extracted or changed. |
+| 9.3 | Disconnect the network during the download, then reconnect. | The download resumes; servers are unaffected. |
+| 9.4 | Kill the manager during activation; separately, power the machine off during activation. | A wholly old or wholly new manager that works; the world loads. |
+| 9.5 | Fill the disk below the required space and install. | Refused with a clear message; nothing changed. |
+| 9.6 | Approve a release that needs a restart for a maintenance time, with players online. | Nothing stops before that time; the stop is save-checked; the server returns. |
+| 9.7 | Turn automatic installs on and let the schedule fire with servers running and a wipe due soon. | It waits for the wipe; otherwise it installs without stopping anything. |
+| 9.8 | Roll back after the server has saved new progress. | Previous manager back; the newer world is kept; the rolled-back version is not reinstalled. |
+| 9.9 | Install offline from a zip with its signed index, and move the index to another source. | Both work without reinstalling. |

@@ -42,3 +42,59 @@ Before maintenance, disconnect players and use the manager's stop procedure. The
 | Client cannot join | Match the client branch to the server, verify the game address and UDP port, then follow the local and LAN checks above. |
 
 For upstream behavior see the [Facepunch server guide](https://wiki.facepunch.com/rust/Creating-a-server) and [Rust+ settings](https://wiki.facepunch.com/rust/Rust-Companion-Server).
+
+## Updating the management software
+
+The Update Center replaces the installer's own management scripts. It does not update the Rust game, SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, backups or schedules. Settings stay as they are unless a release needs to convert them to a newer format; a copy is kept, and rolling back such a release can discard settings you changed since, so it asks you first.
+
+Open it with `update-center` in the Windows manager, or `sudo rustctl update-center` on Ubuntu.
+
+| Command | What it does |
+|---|---|
+| `check`, `status` | Look for a newer version on your channel; show what is installed |
+| `notes [VERSION]` | Read the release notes and compatibility information |
+| `install [VERSION]` | Download, verify and install; without a version, the newest on your channel |
+| `from FILE.zip` | Install from a downloaded archive, with `update-index.json` and `update-index.json.sig` beside it |
+| `channel [NAME]` | `stable`, `recommended` (the default), `beta` or `alpha`. It never changes by itself |
+| `schedule [HH:MM\|off]`, `auto [on\|off]` | Opt-in unattended installs. They never stop a server and they wait if a wipe is near |
+| `schedule-restart VERSION HH:MM\|off` | Approve one release that needs a restart for one maintenance time. Servers are stopped with a save check |
+| `notifications [on\|off]` | Opt-in notices through the webhook you already set up |
+| `rollback` | Put the previous manager back. World data is never rolled back with it, and that version is not reinstalled automatically |
+| `history`, `diagnose` | What was done, and what to include in a bug report |
+
+### Coming from 2.0.0-rc.1 or rc.2
+
+Those versions have no Update Center, so the first step up is one manual upgrade. You keep your server: do not uninstall or reinstall anything. It replaces the management scripts and leaves settings, worlds, player data, plugins, backups and schedules where they are.
+
+On Windows:
+
+1. Pick a quiet time. Open your server's manager and choose `stop`. This one upgrade needs the server stopped.
+2. Choose `backup`, then `verify`.
+3. Download the new Windows package from the releases page, check its SHA-256, and extract it to a new folder. Do not extract it over your server.
+4. Double-click `Start-Installer.bat` in the new folder. Choose `2` (Manage a server) and type your server's folder name (`WildCatRustServer` unless you picked another). In the menu type `a` to show every option, choose `upgrade`, and type the confirmation it shows. Close other manager windows if it asks.
+5. Open the manager again, check that `about` shows the new version and that `update-center` is in the menu, then `start`.
+
+If you have more than one server, repeat steps 1 to 5 for each. The previous scripts are kept in a `management-previous-` folder inside the server folder.
+
+On Ubuntu:
+
+1. Pick a quiet time, then run `sudo rustctl stop` and `sudo rustctl backup`. This one upgrade needs the servers stopped; if you added servers, stop each of them.
+2. Download the new Ubuntu package from the releases page, check its SHA-256, and extract it to a new folder.
+3. In that folder run `sudo bash ubuntu-install.sh --upgrade` and type `UPGRADE`.
+4. Check with `sudo rustctl about` and `sudo rustctl update-center status`, then `sudo rustctl start`.
+
+One upgrade covers every server on the machine. The previous manager is kept as `/etc/rust-dedicated/rustctl-previous-*` and changed service files in `/etc/rust-dedicated/units-previous-*`.
+
+If the upgrade stops with a message, read it and keep the folders it names; do not delete anything to get past it. An older package is refused when the installed manager is newer.
+
+### When an update does not go to plan
+
+| Message or symptom | What to do |
+|---|---|
+| A message that there is no update signing key | Nothing is wrong with your server. This copy cannot verify releases yet; use the manual upgrade from a package you downloaded and checked |
+| The signature or checksum does not match | Stop. Do not extract or run the file. Download again from the releases page; if it repeats, report it |
+| Not enough disk space | Free space and run `install` again. Nothing was changed |
+| Another update is running | Wait for it to finish, then check `status` |
+| The computer lost power or the window was closed mid-update | Run `update-center status`. An update that did not finish is undone before anything else happens |
+| The new manager misbehaves | `update-center rollback` |
+| Updated, but a server is stopped | Only possible after a release that needed a restart. Read the message, run `doctor`, then `start` |
