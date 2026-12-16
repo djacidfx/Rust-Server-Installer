@@ -15,7 +15,8 @@ A download is trusted only through a **signed update index**. HTTPS and checksum
 - Public keys and the initial index URL come from `update-trust.json`, installed with the manager: `{"format":1,"keys":[{"id":"...","n":"<hex modulus>","e":65537}],"sources":["https://..."]}`.
 - **A build with no keys fails closed:** online and offline Update Center installs are refused with an explanation. The existing manual upgrade from a package the administrator extracted is unaffected.
 - The private key belongs to the maintainer and is kept offline. It is never in this repository, in CI or on a server. Creating it is an owner action and a release dependency.
-- Key rotation: a release may carry a new `update-trust.json`; it is accepted only as part of an archive authenticated by a currently trusted key.
+- Key rotation: a release may carry a new `update-trust.json`; it is accepted only as part of an archive authenticated by a currently trusted key. A signed release whose trust file holds no keys is refused.
+- A manual upgrade never replaces installed keys with those of a package of the same or an older revision, including after a rollback. An installation that has no keys takes the first ones a package brings.
 - Downloaded content is never executed, imported or dot-sourced before the signature, size, hash and archive checks have all passed.
 
 ## Index format
@@ -102,8 +103,9 @@ The existing `update` command keeps its meaning: it updates the Rust game.
 One-time, on an offline or otherwise trusted computer. Keep the private key and its passphrase out of the repository, CI and chat, and keep a second copy somewhere safe.
 
 1. Create the key: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -aes-256-cbc -out release-signing.pem`
-2. Print its public half: `python3 tools/sign_update_index.py public release-signing.pem wildcat-1`
-3. Put that output in both `ubuntu/update-trust.json` and `windows/update-trust.json`, through a reviewed pull request, before building the release that should be able to update itself.
+2. Create a second key the same way, `release-spare.pem`, with its own passphrase. It signs nothing until it is needed. Without it, a lost or stolen signing key cannot be replaced through the Update Center.
+3. Print both public halves: `python3 tools/sign_update_index.py public release-signing.pem wildcat-1 release-spare.pem wildcat-2`
+4. Put that output in both `ubuntu/update-trust.json` and `windows/update-trust.json`, through a reviewed pull request, before building the release that should be able to update itself.
 
 For each release:
 
@@ -112,4 +114,39 @@ For each release:
 3. Sign it: `python3 tools/sign_update_index.py sign release-signing.pem update-index.json`
 4. Publish the archives first, check they download, then publish the index and `.sig` on the `update-index` branch under `v1/`.
 
-To revoke a key, release a trust file without it, signed by a key that is still trusted. If every trusted key is lost or compromised, administrators need a manual upgrade from a package they verify themselves.
+## Signing keys: backup, rotation, revocation and recovery (maintainer)
+
+**Backup.** Keep each private key encrypted, in at least two places that do not fail together, for example two USB drives kept in different locations. Keep the passphrases apart from the drives. Keep the spare key on different media from the signing key, so that one theft does not take both. Test a backup by signing a scratch file with it and verifying the signature.
+
+**Planned rotation**, with K1 signing and K2 the spare:
+
+1. Create K3 as the new spare.
+2. Build a release with a higher `revision` whose trust files list K2 and K3.
+3. Announce it in an index still signed by K1, or signed by K2. Installations trust both until they install that release.
+4. Keep signing with K2. An installation changes its keys only when it installs a release, so do not remove K2 from later trust files until installations have had a long time to move; one that still trusts only K1 and K2 cannot read an index signed by K3.
+
+**Revocation after a theft or suspected theft of K1:**
+
+1. Stop using K1. Secure the GitHub account and remove anything you did not publish.
+2. Build a clean release, higher `revision`, trust files without K1 (K2 plus a new spare).
+3. Publish its index signed by K2, with a `sequence` higher than any number the thief could have published. Jump well ahead, for example to the next million.
+4. Tell administrators directly, through the releases page and website. An installation keeps trusting K1 until it installs that release, and whoever holds K1 and can answer its update checks can offer it code until then. Ask them to turn automatic installation off and to update by hand from a package they verify.
+
+**Recovery:**
+
+- Signing key lost, spare safe: do a planned rotation signed by the spare.
+- Passphrase forgotten: the same as losing that key. There is no reset.
+- Both keys lost or stolen: the Update Center cannot help. Create new keys, ship them in a new package with a higher `revision`, and ask administrators to do one manual upgrade from a package they verify themselves.
+- An index was signed with a mistaken, very high `sequence`: sign the next one higher. Numbers never go back down.
+
+## Moving releases to another repository (maintainer)
+
+An installation looks for the index first at a saved `next_source`, then at each address in its trust file's `sources`, in order. The address is not trusted; only the signature is. That allows a move without reinstalling, in this order:
+
+1. **Before the first signed release**, decide the addresses. Put at least two in `sources`, and make at least one an address that does not depend on this repository keeping its name or staying public, such as a path on a domain you control. This is the only protection for an installation that never checks for updates during the move.
+2. Publish the same signed index and `.sig` at the new address and confirm both download without signing in.
+3. Publish, at the old address, a new index with a higher `sequence` and `next_source` set to the new address. Installations that check while it is valid save the new address. An expired index moves nobody, so keep re-signing it.
+4. Publish a release whose trust files list the new address first and the old one second.
+5. Keep the old address serving a valid index for as long as older installations matter, at least a year. Only then make the old repository private or remove the branch.
+
+Archive URLs are inside the signed index, so they can point at the new repository from step 2 onward. Published archives are never rebuilt or replaced for a move. 2.0.0-rc.1 and rc.2 have no Update Center and are unaffected; they upgrade manually from wherever the package is published.

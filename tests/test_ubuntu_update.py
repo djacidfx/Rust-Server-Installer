@@ -55,7 +55,7 @@ def manager_source(version, revision, schema=1, migrations='{}'):
     return re.sub(r'^MIGRATIONS = .*$', lambda _: f'MIGRATIONS = {migrations}', text, count=1, flags=re.M)
 
 
-def package_files(version=NEW, revision=OLD_REVISION + 1, schema=1, migrations='{}', trust=EMPTY_TRUST):
+def package_files(version=NEW, revision=OLD_REVISION + 1, schema=1, migrations='{}', trust=TRUST):
     files = {'ubuntu/rustctl.py': manager_source(version, revision, schema, migrations).encode(),
              'ubuntu/update-trust.json': trust, 'ubuntu-install.sh': b'#!/bin/bash\n',
              'LICENSE': f'licence of {version}'.encode(), 'THIRD_PARTY.md': f'third party of {version}'.encode(),
@@ -812,9 +812,10 @@ class TrustRotation(Tree):
         self.command('install')
         self.assertEqual((r.CONFIG / 'update-trust.json').read_bytes(), rotated)
 
-    def test_a_package_without_keys_keeps_the_installed_ones(self):
-        self.offer()
-        self.command('install')
+    def test_a_signed_release_without_keys_is_refused(self):
+        self.offer(trust=EMPTY_TRUST)
+        with self.assertRaisesRegex(ValueError, 'carries no update signing key'):
+            self.command('install')
         self.assertEqual((r.CONFIG / 'update-trust.json').read_bytes(), TRUST)
 
 
@@ -1805,6 +1806,15 @@ class SigningTool(unittest.TestCase):
             self.assertEqual((keys[0]['id'], sources), ('maintainer', [r.UC_SOURCE]))
             signature = base64.b64decode((index.parent / 'update-index.json.sig').read_bytes().strip(), validate=True)
             self.assertTrue(r.uc_signed_by(index.read_bytes(), signature, keys[0]))
+            spare = Path(tmp) / 'spare.pem'
+            subprocess.run(['openssl', 'genrsa', '-out', str(spare), '3072'], check=True, capture_output=True)
+            both = subprocess.run([*tool, 'public', str(key), 'main', str(spare), 'spare'], check=True, capture_output=True).stdout
+            keys, _ = r.uc_trust_data(both)
+            self.assertEqual([item['id'] for item in keys], ['main', 'spare'])
+            self.assertTrue(r.uc_signed_by(index.read_bytes(), signature, keys[0]))
+            self.assertFalse(r.uc_signed_by(index.read_bytes(), signature, keys[1]))
+            twice = subprocess.run([*tool, 'public', str(key), 'main', str(key), 'spare'], capture_output=True)
+            self.assertNotEqual(twice.returncode, 0)
 
 
 class Installer(unittest.TestCase):
@@ -1896,6 +1906,25 @@ class Installer(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn('Finish it first', out)
 
+    def test_upgrade_refuses_to_downgrade_the_manager(self):
+        self.stubs(12, 11)
+        before = (self.base / 'bin/rustctl').read_bytes()
+        code, out, calls = self.case.upgrade('UPGRADE\n')
+        self.assertEqual((code, calls), (1, ''), out)
+        self.assertIn('newer than this package', out)
+        self.assertEqual((self.base / 'bin/rustctl').read_bytes(), before)
+
+    def test_keys_stay_after_a_rollback_to_the_packages_revision(self):
+        self.trust.write_bytes(TRUST)
+        (self.base / 'package/ubuntu/update-trust.json').write_bytes(TRUST.replace(b'test-only', b'revoked'))
+        self.stubs(11, 11)
+        (self.base / 'etc/rust-dedicated/update').mkdir()
+        (self.base / 'etc/rust-dedicated/update/trust-revision').write_text('12\n')
+        (self.base / 'package/ubuntu/rustctl.py').write_text('MANAGER_REVISION = 12\n')
+        code, out, _ = self.case.upgrade('UPGRADE\n')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.trust.read_bytes(), TRUST)
+
     def test_an_older_keyed_package_keeps_rotated_keys(self):
         self.trust.write_bytes(TRUST)
         older = TRUST.replace(b'test-only', b'revoked')
@@ -1903,15 +1932,25 @@ class Installer(unittest.TestCase):
         (self.base / 'bin/rustctl').write_text('MANAGER_REVISION = 12\n')
         (self.base / 'package/ubuntu/rustctl.py').write_text('MANAGER_REVISION = 11\n')
         code, out, _ = self.case.upgrade('UPGRADE\n')
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.trust.read_bytes(), TRUST)
+
+    def test_a_keyed_package_of_the_same_revision_keeps_installed_keys(self):
+        self.trust.write_bytes(TRUST)
+        other = TRUST.replace(b'test-only', b'revoked')
+        (self.base / 'package/ubuntu/update-trust.json').write_bytes(other)
+        (self.base / 'bin/rustctl').write_text('MANAGER_REVISION = 11\n')
+        (self.base / 'package/ubuntu/rustctl.py').write_text('MANAGER_REVISION = 11\n')
+        code, out, _ = self.case.upgrade('UPGRADE\n')
         self.assertEqual(code, 0, out)
         self.assertEqual(self.trust.read_bytes(), TRUST)
 
-    def test_a_keyed_package_of_the_same_revision_replaces_them(self):
+    def test_a_keyed_package_of_a_newer_revision_replaces_them(self):
         self.trust.write_bytes(TRUST)
         newer = TRUST.replace(b'test-only', b'rotated')
         (self.base / 'package/ubuntu/update-trust.json').write_bytes(newer)
         (self.base / 'bin/rustctl').write_text('MANAGER_REVISION = 11\n')
-        (self.base / 'package/ubuntu/rustctl.py').write_text('MANAGER_REVISION = 11\n')
+        (self.base / 'package/ubuntu/rustctl.py').write_text('MANAGER_REVISION = 12\n')
         code, out, _ = self.case.upgrade('UPGRADE\n')
         self.assertEqual(code, 0, out)
         self.assertEqual(self.trust.read_bytes(), newer)
