@@ -9,7 +9,8 @@ step='' stages=0 number=0 since=0
 # Service files of an added server, and those of the first server beside its main service.
 templates=(ubuntu/rust-{dedicated@.service,wipe@.service,wipe@.timer,offline-backup@.service,offline-backup@.timer}
   ubuntu/rust-{history,auto-update}@.{service,timer} ubuntu/rust-alert@.service)
-others=(ubuntu/rust-{wipe,offline-backup,history,auto-update}.{service,timer} ubuntu/rust-alert.service)
+others=(ubuntu/rust-{wipe,offline-backup,history,auto-update,manager-update,manager-restart}.{service,timer}
+  ubuntu/rust-{alert,manager-recover}.service)
 # Stages are reported only as they happen: started, then done or failed.
 finished() {
   if [[ -n $step ]]; then echo "== Stage $number of $stages done: $step ($((SECONDS - since)) s)"; fi
@@ -54,6 +55,40 @@ root=/opt/rustserver
 unit=rust-dedicated.service
 tool=/usr/local/bin/rustctl
 
+manager_revision() {
+  local found
+  found=$(sed -n 's/^MANAGER_REVISION = \([0-9]\{1,9\}\)\r*$/\1/p' "$1")
+  echo "${found:-0}"
+}
+
+refuse_interrupted_update() {
+  if [[ -e /etc/rust-dedicated/update/journal.json ]]; then
+    echo 'An update from the Update Center was interrupted. Finish it first: sudo rustctl update-center status'
+    exit 1
+  fi
+}
+
+# Adding a server or finishing an installation must not take the shared manager back to an older version.
+refuse_older_manager() {
+  refuse_interrupted_update
+  if [[ -f $tool ]] && (( $(manager_revision "$tool") > $(manager_revision ubuntu/rustctl.py) )); then
+    echo 'The installed management software is newer than this package. Nothing was changed. Use a package of the installed version or newer.'
+    exit 1
+  fi
+}
+
+# The keys that update-center trusts. A package without keys, or older than the installed manager, never
+# replaces installed ones. Call before the manager is replaced.
+install_trust() {
+  local file=/etc/rust-dedicated/update-trust.json
+  if [[ ! -f ubuntu/update-trust.json ]]; then return 0; fi
+  if [[ -f $file ]]; then
+    if grep -Eq '"keys":[[:space:]]*\[\]' ubuntu/update-trust.json; then return 0; fi
+    if [[ -f $tool ]] && (( $(manager_revision "$tool") > $(manager_revision ubuntu/rustctl.py) )); then return 0; fi
+  fi
+  install -m 644 ubuntu/update-trust.json "$file"
+}
+
 install_documents() {
   local file
   for file in Rust_Server_Administrator_Handbook.html LICENSE THIRD_PARTY.md; do
@@ -72,6 +107,13 @@ install_manager() {
     cp -p -- "$tool" "$previous"
     install -m 755 ubuntu/rustctl.py "$tool"
     echo "Previous manager retained at $previous"
+  fi
+}
+
+# Runs at boot only when an update was cut off by a power loss. It contacts nothing.
+enable_recovery() {
+  if [[ -f /etc/systemd/system/rust-manager-recover.service ]]; then
+    systemctl enable rust-manager-recover.service
   fi
 }
 
@@ -98,6 +140,7 @@ add_instance() {
   if [[ ! -f $config/settings.json || ! -x $tool || ! -f $root/configured ]]; then
     echo 'Install the first server (without --instance) before adding another.'; exit 1
   fi
+  refuse_older_manager
   for path in "$registry" "$parent"; do
     if [[ -L $path || ( -e $path && ! -d $path ) ]]; then echo "Preserving unexpected $path"; exit 1; fi
   done
@@ -118,6 +161,8 @@ add_instance() {
   if [[ ! -f $tmp/settings.json ]]; then echo Cancelled; exit 0; fi
   stages=2
   stage 'Create the instance account and services'
+  refuse_older_manager
+  install_trust
   install_manager
   install_documents
   install -m 644 "${templates[@]}" /etc/systemd/system/
@@ -153,6 +198,7 @@ upgrade_management() {
   if [[ ! -f /etc/rust-dedicated/settings.json || ! -f $tool || -L $tool || ! -f $root/configured ]]; then
     echo 'No finished installation to upgrade.'; exit 1
   fi
+  refuse_interrupted_update
   busy_servers
   for file in ubuntu/rust-*.{service,timer}; do
     path=/etc/systemd/system/${file#ubuntu/}
@@ -169,6 +215,8 @@ upgrade_management() {
   stage 'Check and install the manager'
   # Refuse a damaged download before replacing a working manager.
   python3 -I -c 'import sys; compile(open(sys.argv[1], "rb").read(), sys.argv[1], "exec")' ubuntu/rustctl.py
+  refuse_interrupted_update
+  install_trust
   install_manager
   install_documents
   stage 'Update the service files'
@@ -191,6 +239,7 @@ upgrade_management() {
   done
   if [[ -n $added ]]; then echo 'Added the new service files. Nothing new is turned on until you turn it on.'; fi
   systemctl daemon-reload
+  enable_recovery
   finished
   echo 'Upgrade finished. Check with: sudo rustctl status'
 }
@@ -211,6 +260,7 @@ resume() {
     path=/etc/systemd/system/${file#ubuntu/}
     if [[ -L $path ]] || { [[ -e $path ]] && ! cmp -s "$file" "$path"; }; then echo "Preserving changed $path"; exit 1; fi
   done
+  refuse_older_manager
   echo 'An earlier installation stopped before the server was configured.'
   echo 'Finishing keeps your saved settings, checks the packages and services again and resumes the download.'
   read -r -p 'Type FINISH to continue: ' answer || true
@@ -219,12 +269,15 @@ resume() {
   stage 'Install system packages'
   install_packages
   stage 'Install the manager and services'
+  refuse_older_manager
+  install_trust
   install_manager
   install_documents
   systemd-analyze verify "$PWD/ubuntu/$unit"
   chmod 700 "$root"
   install -m 644 "${others[@]}" /etc/systemd/system/
   systemctl daemon-reload
+  enable_recovery
   stage 'Download and configure the game server'
   "$tool" download
   finished
@@ -251,6 +304,7 @@ install_packages
 stage 'Install the manager and settings'
 mkdir -m 755 /etc/rust-dedicated
 install -m 644 "$tmp/settings.json" /etc/rust-dedicated/settings.json
+install_trust
 install_documents
 install -m 755 ubuntu/rustctl.py "$tool"
 stage 'Create the service account and services'
@@ -260,6 +314,7 @@ chmod 700 "$root"
 install -m 644 "ubuntu/$unit" "/etc/systemd/system/$unit"
 install -m 644 "${others[@]}" /etc/systemd/system/
 systemctl daemon-reload
+enable_recovery
 stage 'Download and configure the game server'
 "$tool" download
 finished
