@@ -4,6 +4,9 @@
 
 [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
+> [!NOTE]
+> **This branch is the 2.0.0-rc.3 candidate, which adds the Update Center. It has not been published.** The recommended download is still 2.0.0-rc.2, described below.
+
 > [!IMPORTANT]
 > **Recommended download: 2.0.0-rc.2** — [Windows](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-windows.zip) · [Ubuntu](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-ubuntu.zip) · [checksums](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/SHA256SUMS) · [release page](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2)
 >
