@@ -3,7 +3,7 @@ rem SPDX-License-Identifier: GPL-3.0-only
 rem Copyright (C) 2023-2026 WildCat Studio
 setlocal DisableDelayedExpansion
 set "PSModulePath="
-echo WildCat Studio - Rust Server Installer 2.0.1-beta.1
+echo WildCat Studio - Rust Server Installer 2.0.1-beta.2
 echo Free software, release candidate. Use an ordinary Windows account.
 echo Existing batch installations are never imported or changed automatically.
 echo Read docs\MIGRATION.md before moving an existing server.

@@ -5,12 +5,15 @@
 import ctypes
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo, available_timezones
+import ast
+import base64
 import contextlib
 import errno
 import fcntl
 from getpass import getpass
 import grp
 import hashlib
+import hmac
 import http.client
 import ipaddress
 import json
@@ -37,6 +40,7 @@ import tty
 import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 
 CONFIG = Path('/etc/rust-dedicated')
 DEFAULT_HOME = Path('/opt/rustserver')
@@ -54,7 +58,9 @@ TEMPLATES = ('rust-dedicated@.service', 'rust-offline-backup@.service', 'rust-of
              'rust-auto-update@.service', 'rust-auto-update@.timer', 'rust-alert@.service')
 FIRST_UNITS = ('rust-dedicated.service', 'rust-offline-backup.service', 'rust-offline-backup.timer',
                'rust-wipe.service', 'rust-wipe.timer', 'rust-history.service', 'rust-history.timer',
-               'rust-auto-update.service', 'rust-auto-update.timer', 'rust-alert.service')
+               'rust-auto-update.service', 'rust-auto-update.timer', 'rust-alert.service',
+               'rust-manager-update.service', 'rust-manager-update.timer', 'rust-manager-recover.service',
+               'rust-manager-restart.service', 'rust-manager-restart.timer')
 # Everything else found directly in a server folder is kept by uninstall, not deleted.
 PROGRAM_ENTRIES = {'game', 'previous', 'configured', 'install.log', 'unclean-run', 'update-check.json', '.lock',
                    '.steam', '.local', '.cache', '.config', 'Steam', '.bashrc', '.profile', '.bash_logout', 'backup-failed',
@@ -217,10 +223,11 @@ MENU = (
     ('SERVER', 'history', 'Player and FPS history', 'Players and server speed over time, and hang checks'),
     ('MAINTENANCE', 'auto-update', 'Automatic updates', 'Update by itself inside a time window you choose'),
     ('ADMIN', 'notify', 'Notifications', 'Send a message to a webhook when something happens'),
+    ('MAINTENANCE', 'update-center', 'Update Center', 'Update this management software. The game keeps running'),
 )
 COMMON = ('start', 'stop', 'restart', 'status', 'logs', 'backup', 'restore', 'update', 'admin', 'edit', 'wipe',
           'wipes', 'appearance', 'about', 'help', 'handbook', 'support', 'doctor', 'network', 'support-report',
-          'players', 'say', 'config', 'presets', 'map', 'history', 'auto-update', 'notify')
+          'players', 'say', 'config', 'presets', 'map', 'history', 'auto-update', 'notify', 'update-center')
 
 
 def small_text(path, parent=None):
@@ -863,7 +870,12 @@ def available(c):
 
 SITE = 'https://wildcatstudio.us/'
 SUPPORT = SITE + 'support/'
-PRODUCT = 'WildCat Studio | Rust Server Installer | 2.0.1-beta.1'
+PRODUCT = 'WildCat Studio | Rust Server Installer | 2.0.1-beta.2'
+# The Update Center reads these from the file, without running it. The revision only ever grows. A release that
+# changes what the settings files mean raises the schema and ships MIGRATIONS[new schema] = function(settings).
+MANAGER_REVISION = 12
+CONFIG_SCHEMA = 1
+MIGRATIONS = {}
 
 
 HANDBOOK = 'Rust_Server_Administrator_Handbook.html'
@@ -896,7 +908,8 @@ def help_text():
     print('          rename NEWNAME | clone NEWNAME | archive FOLDER | uninstall |')
     print('          players | say MESSAGE | kick ID [REASON] | ban ID [REASON] | unban ID | console COMMAND |')
     print('          framework [oxide|carbon|vanilla] | plugins | config | presets | map |')
-    print('          history | auto-update | notify | restore undo')
+    print('          history | auto-update | notify | restore undo | update-center')
+    say('INFO', 'update updates the Rust game. update-center updates this management software.', 'info')
     print('Guide: ubuntu/README.md in the installer folder, or', SITE)
 
 
@@ -2101,9 +2114,9 @@ class HttpsOnly(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(request, fp, code, msg, headers, newurl)
 
 
-def open_url(url):
+def open_url(url, headers={}):
     require(url.startswith('https://'), 'Only https downloads are used.')
-    request = urllib.request.Request(url, headers={'User-Agent': 'rust-server-installer'})
+    request = urllib.request.Request(url, headers={'User-Agent': 'rust-server-installer', **headers})
     return urllib.request.build_opener(HttpsOnly()).open(request, timeout=60)
 
 
@@ -4097,7 +4110,7 @@ def unfinished(entry):
 def refuse_unfinished(action):
     # Looking and stopping are always allowed. Changing a half-moved server is not.
     if action in ('', 'menu', 'instances', 'status', 'logs', 'stop', 'doctor', 'network', 'support-report', 'about',
-                  'help', 'handbook', 'appearance', 'support', 'history', 'notify', 'stopped', 'alert'):
+                  'help', 'handbook', 'appearance', 'support', 'history', 'notify', 'stopped', 'alert', 'update-center'):
         return
     if (action not in ('restore', 'uninstall', 'verify', 'snapshots', 'export', 'auto-update')
             and os.path.lexists(HOME / RESTORE_JOURNAL)):
@@ -4575,6 +4588,11 @@ def uninstall_all():
 def remove_server(kept, identity):
     public_directory(kept, 0o700)
     disable_units()
+    if NAME == 'default':
+        for unit in (UC_UNIT + '.timer', UC_RESTART_UNIT + '.timer', UC_RECOVER_UNIT):
+            if os.path.lexists(SYSTEMD / unit):
+                run('systemctl', 'disable', '--now', unit)
+            move_aside(SYSTEMD / (unit + '.d'), kept / 'config/units' / (unit + '.d'))
     # A webhook address is a credential, so it is deleted and not kept with the data.
     (SETTINGS.parent / 'notify.json').unlink(missing_ok=True)
     if os.path.isdir(HOME):
@@ -6053,6 +6071,10 @@ EVENTS = {
     'wipe-done': 'the scheduled wipe finished.',
     'wipe-failed': 'the scheduled wipe did not finish. Run status and check the logs on the server.',
     'wipe-skipped': 'a scheduled wipe was skipped because the next map could not be checked. The map was kept.',
+    'manager-available': 'a new version of the management software is available. Run update-center on the server.',
+    'manager-updated': 'the management software was updated.',
+    'manager-update-failed': 'an update of the management software was not installed. Run update-center history.',
+    'manager-update-waiting': 'an update of the management software is waiting. Run update-center history.',
     'test': 'this is a test message.',
 }
 SAMPLE_KEEP = 30 * 86400
@@ -6818,6 +6840,1376 @@ def auto_update_command(args):
         auto_update_run()
 
 
+# Update Center. It updates this management software and nothing else: not the game, not SteamCMD, not plugins,
+# not worlds. docs/UPDATER.md is the contract. Downloads are trusted only through a signed index, and one manager
+# serves every server on the computer.
+
+UC_PRODUCT = 'wildcat-rust-server-installer'
+UC_SOURCE = 'https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json'
+UC_CHANNELS = ('stable', 'recommended', 'beta', 'alpha')
+UC_UNIT = 'rust-manager-update'
+UC_RESTART_UNIT = 'rust-manager-restart'
+UC_RECOVER_UNIT = 'rust-manager-recover.service'
+UC_RESTART_WINDOW = 3600  # How long after its approved minute a scheduled restart may still begin.
+UC_START_AGAIN_WINDOW = 3600  # How long servers stopped for an update are still owed a start.
+UC_INDEX_LIMIT = 1 << 20
+UC_SIGNATURE_LIMIT = 4096
+UC_ENTRY_LIMIT = 5000
+UC_EXPANDED_LIMIT = 512 << 20
+UC_VERSION = r'[0-9A-Za-z][0-9A-Za-z.+-]{0,63}'
+UC_UNIT_FILE = r'rust-[a-z][a-z-]*@?\.(service|timer)'
+UC_DOCUMENTS = (HANDBOOK, 'LICENSE', 'THIRD_PARTY.md')
+# DER prefix of a SHA-256 DigestInfo, from RFC 8017 section 9.2.
+UC_SHA256_INFO = bytes.fromhex('3031300d060960864801650304020105000420')
+UC_USAGE = ('Usage: update-center [check|status|notes [VERSION]|install [VERSION]|from FILE.zip|channel [NAME]|'
+            'schedule [HH:MM|off]|schedule-restart [VERSION HH:MM|off]|auto [on|off]|notifications [on|off]|'
+            'rollback|history|diagnose]')
+
+
+def uc_folder():
+    return CONFIG / 'update'
+
+
+def uc_staging():
+    return STATE / 'update-staging'
+
+
+def uc_checkpoint(name):
+    """Called between the steps of a transaction. Does nothing; the tests end the process here."""
+
+
+def uc_https(url):
+    if not (isinstance(url, str) and re.fullmatch(r'https://[!-~]{1,2000}', url)):
+        return False
+    host = known(lambda: urllib.parse.urlsplit(url).netloc)
+    return bool(host) and '@' not in host
+
+
+def uc_trust_data(data):
+    """The keys and index addresses in the bytes of an update-trust.json."""
+    trust = json.loads(data)
+    require(isinstance(trust, dict) and type(trust.get('format')) is int and trust['format'] == 1
+            and isinstance(trust.get('keys'), list) and isinstance(trust.get('sources'), list)
+            and all(uc_https(url) for url in trust['sources']), 'The update trust file is invalid.')
+    keys = []
+    for key in trust['keys']:
+        require(isinstance(key, dict) and isinstance(key.get('id'), str) and isinstance(key.get('n'), str)
+                and re.fullmatch(r'[0-9a-fA-F]+', key['n']) and type(key.get('e')) is int and key['e'] == 65537,
+                'The update trust file holds an invalid key.')
+        n = int(key['n'], 16)
+        require(3072 <= n.bit_length() <= 16384 and n & 1, 'The update trust file holds a key that is too short or invalid.')
+        keys.append(dict(id=key['id'], n=n, e=key['e']))
+    return keys, trust['sources']
+
+
+def uc_trust():
+    path = CONFIG / 'update-trust.json'
+    require(os.path.lexists(path), f'{path} is missing, so no update can be trusted. Nothing was downloaded or changed. '
+            'Upgrade once from a package you extracted yourself: sudo bash ubuntu-install.sh --upgrade')
+    keys, sources = uc_trust_data(small_text(path))
+    require(keys, 'This build carries no update signing key, so the Update Center cannot tell a genuine release from '
+            'any other file and installs nothing, online or offline. Upgrade from a package you downloaded and '
+            'extracted yourself instead: sudo bash ubuntu-install.sh --upgrade')
+    return keys, sources
+
+
+def uc_signed_by(data, signature, key):
+    """RSASSA-PKCS1-v1_5 with SHA-256. The whole expected block is built and compared; nothing is parsed."""
+    n, e = key['n'], key['e']
+    size = (n.bit_length() + 7) // 8
+    if len(signature) != size:
+        return False
+    number = int.from_bytes(signature, 'big')
+    if number >= n:
+        return False
+    digest = UC_SHA256_INFO + hashlib.sha256(data).digest()
+    expected = b'\x00\x01' + b'\xff' * (size - len(digest) - 3) + b'\x00' + digest
+    return hmac.compare_digest(pow(number, e, n).to_bytes(size, 'big'), expected)
+
+
+def uc_time(value):
+    require(isinstance(value, str) and re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', value),
+            'The update index holds an invalid date.')
+    return datetime.fromisoformat(value[:-1] + '+00:00').timestamp()
+
+
+def uc_parse_index(data):
+    def wrong(what):
+        return f'The update index is not usable ({what}). Nothing was changed.'
+
+    index = json.loads(data.decode('utf-8'))
+    require(isinstance(index, dict), wrong('not an object'))
+    require(type(index.get('format')) is int and index['format'] == 1, wrong('unknown format'))
+    require(index.get('product') == UC_PRODUCT, wrong('it is for another product'))
+    require(type(index.get('sequence')) is int and index['sequence'] >= 1, wrong('sequence'))
+    uc_time(index.get('published'))
+    uc_time(index.get('expires'))
+    require('next_source' in index and (index['next_source'] is None or uc_https(index['next_source'])),
+            wrong('next_source'))
+    channels = index.get('channels')
+    require(isinstance(channels, dict) and all(name in channels and (channels[name] is None
+            or isinstance(channels[name], str)) for name in UC_CHANNELS), wrong('channels'))
+    require(isinstance(index.get('releases'), list), wrong('releases'))
+    versions = set()
+    for release in index['releases']:
+        require(isinstance(release, dict), wrong('release'))
+        version = release.get('version')
+        require(isinstance(version, str) and re.fullmatch(UC_VERSION, version) and version not in versions, wrong('version'))
+        versions.add(version)
+        for field in ('revision', 'config_schema'):
+            require(type(release.get(field)) is int and release[field] >= 1, wrong(field))
+        require(isinstance(release.get('notes'), str) and len(release['notes']) <= 4000, wrong('notes'))
+        require(uc_https(release.get('notes_url')), wrong('notes_url'))
+        assets = release.get('assets')
+        require(isinstance(assets, dict) and assets, wrong('assets'))
+        for asset in assets.values():
+            require(isinstance(asset, dict) and uc_https(asset.get('url')), wrong('asset url'))
+            require(type(asset.get('size')) is int and 0 < asset['size'] <= UC_EXPANDED_LIMIT, wrong('asset size'))
+            require(isinstance(asset.get('sha256'), str) and re.fullmatch(r'[0-9a-f]{64}', asset['sha256']), wrong('asset sha256'))
+            require(type(asset.get('restart_required')) is bool and isinstance(asset.get('restart_reason'), str)
+                    and len(asset['restart_reason']) <= 4000, wrong('asset restart fields'))
+    require(all(channels[name] is None or channels[name] in versions for name in UC_CHANNELS),
+            wrong('a channel names a version that is not listed'))
+    return index
+
+
+def uc_verify_index(data, signature_text):
+    """The parsed index, only after a trusted key has signed these exact bytes."""
+    keys, _ = uc_trust()
+    require(len(data) <= UC_INDEX_LIMIT, 'The update index is larger than allowed. Nothing was changed.')
+    require(len(signature_text) <= UC_SIGNATURE_LIMIT, 'The update signature is larger than allowed. Nothing was changed.')
+    try:
+        signature = base64.b64decode(signature_text.strip(), validate=True)
+    except ValueError:
+        raise ValueError('The update signature is not valid base64. Nothing was changed.') from None
+    require(any(uc_signed_by(data, signature, key) for key in keys),
+            'The update index is not signed by a trusted key. It may have been altered. Nothing was changed.')
+    return uc_parse_index(data)
+
+
+def uc_settings():
+    saved = known(lambda: json.loads(small_text(uc_folder() / 'settings.json')))
+    saved = saved if isinstance(saved, dict) else {}
+    channel = saved.get('channel')
+    return dict(channel=channel if channel in UC_CHANNELS else 'recommended',
+                source=saved['source'] if uc_https(saved.get('source')) else None,
+                auto=saved.get('auto') is True, notifications=saved.get('notifications') is True,
+                schedule=saved['schedule'] if isinstance(saved.get('schedule'), str) else None,
+                failed=saved.get('failed') if isinstance(saved.get('failed'), str) else None,
+                told=saved.get('told') if isinstance(saved.get('told'), str) else None,
+                held=[key for key in saved['held'] if isinstance(key, str)] if isinstance(saved.get('held'), list) else [])
+
+
+def uc_save(**changes):
+    public_directory(uc_folder(), 0o700)
+    write_file(uc_folder() / 'settings.json', json.dumps(dict(uc_settings(), **changes)).encode(), 0o600)
+
+
+def uc_record(event, text):
+    public_directory(uc_folder(), 0o700)
+    path = uc_folder() / 'history.jsonl'
+    lines = (known(lambda: path.read_text()) or '').splitlines()[-499:]
+    lines.append(json.dumps(dict(time=time.strftime('%Y-%m-%d %H:%M:%S'), event=event, text=text)))
+    write_file(path, ('\n'.join(lines) + '\n').encode(), 0o600)
+
+
+def uc_sequence():
+    path = uc_folder() / 'sequence'
+    if not os.path.lexists(path):
+        return 0
+    # A damaged record must not quietly allow an old index to be replayed.
+    value = small_text(path).strip()
+    require(re.fullmatch(r'[0-9]{1,18}', value), f'{path} is damaged, so replayed indexes cannot be recognised.')
+    return int(value)
+
+
+def uc_accept(index, local=False):
+    """Refuse a replayed or expired index, then remember what a good one says."""
+    seen = uc_sequence()
+    require(index['sequence'] >= seen, f'This update index (number {index["sequence"]}) is older than one already '
+            f'accepted here (number {seen}). It is refused. Nothing was changed.')
+    expired = uc_time(index['expires']) < time.time()
+    if expired:
+        require(local, f'This update index expired on {index["expires"]}. It is refused until the publisher signs a '
+                'new one. Nothing was changed.')
+        say('WARN', f'This update index expired on {index["expires"]}. Newer releases or fixes may exist.', 'warn')
+    public_directory(uc_folder(), 0o700)
+    if index['sequence'] > seen:
+        write_file(uc_folder() / 'sequence', f'{index["sequence"]}\n'.encode(), 0o600)
+    moved = index['next_source']
+    if moved and not expired and moved != uc_settings()['source']:
+        uc_save(source=moved)
+        uc_record('source', f'Later update checks use {moved}, as signed index {index["sequence"]} says.')
+    return index
+
+
+def uc_open(url, headers):
+    return open_url(url, headers)
+
+
+def uc_read(url, limit):
+    data = bytearray()
+    try:
+        with uc_open(url, {}) as response:
+            while block := response.read(1 << 16):
+                data += block
+                require(len(data) <= limit, 'The download is larger than allowed. Nothing was changed.')
+    except http.client.HTTPException as error:
+        raise ValueError(f'The download broke off ({type(error).__name__}). Nothing was changed. Try again.') from None
+    return bytes(data)
+
+
+def uc_index():
+    """The signed index from the first address that serves a good one.
+
+    An address that is down, serves garbage or serves an old index must not keep later ones from being tried.
+    Signature, sequence and expiry are checked for each address separately.
+    """
+    _, trusted = uc_trust()
+    saved = uc_settings()['source']
+    # The public address is used only when the trust file names it or names none. A private one stays private.
+    sources = list(dict.fromkeys([*([saved] if saved else []), *(trusted or [UC_SOURCE])]))
+    problems = []
+    for source in sources:
+        try:
+            data = uc_read(source, UC_INDEX_LIMIT)
+            signature = uc_read(source + '.sig', UC_SIGNATURE_LIMIT)
+            return uc_accept(uc_verify_index(data, signature))
+        except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError,
+                http.client.HTTPException) as error:
+            problems.append(f'{source}: {error}')
+    raise ValueError('No usable update index could be downloaded. Nothing was changed. Check the internet connection, '
+                     'or use update-center from FILE.zip.\n  ' + '\n  '.join(problems))
+
+
+def uc_identity(source):
+    """Version, revision and schema constants of a manager file, read without running it."""
+    found = dict(version=None, revision=0, schema=1, migrations=set())
+    for node in ast.parse(source).body:
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)):
+            continue
+        name, value = node.targets[0].id, node.value
+        constant = value.value if isinstance(value, ast.Constant) else None
+        if name == 'PRODUCT' and isinstance(constant, str) and ' | ' in constant:
+            found['version'] = constant.rsplit(' | ', 1)[1]
+        elif name == 'MANAGER_REVISION' and type(constant) is int:
+            found['revision'] = constant
+        elif name == 'CONFIG_SCHEMA' and type(constant) is int:
+            found['schema'] = constant
+        elif name == 'MIGRATIONS' and isinstance(value, ast.Dict):
+            found['migrations'] = {key.value for key in value.keys if isinstance(key, ast.Constant)}
+    return found
+
+
+def uc_installed():
+    """Read from the installed file: a menu left open across an update still has the old code in memory."""
+    require(TOOL.is_file() and not TOOL.is_symlink(), f'{TOOL} is not an installed manager.')
+    found = uc_identity(TOOL.read_bytes())
+    schema = known(lambda: int(small_text(uc_folder() / 'schema')))
+    found['settings_schema'] = schema if schema else 1
+    return found
+
+
+def uc_servers():
+    return [name for name in registered()
+            if unit_state(layout(name)['UNIT']) not in ('inactive', 'failed')]
+
+
+def uc_choose(index, version=None):
+    """The release asked for, or None with the reason printed."""
+    channel = uc_settings()['channel']
+    wanted = version or index['channels'][channel]
+    if wanted is None:
+        print(f'The {channel} channel has no release at the moment. Nothing to do.')
+        return None
+    release = next((item for item in index['releases'] if item['version'] == wanted), None)
+    require(release, f'Version {printable(str(wanted))} is not listed in the signed update index.')
+    require('ubuntu' in release['assets'], f'Version {wanted} has no Ubuntu package.')
+    installed = uc_installed()
+    if release['revision'] <= installed['revision']:
+        older = release['revision'] < installed['revision']
+        if version:
+            require(not older, f'Version {wanted} (revision {release["revision"]}) is older than the installed '
+                    f'{installed["version"]} (revision {installed["revision"]}). Downgrades are refused. The previous '
+                    'version is available only through update-center rollback.')
+        print(f'Installed: {installed["version"]}. ' + (f'{wanted} from the {channel} channel' if not version else wanted)
+              + ' is not newer. Nothing to do.')
+        return None
+    return release
+
+
+def uc_hash(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as stream:
+        while block := stream.read(1 << 20):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def uc_space(folder, needed):
+    free = shutil.disk_usage(folder).free
+    require(free >= needed, f'Not enough free disk space in {folder}: {needed >> 20} MiB are needed and {free >> 20} MiB '
+            'are free. Nothing was changed.')
+
+
+def uc_download(asset):
+    folder = uc_staging()
+    public_directory(STATE, 0o700)
+    public_directory(folder, 0o700)
+    target = folder / f'{asset["sha256"]}.zip'
+    partial = folder / f'{asset["sha256"]}.zip.partial'
+    for stale in folder.iterdir():
+        if stale not in (target, partial):
+            remove_path(stale)
+    size = asset['size']
+    if target.is_file() and not target.is_symlink():
+        if target.stat().st_size == size and uc_hash(target) == asset['sha256']:
+            return target
+        target.unlink()
+    have = partial.stat().st_size if partial.is_file() and not partial.is_symlink() else 0
+    if os.path.lexists(partial) and not 0 < have < size:
+        remove_path(partial)
+        have = 0
+    uc_space(folder, size - have + (64 << 20))
+    print(f'Downloading {size_text(size)}. Servers keep running.' + (f' Resuming at {size_text(have)}.' if have else ''),
+          flush=True)
+    interrupted = 'The download was interrupted. What arrived is kept; run the same command again to resume.'
+    try:
+        try:
+            response = uc_open(asset['url'], {'Range': f'bytes={have}-'} if have else {})
+        except OSError as error:
+            if not (have and getattr(error, 'code', None) == 416):
+                raise
+            partial.unlink()
+            have = 0
+            response = uc_open(asset['url'], {})
+        with response:
+            status = getattr(response, 'status', 200)
+            if have and status == 206:
+                require(str(response.headers.get('Content-Range', '')).startswith(f'bytes {have}-'),
+                        'The server answered the resumed download with the wrong range. Nothing was changed.')
+            else:
+                require(status == 200, f'The download server answered {status}. Nothing was changed.')
+                have = 0
+            flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | (os.O_APPEND if have else os.O_TRUNC)
+            with os.fdopen(os.open(partial, flags, 0o600), 'ab' if have else 'wb') as out:
+                total = have
+                while block := response.read(1 << 16):
+                    total += len(block)
+                    if total > size:
+                        out.close()
+                        partial.unlink()
+                        raise ValueError('The download is larger than the signed size. It was deleted. Nothing was changed.')
+                    out.write(block)
+                out.flush()
+                os.fsync(out.fileno())
+    except http.client.HTTPException:
+        raise ValueError(interrupted) from None
+    except OSError as error:
+        raise ValueError(f'{interrupted} ({error})') from None
+    require(total == size, interrupted)
+    if uc_hash(partial) != asset['sha256']:
+        partial.unlink()
+        raise ValueError('The download does not match the SHA-256 in the signed index. It was deleted. Nothing was changed.')
+    os.replace(partial, target)
+    return target
+
+
+def uc_extract(archive, version):
+    """Unpack a verified archive into a new private folder and check it against its manifest. Returns the top folder."""
+    def bad(what):
+        return f'The update archive is refused: {what}. Nothing was changed.'
+
+    target = Path(tempfile.mkdtemp(prefix='extract-', dir=uc_staging()))
+    try:
+        with zipfile.ZipFile(archive) as package:
+            entries = package.infolist()
+            require(len(entries) <= UC_ENTRY_LIMIT, bad(f'more than {UC_ENTRY_LIMIT} entries'))
+            require(sum(entry.file_size for entry in entries) <= UC_EXPANDED_LIMIT, bad('it expands to more than 512 MiB'))
+            uc_space(target, sum(entry.file_size for entry in entries) + (64 << 20))
+            seen, folders, files, tops = {}, set(), [], set()
+            for entry in entries:
+                name = entry.orig_filename
+                shown = ascii(name[:120])
+                require(name and '\x00' not in name and '\\' not in name and not name.startswith('/')
+                        and not re.match(r'[A-Za-z]:', name), bad(f'unsafe name {shown}'))
+                parts = name.rstrip('/').split('/')
+                require(all(part not in ('', '.', '..') and ':' not in part for part in parts), bad(f'unsafe name {shown}'))
+                kind = stat.S_IFMT(entry.external_attr >> 16)
+                require(kind != stat.S_IFLNK, bad(f'symbolic link {shown}'))
+                require(kind in (0, stat.S_IFREG, stat.S_IFDIR) and not entry.flag_bits & 1, bad(f'special or encrypted entry {shown}'))
+                key = '/'.join(parts).casefold()
+                require(key not in seen, bad(f'duplicate or case-colliding name {shown}'))
+                seen[key] = entry
+                tops.add(parts[0])
+                for depth in range(1, len(parts)):
+                    folders.add('/'.join(parts[:depth]))
+                if entry.is_dir():
+                    folders.add('/'.join(parts))
+                else:
+                    require(len(parts) > 1, bad('a file outside the top folder'))
+                    files.append(('/'.join(parts), entry))
+            require(len(tops) == 1, bad('it does not have exactly one top folder'))
+            spelled = {}
+            for name in folders | {name for name, _ in files}:
+                require(spelled.setdefault(name.casefold(), name) == name, bad(f'case-colliding name {ascii(name[:120])}'))
+            require(not folders & {name for name, _ in files}, bad('a name is both a file and a folder'))
+            for name in sorted(folders):
+                (target / name).mkdir(mode=0o700)
+            left = UC_EXPANDED_LIMIT
+            for name, entry in files:
+                fd = os.open(target / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                with os.fdopen(fd, 'wb') as out, package.open(entry) as source:
+                    while block := source.read(1 << 16):
+                        left -= len(block)
+                        require(left >= 0, bad('it expands to more than 512 MiB'))
+                        out.write(block)
+        top = target / tops.pop()
+        uc_check_manifest(top, {name.split('/', 1)[1] for name, _ in files}, version)
+        return top
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, UnicodeDecodeError) as error:
+        shutil.rmtree(target, ignore_errors=True)
+        raise ValueError(bad(f'it is damaged ({type(error).__name__})')) from None
+    except BaseException:
+        shutil.rmtree(target, ignore_errors=True)
+        raise
+
+
+def uc_check_manifest(top, names, version):
+    def bad(what):
+        return f'The update archive is refused: {what}. Nothing was changed.'
+
+    require({'MANIFEST.sha256', 'SOURCE.txt', 'ubuntu/rustctl.py'} <= names, bad('required files are missing'))
+    listed = {}
+    for line in (top / 'MANIFEST.sha256').read_bytes().decode('utf-8').splitlines():
+        match = re.fullmatch(r'([0-9a-f]{64})  (.+)', line)
+        require(match and match.group(2) not in listed, bad('MANIFEST.sha256 is malformed'))
+        listed[match.group(2)] = match.group(1)
+    actual = names - {'MANIFEST.sha256'}
+    extra, missing = sorted(actual - set(listed)), sorted(set(listed) - actual)
+    require(not extra, bad(f'file {ascii(extra[0]) if extra else ""} is not in its manifest'))
+    require(not missing, bad(f'file {ascii(missing[0]) if missing else ""} from its manifest is missing'))
+    for name, digest in listed.items():
+        require(uc_hash(top / name) == digest, bad(f'file {ascii(name)} does not match its manifest'))
+    first = (top / 'SOURCE.txt').read_bytes().split(b'\n', 1)[0].rstrip(b'\r')
+    require(first == f'Version {version}'.encode(), bad(f'SOURCE.txt does not name version {version}'))
+
+
+def uc_preflight(top, release):
+    """Refuse a package whose manager is not what the signed index says, before anything is changed."""
+    source = (top / 'ubuntu/rustctl.py').read_bytes()
+    try:
+        compile(source, 'rustctl.py', 'exec')
+        new = uc_identity(source)
+    except (SyntaxError, ValueError):
+        raise ValueError('The manager in this update does not parse. Nothing was changed.') from None
+    require(new['version'] == release['version'], f'The manager in this update reports version {new["version"]}, '
+            f'not {release["version"]}. Nothing was changed.')
+    require(new['revision'] == release['revision'], f'The manager in this update has revision {new["revision"]}, but the '
+            f'index says {release["revision"]}. Nothing was changed.')
+    require(new['schema'] == release['config_schema'], 'The settings schema of the manager in this update differs from the '
+            'index. Nothing was changed.')
+    trust = top / 'ubuntu/update-trust.json'
+    try:
+        keys, _ = uc_trust_data(trust.read_bytes())
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ValueError('The update trust file in this update is invalid. Nothing was changed.') from None
+    require(keys, 'This release carries no update signing key, so the version it installs could never verify another '
+            'update. Nothing was changed.')
+    installed = uc_installed()
+    require(release['revision'] > installed['revision'], 'This update is not newer than the installed manager. Nothing was changed.')
+    current = installed['settings_schema']
+    require(release['config_schema'] >= current, f'This update understands settings schema {release["config_schema"]}, but the '
+            f'settings here are schema {current}. Nothing was changed.')
+    if release['config_schema'] > current:
+        steps = set(range(current + 1, release['config_schema'] + 1))
+        require(steps <= new['migrations'], f'This update needs settings schema {release["config_schema"]} and does not '
+                'ship the migration to it. Nothing was changed.')
+
+
+def uc_changes(top, release):
+    """(path, new bytes, mode) for every management file this update replaces or adds. The manager comes last."""
+    changes = []
+
+    def add(path, data, mode):
+        require(not path.is_symlink() and (not os.path.lexists(path) or path.is_file()), f'Preserving unexpected {path}. Nothing was changed.')
+        if not path.is_file() or path.read_bytes() != data:
+            changes.append((path, data, mode))
+
+    units = sorted(path for path in (top / 'ubuntu').iterdir()
+                   if re.fullmatch(UC_UNIT_FILE, path.name) and path.is_file())
+    added_servers = os.path.lexists(SYSTEMD / 'rust-dedicated@.service')
+    for source in units:
+        data = source.read_bytes()
+        if '@' in source.name:
+            add(CONFIG / 'templates' / source.name, data, 0o644)
+            # As the manual upgrade does: templates are installed only where a second server was added.
+            if not added_servers and not os.path.lexists(SYSTEMD / source.name):
+                continue
+        add(SYSTEMD / source.name, data, 0o644)
+    for name in UC_DOCUMENTS:
+        if (top / name).is_file():
+            add(CONFIG / name, (top / name).read_bytes(), 0o644)
+    # Keys only move forward. After a rollback, a release older than the one that brought the installed keys
+    # must not bring back a key that was revoked since, and nor may a manual upgrade, which reads this record.
+    recorded = known(lambda: int(small_text(uc_folder() / 'trust-revision'))) or 0
+    if release['revision'] >= recorded:
+        add(CONFIG / 'update-trust.json', (top / 'ubuntu/update-trust.json').read_bytes(), 0o644)
+        add(uc_folder() / 'trust-revision', f'{release["revision"]}\n'.encode(), 0o600)
+    installed = uc_installed()
+    if release['config_schema'] != installed['settings_schema']:
+        add(uc_folder() / 'schema', f'{release["config_schema"]}\n'.encode(), 0o600)
+    add(TOOL, (top / 'ubuntu/rustctl.py').read_bytes(), 0o755)
+    return changes
+
+
+def uc_run_manager(path, *args):
+    return subprocess.run([sys.executable, '-I', str(path), 'update-center', *args], capture_output=True, text=True,
+                          errors='replace', timeout=180)
+
+
+def uc_health(path, expected, readable):
+    """The manager at `path` must start, report the expected version and read every settings file that was readable."""
+    result = uc_run_manager(path, 'health')
+    report = known(lambda: json.loads(result.stdout.strip().splitlines()[-1])) if result.returncode == 0 else None
+    require(isinstance(report, dict), 'The health check failed: the manager did not start.')
+    require(report.get('version') == expected['version'] and report.get('revision') == expected['revision'],
+            f'The health check failed: the manager reports {report.get("version")} revision {report.get("revision")}.')
+    lost = sorted(set(readable) - set(report.get('settings') or ()))
+    require(not lost, f'The health check failed: the manager cannot read the settings of {", ".join(lost)}.')
+
+
+def uc_readable():
+    return [name for name in registered() if known(lambda: read_settings(layout(name)['SETTINGS']))]
+
+
+def uc_health_report():
+    found = uc_identity(Path(__file__).read_bytes())
+    print(json.dumps(dict(version=found['version'], revision=found['revision'], schema=found['schema'],
+                          settings=uc_readable())))
+
+
+def uc_migrate(args):
+    """Run by the Update Center on the new manager, inside a transaction that has saved every settings file."""
+    require(os.getuid() == 0 and len(args) == 2 and all(value.isdecimal() for value in args)
+            and os.path.lexists(uc_folder() / 'journal.json'), 'This is run by the Update Center during an update.')
+    for name in registered():
+        path = layout(name)['SETTINGS']
+        value = json.loads(path.read_text())
+        for step in range(int(args[0]) + 1, int(args[1]) + 1):
+            value = MIGRATIONS[step](value)
+        write_file(path, (json.dumps(value, indent=2) + '\n').encode(), stat.S_IMODE(path.stat().st_mode))
+
+
+def uc_put(path, data, mode):
+    """Replace one file by renaming a flushed copy over it."""
+    temporary = uc_temporary(path)
+    temporary.unlink(missing_ok=True)
+    with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), 'wb') as out:
+        out.write(data)
+        out.flush()
+        os.fsync(out.fileno())
+        os.fchmod(out.fileno(), mode)
+    os.replace(temporary, path)
+    sync_directory(path.parent)
+
+
+def uc_temporary(path):
+    return path.parent / f'.{path.name}.rsi-update'
+
+
+def uc_digest(path):
+    return uc_hash(path) if path.is_file() and not path.is_symlink() else None
+
+
+def uc_journal():
+    path = uc_folder() / 'journal.json'
+    if not os.path.lexists(path):
+        return None
+    try:
+        journal = json.loads(small_text(path))
+        require(journal['state'] in ('activating', 'committed') and journal['kind'] in ('install', 'rollback'), '')
+        for item in journal['files'] + journal['settings']:
+            place = Path(item['path'])
+            require(place == TOOL or place.parent in (SYSTEMD, CONFIG, CONFIG / 'templates', uc_folder())
+                    or place in [layout(name)['SETTINGS'] for name in registered()], '')
+            require(item['old'] is None or type(item['old']) is int, '')
+    except (ValueError, KeyError, TypeError):
+        raise ValueError(f'The record of an interrupted update in {path} cannot be read, so nothing was changed. '
+                         'Run sudo bash ubuntu-install.sh --upgrade from a trusted package after moving it away.') from None
+    return journal
+
+
+def uc_write_journal(journal):
+    write_file(uc_folder() / 'journal.json', json.dumps(journal).encode(), 0o600)
+
+
+def uc_reload():
+    run('systemctl', 'daemon-reload')
+
+
+def uc_transaction(kind, changes, expected, migration=None, meta=None):
+    """Replace management files all together or not at all. Call with the locks held and no journal present.
+
+    `changes` holds (path, new bytes or None to remove it, mode). Everything replaced is copied and flushed first,
+    so that an error here, or uc_recover after a crash, puts it back.
+    """
+    work = uc_folder() / 'transaction'
+    remove_path(work)
+    work.mkdir(mode=0o700)
+    (work / 'old').mkdir(mode=0o700)
+    readable = uc_readable()
+    before = uc_installed()
+
+    def saved(number, path, new):
+        item = dict(path=str(path), old=None, new=hashlib.sha256(new).hexdigest() if new is not None else None)
+        if path.is_file():
+            data = path.read_bytes()
+            item.update(old=number, old_sha=hashlib.sha256(data).hexdigest(), mode=stat.S_IMODE(path.stat().st_mode))
+            with open(work / 'old' / str(number), 'xb') as out:
+                out.write(data)
+                out.flush()
+                os.fsync(out.fileno())
+        return item
+
+    files = [saved(number, path, data) for number, (path, data, _) in enumerate(changes)]
+    settings = []
+    if migration:
+        settings = [saved(len(files) + number, layout(name)['SETTINGS'], None) for number, name in enumerate(registered())]
+    sync_directory(work / 'old')
+    sync_directory(work)
+    uc_checkpoint('copied')
+    units = any(path.parent == SYSTEMD for path, _, _ in changes)
+    journal = dict(state='activating', kind=kind, files=files, settings=settings, units=units,
+                   version=expected['version'], revision=expected['revision'],
+                   from_version=before['version'], from_revision=before['revision'], **(meta or {}))
+    uc_write_journal(journal)
+    try:
+        uc_checkpoint('journaled')
+        for path, data, mode in changes:
+            if path == TOOL:
+                # Try the new manager beside the old one before it takes the old one's place.
+                temporary = uc_temporary(path)
+                temporary.unlink(missing_ok=True)
+                with open(temporary, 'xb') as out:
+                    out.write(data)
+                uc_health(temporary, expected, () if migration else readable)
+                temporary.unlink()
+        uc_checkpoint('tried')
+        for number, (path, data, mode) in enumerate(changes):
+            if data is None:
+                path.unlink(missing_ok=True)
+                sync_directory(path.parent)
+            else:
+                if not path.parent.exists():
+                    path.parent.mkdir(mode=0o755)
+                    path.parent.chmod(0o755)
+                uc_put(path, data, mode)
+            uc_checkpoint(f'activated-{number}')
+        if units:
+            uc_reload()
+        uc_checkpoint('reloaded')
+        if migration:
+            result = uc_run_manager(TOOL, 'migrate', str(migration[0]), str(migration[1]))
+            require(result.returncode == 0, 'The settings migration failed.')
+            for item in settings:
+                item['new'] = uc_digest(Path(item['path']))
+            uc_write_journal(journal)
+            uc_checkpoint('migrated')
+        uc_health(TOOL, expected, readable)
+        uc_checkpoint('healthy')
+        uc_write_journal(dict(journal, state='committed'))
+    except BaseException:
+        # The commit record may have reached the disk even if writing it raised.
+        current = uc_journal()
+        if current and current['state'] != 'committed':
+            uc_undo(current)
+        raise
+    uc_checkpoint('committed')
+    uc_finish(dict(journal, state='committed'))
+
+
+def uc_undo(journal):
+    """Put back everything an uncommitted transaction replaced. Safe to repeat."""
+    work = uc_folder() / 'transaction'
+    for item in journal['settings'] + journal['files']:
+        path = Path(item['path'])
+        uc_temporary(path).unlink(missing_ok=True)
+        if item['old'] is None:
+            if os.path.lexists(path):
+                path.unlink()
+                sync_directory(path.parent)
+        elif uc_digest(path) != item['old_sha']:
+            data = (work / 'old' / str(item['old'])).read_bytes()
+            require(hashlib.sha256(data).hexdigest() == item['old_sha'],
+                    f'The saved copy of {path} is damaged. Upgrade from a trusted package: sudo bash ubuntu-install.sh --upgrade')
+            uc_put(path, data, item['mode'])
+        uc_checkpoint('undoing')
+    if journal['units']:
+        uc_reload()
+    (uc_folder() / 'journal.json').unlink()
+    sync_directory(uc_folder())
+    remove_path(work)
+
+
+def uc_finish(journal):
+    """After the commit: keep the replaced files for rollback, or drop them after a rollback. Safe to repeat."""
+    work, previous, old = uc_folder() / 'transaction', uc_folder() / 'previous', uc_folder() / 'previous.old'
+    if journal['kind'] == 'install':
+        if work.is_dir():
+            write_file(work / 'meta.json', json.dumps(journal).encode(), 0o600)
+            remove_path(old)
+            if os.path.lexists(previous):
+                os.rename(previous, old)
+            uc_checkpoint('promoting')
+            os.rename(work, previous)
+            sync_directory(uc_folder())
+            uc_checkpoint('promoted')
+    else:
+        remove_path(previous)
+        uc_checkpoint('promoted')
+        remove_path(work)
+    remove_path(old)
+    (uc_folder() / 'journal.json').unlink(missing_ok=True)
+    sync_directory(uc_folder())
+
+
+@contextlib.contextmanager
+def uc_locked():
+    """One Update Center operation at a time on this computer."""
+    with open(RUN / 'rust-manager-update.lock', 'a') as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError('Another Update Center operation is running. Try again when it has finished.') from None
+        yield
+
+
+@contextlib.contextmanager
+def uc_exclusive():
+    """Keep the installer, timers and management of every server away while files are swapped. Games keep running."""
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(exclusive(*registered()))
+        except BlockingIOError:
+            raise UpdateWaiting('Another management operation is running (a start, stop, backup, update or installer). '
+                             'Nothing was changed. Try again when it has finished.') from None
+        yield
+
+
+def uc_recover():
+    """Finish or undo an interrupted update. Every Update Center command starts with this, under the lock."""
+    journal = uc_journal()
+    if journal:
+        with uc_exclusive():
+            if journal['state'] == 'committed':
+                uc_finish(journal)
+                text = f'An update to {journal["version"]} had completed; its bookkeeping was finished.'
+            else:
+                uc_undo(journal)
+                text = (f'An interrupted {journal["kind"]} of {journal["version"]} was undone. The management files '
+                        'are as they were before it.')
+        uc_record('recovered', text)
+        print(text)
+    uc_start_again()
+
+
+def uc_server_command(name, action):
+    run(str(TOOL), '--instance', name, action)
+
+
+def uc_boot_id():
+    return Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+
+
+def uc_start_again(own=False):
+    """Start the servers that were stopped for an update which needed that, however the update ended.
+
+    A later run does so only in the same boot and shortly afterwards. After that, a stopped server may be stopped
+    on purpose.
+    """
+    path = uc_folder() / 'restart.json'
+    if not os.path.lexists(path):
+        return
+    record = known(lambda: json.loads(small_text(path)))
+    record = record if isinstance(record, dict) else {}
+    names, since = record.get('servers'), record.get('time')
+    fresh = (record.get('boot') == uc_boot_id() and type(since) in (int, float)
+             and 0 <= time.time() - since <= UC_START_AGAIN_WINDOW)
+    if not isinstance(names, list) or not (own or fresh):
+        text = ('A note from an earlier update about servers to start again is out of date, so no server was started. '
+                'Check them with: sudo rustctl instances')
+        say('WARN', text, 'warn')
+        uc_record('warning', text)
+        path.unlink()
+        return
+    for name in names:
+        if name in registered() and unit_state(layout(name)['UNIT']) == 'inactive':
+            try:
+                uc_server_command(name, 'start')
+            except (OSError, subprocess.SubprocessError):
+                say('WARN', f'Server {name} was stopped for the update and did not start again. Check it with: '
+                    f'sudo rustctl --instance {name} status', 'warn')
+                uc_record('warning', f'Server {name} was stopped for an update and could not be started again.')
+    path.unlink()
+
+
+@contextlib.contextmanager
+def uc_servers_stopped(needed, reason, unattended, approved=False):
+    """For an update signed as needing a restart: ask, stop with the usual save check, and start again afterwards."""
+    running = uc_servers() if needed else []
+    if running:
+        print('This update needs the running servers to restart:', ', '.join(running))
+        if reason:
+            print('Reason:', printable(reason))
+        if unattended and not approved:
+            raise UpdateWaiting('The update needs a server restart, so it waits until no server is running. To choose '
+                                'a time for it, run: sudo rustctl update-center schedule-restart VERSION HH:MM')
+        if not approved:
+            confirm('RESTART SERVERS')
+        public_directory(uc_folder(), 0o700)
+        write_file(uc_folder() / 'restart.json',
+                   json.dumps(dict(servers=running, boot=uc_boot_id(), time=time.time())).encode(), 0o600)
+    try:
+        for name in running:
+            uc_server_command(name, 'stop')
+            require(unit_state(layout(name)['UNIT']) == 'inactive',
+                    f'Server {name} did not stop normally, so nothing was changed.')
+        yield
+    finally:
+        # Not while a journal is left: recovery starts them once the files are whole again.
+        if not os.path.lexists(uc_folder() / 'journal.json'):
+            uc_start_again(own=True)
+
+
+def uc_refuse_near_wipe():
+    """An unattended update holds every server's lock, which would make a scheduled wipe miss its only minute."""
+    chosen = NAME
+    try:
+        for name in registered():
+            select(name)
+            if known(lambda: wipe_is_close(read_settings(SETTINGS))):
+                raise UpdateWaiting(f'A scheduled wipe of server {name} is less than three hours away, so the update waits.')
+    finally:
+        select(chosen)
+
+
+def uc_notify(event):
+    if not uc_settings()['notifications']:
+        return
+    chosen, sent = NAME, set()
+    try:
+        for name in known(registered) or ():
+            select(name)
+            url = webhook()
+            if url and url not in sent:
+                sent.add(url)
+                notify(event)
+    finally:
+        select(chosen)
+
+
+def uc_apply(index, release, archive=None, unattended=False, approved=False):
+    """Download if needed, verify, and activate one release. Call under the Update Center lock."""
+    asset = release['assets']['ubuntu']
+    key = f'{release["version"]} {asset["sha256"]}'
+    if unattended:
+        uc_refuse_near_wipe()
+    if unattended and not approved and asset['restart_required'] and uc_servers():
+        raise UpdateWaiting(f'{release["version"]} needs a server restart, so it waits until no server is running.')
+    package = archive or uc_download(asset)
+    top = uc_extract(package, release['version'])
+    try:
+        uc_preflight(top, release)
+        if unattended:
+            uc_refuse_near_wipe()
+        with uc_servers_stopped(asset['restart_required'], asset['restart_reason'], unattended, approved):
+            with uc_exclusive():
+                # Again with the locks held: a manual upgrade may have finished since the first look.
+                uc_preflight(top, release)
+                if asset['restart_required'] and uc_servers():
+                    raise UpdateWaiting('A server is running again. Nothing was changed.')
+                changes = uc_changes(top, release)
+                current = uc_installed()['settings_schema']
+                migration = (current, release['config_schema']) if release['config_schema'] > current else None
+                uc_transaction('install', changes, dict(version=release['version'], revision=release['revision']),
+                               migration, dict(restart_required=asset['restart_required'],
+                                               restart_reason=asset['restart_reason'], sequence=index['sequence'],
+                                               release=key))
+    except UpdateWaiting:
+        raise
+    except Exception as error:
+        uc_save(failed=key)
+        uc_record('failed', f'The update to {release["version"]} was not installed: {error}')
+        uc_notify('manager-update-failed')
+        raise
+    finally:
+        shutil.rmtree(top.parent, ignore_errors=True)
+    uc_save(failed=None, held=[held for held in uc_settings()['held'] if held != key])
+    remove_path(package)
+    uc_record('installed', f'Installed {release["version"]} (revision {release["revision"]}).')
+    uc_notify('manager-updated')
+    print(f'The management software is now {release["version"]}. No world, setting or backup was changed.')
+    print('To return to the previous version: sudo rustctl update-center rollback')
+
+
+class UpdateWaiting(ValueError):
+    pass
+
+
+def uc_describe(release):
+    asset = release['assets']['ubuntu']
+    print(f'Version {release["version"]} (revision {release["revision"]}), {size_text(asset["size"])}')
+    for line in release['notes'].splitlines():
+        print('  ' + printable(line))
+    print('Full notes:', release['notes_url'])
+    if asset['restart_required']:
+        print('This update needs running game servers to restart.', printable(asset['restart_reason']))
+    else:
+        print('Game servers keep running during this update.')
+
+
+def uc_check():
+    release = uc_choose(uc_index())
+    if release:
+        uc_describe(release)
+        print(f'Install it with: sudo rustctl update-center install')
+
+
+def uc_notes(version=None):
+    index = uc_index()
+    wanted = version or index['channels'][uc_settings()['channel']]
+    if wanted is None:
+        print(f'The {uc_settings()["channel"]} channel has no release at the moment.')
+        return
+    release = next((item for item in index['releases'] if item['version'] == wanted), None)
+    require(release and 'ubuntu' in release['assets'], f'Version {printable(wanted)} is not listed for Ubuntu in the signed update index.')
+    uc_describe(release)
+
+
+def uc_install(version=None):
+    index = uc_index()
+    release = uc_choose(index, version)
+    if not release:
+        return
+    uc_describe(release)
+    confirm(f'INSTALL {release["version"]}')
+    uc_apply(index, release)
+
+
+def uc_from(name):
+    uc_trust()
+    source = Path(name).expanduser()
+    require(source.is_file(), f'There is no file {source}.')
+    beside = source.resolve().parent
+    index_path, signature_path = beside / 'update-index.json', beside / 'update-index.json.sig'
+    require(index_path.is_file() and signature_path.is_file(),
+            f'Put update-index.json and update-index.json.sig from the publisher beside {source.name}. Nothing was changed.')
+
+    def capped(path, limit):
+        with open(path, 'rb') as stream:
+            return stream.read(limit + 1)
+
+    index = uc_accept(uc_verify_index(capped(index_path, UC_INDEX_LIMIT), capped(signature_path, UC_SIGNATURE_LIMIT)),
+                      local=True)
+    public_directory(STATE, 0o700)
+    public_directory(uc_staging(), 0o700)
+    size = source.stat().st_size
+    require(size <= UC_EXPANDED_LIMIT, 'The file is larger than any update can be. Nothing was changed.')
+    uc_space(uc_staging(), size + (64 << 20))
+    # Checked and used from a private copy, so the file cannot change between the two.
+    copy = uc_staging() / 'local.zip'
+    remove_path(copy)
+    shutil.copyfile(source, copy)
+    try:
+        digest, size = uc_hash(copy), copy.stat().st_size
+        release = next((item for item in index['releases']
+                        if (asset := item['assets'].get('ubuntu')) and asset['sha256'] == digest and asset['size'] == size), None)
+        require(release, f'{source.name} does not match the size and SHA-256 of any Ubuntu package in the signed index. '
+                'Nothing was changed.')
+        release = uc_choose(index, release['version'])
+        if not release:
+            return
+        uc_describe(release)
+        confirm(f'INSTALL {release["version"]}')
+        uc_apply(index, release, archive=copy)
+    finally:
+        remove_path(copy)
+
+
+def uc_rollback():
+    previous = uc_folder() / 'previous'
+    meta = known(lambda: json.loads(small_text(previous / 'meta.json')))
+    require(isinstance(meta, dict), 'There is no previous version to roll back to.')
+    print(f'This returns the management software from {meta["version"]} to {meta["from_version"]}. '
+          'Worlds, backups and game files are not touched.')
+    changes, altered = [], []
+    for item in meta['files'] + meta['settings']:
+        path = Path(item['path'])
+        # Keys are never taken back to an older set: the update may have revoked one.
+        if path in (CONFIG / 'update-trust.json', uc_folder() / 'trust-revision'):
+            continue
+        if uc_digest(path) != item['new']:
+            altered.append(item)
+        data = None
+        if item['old'] is not None:
+            data = (previous / 'old' / str(item['old'])).read_bytes()
+            require(hashlib.sha256(data).hexdigest() == item['old_sha'], f'The saved copy of {path} is damaged. Nothing was changed.')
+        changes.append((path, data, item.get('mode', 0o644)))
+    changed_files = [item['path'] for item in altered if item not in meta['settings']]
+    require(not changed_files, 'These files were changed after that update, for example by a manual upgrade, so rolling back '
+            f'would overwrite newer work: {", ".join(changed_files)}. Nothing was changed.')
+    if altered:
+        print('That update converted the settings files, and they have been edited since. Rolling back puts back the '
+              'copies from before the update, so those edits are lost.')
+        confirm('REVERSE SETTINGS')
+    confirm(f'ROLLBACK {meta["from_version"]}')
+    changes.sort(key=lambda change: change[0] == TOOL)
+    checked = {path: uc_digest(path) for path, _, _ in changes}
+    with uc_servers_stopped(meta.get('restart_required') is True, meta.get('restart_reason') or '', False):
+        with uc_exclusive():
+            require(checked == {path: uc_digest(path) for path in checked},
+                    'Management files changed while this was waiting. Nothing was changed.')
+            # An approval given before the rollback must not stop servers to put this version back.
+            if uc_approval():
+                uc_cancel_restart()
+                uc_record('schedule-restart', 'The scheduled restart update was cancelled by a rollback.')
+            # Recorded first, so that no scheduled run puts the version straight back, however this ends.
+            key = meta.get('release')
+            if isinstance(key, str):
+                uc_save(held=list(dict.fromkeys([*uc_settings()['held'], key])))
+            else:
+                uc_save(auto=False)
+            uc_transaction('rollback', changes, dict(version=meta['from_version'], revision=meta['from_revision']))
+    uc_record('rollback', f'Rolled back from {meta["version"]} to {meta["from_version"]}.')
+    print(f'The management software is {meta["from_version"]} again.')
+
+
+def uc_status():
+    installed, saved = uc_installed(), uc_settings()
+    print(f'Installed: {installed["version"]} (revision {installed["revision"]})')
+    print('Channel:', saved['channel'])
+    print('Scheduled check:', f'daily at {saved["schedule"]}' if saved['schedule'] else 'off')
+    print('Automatic installation:', 'on' if saved['auto'] else 'off')
+    print('Notifications:', 'on' if saved['notifications'] else 'off')
+    meta = known(lambda: json.loads(small_text(uc_folder() / 'previous' / 'meta.json')))
+    print('Rollback:', f'available, to {meta["from_version"]}' if isinstance(meta, dict) else 'nothing to roll back to')
+    uc_schedule_restart()
+
+
+def uc_channel(name=None):
+    if name is None:
+        print('Channel:', uc_settings()['channel'])
+        print('Choose with: sudo rustctl update-center channel ' + '|'.join(UC_CHANNELS))
+        return
+    require(name in UC_CHANNELS, 'Channels: ' + ', '.join(UC_CHANNELS))
+    uc_save(channel=name)
+    uc_record('channel', f'Channel set to {name}.')
+    print('Channel:', name)
+
+
+def uc_schedule(value=None):
+    timer = UC_UNIT + '.timer'
+    if value is None:
+        saved = uc_settings()['schedule']
+        print(f'The Update Center checks daily at {saved}.' if saved else 'No scheduled check. Set one with: sudo rustctl update-center schedule HH:MM')
+    elif value == 'off':
+        if os.path.lexists(SYSTEMD / timer):
+            run('systemctl', 'disable', '--now', timer)
+        uc_save(schedule=None)
+        uc_record('schedule', 'Scheduled check turned off.')
+        print('No scheduled check.')
+    else:
+        require(re.fullmatch(r'([01][0-9]|2[0-3]):[0-5][0-9]', value), 'Give the time as HH:MM, for example 05:30, or off.')
+        uc_trust()
+        require((SYSTEMD / timer).is_file() and (SYSTEMD / (UC_UNIT + '.service')).is_file(),
+                f'{timer} is not installed. From the installer package run: sudo bash ubuntu-install.sh --upgrade')
+        dropin = SYSTEMD / (timer + '.d')
+        public_directory(dropin, 0o755)
+        write_file(dropin / 'schedule.conf', f'[Timer]\nOnCalendar=\nOnCalendar=*-*-* {value}:00\n'.encode(), 0o644)
+        uc_reload()
+        run('systemctl', 'enable', timer)
+        run('systemctl', 'restart', timer)
+        uc_save(schedule=value)
+        uc_record('schedule', f'Scheduled check set to {value}.')
+        print(f'The Update Center checks daily at {value} local time. It installs by itself only with: '
+              'sudo rustctl update-center auto on')
+
+
+def uc_approval():
+    record = known(lambda: json.loads(small_text(uc_folder() / 'restart-approval.json')))
+    if (isinstance(record, dict) and isinstance(record.get('version'), str) and type(record.get('at')) is int
+            and isinstance(record.get('sha256'), str)):
+        return record
+    return None
+
+
+def uc_cancel_restart():
+    """Withdraw the approval first, so that nothing can act on it even if the timer cannot be turned off."""
+    (uc_folder() / 'restart-approval.json').unlink(missing_ok=True)
+    timer = UC_RESTART_UNIT + '.timer'
+    if os.path.lexists(SYSTEMD / timer):
+        run('systemctl', 'disable', '--now', timer)
+
+
+def uc_schedule_restart(*args):
+    pending_approval = uc_approval()
+    if not args:
+        if pending_approval:
+            when = time.strftime('%Y-%m-%d %H:%M', time.localtime(pending_approval['at']))
+            print(f'Version {pending_approval["version"]} is approved to install at {when}, restarting running servers.')
+            print('Cancel with: sudo rustctl update-center schedule-restart off')
+        else:
+            print('No update is scheduled to restart servers.')
+        return
+    if args == ('off',):
+        uc_cancel_restart()
+        uc_record('schedule-restart', 'The scheduled restart update was cancelled.')
+        print('No update is scheduled to restart servers.')
+        return
+    require(len(args) == 2, UC_USAGE)
+    version, value = args
+    require(re.fullmatch(r'([01][0-9]|2[0-3]):[0-5][0-9]', value), 'Give the time as HH:MM, for example 05:30.')
+    timer = UC_RESTART_UNIT + '.timer'
+    require((SYSTEMD / timer).is_file() and (SYSTEMD / (UC_RESTART_UNIT + '.service')).is_file(),
+            f'{timer} is not installed. From the installer package run: sudo bash ubuntu-install.sh --upgrade')
+    release = uc_choose(uc_index(), version)
+    if not release:
+        return
+    asset = release['assets']['ubuntu']
+    require(asset['restart_required'], f'Version {version} does not need servers to restart. Install it now with: '
+            f'sudo rustctl update-center install {version}')
+    now = datetime.now()
+    at = now.replace(hour=int(value[:2]), minute=int(value[3:]), second=0, microsecond=0)
+    if at <= now:
+        at += timedelta(days=1)
+    uc_describe(release)
+    print(f'At {at:%Y-%m-%d %H:%M} local time this version is installed without asking again. Every server running then '
+          'is stopped after a confirmed world save and started again afterwards. It is tried once.')
+    confirm(f'RESTART SERVERS FOR {version} AT {value}')
+    dropin = SYSTEMD / (timer + '.d')
+    public_directory(dropin, 0o755)
+    write_file(dropin / 'schedule.conf', f'[Timer]\nOnCalendar=\nOnCalendar={at:%Y-%m-%d %H:%M}:00\n'.encode(), 0o644)
+    record = dict(version=version, sha256=asset['sha256'], at=int(at.timestamp()))
+    public_directory(uc_folder(), 0o700)
+    write_file(uc_folder() / 'restart-approval.json', json.dumps(record).encode(), 0o600)
+    uc_reload()
+    run('systemctl', 'enable', timer)
+    run('systemctl', 'restart', timer)
+    uc_record('schedule-restart', f'Version {version} approved to install at {at:%Y-%m-%d %H:%M}, restarting servers.')
+    print('Scheduled. Cancel with: sudo rustctl update-center schedule-restart off')
+
+
+def uc_scheduled_restart():
+    """The run of the one-shot timer. Only this, with a matching approval, may stop servers without asking."""
+    approval = uc_approval()
+    if not approval:
+        print('No update is approved to restart servers.')
+        return
+    late = time.time() - approval['at']
+    if late < 0:
+        print('The approved time has not come yet.')
+        return
+    # Used up before anything is tried: one approval is one attempt.
+    uc_cancel_restart()
+    version = approval['version']
+    if late > UC_RESTART_WINDOW:
+        uc_record('schedule-restart', f'The time approved for {version} was missed, so nothing was done. Schedule it again.')
+        uc_notify('manager-update-waiting')
+        return
+    try:
+        index = uc_index()
+        release = uc_choose(index, version)
+        if not release:
+            return
+        require(release['assets']['ubuntu']['sha256'] == approval['sha256'],
+                f'The package of {version} is not the one that was approved.')
+        require(f'{version} {approval["sha256"]}' not in uc_settings()['held'],
+                f'Version {version} was rolled back here after it was approved, so it is not installed.')
+        uc_apply(index, release, unattended=True, approved=True)
+    except UpdateWaiting as waiting:
+        print(waiting)
+        uc_record('schedule-restart', f'{version} was not installed at its approved time: {waiting} Schedule it again.')
+        uc_notify('manager-update-waiting')
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        uc_record('schedule-restart', f'{version} was not installed at its approved time: {error}')
+        raise
+
+
+def uc_restart_blocked(error):
+    """The one-shot timer has fired but its run could not begin, so its approval will never be acted on."""
+    approval = uc_approval()
+    if approval and approval['at'] <= time.time():
+        uc_cancel_restart()
+        uc_record('schedule-restart', f'{approval["version"]} was not installed at its approved time: {error} Schedule it again.')
+        uc_notify('manager-update-waiting')
+
+
+def uc_switch(key, label, value=None):
+    if value is None:
+        print(f'{label}:', 'on' if uc_settings()[key] else 'off')
+        return
+    require(value in ('on', 'off'), f'Use on or off.')
+    if value == 'on':
+        uc_trust()
+    uc_save(**{key: value == 'on'})
+    uc_record(key, f'{label} turned {value}.')
+    print(f'{label}: {value}')
+    if value == 'on' and not uc_settings()['schedule']:
+        print('This works with the daily check, which is off. Set a time with: sudo rustctl update-center schedule HH:MM')
+    if value == 'on' and key == 'notifications':
+        print('Messages use the webhooks set with sudo rustctl notify.')
+
+
+def uc_history():
+    path = uc_folder() / 'history.jsonl'
+    lines = (known(lambda: path.read_text()) or '').splitlines()
+    if not lines:
+        print('No update history yet.')
+    for line in lines:
+        entry = known(lambda: json.loads(line))
+        if isinstance(entry, dict):
+            print(printable(f'{entry.get("time")}  {entry.get("event")}  {entry.get("text")}'))
+
+
+def uc_diagnose():
+    installed, saved = uc_installed(), uc_settings()
+    print(f'Manager: {TOOL}, version {installed["version"]}, revision {installed["revision"]}, settings schema {installed["settings_schema"]}')
+    try:
+        keys, sources = uc_trust()
+        print('Trusted keys:', ', '.join(printable(key['id']) for key in keys))
+        print('Index address:', saved['source'] or (sources or [UC_SOURCE])[0])
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        print('Trust:', error)
+    print('Highest accepted index number:', known(uc_sequence))
+    print('Interrupted update:', 'none' if not os.path.lexists(uc_folder() / 'journal.json') else 'present')
+    free = known(lambda: shutil.disk_usage(STATE if STATE.is_dir() else CONFIG).free)
+    print('Free space for downloads:', f'{free >> 20} MiB' if free is not None else 'unknown')
+    print('Timer:', known(lambda: unit_state(UC_UNIT + '.timer')) or 'unknown')
+    for name in registered():
+        good = known(lambda: read_settings(layout(name)['SETTINGS']))
+        print(f'Server {name}: {known(lambda: unit_state(layout(name)["UNIT"])) or "unknown"}, settings {"readable" if good else "NOT readable"}')
+    print('This check made no network request. To test the connection run: sudo rustctl update-center check')
+
+
+def uc_scheduled():
+    """One run of the daily timer. Never asks anything and never stops a server."""
+    saved = uc_settings()
+    if not saved['schedule']:
+        print('The scheduled Update Center check is off.')
+        return
+    try:
+        index = uc_index()
+        release = uc_choose(index)
+    except (ValueError, OSError) as error:
+        uc_record('check-failed', f'The scheduled check failed: {error}')
+        raise
+    if not release:
+        return
+    version = release['version']
+    key = f'{version} {release["assets"]["ubuntu"]["sha256"]}'
+    if not saved['auto']:
+        print(f'Version {version} is available. Automatic installation is off.')
+        if saved['told'] != key:
+            uc_record('available', f'Version {version} is available.')
+            uc_notify('manager-available')
+            uc_save(told=key)
+        return
+    if key in saved['held']:
+        print(f'Version {version} was rolled back here. It is not installed again by itself; run update-center install.')
+        return
+    if saved['failed'] == key:
+        print(f'Version {version} failed to install here before. It is not retried by itself; run update-center install.')
+        return
+    try:
+        uc_apply(index, release, unattended=True)
+    except UpdateWaiting as waiting:
+        print(waiting)
+        if saved['told'] != key:
+            uc_record('waiting', str(waiting))
+            uc_notify('manager-update-waiting')
+            uc_save(told=key)
+
+
+def uc_menu():
+    items = (('Check for a new version', 'Looks only. Nothing is installed', ('check',)),
+             ('Status', 'Your version and the choices you have made', ('status',)),
+             ('Release notes', 'Read what changed', ('notes',)),
+             ('Install the update', 'Shows it first and asks you to type INSTALL', ('install',)),
+             ('Install a chosen version', 'The same, for a version you name', ('install', 'Version: ')),
+             ('Install from a file', 'For a .zip you already have, with its signed index beside it', ('from', 'Path of the .zip file: ')),
+             ('Channel', 'How early you want new versions', ('channel', 'stable, recommended, beta or alpha (Enter to show): ')),
+             ('Daily check', 'Look for a new version every day at a time you pick', ('schedule', 'HH:MM or off (Enter to show): ')),
+             ('Update with a server restart', 'Only for a version that needs one, once, at a time you approve', ('schedule-restart', 'Version (Enter to show): ', 'HH:MM: ')),
+             ('Automatic installation', 'Off unless you turn it on. Never restarts a running server', ('auto', 'on or off (Enter to show): ')),
+             ('Notifications', 'Get a message when a new version appears', ('notifications', 'on or off (Enter to show): ')),
+             ('Roll back', 'Return to the version from before the last update', ('rollback',)),
+             ('History', 'What the Update Center did and when', ('history',)),
+             ('Diagnose', 'Details for when something is not working', ('diagnose',)))
+    with uc_locked():
+        uc_recover()
+    while True:
+        screen('UPDATE CENTER')
+        print('This updates the management software. The Rust game is updated with: sudo rustctl update')
+        print('New here? Choose 1. Nothing is installed until you type the confirmation it asks for.')
+        for number, (label, explanation, _) in enumerate(items, 1):
+            print(f'[{number:2}] {label}\n       {explanation}')
+        choice = ask('Number, or Enter to go back: ')
+        if choice in ('', '0', 'q', 'b'):
+            return
+        if choice not in map(str, range(1, len(items) + 1)):
+            continue
+        action, *prompts = items[int(choice) - 1][2]
+        args = [value for value in (ask(prompt) for prompt in prompts) if value]
+        try:
+            uc_command((action, *args))
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            print('Stopped:', error)
+        except KeyboardInterrupt:
+            print('Returned to the Update Center.')
+
+
+def uc_command(args):
+    action, rest = args[0], args[1:]
+    optional = dict(notes=uc_notes, install=uc_install, channel=uc_channel, schedule=uc_schedule,
+                    auto=lambda value=None: uc_switch('auto', 'Automatic installation', value),
+                    notifications=lambda value=None: uc_switch('notifications', 'Notifications', value))
+    plain = dict(check=uc_check, status=uc_status, rollback=uc_rollback, history=uc_history, diagnose=uc_diagnose,
+                 scheduled=uc_scheduled, recover=lambda: None)
+    plain['scheduled-restart'] = uc_scheduled_restart
+    if action == 'schedule-restart' and len(rest) <= 2:
+        work = lambda: uc_schedule_restart(*rest)
+    elif action in optional and len(rest) <= 1:
+        work = lambda: optional[action](*rest)
+    elif action in plain and not rest:
+        work = plain[action]
+    elif action == 'from' and len(rest) == 1:
+        work = lambda: uc_from(rest[0])
+    else:
+        raise ValueError(UC_USAGE)
+    began = False
+    try:
+        with uc_locked():
+            uc_recover()
+            began = True
+            work()
+    except ValueError as error:
+        if action == 'scheduled-restart' and not began:
+            uc_restart_blocked(error)
+        raise
+
+
+def update_center(args):
+    if args == ('health',):
+        return uc_health_report()
+    if args[:1] == ('migrate',):
+        return uc_migrate(args[1:])
+    require(os.getuid() == 0, 'Run sudo rustctl update-center')
+    if not args:
+        return uc_menu()
+    return uc_command(tuple(args))
+
+
 def process_ids(main):
     """The service's main process and its children: the game runs under the supervisor."""
     ids = [main]
@@ -6941,6 +8333,8 @@ def main(*argv):
     if action in ('stopped', 'alert') and not args:
         require(os.getuid() == 0, 'This is run by the service.')
         return stopped_hook() if action == 'stopped' else failure_alert()
+    if action == 'update-center':
+        return update_center(args)
     if action == 'instances' and not args:
         return show_instances()
     if action in ('about', 'help', 'handbook') and not args:
@@ -7140,7 +8534,7 @@ def offline(c, action, args, approved=False, incoming=None):
                      'map [LINK|procedural|list|save|use|random|rotation|forget]|'
                      'uninstall|players|say TEXT|kick ID|ban ID|unban ID|console COMMAND|appearance|about|help|handbook|'
                      'history [on|off|health on|health off]|auto-update [on|off|status]|notify [set|test|off]|'
-                     'restore undo')
+                     'restore undo|update-center')
 
 
 if __name__ == '__main__':

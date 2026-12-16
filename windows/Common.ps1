@@ -895,7 +895,9 @@ function Show-TaskPolicyNotice {
 }
 
 # Raise this whenever the management scripts change, so an older package cannot replace a newer copy.
-$ManagementRevision = 10
+$ManagementRevision = 12
+# The settings schema these scripts understand. A release that raises it ships windows/Migrate.ps1.
+$ConfigSchema = 1
 
 function Get-ManifestEntries($Node,[string]$Prefix) {
     # get_Keys, because a file named Keys would otherwise answer for the property.
