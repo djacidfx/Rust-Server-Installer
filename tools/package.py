@@ -35,7 +35,8 @@ PLATFORMS = {
                    'rust-history.service', 'rust-history.timer', 'rust-history@.service', 'rust-history@.timer',
                    'rust-auto-update.service', 'rust-auto-update.timer', 'rust-auto-update@.service',
                    'rust-auto-update@.timer', 'rust-alert.service', 'rust-alert@.service',
-                   'rust-manager-update.service', 'rust-manager-update.timer'))],
+                   'rust-manager-update.service', 'rust-manager-update.timer', 'rust-manager-recover.service',
+                   'rust-manager-restart.service', 'rust-manager-restart.timer'))],
 }
 
 

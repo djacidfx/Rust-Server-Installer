@@ -139,7 +139,7 @@ class Tree(unittest.TestCase):
                 patch.object(r, 'run', self.fake_run), patch.object(r, 'unit_state', self.fake_state),
                 patch.object(r, 'uc_open', self.fake_open), patch.object(r, 'uc_run_manager', self.run_manager),
                 patch.object(r, 'uc_server_command', self.fake_server_command),
-                patch.object(r, 'notify', self.fake_notify),
+                patch.object(r, 'notify', self.fake_notify), patch.object(r, 'uc_boot_id', lambda: 'boot-one'),
                 patch.object(r.shutil, 'disk_usage', return_value=SimpleNamespace(free=1 << 40)),
                 patch('builtins.input', self.answer), patch.dict(os.environ)):
             patcher.start()
@@ -1168,7 +1168,7 @@ class RestartRequired(Tree):
 
     def test_recovery_starts_the_servers_that_a_killed_update_had_stopped(self):
         (r.CONFIG / 'update').mkdir(mode=0o700)
-        (r.CONFIG / 'update/restart.json').write_text('["second"]')
+        (r.CONFIG / 'update/restart.json').write_text(json.dumps(dict(servers=['second'], boot='boot-one', time=time.time())))
         self.states['rust-dedicated@second.service'] = 'inactive'
         self.command('status')
         self.assertEqual(self.server_calls, [('second', 'start')])
@@ -1198,6 +1198,365 @@ class RestartRequired(Tree):
             self.command('scheduled')
         self.assertEqual(self.server_calls, [])
         self.assert_unchanged()
+
+
+class StaleRestartNote(Tree):
+    """Servers stopped for an update are owed a start only in the same boot and for a short while."""
+
+    def note(self, **changes):
+        (r.CONFIG / 'update').mkdir(mode=0o700, exist_ok=True)
+        record = dict(servers=['second'], boot='boot-one', time=time.time())
+        (r.CONFIG / 'update/restart.json').write_text(json.dumps(dict(record, **changes)))
+        self.command('status')
+        self.assertFalse((r.CONFIG / 'update/restart.json').exists())
+
+    def test_weeks_later(self):
+        self.note(time=time.time() - 21 * 86400)
+        self.assertEqual(self.server_calls, [])
+        self.assertIn('out of date', self.output.getvalue())
+
+    def test_after_a_reboot(self):
+        self.note(boot='boot-before')
+        self.assertEqual(self.server_calls, [])
+
+    def test_clock_before_the_note(self):
+        self.note(time=time.time() + 600)
+        self.assertEqual(self.server_calls, [])
+
+    def test_note_without_boot_or_time(self):
+        (r.CONFIG / 'update').mkdir(mode=0o700)
+        (r.CONFIG / 'update/restart.json').write_text('["second"]')
+        self.command('status')
+        self.assertEqual(self.server_calls, [])
+
+    def test_same_boot_shortly_afterwards(self):
+        self.note()
+        self.assertEqual(self.server_calls, [('second', 'start')])
+
+
+class HeldAfterRollback(Tree):
+    def setUp(self):
+        super().setUp()
+        self.item, self.blob = self.offer()
+        r.uc_save(schedule='05:00', auto=True)
+        self.command('scheduled')
+        self.assert_updated()
+
+    def test_scheduled_run_does_not_reinstall_a_rolled_back_version(self):
+        self.command('rollback')
+        self.requests.clear()
+        self.command('scheduled')
+        self.assertIn('was rolled back here', self.output.getvalue())
+        self.assertFalse([url for url, _ in self.requests if url.endswith('.zip')])
+        self.assertEqual(r.uc_installed()['version'], OLD_VERSION)
+
+    def test_the_hold_is_recorded_before_the_files_change(self):
+        key = f'{NEW} {self.item["assets"]["ubuntu"]["sha256"]}'
+
+        def transaction(*args, **kwargs):
+            self.assertEqual(r.uc_settings()['held'], [key])
+            raise ValueError('stopped here')
+        with patch.object(r, 'uc_transaction', transaction):
+            self.refused('stopped here', 'rollback')
+
+    def test_an_update_recorded_without_its_package_turns_auto_off(self):
+        path = r.CONFIG / 'update/previous/meta.json'
+        meta = json.loads(path.read_text())
+        del meta['release']
+        path.write_text(json.dumps(meta))
+        self.command('rollback')
+        self.assertFalse(r.uc_settings()['auto'])
+
+    def test_installing_it_by_hand_lifts_the_hold(self):
+        self.command('rollback')
+        self.command('install')
+        self.assertEqual(r.uc_settings()['held'], [])
+
+    def test_a_different_package_of_the_same_version_is_not_held(self):
+        self.command('rollback')
+        files = package_files()
+        files['LICENSE'] = b'republished'
+        data = build_zip(files)
+        self.publish([release(NEW, OLD_REVISION + 1, data)], sequence=6, archives=[data])
+        self.command('scheduled')
+        self.assertEqual(r.uc_installed()['version'], NEW)
+
+
+class RollbackKeepsKeys(Tree):
+    def setUp(self):
+        super().setUp()
+        self.rotated = json.dumps(dict(format=1, keys=[dict(id='next', n=f'{(1 << 3071) + 7:x}', e=65537)],
+                                       sources=[SOURCE])).encode()
+        self.offer(trust=self.rotated)
+
+    def test_committed_rollback_leaves_the_rotated_keys(self):
+        self.command('install')
+        self.command('rollback')
+        self.assertEqual((r.CONFIG / 'update-trust.json').read_bytes(), self.rotated)
+        self.assertEqual(r.uc_installed()['version'], OLD_VERSION)
+
+    def test_an_uncommitted_update_still_restores_the_keys(self):
+        real = r.uc_health
+
+        def health(path, expected, readable):
+            if path == r.TOOL:
+                self.assertEqual((r.CONFIG / 'update-trust.json').read_bytes(), self.rotated)
+                raise ValueError('simulated')
+            real(path, expected, readable)
+        with patch.object(r, 'uc_health', health):
+            self.refused('simulated')
+        self.assert_unchanged()
+
+
+class SourceFallback(Tree):
+    MOVED = 'https://moved.example.test/index.json'
+
+    def setUp(self):
+        super().setUp()
+        self.item, _ = self.offer()
+        r.uc_save(source=self.MOVED)
+
+    def works(self):
+        self.command('check')
+        self.assertIn(NEW, self.output.getvalue())
+
+    def test_unsigned_garbage(self):
+        self.served[self.MOVED], self.served[self.MOVED + '.sig'] = b'<html>parked</html>', b'<html>parked</html>'
+        self.works()
+
+    def test_signed_garbage(self):
+        self.served[self.MOVED], self.served[self.MOVED + '.sig'] = b'[]', sign(b'[]')
+        self.works()
+
+    def test_expired(self):
+        self.publish([self.item], source=self.MOVED, sequence=9, expires='2020-01-01T00:00:00Z')
+        self.works()
+        self.assertEqual(r.uc_sequence(), 5)
+
+    def test_broken_connection(self):
+        self.served[self.MOVED] = lambda headers: Response(b'x' * 100, breaks_after=10)
+        self.works()
+
+    def test_built_in_address_is_the_last_resort(self):
+        (r.CONFIG / 'update-trust.json').write_text(json.dumps(dict(json.loads(TRUST), sources=[])))
+        self.publish([self.item], source=r.UC_SOURCE)
+        self.works()
+
+    def test_each_source_is_still_held_to_the_sequence(self):
+        (r.CONFIG / 'update/sequence').write_text('99\n')
+        message = self.refused('No usable update index', 'check')
+        self.assertIn('older than one already accepted', message)
+
+
+class Recheck(Tree):
+    def test_preflight_runs_again_with_the_locks_held(self):
+        self.offer()
+        real = r.uc_exclusive
+
+        @contextlib.contextmanager
+        def upgraded_meanwhile():
+            with real():
+                r.TOOL.write_text(manager_source('2.0.0-rc.99', OLD_REVISION + 50))
+                yield
+        with patch.object(r, 'uc_exclusive', upgraded_meanwhile):
+            self.refused('not newer than the installed manager')
+        self.assertEqual(r.uc_installed()['revision'], OLD_REVISION + 50)
+        self.assertFalse((r.CONFIG / 'update/previous').exists())
+
+    def test_schema_raised_meanwhile(self):
+        self.offer()
+        real = r.uc_exclusive
+
+        @contextlib.contextmanager
+        def converted_meanwhile():
+            with real():
+                (r.CONFIG / 'update/schema').write_text('4\n')
+                yield
+        with patch.object(r, 'uc_exclusive', converted_meanwhile):
+            self.refused('settings here are schema 4')
+        self.assertEqual(self.managed(), self.managed_before)
+
+
+class BootRecovery(Tree):
+    def test_unit_runs_before_the_servers_and_only_with_a_journal(self):
+        text = (ROOT / 'ubuntu/rust-manager-recover.service').read_text()
+        for line in ('Before=basic.target shutdown.target rust-dedicated.service', 'DefaultDependencies=no',
+                     'ConditionPathExists=/etc/rust-dedicated/update/journal.json', 'WantedBy=basic.target',
+                     'ExecStart=/usr/local/bin/rustctl update-center recover'):
+            self.assertIn(line + '\n', text)
+
+    def test_recover_without_a_journal_does_nothing(self):
+        self.command('recover')
+        self.assertEqual((self.requests, self.calls, self.server_calls), ([], [], []))
+        self.assert_unchanged()
+
+    def test_recover_undoes_an_update_cut_off_by_a_power_loss(self):
+        self.offer()
+        child = os.fork()
+        if child == 0:
+            r.uc_checkpoint = lambda name: os._exit(77) if name == 'reloaded' else None
+            try:
+                r.uc_command(('install',))
+            finally:
+                os._exit(1)
+        self.assertEqual(os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]), 77)
+        self.assertNotEqual(self.managed(), self.managed_before)
+        self.requests.clear()
+        with patch.object(r, 'uc_boot_id', lambda: 'boot-two'):
+            self.command('recover')
+        self.assertEqual(self.requests, [])
+        self.assertEqual(self.server_calls, [])
+        self.assert_unchanged()
+
+
+class WipeNear(Tree):
+    def setUp(self):
+        super().setUp()
+        self.offer()
+        r.uc_save(schedule='05:00', auto=True)
+        self.close = {'second'}
+        near = patch.object(r, 'wipe_is_close', lambda c, hours=3: r.NAME in self.close)
+        near.start()
+        self.addCleanup(near.stop)
+
+    def test_unattended_install_waits_for_a_wipe_on_any_server(self):
+        self.command('scheduled')
+        self.assertIn('scheduled wipe of server second', self.output.getvalue())
+        self.assertFalse([url for url, _ in self.requests if url.endswith('.zip')])
+        self.assertEqual(r.NAME, 'default')
+        self.assertIsNone(r.uc_settings()['failed'])
+        self.assert_unchanged()
+        self.close.clear()
+        self.command('scheduled')
+        self.assert_updated()
+
+    def test_a_wipe_that_came_near_during_the_download(self):
+        self.close.clear()
+        real = r.uc_download
+
+        def download(asset):
+            path = real(asset)
+            self.close.add('default')
+            return path
+        with patch.object(r, 'uc_download', download):
+            self.command('scheduled')
+        self.assert_unchanged()
+
+    def test_an_administrator_may_install_anyway(self):
+        self.command('install')
+        self.assert_updated()
+
+
+class ScheduledRestart(Tree):
+    def setUp(self):
+        super().setUp()
+        self.states.update({'rust-dedicated.service': 'active', 'rust-dedicated@second.service': 'active'})
+        self.item, _ = self.offer(restart=True)
+
+    def approve(self):
+        self.command('schedule-restart', NEW, '04:15')
+        return r.uc_approval()
+
+    def due(self, late=60):
+        path = r.CONFIG / 'update/restart-approval.json'
+        record = json.loads(path.read_text())
+        path.write_text(json.dumps(dict(record, at=int(time.time()) - late)))
+
+    def test_approval_sets_a_dated_timer_and_stops_nothing_yet(self):
+        record = self.approve()
+        self.assertEqual((record['version'], record['sha256']), (NEW, self.item['assets']['ubuntu']['sha256']))
+        self.assertGreater(record['at'], time.time())
+        dropin = (r.SYSTEMD / 'rust-manager-restart.timer.d/schedule.conf').read_text()
+        self.assertRegex(dropin, r'OnCalendar=\d{4}-\d\d-\d\d 04:15:00')
+        self.assertEqual(self.calls, [('systemctl', 'daemon-reload'), ('systemctl', 'enable', 'rust-manager-restart.timer'),
+                                      ('systemctl', 'restart', 'rust-manager-restart.timer')])
+        self.assertEqual(self.server_calls, [])
+        self.assert_unchanged()
+
+    def test_needs_the_typed_phrase(self):
+        self.answers = ['yes']
+        self.refused('Cancelled', 'schedule-restart', NEW, '04:15')
+        self.assertIsNone(r.uc_approval())
+        self.assertEqual(self.calls, [])
+
+    def test_cancel(self):
+        self.approve()
+        self.command('schedule-restart', 'off')
+        self.assertIsNone(r.uc_approval())
+        self.assertEqual(self.calls[-1], ('systemctl', 'disable', '--now', 'rust-manager-restart.timer'))
+        self.command('scheduled-restart')
+        self.assertEqual(self.server_calls, [])
+        self.assert_unchanged()
+
+    def test_the_approved_run_stops_and_starts_the_servers(self):
+        self.approve()
+        self.due()
+        self.answers = []
+        self.command('scheduled-restart')
+        self.assert_updated()
+        self.assertEqual(self.server_calls, [('default', 'stop'), ('second', 'stop'), ('default', 'start'), ('second', 'start')])
+        self.assertIsNone(r.uc_approval())
+
+    def test_one_approval_is_one_attempt(self):
+        self.approve()
+        self.due()
+        with patch.object(r, 'uc_health', side_effect=ValueError('simulated')):
+            self.refused('simulated', 'scheduled-restart')
+        self.server_calls.clear()
+        self.command('scheduled-restart')
+        self.assertEqual(self.server_calls, [])
+
+    def test_too_early(self):
+        self.approve()
+        self.command('scheduled-restart')
+        self.assertEqual(self.server_calls, [])
+        self.assertIsNotNone(r.uc_approval())
+
+    def test_missed(self):
+        self.approve()
+        self.due(late=3 * 3600)
+        self.command('scheduled-restart')
+        self.assertEqual(self.server_calls, [])
+        self.assertIsNone(r.uc_approval())
+        self.assert_unchanged()
+
+    def test_the_daily_run_does_not_use_the_approval(self):
+        self.approve()
+        self.due()
+        r.uc_save(schedule='05:00', auto=True)
+        self.command('scheduled')
+        self.assertEqual(self.server_calls, [])
+        self.assert_unchanged()
+
+    def test_another_package_under_the_same_version_is_not_approved(self):
+        self.approve()
+        self.due()
+        data = build_zip(dict(package_files(), LICENSE=b'republished'))
+        self.publish([release(NEW, OLD_REVISION + 1, data, restart=True)], sequence=6, archives=[data])
+        self.refused('not the one that was approved', 'scheduled-restart')
+        self.assertEqual(self.server_calls, [])
+        self.assert_unchanged()
+
+    def test_a_near_wipe_defers_the_approved_run(self):
+        self.approve()
+        self.due()
+        with patch.object(r, 'wipe_is_close', return_value=True):
+            self.command('scheduled-restart')
+        self.assertEqual(self.server_calls, [])
+        self.assert_unchanged()
+
+    def test_only_for_releases_that_need_a_restart(self):
+        data = build_zip(package_files())
+        self.publish([release(NEW, OLD_REVISION + 1, data)], sequence=6)
+        self.refused('does not need servers to restart', 'schedule-restart', NEW, '04:15')
+
+    def test_bad_time(self):
+        self.refused('HH:MM', 'schedule-restart', NEW, '4 o clock')
+
+    def test_status_shows_it(self):
+        self.approve()
+        self.command('status')
+        self.assertIn(f'Version {NEW} is approved to install at', self.output.getvalue())
 
 
 class Scheduling(Tree):
@@ -1372,7 +1731,7 @@ class Commands(Tree):
         self.assertIn('no release at the moment', self.output.getvalue())
 
     def test_menu_survives_a_refusal(self):
-        self.answers = ['11', '']
+        self.answers = ['12', '']
         r.uc_menu()
         self.assertIn('no previous version', self.output.getvalue())
 
@@ -1413,7 +1772,8 @@ class Installer(unittest.TestCase):
         self.assertEqual(self.trust.read_bytes(), (self.base / 'package/ubuntu/update-trust.json').read_bytes())
         self.assertTrue((self.base / 'etc/systemd/system/rust-manager-update.timer').is_file())
         self.assertTrue((self.base / 'etc/systemd/system/rust-manager-update.service').is_file())
-        self.assertNotIn('enable', calls)
+        self.assertEqual([line for line in calls.splitlines() if 'enable' in line],
+                         ['systemctl enable rust-manager-recover.service'])
 
     def test_a_package_without_keys_keeps_installed_keys(self):
         self.trust.write_bytes(TRUST)
@@ -1437,9 +1797,74 @@ class Installer(unittest.TestCase):
         self.assertIn('Finish it first', out)
         self.assertEqual((self.base / 'bin/rustctl').read_text(), before)
 
+    def stubs(self, installed, packaged):
+        """An installed and a packaged manager stub with the given revisions."""
+        for path, revision in ((self.base / 'bin/rustctl', installed), (self.base / 'package/ubuntu/rustctl.py', packaged)):
+            path.write_text(f'#!/bin/sh\necho "rustctl $*" >>{self.base}/calls\nexit 0\nMANAGER_REVISION = {revision}\n')
+
+    def test_resume_refuses_to_downgrade_the_shared_manager(self):
+        os.unlink(self.base / 'opt/rustserver/configured')
+        self.stubs(12, 11)
+        before = (self.base / 'bin/rustctl').read_bytes()
+        code, out, calls = self.case.install('FINISH\n')
+        self.assertEqual((code, calls), (1, ''), out)
+        self.assertIn('newer than this package', out)
+        self.assertEqual((self.base / 'bin/rustctl').read_bytes(), before)
+
+    def test_resume_refuses_while_an_update_is_interrupted(self):
+        os.unlink(self.base / 'opt/rustserver/configured')
+        self.stubs(11, 11)
+        (self.base / 'etc/rust-dedicated/update').mkdir()
+        (self.base / 'etc/rust-dedicated/update/journal.json').write_text('{}')
+        code, out, calls = self.case.install('FINISH\n')
+        self.assertEqual((code, calls), (1, ''), out)
+        self.assertIn('Finish it first', out)
+
+    def add_instance(self):
+        result = subprocess.run(['bash', str(self.base / 'package/ubuntu-install.sh'), '--instance', 'extra'],
+                                capture_output=True, text=True)
+        return result.returncode, result.stdout + result.stderr
+
+    def test_adding_a_server_refuses_to_downgrade_the_shared_manager(self):
+        self.stubs(12, 11)
+        before = (self.base / 'bin/rustctl').read_bytes()
+        code, out = self.add_instance()
+        self.assertEqual(code, 1, out)
+        self.assertIn('newer than this package', out)
+        self.assertEqual((self.base / 'bin/rustctl').read_bytes(), before)
+        self.assertFalse((self.base / 'etc/rust-dedicated/instances').exists())
+
+    def test_adding_a_server_refuses_while_an_update_is_interrupted(self):
+        self.stubs(11, 11)
+        (self.base / 'etc/rust-dedicated/update').mkdir()
+        (self.base / 'etc/rust-dedicated/update/journal.json').write_text('{}')
+        code, out = self.add_instance()
+        self.assertEqual(code, 1, out)
+        self.assertIn('Finish it first', out)
+
+    def test_an_older_keyed_package_keeps_rotated_keys(self):
+        self.trust.write_bytes(TRUST)
+        older = TRUST.replace(b'test-only', b'revoked')
+        (self.base / 'package/ubuntu/update-trust.json').write_bytes(older)
+        (self.base / 'bin/rustctl').write_text('MANAGER_REVISION = 12\n')
+        (self.base / 'package/ubuntu/rustctl.py').write_text('MANAGER_REVISION = 11\n')
+        code, out, _ = self.case.upgrade('UPGRADE\n')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.trust.read_bytes(), TRUST)
+
+    def test_a_keyed_package_of_the_same_revision_replaces_them(self):
+        self.trust.write_bytes(TRUST)
+        newer = TRUST.replace(b'test-only', b'rotated')
+        (self.base / 'package/ubuntu/update-trust.json').write_bytes(newer)
+        (self.base / 'bin/rustctl').write_text('MANAGER_REVISION = 11\n')
+        (self.base / 'package/ubuntu/rustctl.py').write_text('MANAGER_REVISION = 11\n')
+        code, out, _ = self.case.upgrade('UPGRADE\n')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.trust.read_bytes(), newer)
+
     def test_fresh_install_paths_carry_the_trust_file_and_units(self):
         script = (ROOT / 'ubuntu-install.sh').read_text()
-        self.assertIn('manager-update}.{service,timer}', script)
+        self.assertIn('manager-update,manager-restart}.{service,timer}', script)
         os.unlink(self.base / 'opt/rustserver/configured')
         stub = f'#!/bin/sh\necho "rustctl $*" >>{self.base}/calls\n'
         (self.base / 'package/ubuntu/rustctl.py').write_text(stub)

@@ -59,7 +59,8 @@ TEMPLATES = ('rust-dedicated@.service', 'rust-offline-backup@.service', 'rust-of
 FIRST_UNITS = ('rust-dedicated.service', 'rust-offline-backup.service', 'rust-offline-backup.timer',
                'rust-wipe.service', 'rust-wipe.timer', 'rust-history.service', 'rust-history.timer',
                'rust-auto-update.service', 'rust-auto-update.timer', 'rust-alert.service',
-               'rust-manager-update.service', 'rust-manager-update.timer')
+               'rust-manager-update.service', 'rust-manager-update.timer', 'rust-manager-recover.service',
+               'rust-manager-restart.service', 'rust-manager-restart.timer')
 # Everything else found directly in a server folder is kept by uninstall, not deleted.
 PROGRAM_ENTRIES = {'game', 'previous', 'configured', 'install.log', 'unclean-run', 'update-check.json', '.lock',
                    '.steam', '.local', '.cache', '.config', 'Steam', '.bashrc', '.profile', '.bash_logout', 'backup-failed',
@@ -4391,10 +4392,10 @@ def remove_server(kept, identity):
     public_directory(kept, 0o700)
     disable_units()
     if NAME == 'default':
-        timer = UC_UNIT + '.timer'
-        if os.path.lexists(SYSTEMD / timer):
-            run('systemctl', 'disable', '--now', timer)
-        move_aside(SYSTEMD / (timer + '.d'), kept / 'config/units' / (timer + '.d'))
+        for unit in (UC_UNIT + '.timer', UC_RESTART_UNIT + '.timer', UC_RECOVER_UNIT):
+            if os.path.lexists(SYSTEMD / unit):
+                run('systemctl', 'disable', '--now', unit)
+            move_aside(SYSTEMD / (unit + '.d'), kept / 'config/units' / (unit + '.d'))
     # A webhook address is a credential, so it is deleted and not kept with the data.
     (SETTINGS.parent / 'notify.json').unlink(missing_ok=True)
     if os.path.isdir(HOME):
@@ -6650,6 +6651,10 @@ UC_PRODUCT = 'wildcat-rust-server-installer'
 UC_SOURCE = 'https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json'
 UC_CHANNELS = ('stable', 'recommended', 'beta', 'alpha')
 UC_UNIT = 'rust-manager-update'
+UC_RESTART_UNIT = 'rust-manager-restart'
+UC_RECOVER_UNIT = 'rust-manager-recover.service'
+UC_RESTART_WINDOW = 3600  # How long after its approved minute a scheduled restart may still begin.
+UC_START_AGAIN_WINDOW = 3600  # How long servers stopped for an update are still owed a start.
 UC_INDEX_LIMIT = 1 << 20
 UC_SIGNATURE_LIMIT = 4096
 UC_ENTRY_LIMIT = 5000
@@ -6660,7 +6665,8 @@ UC_DOCUMENTS = (HANDBOOK, 'LICENSE', 'THIRD_PARTY.md')
 # DER prefix of a SHA-256 DigestInfo, from RFC 8017 section 9.2.
 UC_SHA256_INFO = bytes.fromhex('3031300d060960864801650304020105000420')
 UC_USAGE = ('Usage: update-center [check|status|notes [VERSION]|install [VERSION]|from FILE.zip|channel [NAME]|'
-            'schedule [HH:MM|off]|auto [on|off]|notifications [on|off]|rollback|history|diagnose]')
+            'schedule [HH:MM|off]|schedule-restart [VERSION HH:MM|off]|auto [on|off]|notifications [on|off]|'
+            'rollback|history|diagnose]')
 
 
 def uc_folder():
@@ -6793,7 +6799,8 @@ def uc_settings():
                 auto=saved.get('auto') is True, notifications=saved.get('notifications') is True,
                 schedule=saved['schedule'] if isinstance(saved.get('schedule'), str) else None,
                 failed=saved.get('failed') if isinstance(saved.get('failed'), str) else None,
-                told=saved.get('told') if isinstance(saved.get('told'), str) else None)
+                told=saved.get('told') if isinstance(saved.get('told'), str) else None,
+                held=[key for key in saved['held'] if isinstance(key, str)] if isinstance(saved.get('held'), list) else [])
 
 
 def uc_save(**changes):
@@ -6856,21 +6863,25 @@ def uc_read(url, limit):
 
 
 def uc_index():
-    """The signed index from the first address that answers."""
+    """The signed index from the first address that serves a good one.
+
+    An address that is down, serves garbage or serves an old index must not keep later ones from being tried.
+    Signature, sequence and expiry are checked for each address separately.
+    """
     _, trusted = uc_trust()
     saved = uc_settings()['source']
-    sources = list(dict.fromkeys([*([saved] if saved else []), *(trusted or [UC_SOURCE])]))
-    problem = None
+    sources = list(dict.fromkeys([*([saved] if saved else []), *trusted, UC_SOURCE]))
+    problems = []
     for source in sources:
         try:
             data = uc_read(source, UC_INDEX_LIMIT)
             signature = uc_read(source + '.sig', UC_SIGNATURE_LIMIT)
-        except OSError as error:
-            problem = error
-            continue
-        return uc_accept(uc_verify_index(data, signature))
-    raise ValueError(f'The update index could not be downloaded ({problem}). Nothing was changed. '
-                     'Check the internet connection, or use update-center from FILE.zip.')
+            return uc_accept(uc_verify_index(data, signature))
+        except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError,
+                http.client.HTTPException) as error:
+            problems.append(f'{source}: {error}')
+    raise ValueError('No usable update index could be downloaded. Nothing was changed. Check the internet connection, '
+                     'or use update-center from FILE.zip.\n  ' + '\n  '.join(problems))
 
 
 def uc_identity(source):
@@ -7406,12 +7417,31 @@ def uc_server_command(name, action):
     run(str(TOOL), '--instance', name, action)
 
 
-def uc_start_again():
-    """Start the servers that were stopped for an update which needed that, however the update ended."""
+def uc_boot_id():
+    return Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+
+
+def uc_start_again(own=False):
+    """Start the servers that were stopped for an update which needed that, however the update ended.
+
+    A later run does so only in the same boot and shortly afterwards. After that, a stopped server may be stopped
+    on purpose.
+    """
     path = uc_folder() / 'restart.json'
     if not os.path.lexists(path):
         return
-    names = json.loads(small_text(path))
+    record = known(lambda: json.loads(small_text(path)))
+    record = record if isinstance(record, dict) else {}
+    names, since = record.get('servers'), record.get('time')
+    fresh = (record.get('boot') == uc_boot_id() and type(since) in (int, float)
+             and 0 <= time.time() - since <= UC_START_AGAIN_WINDOW)
+    if not isinstance(names, list) or not (own or fresh):
+        text = ('A note from an earlier update about servers to start again is out of date, so no server was started. '
+                'Check them with: sudo rustctl instances')
+        say('WARN', text, 'warn')
+        uc_record('warning', text)
+        path.unlink()
+        return
     for name in names:
         if name in registered() and unit_state(layout(name)['UNIT']) == 'inactive':
             try:
@@ -7424,18 +7454,21 @@ def uc_start_again():
 
 
 @contextlib.contextmanager
-def uc_servers_stopped(needed, reason, unattended):
+def uc_servers_stopped(needed, reason, unattended, approved=False):
     """For an update signed as needing a restart: ask, stop with the usual save check, and start again afterwards."""
     running = uc_servers() if needed else []
     if running:
         print('This update needs the running servers to restart:', ', '.join(running))
         if reason:
             print('Reason:', printable(reason))
-        if unattended:
-            raise UpdateWaiting('The update needs a server restart, so it waits until no server is running.')
-        confirm('RESTART SERVERS')
+        if unattended and not approved:
+            raise UpdateWaiting('The update needs a server restart, so it waits until no server is running. To choose '
+                                'a time for it, run: sudo rustctl update-center schedule-restart VERSION HH:MM')
+        if not approved:
+            confirm('RESTART SERVERS')
         public_directory(uc_folder(), 0o700)
-        write_file(uc_folder() / 'restart.json', json.dumps(running).encode(), 0o600)
+        write_file(uc_folder() / 'restart.json',
+                   json.dumps(dict(servers=running, boot=uc_boot_id(), time=time.time())).encode(), 0o600)
     try:
         for name in running:
             uc_server_command(name, 'stop')
@@ -7445,7 +7478,19 @@ def uc_servers_stopped(needed, reason, unattended):
     finally:
         # Not while a journal is left: recovery starts them once the files are whole again.
         if not os.path.lexists(uc_folder() / 'journal.json'):
-            uc_start_again()
+            uc_start_again(own=True)
+
+
+def uc_refuse_near_wipe():
+    """An unattended update holds every server's lock, which would make a scheduled wipe miss its only minute."""
+    chosen = NAME
+    try:
+        for name in registered():
+            select(name)
+            if known(lambda: wipe_is_close(read_settings(SETTINGS))):
+                raise UpdateWaiting(f'A scheduled wipe of server {name} is less than three hours away, so the update waits.')
+    finally:
+        select(chosen)
 
 
 def uc_notify(event):
@@ -7463,18 +7508,24 @@ def uc_notify(event):
         select(chosen)
 
 
-def uc_apply(index, release, archive=None, unattended=False):
+def uc_apply(index, release, archive=None, unattended=False, approved=False):
     """Download if needed, verify, and activate one release. Call under the Update Center lock."""
     asset = release['assets']['ubuntu']
     key = f'{release["version"]} {asset["sha256"]}'
-    if unattended and asset['restart_required'] and uc_servers():
+    if unattended:
+        uc_refuse_near_wipe()
+    if unattended and not approved and asset['restart_required'] and uc_servers():
         raise UpdateWaiting(f'{release["version"]} needs a server restart, so it waits until no server is running.')
     package = archive or uc_download(asset)
     top = uc_extract(package, release['version'])
     try:
         uc_preflight(top, release)
-        with uc_servers_stopped(asset['restart_required'], asset['restart_reason'], unattended):
+        if unattended:
+            uc_refuse_near_wipe()
+        with uc_servers_stopped(asset['restart_required'], asset['restart_reason'], unattended, approved):
             with uc_exclusive():
+                # Again with the locks held: a manual upgrade may have finished since the first look.
+                uc_preflight(top, release)
                 if asset['restart_required'] and uc_servers():
                     raise UpdateWaiting('A server is running again. Nothing was changed.')
                 changes = uc_changes(top, release)
@@ -7482,7 +7533,8 @@ def uc_apply(index, release, archive=None, unattended=False):
                 migration = (current, release['config_schema']) if release['config_schema'] > current else None
                 uc_transaction('install', changes, dict(version=release['version'], revision=release['revision']),
                                migration, dict(restart_required=asset['restart_required'],
-                                               restart_reason=asset['restart_reason'], sequence=index['sequence']))
+                                               restart_reason=asset['restart_reason'], sequence=index['sequence'],
+                                               release=key))
     except UpdateWaiting:
         raise
     except Exception as error:
@@ -7492,7 +7544,7 @@ def uc_apply(index, release, archive=None, unattended=False):
         raise
     finally:
         shutil.rmtree(top.parent, ignore_errors=True)
-    uc_save(failed=None)
+    uc_save(failed=None, held=[held for held in uc_settings()['held'] if held != key])
     remove_path(package)
     uc_record('installed', f'Installed {release["version"]} (revision {release["revision"]}).')
     uc_notify('manager-updated')
@@ -7593,6 +7645,9 @@ def uc_rollback():
     changes, altered = [], []
     for item in meta['files'] + meta['settings']:
         path = Path(item['path'])
+        # Keys are never taken back to an older set: the update may have revoked one.
+        if path == CONFIG / 'update-trust.json':
+            continue
         if uc_digest(path) != item['new']:
             altered.append(item)
         data = None
@@ -7609,8 +7664,17 @@ def uc_rollback():
         confirm('REVERSE SETTINGS')
     confirm(f'ROLLBACK {meta["from_version"]}')
     changes.sort(key=lambda change: change[0] == TOOL)
+    checked = {path: uc_digest(path) for path, _, _ in changes}
     with uc_servers_stopped(meta.get('restart_required') is True, meta.get('restart_reason') or '', False):
         with uc_exclusive():
+            require(checked == {path: uc_digest(path) for path in checked},
+                    'Management files changed while this was waiting. Nothing was changed.')
+            # Recorded first, so that no scheduled run puts the version straight back, however this ends.
+            key = meta.get('release')
+            if isinstance(key, str):
+                uc_save(held=list(dict.fromkeys([*uc_settings()['held'], key])))
+            else:
+                uc_save(auto=False)
             uc_transaction('rollback', changes, dict(version=meta['from_version'], revision=meta['from_revision']))
     uc_record('rollback', f'Rolled back from {meta["version"]} to {meta["from_version"]}.')
     print(f'The management software is {meta["from_version"]} again.')
@@ -7625,6 +7689,7 @@ def uc_status():
     print('Notifications:', 'on' if saved['notifications'] else 'off')
     meta = known(lambda: json.loads(small_text(uc_folder() / 'previous' / 'meta.json')))
     print('Rollback:', f'available, to {meta["from_version"]}' if isinstance(meta, dict) else 'nothing to roll back to')
+    uc_schedule_restart()
 
 
 def uc_channel(name=None):
@@ -7664,6 +7729,104 @@ def uc_schedule(value=None):
         uc_record('schedule', f'Scheduled check set to {value}.')
         print(f'The Update Center checks daily at {value} local time. It installs by itself only with: '
               'sudo rustctl update-center auto on')
+
+
+def uc_approval():
+    record = known(lambda: json.loads(small_text(uc_folder() / 'restart-approval.json')))
+    if (isinstance(record, dict) and isinstance(record.get('version'), str) and type(record.get('at')) is int
+            and isinstance(record.get('sha256'), str)):
+        return record
+    return None
+
+
+def uc_cancel_restart():
+    """Withdraw the approval first, so that nothing can act on it even if the timer cannot be turned off."""
+    (uc_folder() / 'restart-approval.json').unlink(missing_ok=True)
+    timer = UC_RESTART_UNIT + '.timer'
+    if os.path.lexists(SYSTEMD / timer):
+        run('systemctl', 'disable', '--now', timer)
+
+
+def uc_schedule_restart(*args):
+    pending_approval = uc_approval()
+    if not args:
+        if pending_approval:
+            when = time.strftime('%Y-%m-%d %H:%M', time.localtime(pending_approval['at']))
+            print(f'Version {pending_approval["version"]} is approved to install at {when}, restarting running servers.')
+            print('Cancel with: sudo rustctl update-center schedule-restart off')
+        else:
+            print('No update is scheduled to restart servers.')
+        return
+    if args == ('off',):
+        uc_cancel_restart()
+        uc_record('schedule-restart', 'The scheduled restart update was cancelled.')
+        print('No update is scheduled to restart servers.')
+        return
+    require(len(args) == 2, UC_USAGE)
+    version, value = args
+    require(re.fullmatch(r'([01][0-9]|2[0-3]):[0-5][0-9]', value), 'Give the time as HH:MM, for example 05:30.')
+    timer = UC_RESTART_UNIT + '.timer'
+    require((SYSTEMD / timer).is_file() and (SYSTEMD / (UC_RESTART_UNIT + '.service')).is_file(),
+            f'{timer} is not installed. From the installer package run: sudo bash ubuntu-install.sh --upgrade')
+    release = uc_choose(uc_index(), version)
+    if not release:
+        return
+    asset = release['assets']['ubuntu']
+    require(asset['restart_required'], f'Version {version} does not need servers to restart. Install it now with: '
+            f'sudo rustctl update-center install {version}')
+    now = datetime.now()
+    at = now.replace(hour=int(value[:2]), minute=int(value[3:]), second=0, microsecond=0)
+    if at <= now:
+        at += timedelta(days=1)
+    uc_describe(release)
+    print(f'At {at:%Y-%m-%d %H:%M} local time this version is installed without asking again. Every server running then '
+          'is stopped after a confirmed world save and started again afterwards. It is tried once.')
+    confirm(f'RESTART SERVERS FOR {version} AT {value}')
+    dropin = SYSTEMD / (timer + '.d')
+    public_directory(dropin, 0o755)
+    write_file(dropin / 'schedule.conf', f'[Timer]\nOnCalendar=\nOnCalendar={at:%Y-%m-%d %H:%M}:00\n'.encode(), 0o644)
+    record = dict(version=version, sha256=asset['sha256'], at=int(at.timestamp()))
+    public_directory(uc_folder(), 0o700)
+    write_file(uc_folder() / 'restart-approval.json', json.dumps(record).encode(), 0o600)
+    uc_reload()
+    run('systemctl', 'enable', timer)
+    run('systemctl', 'restart', timer)
+    uc_record('schedule-restart', f'Version {version} approved to install at {at:%Y-%m-%d %H:%M}, restarting servers.')
+    print('Scheduled. Cancel with: sudo rustctl update-center schedule-restart off')
+
+
+def uc_scheduled_restart():
+    """The run of the one-shot timer. Only this, with a matching approval, may stop servers without asking."""
+    approval = uc_approval()
+    if not approval:
+        print('No update is approved to restart servers.')
+        return
+    late = time.time() - approval['at']
+    if late < 0:
+        print('The approved time has not come yet.')
+        return
+    # Used up before anything is tried: one approval is one attempt.
+    uc_cancel_restart()
+    version = approval['version']
+    if late > UC_RESTART_WINDOW:
+        uc_record('schedule-restart', f'The time approved for {version} was missed, so nothing was done. Schedule it again.')
+        uc_notify('manager-update-waiting')
+        return
+    try:
+        index = uc_index()
+        release = uc_choose(index, version)
+        if not release:
+            return
+        require(release['assets']['ubuntu']['sha256'] == approval['sha256'],
+                f'The package of {version} is not the one that was approved.')
+        uc_apply(index, release, unattended=True, approved=True)
+    except UpdateWaiting as waiting:
+        print(waiting)
+        uc_record('schedule-restart', f'{version} was not installed at its approved time: {waiting} Schedule it again.')
+        uc_notify('manager-update-waiting')
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        uc_record('schedule-restart', f'{version} was not installed at its approved time: {error}')
+        raise
 
 
 def uc_switch(key, label, value=None):
@@ -7736,6 +7899,9 @@ def uc_scheduled():
             uc_notify('manager-available')
             uc_save(told=key)
         return
+    if key in saved['held']:
+        print(f'Version {version} was rolled back here. It is not installed again by itself; run update-center install.')
+        return
     if saved['failed'] == key:
         print(f'Version {version} failed to install here before. It is not retried by itself; run update-center install.')
         return
@@ -7755,6 +7921,7 @@ def uc_menu():
              ('Install from a file', ('from', 'Path of the .zip file: ')),
              ('Channel', ('channel', 'stable, recommended, beta or alpha (Enter to show): ')),
              ('Daily check', ('schedule', 'HH:MM or off (Enter to show): ')),
+             ('Update with a server restart at a chosen time', ('schedule-restart', 'Version (Enter to show): ', 'HH:MM: ')),
              ('Automatic installation', ('auto', 'on or off (Enter to show): ')),
              ('Notifications', ('notifications', 'on or off (Enter to show): ')),
              ('Roll back to the previous version', ('rollback',)), ('History', ('history',)), ('Diagnose', ('diagnose',)))
@@ -7786,8 +7953,11 @@ def uc_command(args):
                     auto=lambda value=None: uc_switch('auto', 'Automatic installation', value),
                     notifications=lambda value=None: uc_switch('notifications', 'Notifications', value))
     plain = dict(check=uc_check, status=uc_status, rollback=uc_rollback, history=uc_history, diagnose=uc_diagnose,
-                 scheduled=uc_scheduled)
-    if action in optional and len(rest) <= 1:
+                 scheduled=uc_scheduled, recover=lambda: None)
+    plain['scheduled-restart'] = uc_scheduled_restart
+    if action == 'schedule-restart' and len(rest) <= 2:
+        work = lambda: uc_schedule_restart(*rest)
+    elif action in optional and len(rest) <= 1:
         work = lambda: optional[action](*rest)
     elif action in plain and not rest:
         work = plain[action]

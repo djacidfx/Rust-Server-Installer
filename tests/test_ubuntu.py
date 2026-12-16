@@ -3893,7 +3893,9 @@ flock() { :; }
         for name in r.FIRST_UNITS[1:]:
             self.assertEqual((units / name).read_text(), (ROOT / 'ubuntu' / name).read_text(), name)
         self.assertFalse((units / 'rust-history@.service').exists())
-        self.assertNotIn('enable', calls)
+        # Only the boot-time recovery of an interrupted update is enabled. It does nothing without one.
+        self.assertEqual([line for line in calls.splitlines() if 'enable' in line],
+                         ['systemctl enable rust-manager-recover.service'])
         # With a second server, the templates it needs are added too.
         shutil.copy(ROOT / 'ubuntu/rust-dedicated@.service', units)
         code, out, _ = self.upgrade('UPGRADE\n')
