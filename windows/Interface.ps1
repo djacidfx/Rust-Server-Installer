@@ -78,6 +78,7 @@ function Get-MenuItems {
         'MAINTENANCE|wipes|1|Plan automatic wipes',
         'MAINTENANCE|cleanup|0|Delete old copies kept by updates, wipes and restores. Destructive',
         'MAINTENANCE|upgrade|0|Install newer management scripts from a newer package',
+        'MAINTENANCE|update-center|0|Check for signed updates of this installer itself, install them or roll them back',
         'INFORMATION|doctor|1|Read-only health check with the next step for each problem',
         'INFORMATION|support-report|0|Write a text file without private details to ask for help',
         'INFORMATION|network|0|Read-only network report of ports, addresses and firewall rules',
@@ -457,8 +458,9 @@ function Get-ManagementFiles([string]$Source) {
         'windows/Maintenance.ps1','windows/Lifecycle.ps1','windows/Update.ps1',
         'windows/ConsoleCommand.ps1','windows/ServerLaunch.ps1','windows/Theme.ps1','windows/Frameworks.ps1','windows/Plugins.ps1','windows/Diagnostics.ps1',
         'windows/Instances.ps1','windows/Doctor.ps1','windows/Config.ps1','windows/Console.ps1','windows/Players.ps1',
-        'windows/Monitor.ps1','windows/Notify.ps1','windows/AutoUpdate.ps1')
-    foreach ($extra in @('Rust_Server_Administrator_Handbook.html','LICENSE','THIRD_PARTY.md')) {
+        'windows/Monitor.ps1','windows/Notify.ps1','windows/AutoUpdate.ps1',
+        'windows/UpdateCenter.ps1','windows/UpdateRecover.ps1')
+    foreach ($extra in @('windows/update-trust.json','Rust_Server_Administrator_Handbook.html','LICENSE','THIRD_PARTY.md')) {
         if (Test-Path -LiteralPath (Join-Path $Source $extra)) { $files += $extra }
     }
     return $files
@@ -487,6 +489,10 @@ function Update-Management([string]$Root,[string]$Manager,[string]$Identity) {
     if ((Test-Path -LiteralPath $installed) -and
         [IO.File]::ReadAllText($installed) -match '(?m)^\$ManagementRevision = (\d+)') {
         Require ([int]$Matches[1] -le $ManagementRevision) 'The installed management scripts are newer than this package. Use the newer package.'
+    }
+    # With the same revision the version decides, for scripts the Update Center installed.
+    if (Get-Command Test-InstalledManagementNewer -ErrorAction Ignore) {
+        Require (-not (Test-InstalledManagementNewer $Root (Split-Path $Manager))) 'The installed management scripts are newer than this package. Use the newer package.'
     }
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     Write-Host 'Replaces the management scripts that launchers and scheduled tasks run. The old copy is kept.'
@@ -538,6 +544,21 @@ function Get-OpenLaunchers {
     @(Get-CimInstance Win32_Process -Filter "Name='cmd.exe'" | Where-Object { $_.CommandLine -match "\b($names)\.bat" })
 }
 
+function Get-LauncherContent([string]$Action) {
+    $lines = @('@echo off','setlocal DisableDelayedExpansion','set "PSModulePath="',
+        'set "ps=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"',
+        'if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set "ps=%ProgramFiles%\PowerShell\7\pwsh.exe"',
+        'set "policy="',
+        ('"%ps%" -NoProfile -NonInteractive -Command "' + (Get-PolicyProbe) + '" >nul 2>nul'),
+        'set "check=%errorlevel%"',
+        'if "%check%"=="0" set "policy=-ExecutionPolicy RemoteSigned"',
+        'if "%check%"=="0" echo Windows has no script setting yet. These installer scripts are allowed for this window only. Nothing on your PC is changed.',
+        'if "%check%"=="3" echo A script setting on this PC blocks these scripts, and it is left in charge. See Scripts are blocked in windows\README.md of the installer folder, or ask your administrator.',
+        ('"%ps%" -NoProfile %policy% -File "%~dp0management\Manage-RustServer.ps1" ' + $Action + ' -InstallRoot "%~dp0."'),
+        'set "result=%errorlevel%"','pause','exit /b %result%')
+    return ($lines -join "`r`n") + "`r`n"
+}
+
 function Install-Launchers([string]$Root,[string]$Manager) {
     $source = Split-Path $Manager
     $tools = Join-Path $Root 'management'
@@ -555,18 +576,7 @@ function Install-Launchers([string]$Root,[string]$Manager) {
     $actions = Get-LauncherActions
     foreach ($entry in $actions.GetEnumerator()) {
         $path = Join-Path $Root ($entry.Key + '.bat')
-        $lines = @('@echo off','setlocal DisableDelayedExpansion','set "PSModulePath="',
-            'set "ps=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"',
-            'if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" set "ps=%ProgramFiles%\PowerShell\7\pwsh.exe"',
-            'set "policy="',
-            ('"%ps%" -NoProfile -NonInteractive -Command "' + (Get-PolicyProbe) + '" >nul 2>nul'),
-            'set "check=%errorlevel%"',
-            'if "%check%"=="0" set "policy=-ExecutionPolicy RemoteSigned"',
-            'if "%check%"=="0" echo Windows has no script setting yet. These installer scripts are allowed for this window only. Nothing on your PC is changed.',
-            'if "%check%"=="3" echo A script setting on this PC blocks these scripts, and it is left in charge. See Scripts are blocked in windows\README.md of the installer folder, or ask your administrator.',
-            ('"%ps%" -NoProfile %policy% -File "%~dp0management\Manage-RustServer.ps1" ' + $entry.Value + ' -InstallRoot "%~dp0."'),
-            'set "result=%errorlevel%"','pause','exit /b %result%')
-        $content = ($lines -join "`r`n") + "`r`n"
+        $content = Get-LauncherContent $entry.Value
         if (-not (Test-Path -LiteralPath $path)) {
             $stream = [IO.File]::Open($path,'CreateNew','Write','None')
             try {

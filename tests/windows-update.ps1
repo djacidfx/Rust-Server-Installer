@@ -1,0 +1,862 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
+# Update Center tests. Everything happens in a temporary folder: servers, state, trust and downloads are
+# stand-ins, the signing key is made for this run, and no real task, process or server is touched.
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$repo = Split-Path $PSScriptRoot
+$work = Join-Path ([IO.Path]::GetTempPath()) ('rsiuc-' + [guid]::NewGuid().ToString('N').Substring(0,8))
+$null = [IO.Directory]::CreateDirectory($work)
+
+# The stand-ins, shared with the child processes that are killed part way through an update.
+$harness = @'
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+. "__REPO__\windows\Common.ps1"
+. "__REPO__\windows\Interface.ps1"
+. "__REPO__\windows\Update.ps1"
+. "__REPO__\windows\UpdateCenter.ps1"
+$work = '__WORK__'
+$base = Join-Path $work 'servers'
+$state = Join-Path $work 'state'
+$script:web = @{}
+$script:requests = [Collections.Generic.List[string]]::new()
+$script:cutAfter = -1
+$script:ignoreRange = $false
+$script:running = @()
+$script:cmdLines = @()
+$script:free = 100GB
+$script:now = [datetime]::UtcNow
+$script:answers = $null
+$script:managerCalls = [Collections.Generic.List[string]]::new()
+$script:processCalls = [Collections.Generic.List[string]]::new()
+$script:notices = [Collections.Generic.List[string]]::new()
+$script:tasks = @()
+$script:realHealth = $false
+$script:failActivated = $false
+
+function Assert-Private($Path) {}
+function New-PrivateRoot([string]$Path) { $null = [IO.Directory]::CreateDirectory($Path) }
+function Get-UpdateStateRoot { $state }
+function Get-UpdateServerBase { $base }
+function Get-UpdateTrustFile { Join-Path $work 'trust.json' }
+function Get-UpdateNow { $script:now }
+function Get-UpdateFreeBytes([string]$Path) { $script:free }
+function Get-UpdateCommandLines { $script:cmdLines }
+function Get-CimInstance {
+    param($ClassName,$Filter)
+    foreach ($path in $script:running) { [pscustomobject]@{ExecutablePath=$path} }
+}
+function Stop-Process { $script:processCalls.Add('stop') }
+function Start-Process { $script:processCalls.Add('start') }
+function Invoke-UpdateServerManager([string]$Root,[string]$Action) {
+    $script:managerCalls.Add("$Action $(Split-Path $Root -Leaf)")
+    if ($Action -eq 'stop') { $script:running = @($script:running | Where-Object { $_ -ne (Join-Path $Root 'game\RustDedicated.exe') }) }
+    return $true
+}
+function Send-Notice([string]$Root,[string]$Kind) { $script:notices.Add("$Kind $(Split-Path $Root -Leaf)") }
+function Read-Host {
+    param($Prompt)
+    if ($script:answers -and $script:answers.Count) { return $script:answers.Dequeue() }
+    if ("$Prompt" -cmatch '\AType (UPDATE [^ ]+)\z') { return $Matches[1] }
+    throw "Unexpected question: $Prompt"
+}
+function Get-ScheduledTask { param($ErrorAction) $script:tasks }
+function New-ScheduledTaskTrigger { param([switch]$Daily,$At) "daily $At" }
+function New-ScheduledTaskPrincipal { param($UserId,$LogonType,$RunLevel) "$LogonType $RunLevel" }
+function New-ScheduledTaskAction { param($Execute,$Argument) [pscustomobject]@{Execute=$Execute; Arguments=$Argument} }
+function New-ScheduledTaskSettingsSet { param($MultipleInstances,$ExecutionTimeLimit) 'settings' }
+function Register-ScheduledTask {
+    param($TaskName,$Action,$Principal,$Trigger,$Settings)
+    $script:tasks = @([pscustomobject]@{TaskName=$TaskName; Actions=@($Action); Trigger=$Trigger; State='Ready'})
+}
+function Unregister-ScheduledTask { param($InputObject,[switch]$Confirm) $script:tasks = @() }
+
+function Open-UpdateHttp([string]$Url,[long]$Offset) {
+    $script:requests.Add("$Url $Offset")
+    if (-not $script:web.ContainsKey($Url)) { return [pscustomobject]@{Status=404; Location=$null; ContentRange=$null; Stream=[IO.MemoryStream]::new()} }
+    $item = $script:web[$Url]
+    if ($item -is [string]) { return [pscustomobject]@{Status=302; Location=$item; ContentRange=$null; Stream=[IO.MemoryStream]::new()} }
+    $from = if ($script:ignoreRange) { 0 } else { [int]$Offset }
+    $rest = New-Object byte[] ($item.Length - $from)
+    [Array]::Copy($item,$from,$rest,0,$rest.Length)
+    $stream = [IO.MemoryStream]::new($rest)
+    if ($script:cutAfter -ge 0 -and $Url -like '*.zip') {
+        $inner = [IO.MemoryStream]::new($rest,0,$script:cutAfter)
+        $script:cutAfter = -1
+        $stream = [pscustomobject]@{Inner=$inner}
+        $stream | Add-Member ScriptMethod Read { param($Buffer,$At,$Count)
+            $read = $this.Inner.Read($Buffer,$At,$Count)
+            if ($read -le 0) { throw [IO.IOException]::new('connection reset') }
+            $read }
+    }
+    if ($from -gt 0) { return [pscustomobject]@{Status=206; Location=$null; ContentRange="bytes $from-$($item.Length-1)/$($item.Length)"; Stream=$stream} }
+    return [pscustomobject]@{Status=200; Location=$null; ContentRange=$null; Stream=$stream}
+}
+
+# In-process stand-in for the child health check; a few tests switch the real one on.
+$realHealthCheck = ${function:Invoke-UpdateHealth}
+function Invoke-UpdateHealth([string]$Folder,[string]$Root) {
+    if ($script:realHealth) { return (& $realHealthCheck $Folder $Root) }
+    if ($script:failActivated -and $Folder -eq (Join-Path $Root 'management')) { throw 'The health check of the new scripts failed. Simulated.' }
+    $info = Get-UpdateCodeInfo $Folder
+    $launchers = [ordered]@{}
+    $common = [IO.File]::ReadAllText((Join-Path $Folder 'windows\Interface.ps1'))
+    $mark = if ($common.Contains('# launcher-change')) { "rem changed`r`n" } else { '' }
+    foreach ($entry in (Get-LauncherActions).GetEnumerator()) { $launchers[$entry.Key + '.bat'] = (Get-LauncherContent $entry.Value) + $mark }
+    return ([ordered]@{version=$info.Version; revision=$info.Revision; schema=1; launchers=$launchers} | ConvertTo-Json -Depth 5 | ConvertFrom-Json)
+}
+'@
+$harness = $harness.Replace('__REPO__',$repo.Replace("'","''")).Replace('__WORK__',$work.Replace("'","''"))
+$harnessFile = Join-Path $work 'harness.ps1'
+[IO.File]::WriteAllText($harnessFile,$harness)
+. $harnessFile
+
+function Reject([scriptblock]$Check,[string]$Contains = '') {
+    try { $null = & $Check } catch {
+        Require (-not $Contains -or $_.Exception.Message.Contains($Contains)) "Expected a refusal saying '$Contains', got: $($_.Exception.Message)"
+        return
+    }
+    throw "Expected rejection ($Contains)."
+}
+
+# A signing key that exists only during this run.
+$key = if ($PSVersionTable.PSVersion.Major -ge 6) { [Security.Cryptography.RSA]::Create(3072) } else { New-Object Security.Cryptography.RSACng 3072 }
+$otherKey = if ($PSVersionTable.PSVersion.Major -ge 6) { [Security.Cryptography.RSA]::Create(3072) } else { New-Object Security.Cryptography.RSACng 3072 }
+function Get-TrustText($Rsa) {
+    $public = $Rsa.ExportParameters($false)
+    $hex = [BitConverter]::ToString($public.Modulus).Replace('-','').ToLowerInvariant()
+    return '{"format":1,"keys":[{"id":"test","n":"' + $hex + '","e":65537}],"sources":["https://updates.test/v1/update-index.json"]}'
+}
+$trustText = Get-TrustText $key
+$trustFile = Join-Path $work 'trust.json'
+[IO.File]::WriteAllText($trustFile,$trustText)
+$indexUrl = 'https://updates.test/v1/update-index.json'
+
+function Get-Sha([byte[]]$Bytes) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($sha.ComputeHash($Bytes)).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
+}
+
+# Management files as a release or an installed server holds them, with a chosen version and revision.
+$utf8 = [Text.UTF8Encoding]::new($false)
+function Get-CodeFiles([string]$Version,[int]$Revision) {
+    $files = [ordered]@{}
+    foreach ($name in Get-ManagementFiles $repo) {
+        if ($name -eq 'Rust_Server_Administrator_Handbook.html') { $files[$name] = $utf8.GetBytes("handbook $Version"); continue }
+        $files[$name] = [IO.File]::ReadAllBytes((Join-Path $repo $name))
+    }
+    $text = $utf8.GetString($files['windows/Interface.ps1']) -replace "(?m)^(\`$Product = '[^'|]*\|[^'|]*\| )[^']+'","`${1}$Version'"
+    $files['windows/Interface.ps1'] = $utf8.GetBytes($text)
+    $text = $utf8.GetString($files['windows/Common.ps1']) -replace '(?m)^\$ManagementRevision = [0-9]+',('$$ManagementRevision = ' + $Revision)
+    $files['windows/Common.ps1'] = $utf8.GetBytes($text)
+    $files['windows/update-trust.json'] = $utf8.GetBytes($trustText)
+    return $files
+}
+
+function New-ZipBytes([object[]]$Entries) {
+    Add-Type -AssemblyName System.IO.Compression
+    $memory = [IO.MemoryStream]::new()
+    $zip = [IO.Compression.ZipArchive]::new($memory,[IO.Compression.ZipArchiveMode]::Create,$true)
+    foreach ($item in $Entries) {
+        $entry = $zip.CreateEntry($item.Name)
+        if ($item.ContainsKey('Attributes')) { $entry.ExternalAttributes = $item.Attributes }
+        $stream = $entry.Open()
+        try { $stream.Write($item.Bytes,0,$item.Bytes.Length) } finally { $stream.Dispose() }
+    }
+    $zip.Dispose()
+    return ,$memory.ToArray()
+}
+
+function New-ReleaseZip([string]$Version,[int]$Revision,[scriptblock]$Change,[string]$SourceVersion = $Version,[object[]]$Extra = @()) {
+    $files = Get-CodeFiles $Version $Revision
+    $files['README.md'] = $utf8.GetBytes('not a management file')
+    $files['SOURCE.txt'] = $utf8.GetBytes("Version $SourceVersion`nCommit 0000`n")
+    if ($Change) { & $Change $files }
+    $lines = foreach ($name in $files.Keys) { "$(Get-Sha $files[$name])  $name" }
+    $files['MANIFEST.sha256'] = $utf8.GetBytes(($lines -join "`n") + "`n")
+    $entries = @(foreach ($name in $files.Keys) { @{Name="Release-$Version/$name"; Bytes=$files[$name]} }) + $Extra
+    return ,(New-ZipBytes $entries)
+}
+
+function New-Release([string]$Version,[int]$Revision,[byte[]]$Zip,[bool]$Restart = $false,[int]$Schema = 1) {
+    $url = "https://updates.test/assets/$Version.zip"
+    $script:web[$url] = $Zip
+    return [ordered]@{version=$Version; revision=$Revision; config_schema=$Schema; notes="Notes for $Version"; notes_url='https://updates.test/notes'
+        assets=[ordered]@{windows=[ordered]@{url=$url; size=$Zip.Length; sha256=(Get-Sha $Zip); restart_required=$Restart; restart_reason=$(if ($Restart) { 'The console helper changed.' } else { '' })}}}
+}
+
+function Get-IndexText([object[]]$Releases,$Channels,[long]$Sequence = 1,[string]$Expires = '2999-01-01T00:00:00Z',$Next = $null) {
+    $all = [ordered]@{stable=$null; recommended=$null; beta=$null; alpha=$null}
+    foreach ($name in $Channels.Keys) { $all[$name] = $Channels[$name] }
+    return ([ordered]@{format=1; product='wildcat-rust-server-installer'; sequence=$Sequence; published='2026-01-01T00:00:00Z'; expires=$Expires
+        channels=$all; next_source=$Next; releases=@($Releases)} | ConvertTo-Json -Depth 8)
+}
+
+function Get-Signature([byte[]]$Data,$Rsa = $key) {
+    $signature = $Rsa.SignData($Data,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    return ,[Text.Encoding]::ASCII.GetBytes([Convert]::ToBase64String($signature) + "`n")
+}
+
+function Publish-Index([object[]]$Releases,$Channels,[long]$Sequence = 1,[string]$Expires = '2999-01-01T00:00:00Z',$Next = $null,[string]$Url = $indexUrl) {
+    $data = $utf8.GetBytes((Get-IndexText $Releases $Channels $Sequence $Expires $Next))
+    $script:web[$Url] = $data
+    $script:web["$Url.sig"] = Get-Signature $data
+}
+
+# A set of installed servers on 2.0.0-rc.3, revision 11, each with data that must never change.
+function Reset-World([string[]]$Names = @('Alpha')) {
+    foreach ($folder in @($base,$state)) { if ([IO.Directory]::Exists($folder)) { [IO.Directory]::Delete($folder,$true) } }
+    $null = [IO.Directory]::CreateDirectory($base)
+    $script:web = @{}
+    $script:requests.Clear(); $script:managerCalls.Clear(); $script:processCalls.Clear(); $script:notices.Clear()
+    $script:running = @(); $script:cmdLines = @(); $script:free = 100GB; $script:now = [datetime]::UtcNow
+    $script:answers = $null; $script:tasks = @(); $script:realHealth = $false; $script:failActivated = $false
+    $script:cutAfter = -1; $script:ignoreRange = $false
+    [IO.File]::WriteAllText($trustFile,$trustText)
+    $port = 28015
+    foreach ($name in $Names) {
+        $root = Join-Path $base $name
+        $files = Get-CodeFiles '2.0.0-rc.3' 11
+        foreach ($file in $files.Keys) {
+            $path = Join-Path $root "management\$($file.Replace('/','\'))"
+            $null = [IO.Directory]::CreateDirectory((Split-Path $path))
+            [IO.File]::WriteAllBytes($path,$files[$file])
+        }
+        foreach ($entry in (Get-LauncherActions).GetEnumerator()) {
+            [IO.File]::WriteAllText((Join-Path $root ($entry.Key + '.bat')),(Get-LauncherContent $entry.Value))
+        }
+        $config = [ordered]@{Bind='127.0.0.1'; Description='Welcome'; InstallRoot=$root; Identity=$name.ToLower(); Hostname=$name; Seed=1337
+            WorldSize=3000; MaxPlayers=10; GamePort=$port; QueryPort=($port+2); RconPort=($port+1); Branch='stable'; BackupBeforeStart=$false}
+        [IO.File]::WriteAllText((Join-Path $root 'server-config.json'),($config | ConvertTo-Json))
+        foreach ($data in @("game/server/$($name.ToLower())/proceduralmap.3000.1337.sav","game/server/$($name.ToLower())/cfg/server.cfg",
+            "game/server/$($name.ToLower())/cfg/users.cfg",'game/server/player.blueprints.db','game/oxide/plugins/Example.cs','game/oxide/data/Example.json',
+            'backups/20260101-000000-000/manifest.json','notify.json','history.csv','auto-update.json','crash-restart.armed','wipe-history.log')) {
+            $path = Join-Path $root $data
+            $null = [IO.Directory]::CreateDirectory((Split-Path $path))
+            [IO.File]::WriteAllText($path,"private data of $name : $data")
+        }
+        $port += 10
+    }
+}
+
+# Hashes of everything in a server folder that is not a management script, launcher or lock.
+function Get-DataState([string]$Name,[switch]$WithoutSettings) {
+    $root = Join-Path $base $Name
+    $lines = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
+        $relative = $file.FullName.Substring($root.Length + 1)
+        if ($relative -like 'management\*' -or $relative -like '*.bat' -or $relative -in @('manager.lock','console.lock')) { continue }
+        if ($WithoutSettings -and $relative -eq 'server-config.json') { continue }
+        "$relative $(Get-UpdateFileHash $file.FullName)"
+    }
+    return (@($lines) | Sort-Object) -join "`n"
+}
+
+# Hashes of the management scripts and launchers, without the Update Center's own folder.
+function Get-CodeState([string]$Name) {
+    $root = Join-Path $base $Name
+    $lines = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
+        $relative = $file.FullName.Substring($root.Length + 1)
+        if (($relative -notlike 'management\*' -and $relative -notlike '*.bat') -or $relative -like 'management\update\*') { continue }
+        "$relative $(Get-UpdateFileHash $file.FullName)"
+    }
+    return (@($lines) | Sort-Object) -join "`n"
+}
+
+function Get-Version([string]$Name) { (Get-UpdateCodeInfo (Join-Path $base "$Name\management")).Version }
+function Run([string[]]$Words) { return (Invoke-UpdateCenterCommand $Words $repo 6>&1 3>&1 | Out-String -Width 4096) }
+function Test-NoJournal([string]$Name) { -not [IO.File]::Exists((Get-UpdateJournalFile (Join-Path $base $Name))) }
+
+try {
+    # ---- Versions
+    foreach ($case in @(@('2.0.0-rc.3','2.0.0-rc.2',1),@('2.0.0','2.0.0-rc.9',1),@('2.0.0-rc.10','2.0.0-rc.9',1),@('2.0.0-beta.1','2.0.0-rc.1',-1),
+        @('2.1.0-alpha.2','2.0.1',1),@('1.9.9','2.0.0-alpha.1',-1),@('2.0.0','2.0.0',0),@('2.0.0-rc','2.0.0-rc.1',-1),@('2.0.0-1','2.0.0-rc',-1))) {
+        Require ((Compare-UpdateVersion $case[0] $case[1]) -eq $case[2]) "Wrong order for $($case[0]) and $($case[1])."
+    }
+    Reject { Compare-UpdateVersion '2.0' '2.0.0' }
+    Write-Host 'Version order tests passed.'
+
+    # ---- The shipped trust file has no keys, and then nothing is fetched or installed
+    Reset-World
+    [IO.File]::Copy((Join-Path $repo 'windows\update-trust.json'),$trustFile,$true)
+    Require (@((Read-UpdateTrust).Keys).Count -eq 0) 'The shipped trust file is not empty.'
+    foreach ($words in @(@('check'),@('install'),@('notes'),@('from',(Join-Path $work 'none.zip')),@('auto','on'),@('notifications','on'))) {
+        Reject { Run $words } 'no update signing key'
+    }
+    Require ($script:requests.Count -eq 0) 'Something was fetched without a key.'
+    Require ((Run @('status')).Contains('Alpha: 2.0.0-rc.3 (revision 11)')) 'Status needs a key.'
+    Require ((Run @('diagnose')).Contains('Trusted keys: none')) 'Diagnosis hides the missing key.'
+    Require ('windows/update-trust.json' -in @(Get-ManagementFiles $repo)) 'The trust file is not installed with the manager.'
+    Require ('update-center' -in @(Get-MenuItems | ForEach-Object Name)) 'update-center is not in the menu.'
+    [IO.File]::WriteAllText($trustFile,$trustText)
+    Write-Host 'Empty key tests passed.'
+
+    # ---- Signature
+    $trust = Read-UpdateTrust
+    $plain = New-ReleaseZip '2.0.0-rc.4' 12
+    $release = New-Release '2.0.0-rc.4' 12 $plain
+    $data = $utf8.GetBytes((Get-IndexText @($release) @{recommended='2.0.0-rc.4'}))
+    $verified = ConvertFrom-UpdateIndex $data (Get-Signature $data) $trust
+    Require ($verified.Signer -ceq 'test' -and $verified.Sequence -eq 1) 'A valid index was not accepted.'
+    $changed = [byte[]]$data.Clone(); $changed[$changed.Length - 3] = 32
+    Reject { ConvertFrom-UpdateIndex $changed (Get-Signature $data) $trust } 'not signed by a key'
+    Reject { ConvertFrom-UpdateIndex $data (Get-Signature $data $otherKey) $trust } 'not signed by a key'
+    Reject { ConvertFrom-UpdateIndex $data ([Text.Encoding]::ASCII.GetBytes('not base64 !!')) $trust } 'signature is not valid'
+    Reject { ConvertFrom-UpdateIndex $data (New-Object byte[] 5000) $trust } 'larger than allowed'
+    Reject { ConvertFrom-UpdateIndex (New-Object byte[] (1MB + 1)) (Get-Signature $data) $trust } 'larger than allowed'
+    $garbage = $utf8.GetBytes('{ this is not json')
+    Reject { ConvertFrom-UpdateIndex $garbage (Get-Signature $garbage $otherKey) $trust } 'not signed by a key'
+    Reject { ConvertFrom-UpdateIndex $garbage (Get-Signature $garbage) $trust } 'cannot be read'
+    Reject { ConvertFrom-UpdateTrust '{"format":1,"keys":[{"id":"small","n":"c3ab","e":65537}],"sources":[]}' } 'shorter than 3072'
+    Reject { ConvertFrom-UpdateTrust ($trustText.Replace('https://','http://')) } 'not an https'
+    Write-Host 'Signature tests passed.'
+
+    # ---- Index schema
+    $good = Get-IndexText @($release) @{recommended='2.0.0-rc.4'}
+    $cases = @(
+        $good.Replace('"product":','"other":'),
+        $good.Replace('wildcat-rust-server-installer','something-else'),
+        ($good -replace '"format":\s*1','"format": 2'),
+        ($good -replace '"sequence":\s*1','"sequence": "1"'),
+        $good.Replace('2999-01-01T00:00:00Z','tomorrow'),
+        $good.Replace('https://updates.test/assets','http://updates.test/assets'),
+        $good.Replace('https://updates.test/notes','file:///c:/notes'),
+        ($good -replace '"next_source":\s*null','"next_source": "http://elsewhere.test/i.json"'),
+        ($good -replace '"recommended":\s*"2.0.0-rc.4"','"recommended": "9.9.9"'),
+        ($good -replace '"revision":\s*12','"revision": "12"'),
+        ($good -replace '"restart_required":\s*false','"restart_required": "false"'),
+        ($good -replace '"sha256":\s*"[0-9a-f]{64}"','"sha256": "abc"'),
+        ($good -replace '"size":\s*\d+','"size": 0'),
+        $good.Replace('"notes":','"note":'),
+        (Get-IndexText @($release,$release) @{recommended='2.0.0-rc.4'})
+    )
+    foreach ($case in $cases) {
+        Require ($case -cne $good) 'A schema case changed nothing.'
+        $bytes = $utf8.GetBytes($case)
+        Reject { ConvertFrom-UpdateIndex $bytes (Get-Signature $bytes) $trust } 'update index'
+    }
+    Write-Host 'Index schema tests passed.'
+
+    # ---- Replay, expiry and next_source
+    Reset-World
+    $release = New-Release '2.0.0-rc.4' 12 $plain
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'} 5
+    Require ((Run @('check')).Contains('Alpha: update available, 2.0.0-rc.3 to 2.0.0-rc.4')) 'Check did not offer the update.'
+    Require ((Read-UpdateSettings).sequence -eq 5) 'The sequence was not remembered.'
+    Require ((Run @('notes')).Contains('Notes for 2.0.0-rc.4')) 'Notes are missing.'
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'} 4
+    Reject { Run @('check') } 'older than one already seen'
+    Reject { Run @('install') } 'older than one already seen'
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'A replayed index changed a server.'
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'} 6 '2020-01-01T00:00:00Z'
+    Reject { Run @('check') } 'expired'
+    Require ((Read-UpdateSettings).sequence -eq 5) 'An expired index raised the sequence.'
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'} 6 '2999-01-01T00:00:00Z' 'https://moved.test/index.json'
+    $null = Run @('check')
+    Require ((Read-UpdateSettings).source -ceq 'https://moved.test/index.json') 'next_source was not adopted.'
+    Require ((Run @('history')).Contains('https://moved.test/index.json')) 'The source change is not in the history.'
+    $script:web.Remove($indexUrl)
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'} 7 '2999-01-01T00:00:00Z' $null 'https://moved.test/index.json'
+    $script:requests.Clear()
+    $null = Run @('check')
+    Require ($script:requests[0] -ceq 'https://moved.test/index.json 0') 'Later checks did not use the new source.'
+    Write-Host 'Replay, expiry and source migration tests passed.'
+
+    # ---- Success on two running servers, with the real health check in a child process
+    Reset-World @('Alpha','Beta')
+    $script:running = @((Join-Path $base 'Alpha\game\RustDedicated.exe'),(Join-Path $base 'Beta\game\RustDedicated.exe'))
+    $release = New-Release '2.0.0-rc.4' 12 $plain
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'}
+    $dataBefore = @{Alpha=(Get-DataState 'Alpha'); Beta=(Get-DataState 'Beta')}
+    $codeBefore = @{Alpha=(Get-CodeState 'Alpha'); Beta=(Get-CodeState 'Beta')}
+    $script:realHealth = $true
+    $said = Run @('install')
+    $script:realHealth = $false
+    Require ($said.Contains('Alpha: updated.') -and $said.Contains('Beta: updated.')) "Both servers were not updated: $said"
+    foreach ($name in 'Alpha','Beta') {
+        Require ((Get-Version $name) -ceq '2.0.0-rc.4') "$name does not report the new version."
+        Require ((Get-UpdateCodeInfo (Join-Path $base "$name\management")).Revision -eq 12) "$name does not report the new revision."
+        Require ((Get-DataState $name) -ceq $dataBefore[$name]) "Data of $name changed."
+        Require (Test-NoJournal $name) "$name kept a journal."
+        Require ([IO.File]::Exists((Join-Path $base "$name\management\update\previous.json"))) "$name has no rollback record."
+        Require (-not [IO.File]::Exists((Join-Path $base "$name\management\README.md"))) 'A file outside the management list was installed.'
+    }
+    Require ($script:managerCalls.Count -eq 0 -and $script:processCalls.Count -eq 0 -and $script:running.Count -eq 2) 'A server or process was stopped or started.'
+    Require (-not @(Get-ChildItem -LiteralPath (Join-Path $state 'staging') -Force).Count) 'Staging was not cleaned.'
+    Require ((Run @('install')).Contains('No server can or needs to move')) 'A second install was not a no-op.'
+    Require ((Run @('status')).Contains('rollback available')) 'Status does not offer rollback.'
+    Write-Host 'Update of running servers passed.'
+
+    # ---- Rollback, keeping data written since the update
+    [IO.File]::WriteAllText((Join-Path $base 'Alpha\history.csv'),'written after the update')
+    $dataAfter = Get-DataState 'Alpha'
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('no'))
+    Reject { Run @('rollback') } 'Cancelled'
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.4') 'Rolled back without confirmation.'
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('ROLLBACK'))
+    $said = Run @('rollback')
+    foreach ($name in 'Alpha','Beta') {
+        Require ((Get-CodeState $name) -ceq $codeBefore[$name]) "Rollback did not restore the scripts of $name exactly: $said"
+        Require (Test-NoJournal $name) 'Rollback kept a journal.'
+    }
+    Require ((Get-DataState 'Alpha') -ceq $dataAfter) 'Rollback touched data.'
+    Require ((Get-DataState 'Beta') -ceq $dataBefore.Beta) 'Rollback touched data of Beta.'
+    Require ((Run @('rollback')).Contains('No server has an update to roll back')) 'A second rollback was offered.'
+    Require ($script:managerCalls.Count -eq 0 -and $script:processCalls.Count -eq 0) 'Rollback stopped or started something.'
+    Write-Host 'Rollback tests passed.'
+
+    # ---- Failures leave the previous scripts and all data as they were
+    Reset-World
+    $broken = New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files['windows/Doctor.ps1'] = $utf8.GetBytes('function {') }
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $broken) @{recommended='2.0.0-rc.4'}
+    $code = Get-CodeState 'Alpha'; $dataBefore = Get-DataState 'Alpha'
+    $script:realHealth = $true
+    $said = Run @('install')
+    $script:realHealth = $false
+    Require ($said.Contains('FAILED') -and $said.Contains('health check') -and $said.Contains('Nothing was changed')) "A release that does not parse was not refused: $said"
+    Require ((Get-CodeState 'Alpha') -ceq $code -and (Get-DataState 'Alpha') -ceq $dataBefore) 'A refused release changed files.'
+
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $code = Get-CodeState 'Alpha'; $dataBefore = Get-DataState 'Alpha'
+    $script:failActivated = $true
+    $said = Run @('install')
+    Require ($said.Contains('FAILED') -and $said.Contains('The previous files are back')) "A failed health check after activation was not undone: $said"
+    Require ((Get-CodeState 'Alpha') -ceq $code -and (Get-DataState 'Alpha') -ceq $dataBefore -and (Test-NoJournal 'Alpha')) 'Automatic rollback was not exact.'
+    Require ((Run @('history')).Contains('failed Alpha')) 'The failure is not in the history.'
+
+    $wrong = New-ReleaseZip '2.0.0-rc.4' 13
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $wrong) @{recommended='2.0.0-rc.4'}
+    $code = Get-CodeState 'Alpha'
+    Require ((Run @('install')).Contains('not what the signed index says')) 'A revision that differs from the index was installed.'
+    Require ((Get-CodeState 'Alpha') -ceq $code) 'A mismatching revision changed files.'
+    Write-Host 'Health check and automatic rollback tests passed.'
+
+    # ---- Signature and checksum failures end to end
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $script:web["$indexUrl.sig"] = Get-Signature $script:web[$indexUrl] $otherKey
+    $code = Get-CodeState 'Alpha'
+    Reject { Run @('install') } 'not signed by a key'
+    Require (-not @($script:requests | Where-Object { $_ -like '*.zip*' }).Count) 'An archive was requested for an unsigned index.'
+
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $flipped = [byte[]]$plain.Clone(); $flipped[100] = $flipped[100] -bxor 255
+    $script:web['https://updates.test/assets/2.0.0-rc.4.zip'] = $flipped
+    Reject { Run @('install') } 'does not match the signed checksum'
+    Require (-not @(Get-ChildItem -LiteralPath (Join-Path $state 'staging') -Force).Count) 'A file with a bad checksum was kept.'
+    $longer = New-Object byte[] ($plain.Length + 10); [Array]::Copy($plain,$longer,$plain.Length)
+    $script:web['https://updates.test/assets/2.0.0-rc.4.zip'] = $longer
+    Reject { Run @('install') } 'larger than the signed size'
+    Require ((Get-CodeState 'Alpha') -ceq $code) 'A bad download changed files.'
+    Write-Host 'Bad signature and checksum tests passed.'
+
+    # ---- Damaged and hostile archives
+    function Test-Archive([byte[]]$Bytes,[string]$Says) {
+        $file = Join-Path $work 'case.zip'
+        $target = Join-Path $work ('case-' + [guid]::NewGuid().ToString('N').Substring(0,6))
+        [IO.File]::WriteAllBytes($file,$Bytes)
+        $null = [IO.Directory]::CreateDirectory($target)
+        try { Reject { Expand-UpdateArchive $file '2.0.0-rc.4' $target } $Says }
+        finally { [IO.Directory]::Delete($target,$true) }
+        Require (-not (Test-Path -LiteralPath (Join-Path $work 'escaped.txt'))) 'An archive wrote outside its folder.'
+    }
+    $evil = $utf8.GetBytes('evil')
+    Test-Archive ($utf8.GetBytes('this is not a zip file at all')) 'damaged'
+    Test-Archive ([byte[]]$plain[0..([int]($plain.Length/2))]) 'damaged'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='Release-2.0.0-rc.4/../../escaped.txt'; Bytes=$evil})) 'plain relative path'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='Release-2.0.0-rc.4/windows\escaped.txt'; Bytes=$evil})) 'backslash'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='/escaped.txt'; Bytes=$evil})) 'absolute'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='C:/escaped.txt'; Bytes=$evil})) 'drive letter'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='Release-2.0.0-rc.4/link'; Bytes=$evil; Attributes=(0xA1FF -shl 16)})) 'link'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='Release-2.0.0-rc.4/readme.MD'; Bytes=$evil})) 'share the name'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='Release-2.0.0-rc.4/README.md'; Bytes=$evil})) 'share the name'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='Release-2.0.0-rc.4/WINDOWS/other.txt'; Bytes=$evil})) 'capitals'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='Release-2.0.0-rc.4/LICENSE/inside.txt'; Bytes=$evil})) 'both a file and a folder'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='Second/file.txt'; Bytes=$evil})) 'one top folder'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='Release-2.0.0-rc.4/windows/CON.ps1'; Bytes=$evil})) 'plain relative path'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='Release-2.0.0-rc.4/windows/Extra.ps1'; Bytes=$evil})) 'MANIFEST'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -SourceVersion '2.0.0-rc.5') 'SOURCE.txt does not name'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files.Remove('windows/UpdateCenter.ps1') }) 'has no windows\UpdateCenter.ps1'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files['windows/update-trust.json'] = [IO.File]::ReadAllBytes((Join-Path $repo 'windows\update-trust.json')) }) 'no update signing key'
+    # One file altered after the manifest was made.
+    $files = Get-CodeFiles '2.0.0-rc.4' 12
+    $files['SOURCE.txt'] = $utf8.GetBytes("Version 2.0.0-rc.4`n")
+    $lines = @(foreach ($name in $files.Keys) { "$(Get-Sha $files[$name])  $name" })
+    $files['windows/Common.ps1'] = $evil
+    $files['MANIFEST.sha256'] = $utf8.GetBytes($lines -join "`n")
+    Test-Archive (New-ZipBytes @(foreach ($name in $files.Keys) { @{Name="R/$name"; Bytes=$files[$name]} })) 'does not match MANIFEST'
+    $many = @(for ($i = 0; $i -lt 5001; $i++) { @{Name="R/f$i"; Bytes=(New-Object byte[] 0)} })
+    Test-Archive (New-ZipBytes $many) 'too many entries'
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='Release-2.0.0-rc.4/../../escaped.txt'; Bytes=$evil}))) @{recommended='2.0.0-rc.4'}
+    $code = Get-CodeState 'Alpha'
+    Reject { Run @('install') } 'not safe and was refused'
+    Require ((Get-CodeState 'Alpha') -ceq $code) 'A hostile archive changed files.'
+    Write-Host 'Damaged and hostile archive tests passed.'
+
+    # ---- Interrupted download, resume, and redirects
+    Reset-World
+    $release = New-Release '2.0.0-rc.4' 12 $plain
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'}
+    $script:cutAfter = 4000
+    Reject { Run @('install') } 'interrupted'
+    $partial = Join-Path $state "staging\$($release.assets.windows.sha256).zip.partial"
+    Require ([IO.File]::Exists($partial) -and [IO.FileInfo]::new($partial).Length -eq 4000) 'The partial download was not kept.'
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'An interrupted download changed a server.'
+    $script:requests.Clear()
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'The resumed download did not install.'
+    Require ("$($release.assets.windows.url) 4000" -in $script:requests) 'The download did not continue from where it stopped.'
+
+    Reset-World
+    $release = New-Release '2.0.0-rc.4' 12 $plain
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'}
+    $script:cutAfter = 4000
+    Reject { Run @('install') } 'interrupted'
+    $script:ignoreRange = $true
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'A server that ignores ranges broke the resume.'
+
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $script:web['https://updates.test/assets/2.0.0-rc.4.zip'] = 'http://plain.test/a.zip'
+    $script:web['http://plain.test/a.zip'] = $plain
+    Reject { Run @('install') } 'not https'
+    Require (-not @($script:requests | Where-Object { $_ -like 'http://*' }).Count) 'A request was made without https.'
+    $script:web['https://updates.test/assets/2.0.0-rc.4.zip'] = 'https://cdn.test/a.zip'
+    $script:web['https://cdn.test/a.zip'] = $plain
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'An https redirect was not followed.'
+    Write-Host 'Download and resume tests passed.'
+
+    # ---- Low disk space and a concurrent attempt
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $script:free = 10MB
+    Reject { Run @('install') } 'not enough free disk space'
+    Require (-not @($script:requests | Where-Object { $_ -like '*.zip*' }).Count) 'Downloaded despite low disk space.'
+    $script:free = 100GB
+    $other = [IO.File]::Open((Join-Path $state 'update.lock'),'OpenOrCreate','ReadWrite','None')
+    try {
+        Reject { Run @('install') } 'Another Update Center operation is running'
+        Reject { Run @('rollback') } 'Another Update Center operation is running'
+    } finally { $other.Dispose() }
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'A refused attempt changed a server.'
+    Write-Host 'Disk space and concurrency tests passed.'
+
+    # ---- One busy server is left alone while the others are updated
+    Reset-World @('Alpha','Beta','Gamma')
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    [IO.File]::WriteAllText((Join-Path $base 'Gamma\auto-update-pending.json'),'{}')
+    $code = Get-CodeState 'Beta'
+    $maintenance = [IO.File]::Open((Join-Path $base 'Beta\manager.lock'),'OpenOrCreate','ReadWrite','None')
+    try { $said = Run @('install') } finally { $maintenance.Dispose() }
+    Require ($said.Contains('Alpha: updated.') -and $said.Contains('Beta: left unchanged. other maintenance') -and $said.Contains('Gamma: left unchanged. a game update of it is unfinished')) "Busy servers were not handled: $said"
+    Require ((Get-CodeState 'Beta') -ceq $code -and (Get-Version 'Gamma') -ceq '2.0.0-rc.3') 'A busy server was changed.'
+    $typing = [IO.File]::Open((Join-Path $base 'Beta\console.lock'),'OpenOrCreate','ReadWrite','None')
+    try { Require ((Run @('install')).Contains('Beta: left unchanged. other maintenance')) 'The console lock was ignored.' } finally { $typing.Dispose() }
+    Require ((Run @('install')).Contains('Beta: updated.')) 'The server was not updated once it was free.'
+    Write-Host 'Busy server tests passed.'
+
+    # ---- File locks and launchers
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $code = Get-CodeState 'Alpha'
+    $editor = [IO.File]::Open((Join-Path $base 'Alpha\management\windows\Interface.ps1'),'Open','Read','None')
+    try {
+        $said = Invoke-UpdateCenterCommand @('install') $repo 6>&1 3>&1 | Out-String -Width 4096
+    } finally { $editor.Dispose() }
+    Require (-not $said.Contains('Alpha: updated.')) "A held file did not stop the update: $said"
+    Require ((Get-CodeState 'Alpha') -ceq $code -and (Test-NoJournal 'Alpha')) 'A held file left a half state.'
+    # A file that can be read but not replaced is found before anything changes.
+    $reader = [IO.File]::Open((Join-Path $base 'Alpha\management\windows\Common.ps1'),'Open','Read','Read')
+    try { $said = Run @('install') } finally { $reader.Dispose() }
+    Require ($said.Contains('left unchanged. another program is holding management/windows/Common.ps1 open')) "A held file was not reported: $said"
+    Require ((Get-CodeState 'Alpha') -ceq $code -and (Test-NoJournal 'Alpha')) 'A held file left a half state.'
+    # A program working in the folder does not stop file by file activation.
+    Push-Location -LiteralPath (Join-Path $base 'Alpha\management')
+    $here = [Environment]::CurrentDirectory
+    [Environment]::CurrentDirectory = Join-Path $base 'Alpha\management'
+    try { $said = Run @('install') } finally { [Environment]::CurrentDirectory = $here; Pop-Location }
+    Require ($said.Contains('Alpha: updated.')) "A working directory inside the folder stopped the update: $said"
+
+    Reset-World
+    $launcherZip = New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files['windows/Interface.ps1'] = $files['windows/Interface.ps1'] + $utf8.GetBytes("`n# launcher-change`n") }
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $launcherZip) @{recommended='2.0.0-rc.4'}
+    $code = Get-CodeState 'Alpha'
+    $script:cmdLines = @('C:\Windows\system32\cmd.exe /c ""' + (Join-Path $base 'Alpha\OpenServerManager.bat') + '" "')
+    $said = Run @('install')
+    Require ($said.Contains('changes its launchers and one of them is open') -and (Get-CodeState 'Alpha') -ceq $code) "A running launcher was replaced: $said"
+    $script:cmdLines = @()
+    [IO.File]::WriteAllText((Join-Path $base 'Alpha\BackupServer.bat'),'echo my own script')
+    $said = Run @('install')
+    Require ($said.Contains('Alpha: updated.') -and $said.Contains('BackupServer.bat')) "Launchers were not handled: $said"
+    Require ([IO.File]::ReadAllText((Join-Path $base 'Alpha\StartServer.bat')).Contains('rem changed')) 'A changed launcher was not installed.'
+    Require ([IO.File]::ReadAllText((Join-Path $base 'Alpha\BackupServer.bat')) -ceq 'echo my own script') 'A launcher of the administrator was replaced.'
+
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $script:cmdLines = @('C:\Windows\system32\cmd.exe /c ""' + (Join-Path $base 'Alpha\OpenServerManager.bat') + '" "')
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'An open launcher that does not change blocked the update.'
+    Write-Host 'File lock and launcher tests passed.'
+
+    # ---- Channels, version skipping and downgrades
+    Reset-World
+    $rc4 = New-Release '2.0.0-rc.4' 12 $plain
+    $final = New-Release '2.0.0' 14 (New-ReleaseZip '2.0.0' 14)
+    $beta = New-Release '2.0.1-beta.2' 15 (New-ReleaseZip '2.0.1-beta.2' 15)
+    Publish-Index @($rc4,$final,$beta) @{recommended='2.0.0'; beta='2.0.1-beta.2'}
+    Require ((Read-UpdateSettings).channel -ceq 'recommended') 'The default channel is not recommended.'
+    $null = Run @('channel','stable')
+    Require ((Run @('install')).Contains('The stable channel has no version')) 'An empty channel did something.'
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'An empty channel changed a server.'
+    Reject { Run @('channel','nightly') } 'Choose one of'
+    $null = Run @('channel','recommended')
+    Require ((Run @('install')).Contains('Alpha: updated. 2.0.0-rc.3 to 2.0.0')) 'Skipping versions did not work.'
+    $code = Get-CodeState 'Alpha'
+    $said = Run @('install','2.0.0-rc.4')
+    Require ($said.Contains('would be a downgrade') -and (Get-CodeState 'Alpha') -ceq $code) "A downgrade was not refused: $said"
+    Reject { Run @('install','3.0.0') } 'not listed'
+    $null = Run @('channel','beta')
+    Require ((Run @('check')).Contains('The beta channel is at 2.0.1-beta.2')) 'The beta channel was not used.'
+    Require ((Read-UpdateSettings).channel -ceq 'beta') 'The channel changed by itself.'
+    Require ((Run @('install')).Contains('Alpha: updated. 2.0.0 to 2.0.1-beta.2')) 'The beta install did not work.'
+    $null = Run @('channel','recommended')
+    Require ((Run @('check')).Contains('Alpha: has 2.0.1-beta.2, which is newer')) 'A channel that is not newer was not reported.'
+    Write-Host 'Channel, version skipping and downgrade tests passed.'
+
+    # ---- Releases that need a restart
+    Reset-World @('Alpha','Beta')
+    $script:running = @(Join-Path $base 'Alpha\game\RustDedicated.exe')
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain $true) @{recommended='2.0.0-rc.4'}
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('','UPDATE 2.0.0-rc.4'))
+    $said = Run @('install')
+    Require ($said.Contains('The console helper changed.') -and $said.Contains('Alpha: left unchanged. it is running') -and $said.Contains('Beta: updated.')) "A declined restart was not handled: $said"
+    Require ($script:managerCalls.Count -eq 0 -and (Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'A server was stopped or changed without agreement.'
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('RESTART','UPDATE 2.0.0-rc.4'))
+    $said = Run @('install')
+    Require ($said.Contains('Alpha: updated.')) "A confirmed restart did not update: $said"
+    Require (($script:managerCalls -join ',') -ceq 'stop Alpha,start Alpha') "Expected a save-checked stop and a start, got: $($script:managerCalls -join ',')"
+    Write-Host 'Restart-required tests passed.'
+
+    # ---- Settings schema
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain $false 2) @{recommended='2.0.0-rc.4'}
+    $code = Get-CodeState 'Alpha'
+    Require ((Run @('install')).Contains('ships no migration') -and (Get-CodeState 'Alpha') -ceq $code) 'A newer schema without a migration was installed.'
+    $migration = New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files['windows/Migrate.ps1'] = $utf8.GetBytes(
+        'param([string]$InstallRoot) $f = Join-Path $InstallRoot ''server-config.json''; $d = [IO.File]::ReadAllText($f) | ConvertFrom-Json; $d | Add-Member NoteProperty ConfigSchema 2; [IO.File]::WriteAllText($f,($d | ConvertTo-Json)); exit 0') }
+    Reset-World
+    $settingsBefore = [IO.File]::ReadAllText((Join-Path $base 'Alpha\server-config.json'))
+    $dataBefore = Get-DataState 'Alpha' -WithoutSettings
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $migration $false 2) @{recommended='2.0.0-rc.4'}
+    $script:failActivated = $true
+    Require ((Run @('install')).Contains('FAILED')) 'The simulated failure after a migration did not fail.'
+    Require ([IO.File]::ReadAllText((Join-Path $base 'Alpha\server-config.json')) -ceq $settingsBefore) 'A failed update left migrated settings behind.'
+    $script:failActivated = $false
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'The migrating update did not install.'
+    Require ((Get-UpdateSettingsSchema (Join-Path $base 'Alpha')) -eq 2) 'The migration did not run.'
+    Require ((Get-DataState 'Alpha' -WithoutSettings) -ceq $dataBefore) 'The migration touched other data.'
+    Publish-Index @(New-Release '2.0.0-rc.5' 13 (New-ReleaseZip '2.0.0-rc.5' 13) $false 1) @{recommended='2.0.0-rc.5'} 2
+    Require ((Run @('install')).Contains('its settings use schema 2, newer than 2.0.0-rc.5 understands')) 'An older schema was accepted.'
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('ROLLBACK'))
+    $null = Run @('rollback')
+    Require ([IO.File]::ReadAllText((Join-Path $base 'Alpha\server-config.json')) -ceq $settingsBefore) 'Rollback did not reverse the settings migration.'
+    Write-Host 'Settings schema tests passed.'
+
+    # ---- Offline install from a file
+    Reset-World
+    $folder = Join-Path $work 'offline'
+    $null = [IO.Directory]::CreateDirectory($folder)
+    $release = New-Release '2.0.0-rc.4' 12 $plain
+    $script:web = @{}
+    $file = Join-Path $folder 'package.zip'
+    [IO.File]::WriteAllBytes($file,$plain)
+    Reject { Run @('from',$file) } 'in the same folder'
+    $data = $utf8.GetBytes((Get-IndexText @($release) @{} 3 '2020-01-01T00:00:00Z'))
+    [IO.File]::WriteAllBytes((Join-Path $folder 'update-index.json'),$data)
+    [IO.File]::WriteAllBytes((Join-Path $folder 'update-index.json.sig'),(Get-Signature $data $otherKey))
+    Reject { Run @('from',$file) } 'not signed by a key'
+    [IO.File]::WriteAllBytes((Join-Path $folder 'update-index.json.sig'),(Get-Signature $data))
+    [IO.File]::WriteAllBytes((Join-Path $folder 'other.zip'),$utf8.GetBytes('something else'))
+    Reject { Run @('from',(Join-Path $folder 'other.zip')) } 'does not match the size and checksum'
+    $said = Run @('from',$file)
+    Require ($said.Contains('expired on 2020-01-01') -and $said.Contains('Alpha: updated.')) "The offline install failed: $said"
+    Require ($script:requests.Count -eq 0) 'The offline install used the network.'
+    Require ([IO.File]::Exists($file)) 'The offline archive was removed.'
+    Write-Host 'Offline install tests passed.'
+
+    # ---- Schedule, notifications and automatic installation
+    Reset-World @('Alpha','Beta')
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $null = Run @('run')
+    Require ($script:requests.Count -eq 0) 'A scheduled run contacted the network while everything is off.'
+    $settings = Read-UpdateSettings
+    Require (-not $settings.auto -and -not $settings.notifications -and -not $settings.schedule) 'Something is on by default.'
+    $null = Run @('schedule','03:30')
+    Require ($script:tasks.Count -eq 1 -and $script:tasks[0].TaskName -ceq (Get-UpdateTaskName)) 'The scheduled task was not registered.'
+    Require ($script:tasks[0].Actions[0].Arguments.EndsWith('-File "' + (Join-Path $state 'runner\Manage-RustServer.ps1') + '" update-center run')) 'The task runs the wrong command.'
+    Require ([IO.File]::Exists((Join-Path $state 'runner\windows\UpdateCenter.ps1'))) 'The task has no scripts to run.'
+    Require ($script:requests.Count -eq 0) 'Scheduling contacted the network.'
+    $null = Run @('notifications','on')
+    $null = Run @('run')
+    Require (($script:notices -join ',') -ceq 'manager-update Alpha,manager-update Beta') "Wrong notices: $($script:notices -join ',')"
+    $script:notices.Clear()
+    $null = Run @('run')
+    Require ($script:notices.Count -eq 0) 'The same version was announced twice.'
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'Notifications alone installed an update.'
+    $null = Run @('auto','on')
+    $script:running = @(Join-Path $base 'Alpha\game\RustDedicated.exe')
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain $true) @{recommended='2.0.0-rc.4'}
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('RESTART'))
+    $null = Run @('run')
+    Require ($script:answers.Count -eq 1) 'An unattended run asked a question.'
+    Require ($script:managerCalls.Count -eq 0 -and $script:processCalls.Count -eq 0) 'An unattended run stopped a server.'
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.3' -and (Get-Version 'Beta') -ceq '2.0.0-rc.4') 'An unattended restart-required run did the wrong thing.'
+    $script:answers = $null
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'} 2
+    $null = Run @('run')
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.4') 'Automatic installation did not update a running server.'
+    Require ('manager-update-done Alpha' -in $script:notices) 'The finished update was not announced.'
+    $null = Run @('schedule','off')
+    Require ($script:tasks.Count -eq 0 -and -not (Read-UpdateSettings).schedule) 'The schedule was not removed.'
+    $script:tasks = @([pscustomobject]@{TaskName=(Get-UpdateTaskName); Actions=@([pscustomobject]@{Execute='C:\other.exe'; Arguments='x'}); State='Ready'})
+    Reject { Run @('schedule','04:00') } 'A different task already uses that name'
+    Reject { Run @('schedule','25:99') } 'Use update-center schedule'
+    Write-Host 'Schedule, notification and automatic installation tests passed.'
+
+    # ---- A kill at every step, then recovery
+    $killer = Join-Path $work 'kill.ps1'
+    [IO.File]::WriteAllText($killer,(@'
+param([string]$At,[string]$Command)
+function Invoke-UpdateCheckpoint([string]$Name) {
+    if ($Name -ceq $At) { [Diagnostics.Process]::GetCurrentProcess().Kill(); [Threading.Thread]::Sleep(60000) }
+}
+. '__HARNESS__'
+$key = $null
+$script:web['https://updates.test/v1/update-index.json'] = [IO.File]::ReadAllBytes((Join-Path $work 'kill-index.json'))
+$script:web['https://updates.test/v1/update-index.json.sig'] = [IO.File]::ReadAllBytes((Join-Path $work 'kill-index.json.sig'))
+$script:web['https://updates.test/assets/2.0.0-rc.4.zip'] = [IO.File]::ReadAllBytes((Join-Path $work 'kill.zip'))
+if ($Command -eq 'rollback') {
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('ROLLBACK'))
+}
+Invoke-UpdateCenterCommand @($Command) '__REPO__'
+'@).Replace('__HARNESS__',$harnessFile.Replace("'","''")).Replace('__REPO__',$repo.Replace("'","''")))
+    [IO.File]::WriteAllBytes((Join-Path $work 'kill.zip'),$plain)
+    $killIndex = $utf8.GetBytes((Get-IndexText @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}))
+    [IO.File]::WriteAllBytes((Join-Path $work 'kill-index.json'),$killIndex)
+    [IO.File]::WriteAllBytes((Join-Path $work 'kill-index.json.sig'),(Get-Signature $killIndex))
+    $shell = (Get-Process -Id $PID).Path
+    function Invoke-Killed([string]$At,[string]$Command = 'install') {
+        $start = [Diagnostics.ProcessStartInfo]::new()
+        $start.FileName = $shell
+        $start.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + $killer + '" "' + $At + '" ' + $Command
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        $process = [Diagnostics.Process]::Start($start)
+        $out = $process.StandardOutput.ReadToEndAsync()
+        $err = $process.StandardError.ReadToEndAsync()
+        Require ($process.WaitForExit(180000)) "The process for $At did not end."
+        Require ($process.ExitCode -ne 0) "The process was not killed at $At. $($out.Result) $($err.Result)"
+    }
+    function Assert-Recovered([string]$At,[string]$Code,[string]$Data) {
+        $null = Run @('status')
+        Require ((Get-CodeState 'Alpha') -ceq $Code) "After a kill at $At the scripts are neither as before nor complete."
+        Require ((Get-DataState 'Alpha') -ceq $Data) "After a kill at $At data had changed."
+        Require (Test-NoJournal 'Alpha') "After a kill at $At the journal is still there."
+        foreach ($left in 'incoming','saving','recover.ps1') {
+            Require (-not (Test-Path -LiteralPath (Join-Path $base "Alpha\management\update\$left"))) "After a kill at $At, $left was left behind."
+        }
+    }
+    Reset-World
+    $old = Get-CodeState 'Alpha'; $data = Get-DataState 'Alpha'
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $null = Run @('install')
+    $new = Get-CodeState 'Alpha'
+    Require ($new -cne $old) 'The reference update changed nothing.'
+    $planned = @((Read-UpdateJson (Join-Path $base 'Alpha\management\update\previous.json')).files | ForEach-Object path)
+    Require ($planned[0] -ceq 'management/Manage-RustServer.ps1') 'The manager is not the first file to change.'
+    Require ($planned.Count -ge 3) 'Too few files change for this test to mean anything.'
+
+    $points = @('journal') + @($planned | ForEach-Object { "applied:$_" }) + @('healthy')
+    foreach ($at in $points) {
+        Reset-World
+        Invoke-Killed $at
+        Require (-not (Test-NoJournal 'Alpha')) "No journal was present after a kill at $at."
+        Assert-Recovered $at $old $data
+    }
+    Reset-World
+    Invoke-Killed 'committed'
+    Assert-Recovered 'committed' $new $data
+    Require ([IO.File]::Exists((Join-Path $base 'Alpha\management\update\previous.json'))) 'A committed update lost its rollback record.'
+
+    # Between removing the older previous copy and renaming the new one into its place.
+    Reset-World
+    $null = [IO.Directory]::CreateDirectory((Join-Path $base 'Alpha\management\update\previous'))
+    [IO.File]::WriteAllText((Join-Path $base 'Alpha\management\update\previous.json'),'{}')
+    Invoke-Killed 'finalize'
+    Require (-not (Test-Path -LiteralPath (Join-Path $base 'Alpha\management\update\previous'))) 'The kill was not between the two folder operations.'
+    Assert-Recovered 'finalize' $new $data
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('ROLLBACK'))
+    $null = Run @('rollback')
+    Require ((Get-CodeState 'Alpha') -ceq $old) 'Rollback after a recovered finalize was not exact.'
+
+    # A kill during the recovery itself.
+    Reset-World
+    Invoke-Killed "applied:$($planned[-1])"
+    $script:web = @{}
+    $killUndo = "undone:$($planned[-1])"
+    Invoke-Killed $killUndo 'status'
+    Assert-Recovered $killUndo $old $data
+
+    # A kill during a rollback leaves the updated scripts, and the rollback can be repeated.
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $null = Run @('install')
+    Invoke-Killed "applied:$($planned[-1])" 'rollback'
+    Assert-Recovered 'rollback' $new $data
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('ROLLBACK'))
+    $null = Run @('rollback')
+    Require ((Get-CodeState 'Alpha') -ceq $old) 'A rollback repeated after a kill was not exact.'
+
+    # The server's own manager undoes a half-applied update before it loads anything else.
+    Reset-World
+    Invoke-Killed "applied:$($planned[1])"
+    $root = Join-Path $base 'Alpha'
+    Require ((Get-CodeState 'Alpha') -cne $old) 'Nothing was half applied.'
+    $ran = Invoke-UpdateChild (Join-Path $root 'management\Manage-RustServer.ps1') ('about -InstallRoot "' + $root + '"') 120
+    Require ((Get-CodeState 'Alpha') -ceq $old -and (Test-NoJournal 'Alpha')) "The manager did not undo the interrupted update. $($ran.Output) $($ran.Errors)"
+    Write-Host 'Interruption and recovery tests passed.'
+
+    # ---- A package older than what the Update Center installed hands over and cannot downgrade
+    Reset-World
+    $root = Join-Path $base 'Alpha'
+    $package = Join-Path $work 'oldpackage'
+    foreach ($name in (Get-ManagementFiles $repo)) {
+        $path = Join-Path $package $name.Replace('/','\')
+        $null = [IO.Directory]::CreateDirectory((Split-Path $path))
+        [IO.File]::Copy((Join-Path $repo $name),$path,$true)
+    }
+    $files = Get-CodeFiles '2.0.0-rc.3' 11
+    foreach ($name in 'windows/Interface.ps1','windows/Common.ps1') { [IO.File]::WriteAllBytes((Join-Path $package $name.Replace('/','\')),$files[$name]) }
+    Require (-not (Test-InstalledManagementNewer $root $package)) 'Equal versions counted as newer.'
+    $newer = Get-CodeFiles '2.0.0-rc.4' 11
+    [IO.File]::WriteAllBytes((Join-Path $root 'management\windows\Interface.ps1'),$newer['windows/Interface.ps1'])
+    Require (Test-InstalledManagementNewer $root $package) 'A newer version with the same revision was not recognised.'
+    Require (-not (Test-InstalledManagementNewer $root (Join-Path $root 'management'))) 'The installed scripts counted as newer than themselves.'
+    & {
+        function Test-ManagementCurrent { $false }
+        Reject { Update-Management $root (Join-Path $package 'Manage-RustServer.ps1') 'alpha' } 'newer than this package'
+    }
+    [IO.File]::WriteAllText((Join-Path $root 'management\Manage-RustServer.ps1'),'param([Parameter(Position=0)]$Action,[string]$InstallRoot) Set-Content -LiteralPath (Join-Path $InstallRoot ''delegated.txt'') -Value $Action')
+    Add-Content -LiteralPath (Join-Path $package 'windows\UpdateCenter.ps1') -Value "`nfunction Assert-Root([string]`$Path) {}`nfunction Assert-Private(`$Path) {}"
+    $null = & (Join-Path $package 'Manage-RustServer.ps1') status -InstallRoot $root 6>$null
+    Require ([IO.File]::Exists((Join-Path $root 'delegated.txt')) -and ([IO.File]::ReadAllText((Join-Path $root 'delegated.txt'))).Trim() -ceq 'status') 'An older package did not hand over to the newer installed scripts.'
+    Write-Host 'Older package tests passed.'
+} finally {
+    $key.Dispose()
+    $otherKey.Dispose()
+    try { [IO.Directory]::Delete($work,$true) } catch { Write-Warning "Could not remove $work" }
+}
+Write-Host 'Update Center tests passed.'

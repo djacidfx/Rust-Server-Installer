@@ -14,6 +14,9 @@ $NoticeTexts = @{
     'wipe-done' = 'A wipe finished.'
     'start-failed' = 'The server could not be started automatically. Check the server.'
     'wipe-failed' = 'A scheduled wipe did not happen. Check the server.'
+    'manager-update' = 'A newer version of the server management scripts is available. Open update-center.'
+    'manager-update-done' = 'The server management scripts were updated. The game server was not stopped.'
+    'manager-update-failed' = 'An update of the server management scripts failed. Open update-center history.'
     'test' = 'Test message. Notifications work.'
 }
 $NoticeGapSeconds = 300

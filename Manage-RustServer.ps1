@@ -4,7 +4,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup','crash-restart','watch','uninstall','rename','clone','archive','doctor','support-report','network','plugins','config','presets','seeds','maps','players','say','kick','ban','unban','console','history','auto-update','notify','observe')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup','crash-restart','watch','uninstall','rename','clone','archive','doctor','support-report','network','plugins','config','presets','seeds','maps','players','say','kick','ban','unban','console','history','auto-update','notify','observe','update-center')]
     [string]$Action = 'menu',
     # What follows a command, for example: config set maxplayers 20, or say Restart at nine
     [Parameter(Position=1,ValueFromRemainingArguments=$true)]
@@ -24,6 +24,13 @@ param(
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
+if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
+# An Update Center change that was cut off is undone before anything else is loaded: the scripts below may
+# be a mix of two versions until then. The Update Center does this itself for every server.
+if ($Action -notin @('update-center','doctor','support-report') -and $InstallRoot -and
+    [IO.File]::Exists([IO.Path]::Combine($InstallRoot,'management','update','journal.json'))) {
+    & ([IO.Path]::Combine($InstallRoot,'management','update','recover.ps1')) $InstallRoot
+}
 . "$PSScriptRoot/windows/Common.ps1"
 . "$PSScriptRoot/windows/Interface.ps1"
 . "$PSScriptRoot/windows/Maintenance.ps1"
@@ -36,6 +43,7 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Doctor.ps1"
 . "$PSScriptRoot/windows/Players.ps1"
 . "$PSScriptRoot/windows/AutoUpdate.ps1"
+. "$PSScriptRoot/windows/UpdateCenter.ps1"
 # A scheduled wipe and a start at sign-in run unseen, so anything that stops them is announced.
 trap {
     if ($Action -eq 'due') { Send-MissedWipeNotice $InstallRoot }
@@ -46,10 +54,21 @@ trap {
 Require (-not @($Words | Where-Object { $_ -is [array] }).Count) 'Put quotes around a value that contains commas.'
 $Words = [string[]]@($Words | Where-Object { $null -ne $_ })
 Require (-not $Words.Count -or $Action -in @('config','presets','map','maps','seeds','say','kick','ban','unban','console',
-    'history','auto-update','notify')) "$Action takes no further words."
-if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
+    'history','auto-update','notify','update-center')) "$Action takes no further words."
+# The Update Center works for every server of this account, so it needs no server folder of its own.
+if ($Action -eq 'update-center') { Invoke-UpdateCenter $Words $PSScriptRoot $InstallRoot; return }
 Assert-Root $InstallRoot
 Assert-Private $InstallRoot
+# The Update Center may have moved this server past the package these scripts came from. Its own
+# scripts then do the work. Removing or moving the folder stays with the package.
+if ($Action -notin @('doctor','support-report','uninstall','rename','clone','archive','upgrade') -and
+    (Test-InstalledManagementNewer $InstallRoot $PSScriptRoot)) {
+    $installedManager = Join-Path $InstallRoot 'management/Manage-RustServer.ps1'
+    Assert-Private $installedManager
+    Write-Host 'This server has newer management scripts than this package, so they are used.'
+    & $installedManager @PSBoundParameters
+    return
+}
 # Both work on a damaged or half-removed server, so they come before the checks below.
 if ($Action -eq 'doctor') { Show-Screen 'SERVER DOCTOR' -Art 'tower'; Show-Doctor $InstallRoot $PSCommandPath; return }
 if ($Action -eq 'support-report') { Save-SupportReport $InstallRoot $PSCommandPath $Destination; return }
