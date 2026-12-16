@@ -45,7 +45,7 @@ For upstream behavior see the [Facepunch server guide](https://wiki.facepunch.co
 
 ## Updating the management software
 
-The Update Center replaces the installer's own management scripts. It does not update the Rust game, SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, settings, backups or schedules.
+The Update Center replaces the installer's own management scripts. It does not update the Rust game, SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, backups or schedules. Settings stay as they are unless a release needs to convert them to a newer format; a copy is kept, and rolling back such a release can discard settings you changed since, so it asks you first.
 
 Open it with `update-center` in the Windows manager, or `sudo rustctl update-center` on Ubuntu.
 
@@ -68,7 +68,7 @@ Coming from 2.0.0-rc.1 or rc.2, do one manual upgrade from the extracted package
 
 | Message or symptom | What to do |
 |---|---|
-| This build has no release signing key | Nothing is wrong with your server. This copy cannot verify releases yet; use the manual upgrade from a package you downloaded and checked |
+| A message that there is no update signing key | Nothing is wrong with your server. This copy cannot verify releases yet; use the manual upgrade from a package you downloaded and checked |
 | The signature or checksum does not match | Stop. Do not extract or run the file. Download again from the releases page; if it repeats, report it |
 | Not enough disk space | Free space and run `install` again. Nothing was changed |
 | Another update is running | Wait for it to finish, then check `status` |
