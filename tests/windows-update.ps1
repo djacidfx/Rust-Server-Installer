@@ -1020,6 +1020,19 @@ try {
     Require ((Get-RunnerTrust) -ceq $keysB) 'A newer package left revoked keys with the scheduled task.'
     Update-UpdateRunner (New-Tree 'n13' 13 $none) -Create
     Require ((Get-RunnerTrust) -ceq $keysB) 'A package without keys removed the keys of the scheduled task.'
+    # An older package scheduling again changes nothing, so revoked keys cannot become current again.
+    Write-UpdateJson (Join-Path $state 'trust.json') ([ordered]@{revision=12; trust=$keysB})
+    $pointer = [IO.File]::ReadAllText((Join-Path $state 'runner\current.txt'))
+    $folder = Get-UpdateRunnerFolder
+    foreach ($older in @((New-Tree 'a11' 11 $keysA),(New-Tree 'a12' 12 $keysA))) {
+        Update-UpdateRunner $older -Create
+        Require ([IO.File]::ReadAllText((Join-Path $state 'runner\current.txt')) -ceq $pointer -and (Get-UpdateRunnerFolder) -ceq $folder) 'A package older than the scheduled copy replaced it.'
+        $selected = & {
+            function Get-UpdateTrustFile { Join-Path (Get-UpdateRunnerFolder) 'windows\update-trust.json' }
+            (Read-UpdateTrust).Keys[0].n
+        }
+        Require ($selected -ceq (ConvertFrom-UpdateTrust $keysB).Keys[0].n) 'Scheduling from an older package made a revoked key current.'
+    }
     $current = Get-UpdateRunnerFolder
     function Get-RunnerState {
         $folder = Get-UpdateRunnerFolder
@@ -1216,11 +1229,19 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
         Reject { Update-Management $root (Join-Path $package 'Manage-RustServer.ps1') 'alpha' } 'newer than this package'
     }
     [IO.File]::WriteAllText((Join-Path $root 'management\Manage-RustServer.ps1'),'param([Parameter(Position=0)]$Action,[string]$InstallRoot) Set-Content -LiteralPath (Join-Path $InstallRoot ''delegated.txt'') -Value $Action')
-    Add-Content -LiteralPath (Join-Path $package 'windows\UpdateCenter.ps1') -Value "`nfunction Assert-Root([string]`$Path) {}`nfunction Assert-Private(`$Path) {}"
+    Add-Content -LiteralPath (Join-Path $package 'windows\UpdateCenter.ps1') -Value "`nfunction Assert-Root([string]`$Path) {}`nfunction Assert-Private(`$Path) { if (`$env:RSI_TEST_REFUSE -and `"`$Path`".EndsWith(`$env:RSI_TEST_REFUSE)) { throw `"Unexpected permissions: `$Path`" } }"
     $null = & (Join-Path $package 'Manage-RustServer.ps1') status -InstallRoot $root 6>$null
     Require ([IO.File]::Exists((Join-Path $root 'delegated.txt')) -and ([IO.File]::ReadAllText((Join-Path $root 'delegated.txt'))).Trim() -ceq 'status') 'An older package did not hand over to the newer installed scripts.'
     $null = & (Join-Path $package 'Manage-RustServer.ps1') clone -InstallRoot $root 6>$null
     Require (([IO.File]::ReadAllText((Join-Path $root 'delegated.txt'))).Trim() -ceq 'clone') 'An older package would clone with its own older scripts.'
+    foreach ($unsafe in @('\management',('management'+[char]92+'windows'),'Common.ps1','UpdateCenter.ps1')) {
+        [IO.File]::Delete((Join-Path $root 'delegated.txt'))
+        $env:RSI_TEST_REFUSE = $unsafe
+        try { Reject { & (Join-Path $package 'Manage-RustServer.ps1') status -InstallRoot $root 6>$null } 'Unexpected permissions' }
+        finally { $env:RSI_TEST_REFUSE = $null }
+        Require (-not [IO.File]::Exists((Join-Path $root 'delegated.txt'))) "Delegated although $unsafe is not private."
+        [IO.File]::WriteAllText((Join-Path $root 'delegated.txt'),'clone')
+    }
     Reject { Install-Launchers $root (Join-Path $package 'Manage-RustServer.ps1') } 'newer than this package'
     Reset-World
     $root = Join-Path $base 'Alpha'

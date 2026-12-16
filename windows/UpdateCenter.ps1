@@ -1266,6 +1266,8 @@ function Update-UpdateRunner([string]$Tree,[switch]$Create) {
             $installed = Join-Path $old 'windows\update-trust.json'
             $have = Get-UpdateCodeInfo $old
             $offered = Get-UpdateCodeInfo $Tree
+            # Older code would also read its own older keys as current, so the copy stays as it is.
+            if ($have -and (-not $offered -or $offered.Revision -lt $have.Revision)) { return }
             $newer = $have -and $offered -and $offered.Revision -gt $have.Revision
             if ([IO.File]::Exists($installed) -and (-not $newer -or
                 ((Test-UpdateTrustKeyed $installed) -and -not (Test-UpdateTrustKeyed (Join-Path $Tree 'windows\update-trust.json'))))) { $keep = $installed }

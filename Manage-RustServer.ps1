@@ -85,7 +85,10 @@ Assert-Private $InstallRoot
 if ($Action -notin @('doctor','support-report','uninstall','rename','archive','upgrade') -and
     (Test-InstalledManagementNewer $InstallRoot $PSScriptRoot)) {
     $installedManager = Join-Path $InstallRoot 'management/Manage-RustServer.ps1'
-    Assert-Private $installedManager
+    # Everything that runs with it must be as private as it is.
+    $installedScripts = Join-Path $InstallRoot 'management/windows'
+    foreach ($path in @((Join-Path $InstallRoot 'management'),$installedScripts,$installedManager)) { Assert-Private $path }
+    foreach ($script in @(Get-ChildItem -LiteralPath $installedScripts -Filter '*.ps1' -File -Force)) { Assert-Private $script.FullName }
     Write-Host 'This server has newer management scripts than this package, so they are used.'
     & $installedManager @PSBoundParameters
     return
