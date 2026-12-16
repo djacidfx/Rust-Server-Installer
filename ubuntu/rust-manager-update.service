@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for a new version of the Rust server management software
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rustctl update-center scheduled
+UMask=0077
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true

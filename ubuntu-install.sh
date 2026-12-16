@@ -9,7 +9,7 @@ step='' stages=0 number=0 since=0
 # Service files of an added server, and those of the first server beside its main service.
 templates=(ubuntu/rust-{dedicated@.service,wipe@.service,wipe@.timer,offline-backup@.service,offline-backup@.timer}
   ubuntu/rust-{history,auto-update}@.{service,timer} ubuntu/rust-alert@.service)
-others=(ubuntu/rust-{wipe,offline-backup,history,auto-update}.{service,timer} ubuntu/rust-alert.service)
+others=(ubuntu/rust-{wipe,offline-backup,history,auto-update,manager-update}.{service,timer} ubuntu/rust-alert.service)
 # Stages are reported only as they happen: started, then done or failed.
 finished() {
   if [[ -n $step ]]; then echo "== Stage $number of $stages done: $step ($((SECONDS - since)) s)"; fi
@@ -59,6 +59,13 @@ install_documents() {
   for file in Rust_Server_Administrator_Handbook.html LICENSE THIRD_PARTY.md; do
     if [[ -f $file && ! -L $file ]]; then install -m 644 "$file" /etc/rust-dedicated/; fi
   done
+  # The keys that update-center trusts. A package without keys never takes away installed ones.
+  file=/etc/rust-dedicated/update-trust.json
+  if [[ -f ubuntu/update-trust.json ]]; then
+    if [[ ! -f $file ]] || ! grep -Eq '"keys":[[:space:]]*\[\]' ubuntu/update-trust.json; then
+      install -m 644 ubuntu/update-trust.json "$file"
+    fi
+  fi
   # rustctl clone adds a server without the package, so it needs these.
   install -d -m 755 /etc/rust-dedicated/templates
   install -m 644 "${templates[@]}" /etc/rust-dedicated/templates/
@@ -152,6 +159,10 @@ upgrade_management() {
   local file path kept answer='' added=''
   if [[ ! -f /etc/rust-dedicated/settings.json || ! -f $tool || -L $tool || ! -f $root/configured ]]; then
     echo 'No finished installation to upgrade.'; exit 1
+  fi
+  if [[ -e /etc/rust-dedicated/update/journal.json ]]; then
+    echo 'An update from the Update Center was interrupted. Finish it first: sudo rustctl update-center status'
+    exit 1
   fi
   busy_servers
   for file in ubuntu/rust-*.{service,timer}; do

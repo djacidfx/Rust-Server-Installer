@@ -27,14 +27,15 @@ PLATFORMS = {
                 'windows/Diagnostics.ps1', 'windows/Instances.ps1', 'windows/Doctor.ps1', 'windows/Config.ps1',
                 'windows/Console.ps1', 'windows/Players.ps1', 'windows/Monitor.ps1', 'windows/Notify.ps1',
                 'windows/AutoUpdate.ps1'],
-    'ubuntu': ['ubuntu-install.sh', 'ubuntu/README.md', 'ubuntu/rustctl.py',
+    'ubuntu': ['ubuntu-install.sh', 'ubuntu/README.md', 'ubuntu/rustctl.py', 'ubuntu/update-trust.json',
                *(f'ubuntu/{unit}' for unit in (
                    'rust-dedicated.service', 'rust-dedicated@.service', 'rust-offline-backup.service',
                    'rust-offline-backup.timer', 'rust-offline-backup@.service', 'rust-offline-backup@.timer',
                    'rust-wipe.service', 'rust-wipe.timer', 'rust-wipe@.service', 'rust-wipe@.timer',
                    'rust-history.service', 'rust-history.timer', 'rust-history@.service', 'rust-history@.timer',
                    'rust-auto-update.service', 'rust-auto-update.timer', 'rust-auto-update@.service',
-                   'rust-auto-update@.timer', 'rust-alert.service', 'rust-alert@.service'))],
+                   'rust-auto-update@.timer', 'rust-alert.service', 'rust-alert@.service',
+                   'rust-manager-update.service', 'rust-manager-update.timer'))],
 }
 
 
