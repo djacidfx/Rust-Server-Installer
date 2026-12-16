@@ -4,7 +4,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position=0)]
-    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup','crash-restart','watch','uninstall','rename','clone','archive','doctor','support-report','network','plugins','config','presets','seeds','maps','players','say','kick','ban','unban','console','history','auto-update','notify','observe')]
+    [ValidateSet('start','stop','restart','status','backup','restore','update','rollback','logs','admin','menu','verify','snapshots','wipe','admins','remove','check','edit','schedule','startup','launchers','wipes','due','confirm','list','export','import','framework','map','diagnose','upgrade','dashboard','appearance','about','cleanup','crash-restart','watch','uninstall','rename','clone','archive','doctor','support-report','network','plugins','config','presets','seeds','maps','players','say','kick','ban','unban','console','history','auto-update','notify','observe','update-center')]
     [string]$Action = 'menu',
     # What follows a command, for example: config set maxplayers 20, or say Restart at nine
     [Parameter(Position=1,ValueFromRemainingArguments=$true)]
@@ -24,6 +24,33 @@ param(
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
+if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
+# The Update Center stamps a server before it changes any of its scripts, forwards or back. A stamp that
+# moves while this process loads or waits for the lock means its functions may come from two versions.
+function Get-UpdateGeneration {
+    try { return [IO.File]::ReadAllText([IO.Path]::Combine($InstallRoot,'management','update','generation')) } catch { return '' }
+}
+function Assert-UpdateGeneration {
+    if ($Action -notin @('stop','update-center','doctor','support-report') -and (Get-UpdateGeneration) -cne $generation) {
+        throw 'The management scripts of this server were updated while this was starting, so nothing was done. Run it again.'
+    }
+}
+$generation = Get-UpdateGeneration
+# An Update Center change that was cut off is undone before anything else is loaded. The code that does it
+# comes from beside this script, never from the folder named by InstallRoot, and checks that folder first.
+# The Update Center does this itself for every server.
+$recoveryFailed = $false
+if ($Action -notin @('update-center','doctor','support-report') -and $InstallRoot -and
+    [IO.File]::Exists([IO.Path]::Combine($InstallRoot,'management','update','journal.json'))) {
+    try { & ([IO.Path]::Combine($PSScriptRoot,'windows','UpdateRecover.ps1')) $InstallRoot }
+    catch {
+        # Stopping the game with its save check must not depend on the repair.
+        if ($Action -ne 'stop') { throw }
+        $recoveryFailed = $true
+        Write-Warning "An interrupted update of the management scripts could not be undone: $($_.Exception.Message) Only stopping the server is attempted."
+    }
+    $generation = Get-UpdateGeneration
+}
 . "$PSScriptRoot/windows/Common.ps1"
 . "$PSScriptRoot/windows/Interface.ps1"
 . "$PSScriptRoot/windows/Maintenance.ps1"
@@ -36,6 +63,8 @@ Set-StrictMode -Version Latest
 . "$PSScriptRoot/windows/Doctor.ps1"
 . "$PSScriptRoot/windows/Players.ps1"
 . "$PSScriptRoot/windows/AutoUpdate.ps1"
+. "$PSScriptRoot/windows/UpdateCenter.ps1"
+Assert-UpdateGeneration
 # A scheduled wipe and a start at sign-in run unseen, so anything that stops them is announced.
 trap {
     if ($Action -eq 'due') { Send-MissedWipeNotice $InstallRoot }
@@ -46,14 +75,29 @@ trap {
 Require (-not @($Words | Where-Object { $_ -is [array] }).Count) 'Put quotes around a value that contains commas.'
 $Words = [string[]]@($Words | Where-Object { $null -ne $_ })
 Require (-not $Words.Count -or $Action -in @('config','presets','map','maps','seeds','say','kick','ban','unban','console',
-    'history','auto-update','notify') -or ($Action -eq 'uninstall' -and $Words.Count -eq 1 -and $Words[0] -ceq 'all') -or
+    'history','auto-update','notify','update-center') -or ($Action -eq 'uninstall' -and $Words.Count -eq 1 -and $Words[0] -ceq 'all') -or
     ($Action -eq 'restore' -and $Words.Count -eq 1 -and $Words[0] -ceq 'undo')) "$Action takes no further words."
 if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
+# The Update Center works for every server of this account, so it needs no server folder of its own.
+if ($Action -eq 'update-center') { Invoke-UpdateCenter $Words $PSScriptRoot $InstallRoot; return }
 Assert-Root $InstallRoot
 # Every server under the same parent folder, one at a time through its own uninstall. The named folder itself
 # need not exist.
 if ($Action -eq 'uninstall' -and $Words.Count) { Uninstall-EveryServer (Split-Path $InstallRoot) $PSCommandPath; return }
 Assert-Private $InstallRoot
+# The Update Center may have moved this server past the package these scripts came from. Its own
+# scripts then do the work. Removing or moving the folder stays with the package.
+if ($Action -notin @('doctor','support-report','uninstall','rename','archive','upgrade') -and
+    (Test-InstalledManagementNewer $InstallRoot $PSScriptRoot)) {
+    $installedManager = Join-Path $InstallRoot 'management/Manage-RustServer.ps1'
+    # Everything that runs with it must be as private as it is.
+    $installedScripts = Join-Path $InstallRoot 'management/windows'
+    foreach ($path in @((Join-Path $InstallRoot 'management'),$installedScripts,$installedManager)) { Assert-Private $path }
+    foreach ($script in @(Get-ChildItem -LiteralPath $installedScripts -Filter '*.ps1' -File -Force)) { Assert-Private $script.FullName }
+    Write-Host 'This server has newer management scripts than this package, so they are used.'
+    & $installedManager @PSBoundParameters
+    return
+}
 # Both work on a damaged or half-removed server, so they come before the checks below.
 if ($Action -eq 'doctor') { Show-Screen 'SERVER DOCTOR' -Art 'tower'; Show-Doctor $InstallRoot $PSCommandPath; return }
 if ($Action -eq 'support-report') { Save-SupportReport $InstallRoot $PSCommandPath $Destination; return }
@@ -137,6 +181,7 @@ if ($undoing) {
 if ($switching -and $Action -eq 'rollback') {
     $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
     try {
+        Assert-UpdateGeneration
         Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
         Resolve-UpdatePending $InstallRoot
         Repair-Switch $InstallRoot $c.Identity
@@ -147,6 +192,7 @@ if ($switching -and $Action -eq 'rollback') {
 if ($wiping -and $Action -eq 'wipe') {
     $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
     try {
+        Assert-UpdateGeneration
         Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
         Resolve-UpdatePending $InstallRoot
         Repair-Wipe $InstallRoot $c.Identity
@@ -213,11 +259,12 @@ for ($attempt = 1; ; $attempt++) {
     catch [IO.IOException] { if ($attempt -ge 5) { throw 'Another management operation is running for this server.' }; Start-Sleep -Milliseconds 200 }
 }
 try {
+    Assert-UpdateGeneration
     if ($Action -ne 'uninstall') {
         Assert-ServerCredential $secret
     }
     # Uninstall compares script revisions instead, so that it can finish after being interrupted.
-    if ($Action -notin @('upgrade','status','snapshots','verify','admins','check','list','diagnose','network','uninstall')) {
+    if (-not $recoveryFailed -and $Action -notin @('upgrade','status','snapshots','verify','admins','check','list','diagnose','network','uninstall')) {
         Require (Test-ManagementCurrent $InstallRoot $PSCommandPath) 'The installed management scripts differ from this package. Run upgrade first.'
     }
     if ($Action -in @('start','backup','due')) { Assert-TaskPolicy }

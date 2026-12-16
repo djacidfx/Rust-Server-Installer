@@ -1,6 +1,6 @@
 # Platforms, features and known limitations
 
-Version 2.1.0-alpha.1, an experimental pre-release built on 2.0.1-beta.1 and 2.0.0-rc.2; what it adds is in the [release notes](../RELEASE_NOTES.md). **None of the three has yet been qualified on a real system.** The tables below record what was run with the previous candidate, [2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1); none of it carries over until it is repeated. "Tested" means it was run with a real Rust server in a test virtual machine, on the computer itself. It does not mean that a player has joined. Automated tests with stand-in programs are not counted as tested.
+Version 2.1.0-alpha.2, an experimental development version that has not been published: 2.1.0-alpha.1 with the Update Center added. **It has not yet been qualified on a real system.** The tables below record what was run with the previous candidate, [2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1); none of it carries over until it is repeated. "Tested" means it was run with a real Rust server in a test virtual machine, on the computer itself. It does not mean that a player has joined. Automated tests with stand-in programs are not counted as tested.
 
 ## Platforms (2.0.0-rc.1 results)
 

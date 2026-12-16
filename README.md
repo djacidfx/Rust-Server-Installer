@@ -1,11 +1,25 @@
 # Rust Server Installer
 
-**[Product page](https://wildcatstudio.us/rust-server-installer/)** · **[Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/)** · **[Downloads](https://github.com/djacidfx/Rust-Server-Installer/releases)** · **[Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki)**
+**[Product page](https://wildcatstudio.us/rust-server-installer/)** · **[Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/)** · **[Download 2.0.0-rc.2 (recommended)](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2)** · **[Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki)**
 
 [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
-> [!WARNING]
-> **This copy is 2.1.0-alpha.1. PRE-RELEASE — ACTIVE DEVELOPMENT.** An experimental remote administration preview. Full real-world qualification is not complete. Use it only in disposable or non-production environments, and back up existing server files and configurations first. It is built on 2.0.1-beta.1 and 2.0.0-rc.2: what it adds is listed under [New in 2.1.0-alpha.1](#new-in-210-alpha1), and everything described for those versions applies to it.
+> [!NOTE]
+> **This branch is 2.1.0-alpha.2: 2.1.0-alpha.1, the experimental remote administration preview, with the Update Center added. It has not been published.** The recommended download is still 2.0.0-rc.2, described below.
+
+> [!IMPORTANT]
+> **Recommended download: 2.0.0-rc.2** — [Windows](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-windows.zip) · [Ubuntu](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-ubuntu.zip) · [checksums](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/SHA256SUMS) · [release page](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2)
+>
+> **This is a pre-release. It is not a production-certified stable release, and full real-system qualification is still outstanding:** it passes the automated tests but has not yet been run against a real Rust server. Try it on a disposable server first, keep verified backups and read the [platforms and limitations](docs/PLATFORMS.md).
+>
+> 2.0.0-rc.2 is recommended over 2.0.0-rc.1 because it fixes known data-loss and security defects in rc.1.
+>
+> | Version | Status |
+> |---|---|
+> | [2.0.0-rc.2](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2) | Recommended prerelease |
+> | [2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1) | Superseded, with known defects |
+> | [2.0.1-beta.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.1-beta.1) | Development preview |
+> | [2.1.0-alpha.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.1.0-alpha.1) | Experimental remote administration preview |
 
 [![License GPL v3](https://img.shields.io/badge/license-GPL_v3-blue)](LICENSE)
 [![Release candidate](https://img.shields.io/badge/status-release_candidate-orange)](RELEASE_NOTES.md)
@@ -17,7 +31,7 @@
 
 Set up a dedicated server for the multiplayer survival game Rust. The guided installer downloads the server through SteamCMD, helps you choose a world and gives you a menu for day-to-day administration.
 
-**Free to use.** Download the Windows or Ubuntu archive from the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases) and read the guide inside it. PowerShell is the supported installer on Windows and Bash on Ubuntu. `Start-Installer.bat` in the Windows package only checks the folder and starts the PowerShell installer. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
+**Free to use.** Download the Windows or Ubuntu archive from the [recommended 2.0.0-rc.2 pre-release](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2) and read the guide inside it. PowerShell is the supported installer on Windows and Bash on Ubuntu. `Start-Installer.bat` in the Windows package only checks the folder and starts the PowerShell installer. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
 
 ## Screenshots
 
@@ -110,6 +124,19 @@ Not yet tried on a real system.
 | Guided recovery of interrupted work | Wipe, update and rollback | Restore |
 
 The [platform notes](docs/PLATFORMS.md#new-in-200-rc2) say how each works. Remote console (RCON) is not offered; a safe design is planned for consideration in 2.1.0. Other deferred work is listed in the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65), and progress toward 2.0.0 in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66). No dates are promised.
+
+## Updating the installer
+
+From 2.0.0-rc.3 the manager has an **Update Center** for its own scripts. It is separate from `update`, which updates the Rust game.
+
+| You want to | Windows manager | Ubuntu |
+|---|---|---|
+| See whether a newer version exists | `update-center check` | `sudo rustctl update-center check` |
+| Install it | `update-center install` | `sudo rustctl update-center install` |
+| Install without internet access | `update-center from FILE.zip` | `sudo rustctl update-center from FILE.zip` |
+| Go back to the previous manager | `update-center rollback` | `sudo rustctl update-center rollback` |
+
+Running servers keep running unless a release says it needs a restart, and then you are asked first. Automatic installs and update notifications are off until you turn them on. An update is installed only if it is signed by a key this copy trusts. See [updating the management software](docs/OPERATIONS.md#updating-the-management-software).
 
 ## Connect to your server
 

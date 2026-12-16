@@ -126,3 +126,19 @@ None of these has been tried on a real system. Items 9.1 to 9.4 belong to 2.0.1 
 | 9.11 | AMP with an account that controls one instance: `status`, `restart`, `console say hello`, `backup`, `backups`, with and without an instance id on a multi-server AMP. | Each does what AMP does; the password is asked every time and appears in no file; a wrong password and a wrong instance id give clear errors; a state number not in the client's list is shown as a number. | A test AMP installation and a Rust instance |
 | 9.12 | `menu` in both clients, and option 6 of the Windows installer menu, with a real SSH profile and a panel profile: list, pick, run `status`, a change with a wrong phrase, and leave with `Q`. | Same results as the command line; a wrong phrase changes nothing; Windows narrow and screen-reader consoles show every line. | Any host from 9.5 or 9.6 |
 | 9.13 | A Pelican panel with a client key, using the `pterodactyl` profile: `status`, `restart`, `console`, `backup`, `backups`, `files /server`. | Each does what the panel does, or fails with a clear message. Record which actions work; only then may the documentation call Pelican supported. | A Pelican test panel |
+
+## 10. Updating the management software
+
+Use a test signing key and a test update index. Record the game process ID, its start time and a checksum listing of worlds, settings, plugins and backups before and after each row.
+
+| # | Do | Expect |
+|---|---|---|
+| 10.1 | Install a management update with one server running and a player connected, then with two servers running. | Same processes and start times; players stay connected; data listing unchanged. |
+| 10.2 | Offer an index signed with another key, then an archive with one byte changed. | Both refused before anything is extracted or changed. |
+| 10.3 | Disconnect the network during the download, then reconnect. | The download resumes; servers are unaffected. |
+| 10.4 | Kill the manager during activation; separately, power the machine off during activation. | A wholly old or wholly new manager that works; the world loads. |
+| 10.5 | Fill the disk below the required space and install. | Refused with a clear message; nothing changed. |
+| 10.6 | Approve a release that needs a restart for a maintenance time, with players online. | Nothing stops before that time; the stop is save-checked; the server returns. |
+| 10.7 | Turn automatic installs on and let the schedule fire with servers running and a wipe due soon. | It waits for the wipe; otherwise it installs without stopping anything. |
+| 10.8 | Roll back after the server has saved new progress. | Previous manager back; the newer world is kept; the rolled-back version is not reinstalled. |
+| 10.9 | Install offline from a zip with its signed index, and move the index to another source. | Both work without reinstalling. |

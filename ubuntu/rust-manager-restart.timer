@@ -1,0 +1,9 @@
+[Unit]
+Description=The time approved for an update that restarts the Rust servers
+[Timer]
+# The date is set by rustctl update-center schedule-restart. This one never comes.
+OnCalendar=2000-01-01 00:00:00
+AccuracySec=1s
+Persistent=false
+[Install]
+WantedBy=timers.target

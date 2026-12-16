@@ -913,7 +913,7 @@ def about_page(data, shell):
         if pth.exists():
             parts.append(mdlite.render(pth.read_text(encoding="utf-8"), resolve))
     ids = []
-    for name in ("licence-register.md", "attribution-register.md", "runtime-assumptions.md"):
+    for name in ("licence-register.md", "acknowledgments.md", "attribution-register.md", "runtime-assumptions.md"):
         pth = ACA / "registers" / name
         if pth.exists():
             parts.append(mdlite.render(pth.read_text(encoding="utf-8"), resolve, ids=ids))
@@ -1256,7 +1256,7 @@ def build_wiki(data, out):
     sr = ACA / "registers" / "source-register.md"
     write("Academy-Reference-Source-Register", "%s\n\n%s%s" % (nav, md_convert(sr.read_text(encoding="utf-8"), links) if sr.exists() else "", foot))
     about = []
-    for name in ("about.md", "licence-register.md", "attribution-register.md", "runtime-assumptions.md"):
+    for name in ("about.md", "licence-register.md", "acknowledgments.md", "attribution-register.md", "runtime-assumptions.md"):
         pth = ACA / "registers" / name
         if pth.exists():
             about.append(md_convert(pth.read_text(encoding="utf-8"), links))
