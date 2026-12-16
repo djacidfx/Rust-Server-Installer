@@ -129,15 +129,17 @@ For each release:
 
 1. Stop using K1. Secure the GitHub account and remove anything you did not publish.
 2. Build a clean release, higher `revision`, trust files without K1 (K2 plus a new spare).
-3. Publish its index signed by K2, with a `sequence` higher than any number the thief could have published. Jump well ahead, for example to the next million.
-4. Tell administrators directly, through the releases page and website. An installation keeps trusting K1 until it installs that release, and whoever holds K1 and can answer its update checks can offer it code until then. Ask them to turn automatic installation off and to update by hand from a package they verify.
+3. Publish its index signed by K2, with a `sequence` well above the last one you published. This reaches installations that have accepted nothing from the thief. It may never reach one that has: a thief can publish a `sequence` of any size, and can set a `next_source` of their own.
+4. Tell administrators directly, through the releases page and website, what happened and between which dates. An installation keeps trusting K1 until it installs the clean release, and whoever holds K1 and can answer its update checks can offer it code until then. Ask them to turn automatic installation off now.
+5. **A machine that installed anything signed by the stolen key is compromised.** That code ran with the manager's rights, root on Ubuntu, and may have replaced the keys, the Update Center and anything else. A manual upgrade or another update is not recovery, and may keep the thief's keys. Such a machine has to be rebuilt from a verified package on a clean system, with passwords and tokens changed, world data checked before it is carried over, and no Update Center state or management files reused.
 
 **Recovery:**
 
 - Signing key lost, spare safe: do a planned rotation signed by the spare.
 - Passphrase forgotten: the same as losing that key. There is no reset.
-- Both keys lost or stolen: the Update Center cannot help. Create new keys, ship them in a new package with a higher `revision`, and ask administrators to do one manual upgrade from a package they verify themselves.
-- An index was signed with a mistaken, very high `sequence`: sign the next one higher. Numbers never go back down.
+- Both keys lost, with no sign that anyone else has them: the Update Center cannot help. Create new keys, ship them in a new package with a higher `revision`, and ask administrators to do one manual upgrade from a package they verify themselves.
+- Both keys stolen: as above for new keys, and step 5 of revocation for every machine that installed anything signed by them.
+- You signed an index with a mistaken, very high `sequence`: sign the next one higher. Numbers never go back down.
 
 ## Moving releases to another repository (maintainer)
 
@@ -145,7 +147,7 @@ An installation looks for the index first at a saved `next_source`, then at each
 
 1. **Before the first signed release**, decide the addresses. Put at least two in `sources`, and make at least one an address that does not depend on this repository keeping its name or staying public, such as a path on a domain you control. This is the only protection for an installation that never checks for updates during the move.
 2. Publish the same signed index and `.sig` at the new address and confirm both download without signing in.
-3. Publish, at the old address, a new index with a higher `sequence` and `next_source` set to the new address. Installations that check while it is valid save the new address. An expired index moves nobody, so keep re-signing it.
+3. Sign a new index with a higher `sequence` and `next_source` set to the new address. Publish it at the new address first, then at the old one: an installation that has seen this `sequence` refuses a lower one, so both addresses must serve it, and every later index goes to both. Installations that check while it is valid save the new address. An expired index moves nobody, so keep re-signing it.
 4. Publish a release whose trust files list the new address first and the old one second.
 5. Keep the old address serving a valid index for as long as older installations matter, at least a year. Only then make the old repository private or remove the branch.
 

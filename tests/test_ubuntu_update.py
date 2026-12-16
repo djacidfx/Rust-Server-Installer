@@ -812,6 +812,27 @@ class TrustRotation(Tree):
         self.command('install')
         self.assertEqual((r.CONFIG / 'update-trust.json').read_bytes(), rotated)
 
+    def test_an_intermediate_release_after_a_rollback_does_not_restore_a_revoked_key(self):
+        def trust(*extra):
+            data = json.loads(TRUST)
+            data['keys'] += [dict(id=name, n=f'{(1 << 3071) + 7:x}', e=65537) for name in extra]
+            return json.dumps(data).encode()
+
+        rotated = trust('next')
+        def offered(revision, sequence, keys):
+            data = build_zip(package_files(revision=revision, trust=keys))
+            self.publish([release(NEW, revision, data)], archives=[data], sequence=sequence)
+
+        offered(OLD_REVISION + 2, 1, rotated)
+        self.command('install')
+        self.answers = [f'ROLLBACK {OLD_VERSION}']
+        self.command('rollback')
+        offered(OLD_REVISION + 1, 2, trust('revoked'))
+        self.answers = [f'INSTALL {NEW}']
+        self.command('install')
+        self.assertEqual((r.CONFIG / 'update-trust.json').read_bytes(), rotated)
+        self.assertEqual((r.uc_folder() / 'trust-revision').read_text(), f'{OLD_REVISION + 2}\n')
+
     def test_a_signed_release_without_keys_is_refused(self):
         self.offer(trust=EMPTY_TRUST)
         with self.assertRaisesRegex(ValueError, 'carries no update signing key'):

@@ -7153,9 +7153,12 @@ def uc_changes(top, release):
     for name in UC_DOCUMENTS:
         if (top / name).is_file():
             add(CONFIG / name, (top / name).read_bytes(), 0o644)
-    add(CONFIG / 'update-trust.json', (top / 'ubuntu/update-trust.json').read_bytes(), 0o644)
-    # Which revision the keys came from, so that a manual upgrade cannot bring older ones back after a rollback.
-    add(uc_folder() / 'trust-revision', f'{release["revision"]}\n'.encode(), 0o600)
+    # Keys only move forward. After a rollback, a release older than the one that brought the installed keys
+    # must not bring back a key that was revoked since, and nor may a manual upgrade, which reads this record.
+    recorded = known(lambda: int(small_text(uc_folder() / 'trust-revision'))) or 0
+    if release['revision'] >= recorded:
+        add(CONFIG / 'update-trust.json', (top / 'ubuntu/update-trust.json').read_bytes(), 0o644)
+        add(uc_folder() / 'trust-revision', f'{release["revision"]}\n'.encode(), 0o600)
     installed = uc_installed()
     if release['config_schema'] != installed['settings_schema']:
         add(uc_folder() / 'schema', f'{release["config_schema"]}\n'.encode(), 0o600)
