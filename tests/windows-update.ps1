@@ -36,6 +36,7 @@ $script:tasks = @()
 $script:realHealth = $false
 $script:failActivated = $false
 $script:beforeLocks = $null
+$script:dieOnStart = $false
 
 function Assert-Private($Path) {}
 function New-PrivateRoot([string]$Path) { $null = [IO.Directory]::CreateDirectory($Path) }
@@ -53,6 +54,7 @@ function Stop-Process { $script:processCalls.Add('stop') }
 function Start-Process { $script:processCalls.Add('start') }
 function Invoke-UpdateServerManager([string]$Root,[string]$Action) {
     $script:managerCalls.Add("$Action $(Split-Path $Root -Leaf)")
+    if ($Action -eq 'start' -and $script:dieOnStart) { throw 'simulated power loss before the start' }
     if ($Action -eq 'stop') { $script:running = @($script:running | Where-Object { $_ -ne (Join-Path $Root 'game\RustDedicated.exe') }) }
     return $true
 }
@@ -856,6 +858,18 @@ try {
     $script:running = @($exePath)
     $null = Run @('run-restart')
     Require ($script:managerCalls.Count -eq 0) 'The approval worked twice.'
+    # Cut off between the stop and the start: nothing is remembered that could start the server later.
+    Reset-World
+    $script:running = @($exePath)
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain $true) @{recommended='2.0.0-rc.4'}
+    $script:dieOnStart = $true
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('RESTART','UPDATE 2.0.0-rc.4'))
+    Reject { Run @('install') } 'simulated power loss'
+    $script:dieOnStart = $false; $script:answers = $null
+    $script:managerCalls.Clear()
+    $null = Run @('auto','on')
+    foreach ($later in @('status','run','run-restart','check')) { $null = Run @($later) }
+    Require ($script:managerCalls.Count -eq 0) "A later command acted on the server by itself: $($script:managerCalls -join ',')"
     Write-Host 'Scheduled restart tests passed.'
 
     # ---- A kill at every step, then recovery
