@@ -6870,7 +6870,8 @@ def uc_index():
     """
     _, trusted = uc_trust()
     saved = uc_settings()['source']
-    sources = list(dict.fromkeys([*([saved] if saved else []), *trusted, UC_SOURCE]))
+    # The public address is used only when the trust file names it or names none. A private one stays private.
+    sources = list(dict.fromkeys([*([saved] if saved else []), *(trusted or [UC_SOURCE])]))
     problems = []
     for source in sources:
         try:
@@ -7669,6 +7670,10 @@ def uc_rollback():
         with uc_exclusive():
             require(checked == {path: uc_digest(path) for path in checked},
                     'Management files changed while this was waiting. Nothing was changed.')
+            # An approval given before the rollback must not stop servers to put this version back.
+            if uc_approval():
+                uc_cancel_restart()
+                uc_record('schedule-restart', 'The scheduled restart update was cancelled by a rollback.')
             # Recorded first, so that no scheduled run puts the version straight back, however this ends.
             key = meta.get('release')
             if isinstance(key, str):
@@ -7819,6 +7824,8 @@ def uc_scheduled_restart():
             return
         require(release['assets']['ubuntu']['sha256'] == approval['sha256'],
                 f'The package of {version} is not the one that was approved.')
+        require(f'{version} {approval["sha256"]}' not in uc_settings()['held'],
+                f'Version {version} was rolled back here after it was approved, so it is not installed.')
         uc_apply(index, release, unattended=True, approved=True)
     except UpdateWaiting as waiting:
         print(waiting)
@@ -7827,6 +7834,15 @@ def uc_scheduled_restart():
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         uc_record('schedule-restart', f'{version} was not installed at its approved time: {error}')
         raise
+
+
+def uc_restart_blocked(error):
+    """The one-shot timer has fired but its run could not begin, so its approval will never be acted on."""
+    approval = uc_approval()
+    if approval and approval['at'] <= time.time():
+        uc_cancel_restart()
+        uc_record('schedule-restart', f'{approval["version"]} was not installed at its approved time: {error} Schedule it again.')
+        uc_notify('manager-update-waiting')
 
 
 def uc_switch(key, label, value=None):
@@ -7965,9 +7981,16 @@ def uc_command(args):
         work = lambda: uc_from(rest[0])
     else:
         raise ValueError(UC_USAGE)
-    with uc_locked():
-        uc_recover()
-        work()
+    began = False
+    try:
+        with uc_locked():
+            uc_recover()
+            began = True
+            work()
+    except ValueError as error:
+        if action == 'scheduled-restart' and not began:
+            uc_restart_blocked(error)
+        raise
 
 
 def update_center(args):

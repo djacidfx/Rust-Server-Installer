@@ -1342,6 +1342,11 @@ class SourceFallback(Tree):
         self.publish([self.item], source=r.UC_SOURCE)
         self.works()
 
+    def test_a_private_trust_file_never_contacts_the_public_address(self):
+        self.served.clear()
+        self.refused('No usable update index', 'check')
+        self.assertEqual({url for url, _ in self.requests}, {self.MOVED, SOURCE})
+
     def test_each_source_is_still_held_to_the_sequence(self):
         (r.CONFIG / 'update/sequence').write_text('99\n')
         message = self.refused('No usable update index', 'check')
@@ -1544,6 +1549,55 @@ class ScheduledRestart(Tree):
             self.command('scheduled-restart')
         self.assertEqual(self.server_calls, [])
         self.assert_unchanged()
+
+    def installed_with_a_pending_approval(self):
+        self.approve()
+        path = r.CONFIG / 'update/restart-approval.json'
+        approval = path.read_bytes()
+        self.command('schedule-restart', 'off')
+        self.command('install')
+        path.write_bytes(approval)
+        self.server_calls.clear()
+        return path, approval
+
+    def test_rollback_cancels_a_pending_approval(self):
+        path, _ = self.installed_with_a_pending_approval()
+        self.command('rollback')
+        self.assertFalse(path.exists())
+        self.server_calls.clear()
+        self.command('scheduled-restart')
+        self.assertEqual(self.server_calls, [])
+        self.assertEqual(r.uc_installed()['version'], OLD_VERSION)
+
+    def test_an_approval_for_a_held_version_is_refused(self):
+        path, approval = self.installed_with_a_pending_approval()
+        self.command('rollback')
+        self.server_calls.clear()
+        path.write_bytes(approval)
+        self.due()
+        self.refused('was rolled back here', 'scheduled-restart')
+        self.assertEqual(self.server_calls, [])
+        self.assertEqual(r.uc_installed()['version'], OLD_VERSION)
+
+    def test_a_run_that_cannot_get_the_lock_clears_and_reports_its_approval(self):
+        self.approve()
+        self.due()
+        r.uc_save(notifications=True)
+        with open(r.RUN / 'rust-manager-update.lock', 'a') as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self.refused('Another Update Center operation is running', 'scheduled-restart')
+        self.assertIsNone(r.uc_approval())
+        self.assertIn('not installed at its approved time', (r.CONFIG / 'update/history.jsonl').read_text())
+        self.assertEqual(self.sent, ['manager-update-waiting'])
+        self.assertEqual(self.server_calls, [])
+
+    def test_a_blocked_command_leaves_a_future_approval_alone(self):
+        self.approve()
+        with open(r.RUN / 'rust-manager-update.lock', 'a') as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            self.refused('Another Update Center operation is running', 'scheduled-restart')
+            self.refused('Another Update Center operation is running', 'status')
+        self.assertIsNotNone(r.uc_approval())
 
     def test_only_for_releases_that_need_a_restart(self):
         data = build_zip(package_files())
