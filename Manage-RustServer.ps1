@@ -25,11 +25,31 @@ param(
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 if ($InstallRoot.EndsWith('\.')) { $InstallRoot = $InstallRoot.Substring(0,$InstallRoot.Length-2) }
-# An Update Center change that was cut off is undone before anything else is loaded: the scripts below may
-# be a mix of two versions until then. The Update Center does this itself for every server.
+# The Update Center stamps a server before it changes any of its scripts, forwards or back. A stamp that
+# moves while this process loads or waits for the lock means its functions may come from two versions.
+function Get-UpdateGeneration {
+    try { return [IO.File]::ReadAllText([IO.Path]::Combine($InstallRoot,'management','update','generation')) } catch { return '' }
+}
+function Assert-UpdateGeneration {
+    if ($Action -notin @('stop','update-center','doctor','support-report') -and (Get-UpdateGeneration) -cne $generation) {
+        throw 'The management scripts of this server were updated while this was starting, so nothing was done. Run it again.'
+    }
+}
+$generation = Get-UpdateGeneration
+# An Update Center change that was cut off is undone before anything else is loaded. The code that does it
+# comes from beside this script, never from the folder named by InstallRoot, and checks that folder first.
+# The Update Center does this itself for every server.
+$recoveryFailed = $false
 if ($Action -notin @('update-center','doctor','support-report') -and $InstallRoot -and
     [IO.File]::Exists([IO.Path]::Combine($InstallRoot,'management','update','journal.json'))) {
-    & ([IO.Path]::Combine($InstallRoot,'management','update','recover.ps1')) $InstallRoot
+    try { & ([IO.Path]::Combine($PSScriptRoot,'windows','UpdateRecover.ps1')) $InstallRoot }
+    catch {
+        # Stopping the game with its save check must not depend on the repair.
+        if ($Action -ne 'stop') { throw }
+        $recoveryFailed = $true
+        Write-Warning "An interrupted update of the management scripts could not be undone: $($_.Exception.Message) Only stopping the server is attempted."
+    }
+    $generation = Get-UpdateGeneration
 }
 . "$PSScriptRoot/windows/Common.ps1"
 . "$PSScriptRoot/windows/Interface.ps1"
@@ -44,6 +64,7 @@ if ($Action -notin @('update-center','doctor','support-report') -and $InstallRoo
 . "$PSScriptRoot/windows/Players.ps1"
 . "$PSScriptRoot/windows/AutoUpdate.ps1"
 . "$PSScriptRoot/windows/UpdateCenter.ps1"
+Assert-UpdateGeneration
 # A scheduled wipe and a start at sign-in run unseen, so anything that stops them is announced.
 trap {
     if ($Action -eq 'due') { Send-MissedWipeNotice $InstallRoot }
@@ -138,6 +159,7 @@ function Get-SnapshotNames([string]$Root) {
 if ($switching -and $Action -eq 'rollback') {
     $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
     try {
+        Assert-UpdateGeneration
         Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
         Resolve-UpdatePending $InstallRoot
         Repair-Switch $InstallRoot $c.Identity
@@ -148,6 +170,7 @@ if ($switching -and $Action -eq 'rollback') {
 if ($wiping -and $Action -eq 'wipe') {
     $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
     try {
+        Assert-UpdateGeneration
         Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
         Resolve-UpdatePending $InstallRoot
         Repair-Wipe $InstallRoot $c.Identity
@@ -212,11 +235,12 @@ for ($attempt = 1; ; $attempt++) {
     catch [IO.IOException] { if ($attempt -ge 5) { throw 'Another management operation is running for this server.' }; Start-Sleep -Milliseconds 200 }
 }
 try {
+    Assert-UpdateGeneration
     if ($Action -ne 'uninstall') {
         Assert-ServerCredential $secret
     }
     # Uninstall compares script revisions instead, so that it can finish after being interrupted.
-    if ($Action -notin @('upgrade','status','snapshots','verify','admins','check','list','diagnose','network','uninstall')) {
+    if (-not $recoveryFailed -and $Action -notin @('upgrade','status','snapshots','verify','admins','check','list','diagnose','network','uninstall')) {
         Require (Test-ManagementCurrent $InstallRoot $PSCommandPath) 'The installed management scripts differ from this package. Run upgrade first.'
     }
     if ($Action -in @('start','backup','due')) { Assert-TaskPolicy }

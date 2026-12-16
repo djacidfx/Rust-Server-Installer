@@ -1,14 +1,51 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 WildCat Studio
 # The journal behind an Update Center change to one server's management scripts and launchers.
-# Self-contained on purpose: a copy of this file is placed beside the journal before anything changes,
-# and the manager runs that copy first when it finds a journal. At that moment the other scripts may be
-# a mix of two versions, so nothing here may use them.
+# Self-contained on purpose: the manager runs the copy of this file that lies beside it when it finds a
+# journal, before it loads anything else. At that moment the other scripts may be a mix of two versions,
+# so nothing here may use them.
 param([string]$WildcatRecoverRoot)
 
 # Tests replace this to end the process between two steps.
 if (-not (Get-Command Invoke-UpdateCheckpoint -ErrorAction SilentlyContinue)) {
     function Invoke-UpdateCheckpoint([string]$Name) {}
+}
+
+# Refuses to touch anything unless the folder is a private server folder of this account: the same rules
+# as Assert-Root and Assert-Private, applied to the root and to everything a recovery reads or follows.
+if (-not (Get-Command Assert-UpdateRecoverSafe -ErrorAction SilentlyContinue)) {
+    function Assert-UpdateRecoverSafe([string]$Root,[string]$Base = [Environment]::GetFolderPath('LocalApplicationData')) {
+        if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'Requires Windows.' }
+        $user = [Security.Principal.WindowsIdentity]::GetCurrent()
+        if ([Security.Principal.WindowsPrincipal]::new($user).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Use a regular, non-elevated PowerShell window.' }
+        if ($Root -notmatch '\A[A-Z]:\\[\w .()\\-]+\z' -or [IO.Path]::GetDirectoryName($Root) -ne $Base -or
+            [IO.Path]::GetFileName($Root) -notmatch '\A[\w][\w -]{0,49}\z' -or $Root.EndsWith(' ')) { throw 'Choose a new folder directly inside LocalAppData.' }
+        $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Root))
+        if ($drive.DriveFormat -ne 'NTFS' -or $drive.DriveType -ne 'Fixed') { throw 'A local NTFS disk is required.' }
+        $paths = @($Root)
+        foreach ($name in @('manager.lock','management','management\windows','management\update','management\update\journal.json','management\update\generation','management\update\saving')) {
+            $path = Join-Path $Root $name
+            if (Test-Path -LiteralPath $path) { $paths += $path }
+        }
+        # Walked by hand, so that a link is refused before anything is read through it.
+        $queue = [Collections.Generic.Queue[string]]::new([string[]]$paths)
+        while ($queue.Count) {
+            $path = $queue.Dequeue()
+            $item = Get-Item -LiteralPath $path -Force
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected file link: $path" }
+            foreach ($rule in (Get-Acl -LiteralPath $path).GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])) {
+                if ($rule.IdentityReference.Value -notin @($user.User.Value,'S-1-5-18')) { throw "Unexpected permissions on private files: $path" }
+            }
+            if ($item.PSIsContainer -and $path -like (Join-Path $Root 'management\update\saving*')) {
+                foreach ($child in Get-ChildItem -LiteralPath $path -Force) { $queue.Enqueue($child.FullName) }
+            }
+        }
+    }
+}
+
+# Written before scripts change in either direction. See Assert-UpdateGeneration in the manager.
+function Set-UpdateGeneration([string]$Root) {
+    Set-UpdateContent (Join-Path $Root 'management\update\generation') ([Text.Encoding]::ASCII.GetBytes([guid]::NewGuid().ToString('N')))
 }
 
 function Get-UpdateWorkFolder([string]$Root) { return Join-Path $Root 'management\update' }
@@ -88,6 +125,7 @@ function Read-UpdateJournal([string]$Root) {
 # Puts every file of an unfinished change back as it was, last change first. Safe to repeat.
 function Undo-UpdateJournal([string]$Root,$Journal) {
     $work = Get-UpdateWorkFolder $Root
+    Set-UpdateGeneration $Root
     $files = @($Journal.files)
     for ($i = $files.Count - 1; $i -ge 0; $i--) {
         $entry = $files[$i]
@@ -118,7 +156,9 @@ function Complete-UpdateJournal([string]$Root,$Journal) {
             Invoke-UpdateCheckpoint 'finalize'
             Invoke-UpdateRetry { [IO.Directory]::Move($saving,$previous) }
         }
-        Write-UpdateJson $record ([ordered]@{format=1; from=$Journal.from; to=$Journal.to; files=@($Journal.files)})
+        $kept = [ordered]@{format=1; from=$Journal.from; to=$Journal.to; files=@($Journal.files)}
+        if ($Journal.PSObject.Properties['settings']) { $kept.settings = [string]$Journal.settings }
+        Write-UpdateJson $record $kept
     } else {
         foreach ($item in @($record,$previous,$saving)) { Remove-UpdateItem $item }
     }
@@ -137,6 +177,7 @@ function Resolve-UpdateJournal([string]$Root) {
 }
 
 if ($WildcatRecoverRoot) {
+    Assert-UpdateRecoverSafe $WildcatRecoverRoot
     $recoverLock = $null
     for ($attempt = 1; -not $recoverLock; $attempt++) {
         try { $recoverLock = [IO.File]::Open((Join-Path $WildcatRecoverRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None') }

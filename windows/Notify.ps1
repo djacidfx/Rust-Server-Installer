@@ -17,6 +17,9 @@ $NoticeTexts = @{
     'manager-update' = 'A newer version of the server management scripts is available. Open update-center.'
     'manager-update-done' = 'The server management scripts were updated. The game server was not stopped.'
     'manager-update-failed' = 'An update of the server management scripts failed. Open update-center history.'
+    'manager-update-restarted' = 'The server management scripts were updated and the server was restarted, as approved.'
+    'manager-update-stopped' = 'The server management scripts were updated, but the server did not start again and is stopped. Start it and check it.'
+    'manager-update-failed-stopped' = 'An update of the server management scripts failed and the server did not start again. It is stopped. Start it and check it.'
     'test' = 'Test message. Notifications work.'
 }
 $NoticeGapSeconds = 300

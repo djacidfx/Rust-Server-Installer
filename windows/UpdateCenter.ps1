@@ -111,10 +111,14 @@ function Read-UpdateTrust {
     if ([IO.File]::Exists($rotated)) {
         $saved = Read-UpdateJson $rotated
         $own = Get-UpdateCodeInfo (Split-Path (Split-Path $file))
-        if (-not $own -or $saved.revision -ge $own.Revision) { return (ConvertFrom-UpdateTrust ([string]$saved.trust)) }
+        if (-not $own -or $saved.revision -ge $own.Revision -or -not (Test-UpdateTrustKeyed $file)) { return (ConvertFrom-UpdateTrust ([string]$saved.trust)) }
     }
     Require ([IO.File]::Exists($file)) 'This copy of the manager has no update-trust.json, so it cannot check updates.'
     return (ConvertFrom-UpdateTrust ([IO.File]::ReadAllText($file)))
+}
+
+function Test-UpdateTrustKeyed([string]$File) {
+    try { return [IO.File]::Exists($File) -and @((ConvertFrom-UpdateTrust ([IO.File]::ReadAllText($File))).Keys).Count -gt 0 } catch { return $false }
 }
 
 function Save-UpdateTrust([string]$Tree,[int]$Revision) {
@@ -521,10 +525,13 @@ function Expand-UpdateArchive([string]$Archive,[string]$Version,[string]$Destina
     Require (@($trust.Keys).Count -gt 0) 'This release carries no update signing key and would leave the Update Center unable to update again, so it was refused.'
 }
 
-# The management files of an extracted release, as paths below a server folder, the manager first.
+# The management files of an extracted release, as paths below a server folder. The recovery code is
+# first and the manager that calls it second, so both are in place before anything else changes.
 function Get-UpdateTreeFiles([string]$Tree) {
+    if ([IO.File]::Exists((Join-Path $Tree 'windows\UpdateRecover.ps1'))) { 'management/windows/UpdateRecover.ps1' }
     'management/Manage-RustServer.ps1'
     foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $Tree 'windows') -File | Sort-Object Name)) {
+        if ($file.Name -eq 'UpdateRecover.ps1') { continue }
         if ($file.Name -cmatch '\A[A-Za-z0-9][A-Za-z0-9._-]*\.(ps1|json)\z') { "management/windows/$($file.Name)" }
     }
     foreach ($name in @('Rust_Server_Administrator_Handbook.html','LICENSE','THIRD_PARTY.md')) {
@@ -736,9 +743,9 @@ function Invoke-UpdateChange([string]$Root,[string]$Kind,$From,$To,[object[]]$Pl
         $files += [ordered]@{path=$entry.Path; existed=$existed}
     }
     $null = [IO.Directory]::CreateDirectory((Join-Path $work 'saving'))
-    Set-UpdateContent (Join-Path $work 'recover.ps1') ([IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'UpdateRecover.ps1')))
     $journal = [ordered]@{format=1; kind=$Kind; phase='applying'; from=$From; to=$To; files=$files}
     Write-UpdateJson (Get-UpdateJournalFile $Root) $journal
+    Set-UpdateGeneration $Root
     Invoke-UpdateCheckpoint 'journal'
     try {
         foreach ($entry in $Plan) {
@@ -763,6 +770,10 @@ function Invoke-UpdateChange([string]$Root,[string]$Kind,$From,$To,[object[]]$Pl
         try { $null = Resolve-UpdateJournal $Root }
         catch { throw "$cause The previous files could not all be put back yet: $($_.Exception.Message) This is finished automatically the next time this server's manager or the Update Center runs." }
         throw "$cause The previous files are back."
+    }
+    # What a migration left, so that a rollback can tell whether the settings were edited since.
+    if ($Kind -ceq 'update' -and @($Plan | Where-Object { $_.Path -ceq 'server-config.json' }).Count) {
+        $journal.settings = Get-UpdateFileHash (Join-Path $Root 'server-config.json')
     }
     $journal.phase = 'committed'
     Write-UpdateJson (Get-UpdateJournalFile $Root) $journal
@@ -862,6 +873,7 @@ function Repair-UpdateServers {
         $locks = Open-UpdateServerLocks $server.Root
         if (-not $locks) { Write-Warning "$($server.Name) has an interrupted update and is busy now. It is recovered the next time."; continue }
         try {
+            foreach ($path in @($server.Root,(Get-UpdateWorkFolder $server.Root),(Get-UpdateJournalFile $server.Root))) { Assert-Private $path }
             $outcome = Resolve-UpdateJournal $server.Root
             if ($outcome -eq 'undone') {
                 Write-Host "$($server.Name): an interrupted update was undone. The previous scripts are back."
@@ -914,7 +926,7 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
     $version = $release.version
     $asset = $release.assets.windows
     if ($Approved) { Require ($asset.sha256 -ceq $Approved) "The download for $version is not the one the restart was approved for. Nothing was changed." }
-    if ($Unattended -and -not $Approved -and $version -cin @("$($settings.held)" -split ' ')) {
+    if ($Unattended -and $version -cin @("$($settings.held)" -split ' ')) {
         Write-Host "$version was rolled back on this PC, so it is not installed automatically. Install it by hand if you want it again."
         return
     }
@@ -990,10 +1002,20 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
                     }
                 }
                 $result = Update-OneServer $server $release $tree $wipeMinutes
-                if ($restart -and -not (Invoke-UpdateServerManager $server.Root 'start')) { $result.Detail += '. It did not start again by itself; start it from its manager' }
+                if ($restart) {
+                    if (Invoke-UpdateServerManager $server.Root 'start') {
+                        if ($result.Outcome -eq 'updated') { $result.Outcome = 'restarted' }
+                    } elseif ($result.Outcome -eq 'updated') {
+                        $result.Outcome = 'stopped'
+                        $result.Detail += '. The server did not start again. Start it from its manager and check it'
+                    } else {
+                        $result.Outcome = 'failed-stopped'
+                        $result.Detail += '. The server was stopped for this update and did not start again. Start it from its manager and check it'
+                    }
+                }
                 $results += $result
             }
-            if (@($results | Where-Object Outcome -eq 'updated').Count) {
+            if (@($results | Where-Object Outcome -in 'updated','restarted','stopped').Count) {
                 Save-UpdateTrust $tree $release.revision
                 Update-UpdateRunner $tree
                 if (-not $Unattended) {
@@ -1008,14 +1030,18 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
         try { Remove-UpdateItem $archive } catch {}
     }
     foreach ($result in $results) {
-        $label = @{updated='updated'; current='up to date'; skipped='left unchanged'; failed='FAILED'}[$result.Outcome]
+        $label = @{updated='updated'; restarted='updated'; stopped='updated, but the server is STOPPED'; current='up to date'
+            skipped='left unchanged'; failed='FAILED'; 'failed-stopped'='FAILED, and the server is STOPPED'}[$result.Outcome]
         Write-Host "  $($result.Name): $label. $($result.Detail)"
-        if ($result.Outcome -in @('updated','failed') -or ($result.Outcome -eq 'skipped' -and -not $Unattended)) { Add-UpdateHistory $result.Outcome "$($result.Name): $version, $($result.Detail)" }
-        if ($Unattended -and $result.Outcome -in @('updated','failed') -and $settings.notifications) {
-            Send-Notice (Join-Path (Get-UpdateServerBase) $result.Name) $(if ($result.Outcome -eq 'updated') { 'manager-update-done' } else { 'manager-update-failed' })
+        if ($result.Outcome -notin @('current','skipped') -or ($result.Outcome -eq 'skipped' -and -not $Unattended)) { Add-UpdateHistory $result.Outcome "$($result.Name): $version, $($result.Detail)" }
+        $notice = @{updated='manager-update-done'; restarted='manager-update-restarted'; failed='manager-update-failed'
+            stopped='manager-update-stopped'; 'failed-stopped'='manager-update-failed-stopped'}[[string]$result.Outcome]
+        # A server left stopped is announced whether or not update notices are on.
+        if ($Unattended -and $notice -and ($settings.notifications -or $result.Outcome -like '*stopped')) {
+            Send-Notice (Join-Path (Get-UpdateServerBase) $result.Name) $notice
         }
     }
-    if (@($results | Where-Object Outcome -eq 'updated').Count) { Write-Host 'Close and reopen any open server menu to use the new version.' }
+    if (@($results | Where-Object Outcome -in 'updated','restarted','stopped').Count) { Write-Host 'Close and reopen any open server menu to use the new version.' }
 }
 
 function Invoke-UpdateRollback {
@@ -1035,7 +1061,30 @@ function Invoke-UpdateRollback {
     if (-not $candidates.Count) { Write-Host 'No server has an update to roll back.'; return }
     Write-Host 'Only management scripts and launchers go back. Worlds and player data are never restored by this. Game servers keep running.'
     Require ("$(Read-Host 'Type ROLLBACK to continue')" -ceq 'ROLLBACK') 'Cancelled.'
+    # An approval given before this decision must not bring the version back later.
+    if ([IO.File]::Exists((Get-UpdateRestartFile))) {
+        try { Remove-UpdateRestartSchedule } catch { Remove-UpdateItem (Get-UpdateRestartFile) }
+        Add-UpdateHistory 'restart-schedule' 'cancelled by rollback'
+        Write-Host 'The scheduled update with a restart was cancelled.'
+    }
+    $agreed = @{}
+    $going = @()
     foreach ($server in $candidates) {
+        $record = Read-UpdateJson (Join-Path (Get-UpdateWorkFolder $server.Root) 'previous.json')
+        if (@($record.files | Where-Object { $_.path -ceq 'server-config.json' }).Count) {
+            $now = Get-UpdateFileHash (Join-Path $server.Root 'server-config.json')
+            if (-not (Test-UpdateProperty $record 'settings') -or $now -cne [string]$record.settings) {
+                Write-Host "$($server.Name): its settings were changed after the update. Rolling back replaces them with the settings from before the update, and those changes are lost."
+                if ("$(Read-Host "Type REPLACE SETTINGS $($server.Name) to roll it back, or press Enter to leave it as it is")" -cne "REPLACE SETTINGS $($server.Name)") {
+                    Write-Host "  $($server.Name): left unchanged."
+                    continue
+                }
+                $agreed[$server.Name] = $now
+            }
+        }
+        $going += $server
+    }
+    foreach ($server in $going) {
         $root = $server.Root
         $locks = Open-UpdateServerLocks $root
         if (-not $locks) { Write-Host "  $($server.Name): left unchanged. Other maintenance is running for it."; continue }
@@ -1047,6 +1096,11 @@ function Invoke-UpdateRollback {
             $record = Read-UpdateJson $file
             $busy = Get-UpdateBusyReason $root
             if ($busy) { Write-Host "  $($server.Name): left unchanged, $busy."; continue }
+            if (@($record.files | Where-Object { $_.path -ceq 'server-config.json' }).Count) {
+                $now = Get-UpdateFileHash (Join-Path $root 'server-config.json')
+                $known = @($agreed[$server.Name]) + @(if (Test-UpdateProperty $record 'settings') { [string]$record.settings })
+                if ($now -cnotin $known) { Write-Host "  $($server.Name): left unchanged. Its settings changed just now. Run rollback again."; continue }
+            }
             # Last applied first, so the manager that can undo a kill is the last file to go back.
             # Signing keys do not go back: a key revoked by the newer release stays revoked.
             $entries = @(@($record.files) | Where-Object { $_.path -cne 'management/windows/update-trust.json' })
@@ -1175,15 +1229,63 @@ function Set-UpdateSwitch([string]$Name,[string]$Label,[string]$Value) {
 }
 
 # The scheduled task runs its own copy of the scripts, so it does not depend on any one server folder.
+# The task's file is a small fixed script that runs the copy current.txt names.
+function Get-UpdateRunnerFolder {
+    $runner = Join-Path (Get-UpdateStateRoot) 'runner'
+    $pointer = Join-Path $runner 'current.txt'
+    if (-not [IO.File]::Exists($pointer)) { return }
+    $name = [IO.File]::ReadAllText($pointer).Trim()
+    if ($name -cmatch '\A[0-9a-f]{32}\z') { return (Join-Path $runner $name) }
+}
+
+function Get-UpdateRunnerScript {
+    @'
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 WildCat Studio
+# Runs the current copy of the Update Center for its scheduled tasks.
+param(
+    [Parameter(Position=0)][string]$Action,
+    [Parameter(Position=1,ValueFromRemainingArguments=$true)][string[]]$Words
+)
+$ErrorActionPreference = 'Stop'
+$name = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'current.txt')).Trim()
+if ($name -cnotmatch '\A[0-9a-f]{32}\z') { throw 'The Update Center copy for scheduled tasks is damaged. Set the schedule again.' }
+& (Join-Path (Join-Path $PSScriptRoot $name) 'Manage-RustServer.ps1') $Action @Words
+'@
+}
+
+# The new copy is complete in its own folder before one rename of current.txt puts it in use.
 function Update-UpdateRunner([string]$Tree,[switch]$Create) {
     $runner = Join-Path (Get-UpdateStateRoot) 'runner'
     if (-not $Create -and -not [IO.Directory]::Exists($runner)) { return }
     try {
+        $old = Get-UpdateRunnerFolder
+        $keep = ''
+        if ($Create -and $old) {
+            # Older keys must not come back, and a package without keys must not remove them.
+            $installed = Join-Path $old 'windows\update-trust.json'
+            $have = Get-UpdateCodeInfo $old
+            $offered = Get-UpdateCodeInfo $Tree
+            $newer = $have -and $offered -and $offered.Revision -gt $have.Revision
+            if ([IO.File]::Exists($installed) -and (-not $newer -or
+                ((Test-UpdateTrustKeyed $installed) -and -not (Test-UpdateTrustKeyed (Join-Path $Tree 'windows\update-trust.json'))))) { $keep = $installed }
+        }
+        $name = [guid]::NewGuid().ToString('N')
+        $stage = Join-Path $runner $name
         foreach ($path in @(Get-UpdateTreeFiles $Tree)) {
             $relative = $path.Substring(11).Replace('/','\')
-            # Scheduling from an older package must not put older keys back.
-            if ($Create -and $relative -eq 'windows\update-trust.json' -and [IO.File]::Exists((Join-Path $runner $relative))) { continue }
-            Set-UpdateContent (Join-Path $runner $relative) ([IO.File]::ReadAllBytes((Join-Path $Tree $relative)))
+            $from = if ($keep -and $relative -eq 'windows\update-trust.json') { $keep } else { Join-Path $Tree $relative }
+            Set-UpdateContent (Join-Path $stage $relative) ([IO.File]::ReadAllBytes($from))
+            Invoke-UpdateCheckpoint "runner:$relative"
+        }
+        Set-UpdateContent (Join-Path $runner 'Manage-RustServer.ps1') ([Text.Encoding]::ASCII.GetBytes((Get-UpdateRunnerScript)))
+        Set-UpdateContent (Join-Path $runner 'current.txt') ([Text.Encoding]::ASCII.GetBytes($name))
+        # The copy before this one stays, for a run that is still using it.
+        $spare = if ($old) { Split-Path $old -Leaf }
+        foreach ($folder in @(Get-ChildItem -LiteralPath $runner -Directory -Force)) {
+            if ($folder.Name -cmatch '\A[0-9a-f]{32}\z' -and $folder.Name -cnotin @($name,$spare)) {
+                try { Remove-UpdateItem $folder.FullName } catch {}
+            }
         }
     } catch {
         if ($Create) { throw }

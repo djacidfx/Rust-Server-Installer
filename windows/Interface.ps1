@@ -511,7 +511,8 @@ function Update-Management([string]$Root,[string]$Manager,[string]$Identity) {
         if ((Test-Path -LiteralPath $keys) -and (Get-Command Get-UpdateCodeInfo -ErrorAction Ignore)) {
             $old = Get-UpdateCodeInfo $previous
             $new = Get-UpdateCodeInfo (Split-Path $Manager)
-            if ($old -and $new -and $new.Revision -le $old.Revision) {
+            $keyless = (Test-UpdateTrustKeyed $keys) -and -not (Test-UpdateTrustKeyed (Join-Path (Split-Path $Manager) 'windows/update-trust.json'))
+            if ($keyless -or ($old -and $new -and $new.Revision -le $old.Revision)) {
                 $null = [IO.Directory]::CreateDirectory((Join-Path $tools 'windows'))
                 [IO.File]::Copy($keys,(Join-Path $tools 'windows/update-trust.json'),$false)
             }
