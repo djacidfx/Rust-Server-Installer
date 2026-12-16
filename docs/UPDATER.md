@@ -92,3 +92,24 @@ The existing `update` command keeps its meaning: it updates the Rust game.
 
 - Ubuntu: `/etc/rust-dedicated/update/` (root-owned): settings, highest sequence, journal, history, retained previous manager and unit files. One manager serves all instances.
 - Windows: `%LOCALAPPDATA%\WildCat Studio\RustServerUpdates\` for settings, staging and history; each server's `management` folder keeps its own previous copy and journal entry. One update covers every server owned by the current user; a server that cannot be updated safely right now is reported and left unchanged.
+
+## Scheduling a release that needs a restart
+
+`schedule-restart VERSION HH:MM` approves one version, pinned to its archive hash, for one run at the chosen time. Only that run may stop servers. `schedule-restart off`, a rollback, or a missed window cancels the approval. On Ubuntu this uses `rust-manager-restart.{service,timer}`, unattended installs use `rust-manager-update.{service,timer}`, and `rust-manager-recover.service` undoes an unfinished update at boot.
+
+## Publishing a signed release (maintainer)
+
+One-time, on an offline or otherwise trusted computer. Keep the private key and its passphrase out of the repository, CI and chat, and keep a second copy somewhere safe.
+
+1. Create the key: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -aes-256-cbc -out release-signing.pem`
+2. Print its public half: `python3 tools/sign_update_index.py public release-signing.pem wildcat-1`
+3. Put that output in both `ubuntu/update-trust.json` and `windows/update-trust.json`, through a reviewed pull request, before building the release that should be able to update itself.
+
+For each release:
+
+1. Build the archives with `tools/package.py` and note their sizes and SHA-256 values.
+2. Write `update-index.json` with a higher `sequence`, an `expires` date and the new release entry.
+3. Sign it: `python3 tools/sign_update_index.py sign release-signing.pem update-index.json`
+4. Publish the archives first, check they download, then publish the index and `.sig` on the `update-index` branch under `v1/`.
+
+To revoke a key, release a trust file without it, signed by a key that is still trusted. If every trusted key is lost or compromised, administrators need a manual upgrade from a package they verify themselves.

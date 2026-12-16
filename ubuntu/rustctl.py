@@ -870,7 +870,7 @@ def available(c):
 
 SITE = 'https://wildcatstudio.us/'
 SUPPORT = SITE + 'support/'
-PRODUCT = 'WildCat Studio | Rust Server Installer | 2.0.0-rc.2'
+PRODUCT = 'WildCat Studio | Rust Server Installer | 2.0.0-rc.3'
 # The Update Center reads these from the file, without running it. The revision only ever grows. A release that
 # changes what the settings files mean raises the schema and ships MIGRATIONS[new schema] = function(settings).
 MANAGER_REVISION = 11

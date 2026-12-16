@@ -4,6 +4,9 @@
 
 [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
+> [!NOTE]
+> **This branch is the 2.0.0-rc.3 candidate, which adds the Update Center. It has not been published.** The recommended download is still 2.0.0-rc.2, described below.
+
 > [!IMPORTANT]
 > **Recommended download: 2.0.0-rc.2** — [Windows](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-windows.zip) · [Ubuntu](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-ubuntu.zip) · [checksums](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/SHA256SUMS) · [release page](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2)
 >
@@ -103,6 +106,19 @@ Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. 2.0
 | Guided recovery of interrupted work | Wipe, update and rollback | Restore |
 
 The [platform notes](docs/PLATFORMS.md#new-in-200-rc2) say how each works. Remote console (RCON) is not offered; a safe design is planned for consideration in 2.1.0. Other deferred work is listed in the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65), and progress toward 2.0.0 in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66). No dates are promised.
+
+## Updating the installer
+
+From 2.0.0-rc.3 the manager has an **Update Center** for its own scripts. It is separate from `update`, which updates the Rust game.
+
+| You want to | Windows manager | Ubuntu |
+|---|---|---|
+| See whether a newer version exists | `update-center check` | `sudo rustctl update-center check` |
+| Install it | `update-center install` | `sudo rustctl update-center install` |
+| Install without internet access | `update-center from FILE.zip` | `sudo rustctl update-center from FILE.zip` |
+| Go back to the previous manager | `update-center rollback` | `sudo rustctl update-center rollback` |
+
+Running servers keep running unless a release says it needs a restart, and then you are asked first. Automatic installs and update notifications are off until you turn them on. An update is installed only if it is signed by a key this copy trusts. See [updating the management software](docs/OPERATIONS.md#updating-the-management-software).
 
 ## Connect to your server
 
