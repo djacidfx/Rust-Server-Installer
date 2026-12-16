@@ -61,7 +61,7 @@ Assert-Root $InstallRoot
 Assert-Private $InstallRoot
 # The Update Center may have moved this server past the package these scripts came from. Its own
 # scripts then do the work. Removing or moving the folder stays with the package.
-if ($Action -notin @('doctor','support-report','uninstall','rename','clone','archive','upgrade') -and
+if ($Action -notin @('doctor','support-report','uninstall','rename','archive','upgrade') -and
     (Test-InstalledManagementNewer $InstallRoot $PSScriptRoot)) {
     $installedManager = Join-Path $InstallRoot 'management/Manage-RustServer.ps1'
     Assert-Private $installedManager

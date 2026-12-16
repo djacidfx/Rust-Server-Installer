@@ -473,6 +473,8 @@ function Test-ManagementCurrent([string]$Root,[string]$Manager) {
     if (-not (Test-Path -LiteralPath $tools) -or
         [IO.Path]::GetFullPath($source) -eq [IO.Path]::GetFullPath($tools)) { return $true }
     foreach ($file in Get-ManagementFiles $source) {
+        # Signing keys change through updates and do not make two copies of a version different.
+        if ($file -eq 'windows/update-trust.json') { continue }
         $installed = Join-Path $tools $file
         if (-not (Test-Path -LiteralPath $installed) -or
             (Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath (Join-Path $source $file)).Hash) { return $false }
@@ -504,6 +506,16 @@ function Update-Management([string]$Root,[string]$Manager,[string]$Identity) {
     $moved = @()
     $absent = @((Get-LauncherActions).Keys | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Root "$_.bat")) })
     try {
+        # A package brings newer signing keys only when it is itself newer. Otherwise the installed ones stay.
+        $keys = Join-Path $previous 'windows/update-trust.json'
+        if ((Test-Path -LiteralPath $keys) -and (Get-Command Get-UpdateCodeInfo -ErrorAction Ignore)) {
+            $old = Get-UpdateCodeInfo $previous
+            $new = Get-UpdateCodeInfo (Split-Path $Manager)
+            if ($old -and $new -and $new.Revision -le $old.Revision) {
+                $null = [IO.Directory]::CreateDirectory((Join-Path $tools 'windows'))
+                [IO.File]::Copy($keys,(Join-Path $tools 'windows/update-trust.json'),$false)
+            }
+        }
         # Launchers change between versions, so keep the old ones beside the old scripts.
         foreach ($name in (Get-LauncherActions).Keys) {
             $path = Join-Path $Root "$name.bat"
@@ -562,6 +574,10 @@ function Get-LauncherContent([string]$Action) {
 function Install-Launchers([string]$Root,[string]$Manager) {
     $source = Split-Path $Manager
     $tools = Join-Path $Root 'management'
+    Require (-not (Test-Path -LiteralPath (Join-Path $tools 'update/journal.json'))) 'An update of these management scripts was interrupted. Run update-center status first; it puts them right.'
+    if (Get-Command Test-InstalledManagementNewer -ErrorAction Ignore) {
+        Require (-not (Test-InstalledManagementNewer $Root $source)) 'The installed management scripts are newer than this package. Use the newer package.'
+    }
     foreach ($dir in @($tools,(Join-Path $tools 'windows'))) {
         if (-not (Test-Path -LiteralPath $dir)) { [IO.Directory]::CreateDirectory($dir) | Out-Null }
         Assert-Private $dir
@@ -571,6 +587,7 @@ function Install-Launchers([string]$Root,[string]$Manager) {
         $dest = Join-Path $tools $file
         if (-not (Test-Path -LiteralPath $dest)) { [IO.File]::Copy($src,$dest,$false) }
         Assert-Private $dest
+        if ($file -eq 'windows/update-trust.json') { continue }
         Require ((Get-FileHash -LiteralPath $src).Hash -eq (Get-FileHash -LiteralPath $dest).Hash) "Preserving different file $dest"
     }
     $actions = Get-LauncherActions

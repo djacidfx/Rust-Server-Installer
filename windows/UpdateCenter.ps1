@@ -103,10 +103,24 @@ function ConvertFrom-UpdateTrust([string]$Text) {
     return [pscustomobject]@{Keys=$keys; Sources=$sources}
 }
 
+# The keys in force. Keys that arrived with an installed update are remembered with its revision, so
+# that an older package or a rolled-back copy cannot bring revoked keys back.
 function Read-UpdateTrust {
     $file = Get-UpdateTrustFile
+    $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
+    if ([IO.File]::Exists($rotated)) {
+        $saved = Read-UpdateJson $rotated
+        $own = Get-UpdateCodeInfo (Split-Path (Split-Path $file))
+        if (-not $own -or $saved.revision -ge $own.Revision) { return (ConvertFrom-UpdateTrust ([string]$saved.trust)) }
+    }
     Require ([IO.File]::Exists($file)) 'This copy of the manager has no update-trust.json, so it cannot check updates.'
     return (ConvertFrom-UpdateTrust ([IO.File]::ReadAllText($file)))
+}
+
+function Save-UpdateTrust([string]$Tree,[int]$Revision) {
+    $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
+    if ([IO.File]::Exists($rotated) -and (Read-UpdateJson $rotated).revision -gt $Revision) { return }
+    Write-UpdateJson $rotated ([ordered]@{revision=$Revision; trust=[IO.File]::ReadAllText((Join-Path $Tree 'windows\update-trust.json'))})
 }
 
 function Assert-UpdateKeys($Trust) {
@@ -210,7 +224,7 @@ function Initialize-UpdateState {
 }
 
 function Read-UpdateSettings {
-    $settings = [ordered]@{channel='recommended'; sequence=0L; source=''; notifications=$false; auto=$false; schedule=''; notified=''}
+    $settings = [ordered]@{channel='recommended'; sequence=0L; source=''; notifications=$false; auto=$false; schedule=''; notified=''; held=''}
     $file = Join-Path (Get-UpdateStateRoot) 'settings.json'
     if ([IO.File]::Exists($file)) {
         try { $saved = Read-UpdateJson $file } catch { throw "The Update Center settings in $file cannot be read." }
@@ -347,32 +361,48 @@ function Save-UpdateDownload($Asset,[string]$Path) {
     [IO.File]::Move($partial,$Path)
 }
 
-# Fetches and verifies the index, enforces replay and expiry rules and records what it says.
+# Fetches and verifies the index, enforces replay and expiry rules and records what it says. A source
+# named by an earlier index is tried first. Whatever is wrong with one source, the next is tried, down
+# to the ones this installation was built with.
 function Get-UpdateIndex($Trust,[string]$File) {
     Assert-UpdateKeys $Trust
     $settings = Read-UpdateSettings
-    if ($File) {
-        $folder = Split-Path $File
-        $indexFile = Join-Path $folder 'update-index.json'
-        Require ([IO.File]::Exists($indexFile) -and [IO.File]::Exists("$indexFile.sig")) 'Put update-index.json and update-index.json.sig in the same folder as the archive.'
-        Require ([IO.FileInfo]::new($indexFile).Length -le 1MB -and [IO.FileInfo]::new("$indexFile.sig").Length -le 4KB) 'The update index or its signature is larger than allowed.'
-        $data = [IO.File]::ReadAllBytes($indexFile)
-        $signature = [IO.File]::ReadAllBytes("$indexFile.sig")
-    } else {
-        $url = if ($settings.source) { [string]$settings.source } else {
-            Require (@($Trust.Sources).Count -gt 0) 'update-trust.json names no update source.'
-            [string]@($Trust.Sources)[0]
+    $sources = @(if ($File) { '' } else {
+        if ($settings.source) { [string]$settings.source }
+        foreach ($source in @($Trust.Sources)) { if ($source -cne $settings.source) { [string]$source } }
+    })
+    Require ($sources.Count -gt 0) 'update-trust.json names no update source.'
+    $verified = $null
+    $expired = $false
+    $failures = @()
+    foreach ($url in $sources) {
+        try {
+            if ($File) {
+                $indexFile = Join-Path (Split-Path $File) 'update-index.json'
+                Require ([IO.File]::Exists($indexFile) -and [IO.File]::Exists("$indexFile.sig")) 'Put update-index.json and update-index.json.sig in the same folder as the archive.'
+                Require ([IO.FileInfo]::new($indexFile).Length -le 1MB -and [IO.FileInfo]::new("$indexFile.sig").Length -le 4KB) 'The update index or its signature is larger than allowed.'
+                $data = [IO.File]::ReadAllBytes($indexFile)
+                $signature = [IO.File]::ReadAllBytes("$indexFile.sig")
+            } else {
+                $data = Get-UpdateBytes $url 1MB
+                $signature = Get-UpdateBytes "$url.sig" 4KB
+            }
+            $candidate = ConvertFrom-UpdateIndex $data $signature $Trust
+            Require ($candidate.Sequence -ge $settings.sequence) "This update index (number $($candidate.Sequence)) is older than one already seen here (number $($settings.sequence)), so it was refused."
+            $expired = $candidate.Expires -le (Get-UpdateNow)
+            if ($expired) {
+                Require ([bool]$File) "This update index expired on $($candidate.Expires.ToString('yyyy-MM-dd')) and was refused. Check the date on this PC and try again later."
+                Write-Warning "This update index expired on $($candidate.Expires.ToString('yyyy-MM-dd')). A newer release may exist. It is used only because you named the file."
+            }
+            $verified = $candidate
+            break
+        } catch {
+            if ($File) { throw }
+            $failures += "$url : $($_.Exception.Message)"
         }
-        $data = Get-UpdateBytes $url 1MB
-        $signature = Get-UpdateBytes "$url.sig" 4KB
     }
-    $verified = ConvertFrom-UpdateIndex $data $signature $Trust
-    Require ($verified.Sequence -ge $settings.sequence) "This update index (number $($verified.Sequence)) is older than one already seen here (number $($settings.sequence)), so it was refused."
-    $expired = $verified.Expires -le (Get-UpdateNow)
-    if ($expired) {
-        Require ([bool]$File) "This update index expired on $($verified.Expires.ToString('yyyy-MM-dd')) and was refused. Check the date on this PC and try again later."
-        Write-Warning "This update index expired on $($verified.Expires.ToString('yyyy-MM-dd')). A newer release may exist. It is used only because you named the file."
-    }
+    if (-not $verified) { throw ($failures -join [Environment]::NewLine) }
+    foreach ($failure in $failures) { Write-Warning "An update source was skipped. $failure" }
     $changed = $verified.Sequence -gt $settings.sequence
     $settings.sequence = $verified.Sequence
     $next = $verified.Index.next_source
@@ -604,7 +634,7 @@ function Get-UpdateSettingsSchema([string]$Root) {
 }
 
 # Why this server must be left alone for the moment, or nothing.
-function Get-UpdateBusyReason([string]$Root) {
+function Get-UpdateBusyReason([string]$Root,[int]$WipeMinutes = 10) {
     foreach ($entry in @(
         @('clone-unfinished.json','it is an unfinished clone'),
         @('rename-pending.json','a rename of it did not finish'),
@@ -621,7 +651,7 @@ function Get-UpdateBusyReason([string]$Root) {
             $plan = Read-UpdateJson $wipe
             $now = (Get-UpdateNow).ToLocalTime()
             $due = [datetime]::ParseExact($now.ToString('yyyy-MM-dd') + ' ' + $plan.Time,'yyyy-MM-dd HH:mm',[cultureinfo]::InvariantCulture)
-            if ($plan.Enabled -and (Test-WipeDueOn $Root $now) -and ($due - $now).TotalMinutes -gt -2 -and ($due - $now).TotalMinutes -lt 10) { return 'a scheduled wipe of it is due now' }
+            if ($plan.Enabled -and (Test-WipeDueOn $Root $now) -and ($due - $now).TotalMinutes -gt -2 -and ($due - $now).TotalMinutes -lt $WipeMinutes) { return 'a scheduled wipe of it is due soon' }
         } catch {}
     }
 }
@@ -741,7 +771,7 @@ function Invoke-UpdateChange([string]$Root,[string]$Kind,$From,$To,[object[]]$Pl
     catch { Write-Warning "The change is in place. Tidying up will be finished later: $($_.Exception.Message)" }
 }
 
-function Update-OneServer($Server,$Release,[string]$Tree) {
+function Update-OneServer($Server,$Release,[string]$Tree,[int]$WipeMinutes) {
     $root = $Server.Root
     $name = $Server.Name
     $asset = $Release.assets.windows
@@ -758,7 +788,7 @@ function Update-OneServer($Server,$Release,[string]$Tree) {
     try {
         try { $null = Resolve-UpdateJournal $root }
         catch { return (New-UpdateResult $name 'failed' "an earlier interrupted update could not be undone yet: $($_.Exception.Message)") }
-        $busy = Get-UpdateBusyReason $root
+        $busy = Get-UpdateBusyReason $root $WipeMinutes
         if ($busy) { return (New-UpdateResult $name 'skipped' $busy) }
         $verdict = Get-UpdateVerdict $root $Release
         if ($verdict.State -ne 'eligible') { return (New-UpdateResult $name $(if ($verdict.State -eq 'current') { 'current' } else { 'skipped' }) $verdict.Detail) }
@@ -863,7 +893,8 @@ function Get-UpdateRelease($Index,[string]$Version) {
     return $release[0]
 }
 
-function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended) {
+# Approved is the checksum of the one download for which the administrator scheduled a restart.
+function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended,[string]$Approved) {
     $trust = Read-UpdateTrust
     $index = Get-UpdateIndex $trust $File
     $settings = Read-UpdateSettings
@@ -882,6 +913,11 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
     }
     $version = $release.version
     $asset = $release.assets.windows
+    if ($Approved) { Require ($asset.sha256 -ceq $Approved) "The download for $version is not the one the restart was approved for. Nothing was changed." }
+    if ($Unattended -and -not $Approved -and $version -cin @("$($settings.held)" -split ' ')) {
+        Write-Host "$version was rolled back on this PC, so it is not installed automatically. Install it by hand if you want it again."
+        return
+    }
     $servers = @(Get-UpdateServers)
     if (-not $servers.Count) { Write-Host 'No installed servers were found for this Windows account. Nothing to do.'; return }
     $eligible = @()
@@ -902,7 +938,7 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
         if ($running.Count) {
             Write-Host "Version $version needs the servers to be restarted: $($asset.restart_reason)"
             Write-Host "Running now: $(@($running | ForEach-Object Name) -join ', ')"
-            $agreed = $false
+            $agreed = [bool]$Approved
             if (-not $Unattended) {
                 $agreed = "$(Read-Host "Type RESTART to save, stop, update and start them again, or press Enter to leave them for later")" -ceq 'RESTART'
             }
@@ -942,18 +978,30 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
             Expand-UpdateArchive $archive $version $tree
             foreach ($server in $eligible) {
                 $restart = $server.Name -in @($stop | ForEach-Object Name)
+                $wipeMinutes = if ($Unattended) { 60 } else { 10 }
                 if ($restart) {
+                    # Nothing is stopped for an update that would then be deferred.
+                    $busy = Get-UpdateBusyReason $server.Root $wipeMinutes
+                    if ($busy) { $results += New-UpdateResult $server.Name 'skipped' $busy; continue }
                     Write-Host "$($server.Name): saving and stopping..."
                     if (-not (Invoke-UpdateServerManager $server.Root 'stop') -or (Test-UpdateServerRunning $server.Root)) {
                         $results += New-UpdateResult $server.Name 'skipped' 'a save-checked stop was not confirmed, so it was left as it is'
                         continue
                     }
                 }
-                $result = Update-OneServer $server $release $tree
+                $result = Update-OneServer $server $release $tree $wipeMinutes
                 if ($restart -and -not (Invoke-UpdateServerManager $server.Root 'start')) { $result.Detail += '. It did not start again by itself; start it from its manager' }
                 $results += $result
             }
-            if (@($results | Where-Object Outcome -eq 'updated').Count) { Update-UpdateRunner $tree }
+            if (@($results | Where-Object Outcome -eq 'updated').Count) {
+                Save-UpdateTrust $tree $release.revision
+                Update-UpdateRunner $tree
+                if (-not $Unattended) {
+                    $settings = Read-UpdateSettings
+                    $held = @("$($settings.held)" -split ' ' | Where-Object { $_ -and $_ -cne $version }) -join ' '
+                    if ($held -cne $settings.held) { $settings.held = $held; Save-UpdateSettings $settings }
+                }
+            }
         } finally {
             try { Remove-UpdateItem $tree } catch {}
         }
@@ -1000,7 +1048,8 @@ function Invoke-UpdateRollback {
             $busy = Get-UpdateBusyReason $root
             if ($busy) { Write-Host "  $($server.Name): left unchanged, $busy."; continue }
             # Last applied first, so the manager that can undo a kill is the last file to go back.
-            $entries = @($record.files)
+            # Signing keys do not go back: a key revoked by the newer release stays revoked.
+            $entries = @(@($record.files) | Where-Object { $_.path -cne 'management/windows/update-trust.json' })
             [Array]::Reverse($entries)
             $plan = @()
             foreach ($entry in $entries) {
@@ -1025,6 +1074,12 @@ function Invoke-UpdateRollback {
             $check = {
                 $back = Get-UpdateCodeInfo (Join-Path $root 'management')
                 Require ($back -and $back.Version -ceq [string]$record.from.version -and $back.Revision -eq $record.from.revision) 'The restored scripts do not report the previous version.'
+            }
+            # Recorded first: even if this is cut off after its commit, the schedule must not reinstall it.
+            $settings = Read-UpdateSettings
+            if ([string]$record.to.version -cnotin @("$($settings.held)" -split ' ')) {
+                $settings.held = "$($settings.held) $($record.to.version)".Trim()
+                Save-UpdateSettings $settings
             }
             Invoke-UpdateChange $root 'rollback' $record.to $record.from $plan $check
             Write-Host "  $($server.Name): back on $($record.from.version)."
@@ -1126,6 +1181,8 @@ function Update-UpdateRunner([string]$Tree,[switch]$Create) {
     try {
         foreach ($path in @(Get-UpdateTreeFiles $Tree)) {
             $relative = $path.Substring(11).Replace('/','\')
+            # Scheduling from an older package must not put older keys back.
+            if ($Create -and $relative -eq 'windows\update-trust.json' -and [IO.File]::Exists((Join-Path $runner $relative))) { continue }
             Set-UpdateContent (Join-Path $runner $relative) ([IO.File]::ReadAllBytes((Join-Path $Tree $relative)))
         }
     } catch {
@@ -1176,6 +1233,85 @@ function Set-UpdateSchedule([string]$Value,[string]$Source) {
     Add-UpdateHistory 'schedule' $Value
     Write-Host "The Update Center checks daily at $Value while you are signed in."
     if (-not $settings.auto -and -not $settings.notifications) { Write-Host 'It contacts nothing until you also turn on update-center notifications or update-center auto.' }
+}
+
+function Get-UpdateRestartFile { return Join-Path (Get-UpdateStateRoot) 'scheduled-restart.json' }
+
+function Remove-UpdateRestartSchedule {
+    $name = (Get-UpdateTaskName) + '-restart'
+    $tail = '-File "' + (Join-Path (Get-UpdateStateRoot) 'runner\Manage-RustServer.ps1') + '" update-center run-restart'
+    foreach ($task in @(Get-ScheduledTask | Where-Object { $_.TaskName -eq $name })) {
+        Require (@($task.Actions).Count -eq 1 -and @($task.Actions)[0].Execute -in @(Get-KnownTaskPrograms) -and
+            @($task.Actions)[0].Arguments -cin @(Get-KnownTaskArguments $tail)) 'A different task already uses that name. Review it in Task Scheduler.'
+        Unregister-ScheduledTask -InputObject $task -Confirm:$false
+    }
+    Remove-UpdateItem (Get-UpdateRestartFile)
+}
+
+# One approved run, at one time, for one signed download. Nothing else unattended may stop a server.
+function Set-UpdateRestartSchedule([string]$Version,[string]$Time,[string]$Source) {
+    if ($Version -ceq 'off' -and -not $Time) {
+        Remove-UpdateRestartSchedule
+        Add-UpdateHistory 'restart-schedule' 'cancelled'
+        Write-Host 'No update with a restart is scheduled.'
+        return
+    }
+    if (-not $Version) {
+        $file = Get-UpdateRestartFile
+        if ([IO.File]::Exists($file)) {
+            $plan = Read-UpdateJson $file
+            Write-Host "Version $($plan.version) is approved to restart servers at $(([datetime]::new([long]$plan.at,[DateTimeKind]::Utc)).ToLocalTime().ToString('yyyy-MM-dd HH:mm')). Cancel with update-center schedule-restart off."
+        } else { Write-Host 'No update with a restart is scheduled.' }
+        return
+    }
+    Require ($Time -cmatch '\A([01][0-9]|2[0-3]):[0-5][0-9]\z') 'Use update-center schedule-restart VERSION HH:MM, or update-center schedule-restart off.'
+    $release = Get-UpdateRelease (Get-UpdateIndex (Read-UpdateTrust) '') $Version
+    $asset = $release.assets.windows
+    Require $asset.restart_required "Version $Version needs no restart. Use update-center install $Version."
+    $now = (Get-UpdateNow).ToLocalTime()
+    $at = [datetime]::ParseExact($now.ToString('yyyy-MM-dd') + ' ' + $Time,'yyyy-MM-dd HH:mm',[cultureinfo]::InvariantCulture,[Globalization.DateTimeStyles]'AssumeLocal')
+    if ($at -le $now) { $at = $at.AddDays(1) }
+    Write-Host "Version $Version needs the servers to be restarted: $($asset.restart_reason)"
+    Write-Host "On $($at.ToString('yyyy-MM-dd')) at $Time, once, while you are signed in: each running server is saved, stopped with the usual save check,"
+    Write-Host 'updated and started again. A server whose save cannot be confirmed is left running. If the time is missed by more than an hour, nothing happens.'
+    $phrase = "RESTART $Version AT $Time"
+    Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled.'
+    $manager = Join-Path (Get-UpdateStateRoot) 'runner\Manage-RustServer.ps1'
+    Require ($manager -notmatch '["\r\n%]') 'The account folder name contains characters a scheduled task cannot use.'
+    Remove-UpdateRestartSchedule
+    $null = Initialize-UpdateState
+    Update-UpdateRunner $Source -Create
+    Show-TaskPolicyNotice
+    Write-UpdateJson (Get-UpdateRestartFile) ([ordered]@{version=$Version; sha256=$asset.sha256; at=$at.ToUniversalTime().Ticks})
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $trigger = New-ScheduledTaskTrigger -Once -At $at
+    $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
+    $action = New-ScheduledTaskAction -Execute (Get-Process -Id $PID).Path -Argument ('-NoProfile -NonInteractive ' + (Get-PolicyArgument) + '-File "' + $manager + '" update-center run-restart')
+    $limits = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::FromHours(3))
+    try { Register-ScheduledTask -TaskName ((Get-UpdateTaskName) + '-restart') -Action $action -Principal $principal -Trigger $trigger -Settings $limits | Out-Null }
+    catch { Remove-UpdateItem (Get-UpdateRestartFile); throw }
+    Add-UpdateHistory 'restart-schedule' "$Version at $($at.ToString('yyyy-MM-dd HH:mm'))"
+    Write-Host 'Scheduled. Cancel it with update-center schedule-restart off.'
+}
+
+function Invoke-UpdateApprovedRestart {
+    Assert-TaskPolicy
+    $file = Get-UpdateRestartFile
+    if (-not [IO.File]::Exists($file)) { Write-Host 'No update with a restart is scheduled.'; return }
+    $plan = Read-UpdateJson $file
+    # Used up before anything happens, so no later run can stop a server with it.
+    Remove-UpdateRestartSchedule
+    $late = ((Get-UpdateNow) - [datetime]::new([long]$plan.at,[DateTimeKind]::Utc)).TotalMinutes
+    if ($late -lt -5 -or $late -gt 60) {
+        Add-UpdateHistory 'restart-schedule' "$($plan.version): the approved time had passed or not come yet. Nothing was stopped"
+        Write-Host 'The approved time for this restart has passed or has not come. Nothing was stopped or changed.'
+        return
+    }
+    try { Invoke-UpdateInstall ([string]$plan.version) '' -Unattended -Approved ([string]$plan.sha256) }
+    catch {
+        Add-UpdateHistory 'restart-schedule' "$($plan.version): $($_.Exception.Message)"
+        throw
+    }
 }
 
 # The scheduled run. Without notifications or automatic installation it does not contact anything.
@@ -1236,11 +1372,12 @@ function Show-UpdateHistory {
 }
 
 function Invoke-UpdateCenterCommand([string[]]$Words,[string]$Source) {
-    $usage = 'Use update-center check, status, notes [VERSION], install [VERSION], from FILE.zip, channel [NAME], schedule [HH:MM|off], auto [on|off], notifications [on|off], rollback, history or diagnose.'
+    $usage = 'Use update-center check, status, notes [VERSION], install [VERSION], from FILE.zip, channel [NAME], schedule [HH:MM|off], schedule-restart [VERSION HH:MM|off], auto [on|off], notifications [on|off], rollback, history or diagnose.'
     $word = [string]$Words[0]
     $value = if ($Words.Count -gt 1) { [string]$Words[1] } else { '' }
-    Require ($Words.Count -le 2) $usage
-    if ($value) { Require ($word -in @('notes','install','from','channel','schedule','auto','notifications')) $usage }
+    $time = if ($Words.Count -gt 2) { [string]$Words[2] } else { '' }
+    Require ($Words.Count -le $(if ($word -eq 'schedule-restart') { 3 } else { 2 })) $usage
+    if ($value) { Require ($word -in @('notes','install','from','channel','schedule','schedule-restart','auto','notifications')) $usage }
     $held = Open-UpdateLock
     try {
         Repair-UpdateServers
@@ -1255,6 +1392,8 @@ function Invoke-UpdateCenterCommand([string[]]$Words,[string]$Source) {
             }
             'channel' { Set-UpdateChannel $value }
             'schedule' { Set-UpdateSchedule $value $Source }
+            'schedule-restart' { Set-UpdateRestartSchedule $value $time $Source }
+            'run-restart' { Invoke-UpdateApprovedRestart }
             'auto' { Set-UpdateSwitch 'auto' 'Automatic installation' $value }
             'notifications' { Set-UpdateSwitch 'notifications' 'Update notifications' $value }
             'rollback' { Invoke-UpdateRollback }
@@ -1274,6 +1413,7 @@ function Show-UpdateCenterMenu([string]$Source) {
         @('status','Versions of your servers and the current choices'),
         @('channel','Choose stable, recommended, beta or alpha'),
         @('schedule','Check daily at a time you choose, or off'),
+        @('schedule-restart','Plan the one time a release that needs a restart may restart your servers'),
         @('notifications','Be told when a newer version appears'),
         @('auto','Install newer versions at the scheduled time'),
         @('rollback','Return to the scripts from before the last update'),
@@ -1282,7 +1422,7 @@ function Show-UpdateCenterMenu([string]$Source) {
     while ($true) {
         Write-Host ''
         Write-Host 'Update Center: updates this installer''s management scripts. The Rust game is updated with update.'
-        for ($i = 0; $i -lt $items.Count; $i++) { Write-Host ('  [{0,2}] {1,-14}{2}' -f ($i+1),$items[$i][0],$items[$i][1]) }
+        for ($i = 0; $i -lt $items.Count; $i++) { Write-Host ('  [{0,2}] {1,-17}{2}' -f ($i+1),$items[$i][0],$items[$i][1]) }
         $pick = "$(Read-Host 'Number, or Enter to return')".Trim()
         if ($pick -notmatch '\A[1-9][0-9]?\z' -or [int]$pick -gt $items.Count) { return }
         $words = @($items[[int]$pick - 1][0])
@@ -1292,6 +1432,10 @@ function Show-UpdateCenterMenu([string]$Source) {
             'notifications' { "$(Read-Host 'on, off, or Enter to see it')".Trim() }
             'auto' { "$(Read-Host 'on, off, or Enter to see it')".Trim() }
             'install' { "$(Read-Host 'Version, or Enter for the newest on your channel')".Trim() }
+        }
+        if ($words[0] -eq 'schedule-restart') {
+            $more = "$(Read-Host 'Version, off, or Enter to see it')".Trim()
+            if ($more -and $more -ne 'off') { $words += $more; $more = "$(Read-Host 'Time as HH:MM')".Trim() }
         }
         if ($more) { $words += $more }
         try { Invoke-UpdateCenterCommand $words $Source } catch { Write-Warning $_.Exception.Message }

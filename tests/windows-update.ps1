@@ -15,6 +15,7 @@ Set-StrictMode -Version Latest
 . "__REPO__\windows\Common.ps1"
 . "__REPO__\windows\Interface.ps1"
 . "__REPO__\windows\Update.ps1"
+. "__REPO__\windows\Maintenance.ps1"
 . "__REPO__\windows\UpdateCenter.ps1"
 $work = '__WORK__'
 $base = Join-Path $work 'servers'
@@ -34,6 +35,7 @@ $script:notices = [Collections.Generic.List[string]]::new()
 $script:tasks = @()
 $script:realHealth = $false
 $script:failActivated = $false
+$script:beforeLocks = $null
 
 function Assert-Private($Path) {}
 function New-PrivateRoot([string]$Path) { $null = [IO.Directory]::CreateDirectory($Path) }
@@ -62,15 +64,15 @@ function Read-Host {
     throw "Unexpected question: $Prompt"
 }
 function Get-ScheduledTask { param($ErrorAction) $script:tasks }
-function New-ScheduledTaskTrigger { param([switch]$Daily,$At) "daily $At" }
+function New-ScheduledTaskTrigger { param([switch]$Daily,[switch]$Once,$At) "$(if ($Once) { 'once' } else { 'daily' }) $At" }
 function New-ScheduledTaskPrincipal { param($UserId,$LogonType,$RunLevel) "$LogonType $RunLevel" }
 function New-ScheduledTaskAction { param($Execute,$Argument) [pscustomobject]@{Execute=$Execute; Arguments=$Argument} }
 function New-ScheduledTaskSettingsSet { param($MultipleInstances,$ExecutionTimeLimit) 'settings' }
 function Register-ScheduledTask {
     param($TaskName,$Action,$Principal,$Trigger,$Settings)
-    $script:tasks = @([pscustomobject]@{TaskName=$TaskName; Actions=@($Action); Trigger=$Trigger; State='Ready'})
+    $script:tasks = @($script:tasks) + @([pscustomobject]@{TaskName=$TaskName; Actions=@($Action); Trigger=$Trigger; State='Ready'})
 }
-function Unregister-ScheduledTask { param($InputObject,[switch]$Confirm) $script:tasks = @() }
+function Unregister-ScheduledTask { param($InputObject,[switch]$Confirm) $script:tasks = @($script:tasks | Where-Object { $_.TaskName -ne $InputObject.TaskName }) }
 
 function Open-UpdateHttp([string]$Url,[long]$Offset) {
     $script:requests.Add("$Url $Offset")
@@ -98,6 +100,7 @@ function Open-UpdateHttp([string]$Url,[long]$Offset) {
 $realHealthCheck = ${function:Invoke-UpdateHealth}
 function Invoke-UpdateHealth([string]$Folder,[string]$Root) {
     if ($script:realHealth) { return (& $realHealthCheck $Folder $Root) }
+    if ($script:beforeLocks -and $Folder -ne (Join-Path $Root 'management')) { & $script:beforeLocks $Root }
     if ($script:failActivated -and $Folder -eq (Join-Path $Root 'management')) { throw 'The health check of the new scripts failed. Simulated.' }
     $info = Get-UpdateCodeInfo $Folder
     $launchers = [ordered]@{}
@@ -212,7 +215,7 @@ function Reset-World([string[]]$Names = @('Alpha')) {
     $script:requests.Clear(); $script:managerCalls.Clear(); $script:processCalls.Clear(); $script:notices.Clear()
     $script:running = @(); $script:cmdLines = @(); $script:free = 100GB; $script:now = [datetime]::UtcNow
     $script:answers = $null; $script:tasks = @(); $script:realHealth = $false; $script:failActivated = $false
-    $script:cutAfter = -1; $script:ignoreRange = $false
+    $script:cutAfter = -1; $script:ignoreRange = $false; $script:beforeLocks = $null
     [IO.File]::WriteAllText($trustFile,$trustText)
     $port = 28015
     foreach ($name in $Names) {
@@ -724,6 +727,137 @@ try {
     Reject { Run @('schedule','25:99') } 'Use update-center schedule'
     Write-Host 'Schedule, notification and automatic installation tests passed.'
 
+    # ---- A rolled-back version is not reinstalled by the schedule
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $null = Run @('auto','on')
+    $null = Run @('run')
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.4') 'Automatic installation did not run.'
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('ROLLBACK'))
+    $null = Run @('rollback')
+    $script:answers = $null
+    Require ((Run @('run')).Contains('was rolled back on this PC') -and (Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'The schedule reinstalled a rolled-back version.'
+    Publish-Index @((New-Release '2.0.0-rc.4' 12 $plain),(New-Release '2.0.0-rc.5' 13 (New-ReleaseZip '2.0.0-rc.5' 13))) @{recommended='2.0.0-rc.5'} 2
+    $null = Run @('run')
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.5') 'A later version was held back too.'
+    Write-Host 'Rolled-back version hold tests passed.'
+
+    # ---- Rotated keys stay after rollback; an uncommitted update leaves the old ones
+    $rotatedText = Get-TrustText $otherKey
+    $rotating = New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files['windows/update-trust.json'] = $utf8.GetBytes($rotatedText) }
+    Reset-World
+    $trustPath = Join-Path $base 'Alpha\management\windows\update-trust.json'
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $rotating) @{recommended='2.0.0-rc.4'}
+    $script:failActivated = $true
+    Require ((Run @('install')).Contains('FAILED')) 'The simulated failure did not fail.'
+    Require ([IO.File]::ReadAllText($trustPath) -ceq $trustText -and -not [IO.File]::Exists((Join-Path $state 'trust.json'))) 'An uncommitted update changed the keys.'
+    $script:failActivated = $false
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'The release with new keys did not install.'
+    Require ([IO.File]::ReadAllText($trustPath) -ceq $rotatedText) 'The new keys were not installed.'
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('ROLLBACK'))
+    $null = Run @('rollback')
+    $script:answers = $null
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'The release with new keys was not rolled back.'
+    Require ([IO.File]::ReadAllText($trustPath) -ceq $rotatedText) 'Rollback brought revoked keys back.'
+    # The trust file of this run is still the old one, like an older package's. It must not count.
+    Require ([IO.File]::ReadAllText($trustFile) -ceq $trustText) 'Test setup.'
+    Reject { Run @('check') } 'not signed by a key'
+    $data = $script:web[$indexUrl]
+    $script:web["$indexUrl.sig"] = Get-Signature $data $otherKey
+    Require ((Run @('check')).Contains('update available')) 'An index signed with the rotated key was refused.'
+    Write-Host 'Key rotation tests passed.'
+
+    # ---- A broken or stale next_source falls through to the built-in source
+    Reset-World
+    $release = New-Release '2.0.0-rc.4' 12 $plain
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'} 1 '2999-01-01T00:00:00Z' 'https://moved.test/index.json'
+    $null = Run @('check')
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'} 2
+    $script:web['https://moved.test/index.json'] = $utf8.GetBytes('<html>parked domain</html>')
+    $script:web['https://moved.test/index.json.sig'] = $utf8.GetBytes('garbage!')
+    Require ((Run @('check')).Contains('update available')) 'Garbage from next_source blocked the check.'
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'} 3 '2020-01-01T00:00:00Z' $null 'https://moved.test/index.json'
+    Require ((Run @('check')).Contains('update available')) 'An expired index from next_source blocked the check.'
+    $script:web.Remove('https://moved.test/index.json')
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'A missing next_source blocked the update.'
+    Write-Host 'Source fallback tests passed.'
+
+    # ---- Revision and schema are checked again once the locks are held
+    Reset-World @('Alpha','Beta')
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $script:beforeLocks = { param($Root)
+        if ((Split-Path $Root -Leaf) -eq 'Alpha') {
+            $file = Join-Path $Root 'management\windows\Common.ps1'
+            [IO.File]::WriteAllText($file,([IO.File]::ReadAllText($file) -replace '(?m)^\$ManagementRevision = [0-9]+','$$ManagementRevision = 99'))
+        } else {
+            $file = Join-Path $Root 'server-config.json'
+            $settings = [IO.File]::ReadAllText($file) | ConvertFrom-Json
+            $settings | Add-Member NoteProperty ConfigSchema 3 -Force
+            [IO.File]::WriteAllText($file,($settings | ConvertTo-Json))
+        }
+    }
+    $said = Run @('install')
+    Require ($said.Contains('Alpha: left unchanged.') -and $said.Contains('revision 99') -and $said.Contains('Beta: left unchanged. its settings use schema 3')) "Changes made before the locks were missed: $said"
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.3' -and (Get-Version 'Beta') -ceq '2.0.0-rc.3') 'A server was updated on a stale preflight.'
+    Write-Host 'Preflight under lock tests passed.'
+
+    # ---- An unattended update waits when a scheduled wipe is near
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $script:now = [datetime]::new(2026,6,10,12,0,0,[DateTimeKind]::Local).ToUniversalTime()
+    [IO.File]::WriteAllText((Join-Path $base 'Alpha\wipe.json'),'{"Enabled":true,"Time":"12:40","First":"2026-06-10","Last":"","Days":7}')
+    $null = Run @('auto','on')
+    $null = Run @('run')
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'An unattended update ran shortly before a scheduled wipe.'
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'An attended update 40 minutes before a wipe was refused.'
+    Write-Host 'Wipe deferral tests passed.'
+
+    # ---- One approved, scheduled restart
+    Reset-World
+    $exePath = Join-Path $base 'Alpha\game\RustDedicated.exe'
+    $script:running = @($exePath)
+    $release = New-Release '2.0.0-rc.4' 12 $plain $true
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'}
+    $script:now = [datetime]::new(2026,6,10,12,0,0,[DateTimeKind]::Local).ToUniversalTime()
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('no'))
+    Reject { Run @('schedule-restart','2.0.0-rc.4','14:00') } 'Cancelled'
+    Require ($script:tasks.Count -eq 0) 'A restart was scheduled without approval.'
+    function Approve-Restart {
+        $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('RESTART 2.0.0-rc.4 AT 14:00'))
+        $null = Run @('schedule-restart','2.0.0-rc.4','14:00')
+        $script:answers = $null
+    }
+    Approve-Restart
+    Require ($script:tasks.Count -eq 1 -and $script:tasks[0].Trigger -like 'once *' -and $script:tasks[0].Actions[0].Arguments.EndsWith('update-center run-restart')) 'The one-time task was not registered.'
+    $null = Run @('auto','on')
+    $null = Run @('run')
+    Require ($script:managerCalls.Count -eq 0 -and (Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'The daily run used the restart approval.'
+    $null = Run @('schedule-restart','off')
+    Require ($script:tasks.Count -eq 0 -and -not [IO.File]::Exists((Get-UpdateRestartFile))) 'The scheduled restart was not cancelled.'
+    $null = Run @('run-restart')
+    Require ($script:managerCalls.Count -eq 0) 'A cancelled approval stopped a server.'
+    Approve-Restart
+    $script:now = $script:now.AddHours(5)
+    Require ((Run @('run-restart')).Contains('has passed or has not come') -and $script:managerCalls.Count -eq 0) 'An expired approval stopped a server.'
+    $script:now = [datetime]::new(2026,6,10,12,0,0,[DateTimeKind]::Local).ToUniversalTime()
+    Approve-Restart
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 (New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files['LICENSE'] = $utf8.GetBytes('another archive') }) $true) @{recommended='2.0.0-rc.4'} 2
+    $script:now = $script:now.AddHours(2).AddMinutes(1)
+    Reject { Run @('run-restart') } 'not the one the restart was approved for'
+    Require ($script:managerCalls.Count -eq 0) 'A replaced download was installed with a restart.'
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain $true) @{recommended='2.0.0-rc.4'} 3
+    $script:now = [datetime]::new(2026,6,10,12,0,0,[DateTimeKind]::Local).ToUniversalTime()
+    Approve-Restart
+    $script:now = $script:now.AddHours(2).AddMinutes(1)
+    $said = Run @('run-restart')
+    Require ($said.Contains('Alpha: updated.') -and ($script:managerCalls -join ',') -ceq 'stop Alpha,start Alpha') "The approved run did not stop, update and start: $said $($script:managerCalls -join ',')"
+    Require ($script:tasks.Count -eq 0 -and -not [IO.File]::Exists((Get-UpdateRestartFile))) 'The approval was not used up.'
+    $script:managerCalls.Clear()
+    $script:running = @($exePath)
+    $null = Run @('run-restart')
+    Require ($script:managerCalls.Count -eq 0) 'The approval worked twice.'
+    Write-Host 'Scheduled restart tests passed.'
+
     # ---- A kill at every step, then recovery
     $killer = Join-Path $work 'kill.ps1'
     [IO.File]::WriteAllText($killer,(@'
@@ -825,7 +959,8 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
     Invoke-Killed "applied:$($planned[1])"
     $root = Join-Path $base 'Alpha'
     Require ((Get-CodeState 'Alpha') -cne $old) 'Nothing was half applied.'
-    $ran = Invoke-UpdateChild (Join-Path $root 'management\Manage-RustServer.ps1') ('about -InstallRoot "' + $root + '"') 120
+    # due is what the scheduled wipe task runs; nobody has opened the Update Center.
+    $ran = Invoke-UpdateChild (Join-Path $root 'management\Manage-RustServer.ps1') ('due -InstallRoot "' + $root + '"') 120
     Require ((Get-CodeState 'Alpha') -ceq $old -and (Test-NoJournal 'Alpha')) "The manager did not undo the interrupted update. $($ran.Output) $($ran.Errors)"
     Write-Host 'Interruption and recovery tests passed.'
 
@@ -853,7 +988,40 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
     Add-Content -LiteralPath (Join-Path $package 'windows\UpdateCenter.ps1') -Value "`nfunction Assert-Root([string]`$Path) {}`nfunction Assert-Private(`$Path) {}"
     $null = & (Join-Path $package 'Manage-RustServer.ps1') status -InstallRoot $root 6>$null
     Require ([IO.File]::Exists((Join-Path $root 'delegated.txt')) -and ([IO.File]::ReadAllText((Join-Path $root 'delegated.txt'))).Trim() -ceq 'status') 'An older package did not hand over to the newer installed scripts.'
+    $null = & (Join-Path $package 'Manage-RustServer.ps1') clone -InstallRoot $root 6>$null
+    Require (([IO.File]::ReadAllText((Join-Path $root 'delegated.txt'))).Trim() -ceq 'clone') 'An older package would clone with its own older scripts.'
+    Reject { Install-Launchers $root (Join-Path $package 'Manage-RustServer.ps1') } 'newer than this package'
+    Reset-World
+    $root = Join-Path $base 'Alpha'
+    $null = [IO.Directory]::CreateDirectory((Join-Path $root 'management\update'))
+    [IO.File]::WriteAllText((Get-UpdateJournalFile $root),'{}')
+    Reject { Install-Launchers $root (Join-Path $package 'Manage-RustServer.ps1') } 'was interrupted'
     Write-Host 'Older package tests passed.'
+
+    # ---- A manual upgrade from a package of the same revision keeps rotated keys; a newer package brings its own
+    foreach ($case in @(@(11,$true),@(12,$false))) {
+        Reset-World
+        $root = Join-Path $base 'Alpha'
+        $rotatedKeys = Get-TrustText $otherKey
+        [IO.File]::WriteAllText((Join-Path $root 'management\windows\update-trust.json'),$rotatedKeys)
+        $from = Join-Path $work "package$($case[0])"
+        $files = Get-CodeFiles '2.0.0-rc.4' $case[0]
+        foreach ($name in $files.Keys) {
+            $path = Join-Path $from $name.Replace('/','\')
+            $null = [IO.Directory]::CreateDirectory((Split-Path $path))
+            [IO.File]::WriteAllBytes($path,$files[$name])
+        }
+        & {
+            function Get-ServerProcess {}
+            function Get-OpenLaunchers {}
+            function Read-Host { param($Prompt) 'UPGRADE alpha' }
+            Update-Management $root (Join-Path $from 'Manage-RustServer.ps1') 'alpha' 6>$null
+        }
+        $kept = [IO.File]::ReadAllText((Join-Path $root 'management\windows\update-trust.json'))
+        Require (($kept -ceq $rotatedKeys) -eq $case[1]) "A package of revision $($case[0]) handled the installed keys wrongly."
+        Require (Test-ManagementCurrent $root (Join-Path $from 'Manage-RustServer.ps1')) 'Different keys made the same scripts look different.'
+    }
+    Write-Host 'Manual upgrade key tests passed.'
 } finally {
     $key.Dispose()
     $otherKey.Dispose()
