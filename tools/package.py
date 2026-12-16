@@ -14,11 +14,11 @@ import sys
 import time
 import zipfile
 
-VERSION = '2.1.0-alpha.1'
+VERSION = '2.1.0-alpha.2'
 REPOSITORY = 'https://github.com/djacidfx/Rust-Server-Installer/blob/main/'
 COMMON = ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'COPYRIGHT', 'ATTRIBUTION.md', 'THIRD_PARTY.md', 'SECURITY.md',
           'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/PLATFORMS.md', 'docs/MIGRATION.md',
-          'docs/OPERATIONS.md', 'docs/EXTENSIONS.md', 'docs/REMOTE.md', 'docs/CONFIGURATION.md', 'docs/BACKUP_RECOVERY.md',
+          'docs/OPERATIONS.md', 'docs/UPDATER.md', 'docs/EXTENSIONS.md', 'docs/REMOTE.md', 'docs/CONFIGURATION.md', 'docs/BACKUP_RECOVERY.md',
           'docs/TROUBLESHOOTING.md', 'remote/rustremote.py']
 PLATFORMS = {
     'windows': ['Start-Installer.bat', 'Install-RustServer.ps1', 'Manage-RustServer.ps1', 'windows/README.md',
@@ -27,15 +27,18 @@ PLATFORMS = {
                 'windows/ServerLaunch.ps1', 'windows/Theme.ps1', 'windows/Frameworks.ps1', 'windows/Plugins.ps1',
                 'windows/Diagnostics.ps1', 'windows/Instances.ps1', 'windows/Doctor.ps1', 'windows/Config.ps1',
                 'windows/Console.ps1', 'windows/Players.ps1', 'windows/Monitor.ps1', 'windows/Notify.ps1',
-                'windows/AutoUpdate.ps1', 'windows/Remote.ps1', 'Remote-RustServer.ps1'],
-    'ubuntu': ['ubuntu-install.sh', 'ubuntu/README.md', 'ubuntu/rustctl.py',
+                'windows/AutoUpdate.ps1', 'windows/UpdateCenter.ps1', 'windows/UpdateRecover.ps1',
+                'windows/update-trust.json', 'windows/Remote.ps1', 'Remote-RustServer.ps1'],
+    'ubuntu': ['ubuntu-install.sh', 'ubuntu/README.md', 'ubuntu/rustctl.py', 'ubuntu/update-trust.json',
                *(f'ubuntu/{unit}' for unit in (
                    'rust-dedicated.service', 'rust-dedicated@.service', 'rust-offline-backup.service',
                    'rust-offline-backup.timer', 'rust-offline-backup@.service', 'rust-offline-backup@.timer',
                    'rust-wipe.service', 'rust-wipe.timer', 'rust-wipe@.service', 'rust-wipe@.timer',
                    'rust-history.service', 'rust-history.timer', 'rust-history@.service', 'rust-history@.timer',
                    'rust-auto-update.service', 'rust-auto-update.timer', 'rust-auto-update@.service',
-                   'rust-auto-update@.timer', 'rust-alert.service', 'rust-alert@.service'))],
+                   'rust-auto-update@.timer', 'rust-alert.service', 'rust-alert@.service',
+                   'rust-manager-update.service', 'rust-manager-update.timer', 'rust-manager-recover.service',
+                   'rust-manager-restart.service', 'rust-manager-restart.timer'))],
 }
 
 

@@ -1,0 +1,15 @@
+[Unit]
+Description=Finish or undo an interrupted update of the Rust server management software
+DefaultDependencies=no
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=basic.target shutdown.target rust-dedicated.service
+Conflicts=shutdown.target
+# Nothing to do unless power was lost or the computer was reset in the middle of an update.
+ConditionPathExists=/etc/rust-dedicated/update/journal.json
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rustctl update-center recover
+TimeoutStartSec=180
+UMask=0077
+[Install]
+WantedBy=basic.target

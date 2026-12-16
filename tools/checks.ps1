@@ -64,7 +64,7 @@ try {
         # Step names go into a public status, so they never carry a path. The exit line matches the hosted runner.
         $shells = [ordered]@{ 'Windows PowerShell' = 'powershell'; 'PowerShell 7' = $Pwsh }
         foreach ($label in $shells.Keys) {
-            foreach ($test in @('windows', 'legacy')) {
+            foreach ($test in @('windows', 'windows-update', 'legacy')) {
                 Invoke-Step windows "$test.ps1 ($label)" $shells[$label] @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
                     "`$ErrorActionPreference = 'Stop'; & './tests/$test.ps1'; exit `$LASTEXITCODE")
             }
