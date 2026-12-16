@@ -2,6 +2,28 @@
 
 [Product page](https://wildcatstudio.us/rust-server-installer/) · [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/) · [Downloads](https://github.com/djacidfx/Rust-Server-Installer/releases)
 
+## 2.0.0-rc.3 (candidate in preparation, not published)
+
+> **PRE-RELEASE — ACTIVE DEVELOPMENT**
+>
+> Automated checks have been performed. Full real-system qualification is not yet complete, including everything about updating a live server. Bugs, compatibility problems and unexpected behavior may remain. Use it only in disposable or non-production environments and keep verified backups.
+
+### New
+
+- Update Center on Windows and Ubuntu: check for a newer management version, read its notes, install it, schedule it, install offline, choose a channel and roll back.
+- Management updates leave running Rust servers running. A release that needs a restart says so and waits for approval or an approved maintenance time.
+- Releases are verified against a signed update index before anything is extracted or run. A copy with no trusted signing key refuses to install updates.
+- An update interrupted by a crash or power loss is undone. A rolled-back version is not reinstalled automatically.
+
+### Upgrading
+
+- From 2.0.0-rc.1 or rc.2, do one manual upgrade from the extracted package first. Those versions have no Update Center.
+
+### Known limitations
+
+- Online and offline Update Center installs stay disabled until a release signing key is published in the packages.
+- The Update Center has not been run against a real Rust server, real systemd or the real Windows Task Scheduler, and has not been through a real power failure.
+
 ## 2.0.0-rc.2 (release candidate)
 
 > **PRE-RELEASE — ACTIVE DEVELOPMENT**

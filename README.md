@@ -104,6 +104,19 @@ Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. 2.0
 
 The [platform notes](docs/PLATFORMS.md#new-in-200-rc2) say how each works. Remote console (RCON) is not offered; a safe design is planned for consideration in 2.1.0. Other deferred work is listed in the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65), and progress toward 2.0.0 in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66). No dates are promised.
 
+## Updating the installer
+
+From 2.0.0-rc.3 the manager has an **Update Center** for its own scripts. It is separate from `update`, which updates the Rust game.
+
+| You want to | Windows manager | Ubuntu |
+|---|---|---|
+| See whether a newer version exists | `update-center check` | `sudo rustctl update-center check` |
+| Install it | `update-center install` | `sudo rustctl update-center install` |
+| Install without internet access | `update-center from FILE.zip` | `sudo rustctl update-center from FILE.zip` |
+| Go back to the previous manager | `update-center rollback` | `sudo rustctl update-center rollback` |
+
+Running servers keep running unless a release says it needs a restart, and then you are asked first. Automatic installs and update notifications are off until you turn them on. An update is installed only if it is signed by a key this copy trusts. See [updating the management software](docs/OPERATIONS.md#updating-the-management-software).
+
 ## Connect to your server
 
 Wait until the server reports that it has started. On the same computer, open Rust, press **F1** and enter the following, changing the number if you chose another game port:

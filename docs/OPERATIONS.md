@@ -42,3 +42,36 @@ Before maintenance, disconnect players and use the manager's stop procedure. The
 | Client cannot join | Match the client branch to the server, verify the game address and UDP port, then follow the local and LAN checks above. |
 
 For upstream behavior see the [Facepunch server guide](https://wiki.facepunch.com/rust/Creating-a-server) and [Rust+ settings](https://wiki.facepunch.com/rust/Rust-Companion-Server).
+
+## Updating the management software
+
+The Update Center replaces the installer's own management scripts. It does not update the Rust game, SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, settings, backups or schedules.
+
+Open it with `update-center` in the Windows manager, or `sudo rustctl update-center` on Ubuntu.
+
+| Command | What it does |
+|---|---|
+| `check`, `status` | Look for a newer version on your channel; show what is installed |
+| `notes [VERSION]` | Read the release notes and compatibility information |
+| `install [VERSION]` | Download, verify and install; without a version, the newest on your channel |
+| `from FILE.zip` | Install from a downloaded archive, with `update-index.json` and `update-index.json.sig` beside it |
+| `channel [NAME]` | `stable`, `recommended` (the default), `beta` or `alpha`. It never changes by itself |
+| `schedule [HH:MM\|off]`, `auto [on\|off]` | Opt-in unattended installs. They never stop a server and they wait if a wipe is near |
+| `schedule-restart VERSION HH:MM\|off` | Approve one release that needs a restart for one maintenance time. Servers are stopped with a save check |
+| `notifications [on\|off]` | Opt-in notices through the webhook you already set up |
+| `rollback` | Put the previous manager back. World data is never rolled back with it, and that version is not reinstalled automatically |
+| `history`, `diagnose` | What was done, and what to include in a bug report |
+
+Coming from 2.0.0-rc.1 or rc.2, do one manual upgrade from the extracted package first (Windows: `upgrade`; Ubuntu: `sudo bash ubuntu-install.sh --upgrade`). Those versions have no Update Center, and their manual upgrade needs the servers stopped.
+
+### When an update does not go to plan
+
+| Message or symptom | What to do |
+|---|---|
+| This build has no release signing key | Nothing is wrong with your server. This copy cannot verify releases yet; use the manual upgrade from a package you downloaded and checked |
+| The signature or checksum does not match | Stop. Do not extract or run the file. Download again from the releases page; if it repeats, report it |
+| Not enough disk space | Free space and run `install` again. Nothing was changed |
+| Another update is running | Wait for it to finish, then check `status` |
+| The computer lost power or the window was closed mid-update | Run `update-center status`. An update that did not finish is undone before anything else happens |
+| The new manager misbehaves | `update-center rollback` |
+| Updated, but a server is stopped | Only possible after a release that needed a restart. Read the message, run `doctor`, then `start` |

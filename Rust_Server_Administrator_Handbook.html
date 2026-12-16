@@ -335,6 +335,13 @@ sudo rustctl import /media/you/disk/ID</code></pre>
 <p><span class="os">Windows and Ubuntu</span> <b>rollback</b> returns to the previous installation <strong>with its older saves and plugin data</strong>, so progress made since the update is left out; a safety backup is made first. It only reaches the one local previous copy, not any historical version. A matching game client may be required.</p>
 <p>With 2.0.0-rc.1, update and rollback were tested with an unchanged game build only. An update that changes the game's network protocol has not been tested.</p></section>
 <section data-group="Recovery" id="upkeep"><h2>Upgrade the manager, free space, uninstall</h2>
+<h3>The Update Center</h3>
+<p>From 2.0.0-rc.3 the manager can update its own scripts. This is separate from <a href="#update">update</a>, which updates the Rust game. Open it with <code>update-center</code> in the Windows manager or <code>sudo rustctl update-center</code> on Ubuntu, then choose <b>check</b>, <b>install</b> or <b>rollback</b>.</p>
+<ul><li>Running servers keep running, unless the release says it needs a restart. Then you are asked first, or you approve a maintenance time with <code>update-center schedule-restart</code>.</li>
+<li>A release is installed only if it is signed by a key your copy trusts. A copy with no key refuses and says so.</li>
+<li>Automatic installs and update notifications are off until you turn them on. Your channel changes only when you change it.</li>
+<li>If the power fails during an update, the unfinished update is undone. <code>update-center rollback</code> puts the previous manager back and never rolls back your world.</li></ul>
+<p>The Update Center has automated tests. It has not been qualified on a real system yet.</p>
 <h3>Upgrade from 2.0.0-rc.1 or an earlier package</h3>
 <p>This replaces the management scripts, not the game. Game files, saves, backups and settings stay, and no optional feature is turned on. To update the game use <a href="#update">update</a>. Back up every server first and extract the 2.0.0-rc.2 package into a new folder. Upgrading from 2.0.0-rc.1 has not been tried on a real system with 2.0.0-rc.2.</p>
 <p><span class="os win">Windows</span> Stop every server. Run the newer package's <b>Start-Installer.bat</b>, choose Manage with your folder name, type <code>a</code> to show all entries, then choose <b>upgrade</b> and type the phrase shown. It updates only that server folder, so repeat this for each server. Close other server management windows first. The old scripts are kept. Until a server is upgraded, the newer package refuses to start or change it.</p>
