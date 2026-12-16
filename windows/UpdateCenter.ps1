@@ -1269,8 +1269,9 @@ function Update-UpdateRunner([string]$Tree,[switch]$Create) {
             # Older code would also read its own older keys as current, so the copy stays as it is.
             if ($have -and (-not $offered -or $offered.Revision -lt $have.Revision)) { return }
             $newer = $have -and $offered -and $offered.Revision -gt $have.Revision
-            if ([IO.File]::Exists($installed) -and (-not $newer -or
-                ((Test-UpdateTrustKeyed $installed) -and -not (Test-UpdateTrustKeyed (Join-Path $Tree 'windows\update-trust.json'))))) { $keep = $installed }
+            # A copy without keys has nothing to protect and takes whatever this package brings.
+            if ((Test-UpdateTrustKeyed $installed) -and
+                (-not $newer -or -not (Test-UpdateTrustKeyed (Join-Path $Tree 'windows\update-trust.json')))) { $keep = $installed }
         }
         $name = [guid]::NewGuid().ToString('N')
         $stage = Join-Path $runner $name
@@ -1514,6 +1515,7 @@ function Show-UpdateCenterMenu([string]$Source) {
         @('check','Look for a newer version on your channel'),
         @('notes','Read what changed'),
         @('install','Download, verify and install the newer version for every server'),
+        @('from','Install from a .zip file you already have, with its signed index beside it'),
         @('status','Versions of your servers and the current choices'),
         @('channel','Choose stable, recommended, beta or alpha'),
         @('schedule','Check daily at a time you choose, or off'),
@@ -1526,6 +1528,7 @@ function Show-UpdateCenterMenu([string]$Source) {
     while ($true) {
         Write-Host ''
         Write-Host 'Update Center: updates this installer''s management scripts. The Rust game is updated with update.'
+        Write-Host 'New here? Choose 1. Nothing is installed until you type the confirmation it asks for.'
         for ($i = 0; $i -lt $items.Count; $i++) { Write-Host ('  [{0,2}] {1,-17}{2}' -f ($i+1),$items[$i][0],$items[$i][1]) }
         $pick = "$(Read-Host 'Number, or Enter to return')".Trim()
         if ($pick -notmatch '\A[1-9][0-9]?\z' -or [int]$pick -gt $items.Count) { return }
@@ -1536,11 +1539,13 @@ function Show-UpdateCenterMenu([string]$Source) {
             'notifications' { "$(Read-Host 'on, off, or Enter to see it')".Trim() }
             'auto' { "$(Read-Host 'on, off, or Enter to see it')".Trim() }
             'install' { "$(Read-Host 'Version, or Enter for the newest on your channel')".Trim() }
+            'from' { "$(Read-Host 'Full path of the .zip file, or Enter to return')".Trim().Trim('"') }
         }
         if ($words[0] -eq 'schedule-restart') {
             $more = "$(Read-Host 'Version, off, or Enter to see it')".Trim()
             if ($more -and $more -ne 'off') { $words += $more; $more = "$(Read-Host 'Time as HH:MM')".Trim() }
         }
+        if ($words[0] -eq 'from' -and -not $more) { continue }
         if ($more) { $words += $more }
         try { Invoke-UpdateCenterCommand $words $Source } catch { Write-Warning $_.Exception.Message }
     }

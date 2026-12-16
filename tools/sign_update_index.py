@@ -4,8 +4,8 @@
 
 Usage: python3 tools/sign_update_index.py sign PRIVATE_KEY.pem update-index.json
            Writes update-index.json.sig beside the index.
-       python3 tools/sign_update_index.py public PRIVATE_KEY.pem KEY_ID
-           Prints the public key as an update-trust.json file.
+       python3 tools/sign_update_index.py public PRIVATE_KEY.pem KEY_ID [SPARE_KEY.pem SPARE_ID ...]
+           Prints the public keys as an update-trust.json file. Ship a spare beside the signing key.
 """
 import base64
 import json
@@ -50,9 +50,14 @@ def sign(key, index):
 def main(argv):
     if len(argv) == 3 and argv[0] == 'sign':
         sign(argv[1], argv[2])
-    elif len(argv) == 3 and argv[0] == 'public':
-        n, e = public_key(argv[1])
-        print(json.dumps(dict(format=1, keys=[dict(id=argv[2], n=f'{n:x}', e=e)], sources=[SOURCE]), indent=2))
+    elif len(argv) >= 3 and len(argv) % 2 == 1 and argv[0] == 'public':
+        keys = []
+        for path, name in zip(argv[1::2], argv[2::2]):
+            n, e = public_key(path)
+            keys.append(dict(id=name, n=f'{n:x}', e=e))
+        if len({key['id'] for key in keys}) != len(keys) or len({key['n'] for key in keys}) != len(keys):
+            raise SystemExit('Each key needs its own name and its own key file.')
+        print(json.dumps(dict(format=1, keys=keys, sources=[SOURCE]), indent=2))
     else:
         raise SystemExit(__doc__)
 

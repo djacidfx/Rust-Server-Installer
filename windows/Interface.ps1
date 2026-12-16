@@ -78,7 +78,7 @@ function Get-MenuItems {
         'MAINTENANCE|wipes|1|Plan automatic wipes',
         'MAINTENANCE|cleanup|0|Delete old copies kept by updates, wipes and restores. Destructive',
         'MAINTENANCE|upgrade|0|Install newer management scripts from a newer package',
-        'MAINTENANCE|update-center|0|Check for signed updates of this installer itself, install them or roll them back',
+        'MAINTENANCE|update-center|1|Check for signed updates of this installer itself, install them or roll them back',
         'INFORMATION|doctor|1|Read-only health check with the next step for each problem',
         'INFORMATION|support-report|0|Write a text file without private details to ask for help',
         'INFORMATION|network|0|Read-only network report of ports, addresses and firewall rules',
@@ -473,8 +473,13 @@ function Test-ManagementCurrent([string]$Root,[string]$Manager) {
     if (-not (Test-Path -LiteralPath $tools) -or
         [IO.Path]::GetFullPath($source) -eq [IO.Path]::GetFullPath($tools)) { return $true }
     foreach ($file in Get-ManagementFiles $source) {
-        # Signing keys change through updates and do not make two copies of a version different.
-        if ($file -eq 'windows/update-trust.json') { continue }
+        # Signing keys change through updates and do not make two copies of a version different,
+        # except for the first ones: an installation without keys cannot receive signed updates.
+        if ($file -eq 'windows/update-trust.json') {
+            if ((Get-Command Test-UpdateTrustKeyed -ErrorAction Ignore) -and (Test-UpdateTrustKeyed (Join-Path $Source $file)) -and
+                -not (Test-UpdateTrustKeyed (Join-Path $tools $file))) { return $false }
+            continue
+        }
         $installed = Join-Path $tools $file
         if (-not (Test-Path -LiteralPath $installed) -or
             (Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath (Join-Path $source $file)).Hash) { return $false }
@@ -512,7 +517,7 @@ function Update-Management([string]$Root,[string]$Manager,[string]$Identity) {
             $old = Get-UpdateCodeInfo $previous
             $new = Get-UpdateCodeInfo (Split-Path $Manager)
             $keyless = (Test-UpdateTrustKeyed $keys) -and -not (Test-UpdateTrustKeyed (Join-Path (Split-Path $Manager) 'windows/update-trust.json'))
-            if ($keyless -or ($old -and $new -and $new.Revision -le $old.Revision)) {
+            if ($keyless -or ((Test-UpdateTrustKeyed $keys) -and $old -and $new -and $new.Revision -le $old.Revision)) {
                 $null = [IO.Directory]::CreateDirectory((Join-Path $tools 'windows'))
                 [IO.File]::Copy($keys,(Join-Path $tools 'windows/update-trust.json'),$false)
             }

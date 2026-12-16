@@ -77,16 +77,29 @@ refuse_older_manager() {
   fi
 }
 
-# The keys that update-center trusts. A package without keys, or older than the installed manager, never
-# replaces installed ones. Call before the manager is replaced.
+# The keys that update-center trusts. Installed keys may have been rotated, so they are replaced only by
+# the keys of a newer revision. An installation without keys takes the first ones a package brings.
+# Call before the manager is replaced.
 install_trust() {
-  local file=/etc/rust-dedicated/update-trust.json
+  local file=/etc/rust-dedicated/update-trust.json record=/etc/rust-dedicated/update/trust-revision
+  local offered held=0 recorded=''
   if [[ ! -f ubuntu/update-trust.json ]]; then return 0; fi
+  offered=$(manager_revision ubuntu/rustctl.py)
   if [[ -f $file ]]; then
     if grep -Eq '"keys":[[:space:]]*\[\]' ubuntu/update-trust.json; then return 0; fi
-    if [[ -f $tool ]] && (( $(manager_revision "$tool") > $(manager_revision ubuntu/rustctl.py) )); then return 0; fi
+    if ! grep -Eq '"keys":[[:space:]]*\[\]' "$file"; then
+      if [[ -f $tool ]]; then held=$(manager_revision "$tool"); fi
+      # After a rollback the manager is older than the keys, so the revision that brought them counts too.
+      if [[ -f $record ]]; then recorded=$(tr -dc 0-9 <"$record"); fi
+      if [[ -n $recorded ]] && (( recorded > held )); then held=$recorded; fi
+      if (( held >= offered )); then return 0; fi
+    fi
   fi
   install -m 644 ubuntu/update-trust.json "$file"
+  if ! grep -Eq '"keys":[[:space:]]*\[\]' "$file"; then
+    install -d -m 700 /etc/rust-dedicated/update
+    printf '%s\n' "$offered" >"$record"
+  fi
 }
 
 install_documents() {
@@ -198,7 +211,7 @@ upgrade_management() {
   if [[ ! -f /etc/rust-dedicated/settings.json || ! -f $tool || -L $tool || ! -f $root/configured ]]; then
     echo 'No finished installation to upgrade.'; exit 1
   fi
-  refuse_interrupted_update
+  refuse_older_manager
   busy_servers
   for file in ubuntu/rust-*.{service,timer}; do
     path=/etc/systemd/system/${file#ubuntu/}
@@ -215,7 +228,7 @@ upgrade_management() {
   stage 'Check and install the manager'
   # Refuse a damaged download before replacing a working manager.
   python3 -I -c 'import sys; compile(open(sys.argv[1], "rb").read(), sys.argv[1], "exec")' ubuntu/rustctl.py
-  refuse_interrupted_update
+  refuse_older_manager
   install_trust
   install_manager
   install_documents

@@ -62,7 +62,30 @@ Open it with `update-center` in the Windows manager, or `sudo rustctl update-cen
 | `rollback` | Put the previous manager back. World data is never rolled back with it, and that version is not reinstalled automatically |
 | `history`, `diagnose` | What was done, and what to include in a bug report |
 
-Coming from 2.0.0-rc.1 or rc.2, do one manual upgrade from the extracted package first (Windows: `upgrade`; Ubuntu: `sudo bash ubuntu-install.sh --upgrade`). Those versions have no Update Center, and their manual upgrade needs the servers stopped.
+### Coming from 2.0.0-rc.1 or rc.2
+
+Those versions have no Update Center, so the first step up is one manual upgrade. You keep your server: do not uninstall or reinstall anything. It replaces the management scripts and leaves settings, worlds, player data, plugins, backups and schedules where they are.
+
+On Windows:
+
+1. Pick a quiet time. Open your server's manager and choose `stop`. This one upgrade needs the server stopped.
+2. Choose `backup`, then `verify`.
+3. Download the new Windows package from the releases page, check its SHA-256, and extract it to a new folder. Do not extract it over your server.
+4. Double-click `Start-Installer.bat` in the new folder. Choose `2` (Manage a server) and type your server's folder name (`WildCatRustServer` unless you picked another). In the menu type `a` to show every option, choose `upgrade`, and type the confirmation it shows. Close other manager windows if it asks.
+5. Open the manager again, check that `about` shows the new version and that `update-center` is in the menu, then `start`.
+
+If you have more than one server, repeat steps 1 to 5 for each. The previous scripts are kept in a `management-previous-` folder inside the server folder.
+
+On Ubuntu:
+
+1. Pick a quiet time, then run `sudo rustctl stop` and `sudo rustctl backup`. This one upgrade needs the servers stopped; if you added servers, stop each of them.
+2. Download the new Ubuntu package from the releases page, check its SHA-256, and extract it to a new folder.
+3. In that folder run `sudo bash ubuntu-install.sh --upgrade` and type `UPGRADE`.
+4. Check with `sudo rustctl about` and `sudo rustctl update-center status`, then `sudo rustctl start`.
+
+One upgrade covers every server on the machine. The previous manager is kept as `/etc/rust-dedicated/rustctl-previous-*` and changed service files in `/etc/rust-dedicated/units-previous-*`.
+
+If the upgrade stops with a message, read it and keep the folders it names; do not delete anything to get past it. An older package is refused when the installed manager is newer.
 
 ### When an update does not go to plan
 

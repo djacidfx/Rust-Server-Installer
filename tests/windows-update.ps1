@@ -1020,6 +1020,12 @@ try {
     Require ((Get-RunnerTrust) -ceq $keysB) 'A newer package left revoked keys with the scheduled task.'
     Update-UpdateRunner (New-Tree 'n13' 13 $none) -Create
     Require ((Get-RunnerTrust) -ceq $keysB) 'A package without keys removed the keys of the scheduled task.'
+    # A scheduled copy without keys takes them from a package of the same revision.
+    Remove-UpdateItem (Join-Path $state 'runner')
+    Update-UpdateRunner (New-Tree 'none12' 12 $none) -Create
+    Update-UpdateRunner (New-Tree 'keyed12' 12 $keysB) -Create
+    Require ((Get-RunnerTrust) -ceq $keysB) 'The scheduled copy stayed without keys.'
+    Update-UpdateRunner (New-Tree 'n13b' 13 $none) -Create
     # An older package scheduling again changes nothing, so revoked keys cannot become current again.
     Write-UpdateJson (Join-Path $state 'trust.json') ([ordered]@{revision=12; trust=$keysB})
     $pointer = [IO.File]::ReadAllText((Join-Path $state 'runner\current.txt'))
@@ -1273,6 +1279,36 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
         $kept = [IO.File]::ReadAllText((Join-Path $root 'management\windows\update-trust.json'))
         Require (($kept -ceq $rotatedKeys) -eq $case[1]) "A package of revision $($case[0]) handled the installed keys wrongly."
         Require (Test-ManagementCurrent $root (Join-Path $from 'Manage-RustServer.ps1')) 'Different keys made the same scripts look different.'
+    }
+    # ---- An installation that has no keys takes them from a package of the same revision, even if nothing else differs
+    Reset-World
+    $root = Join-Path $base 'Alpha'
+    $from = Join-Path $work 'package-first-keys'
+    [IO.File]::WriteAllText((Join-Path $root 'management\windows\update-trust.json'),'{"format":1,"keys":[],"sources":[]}')
+    $files = Get-CodeFiles '2.0.0-rc.4' 11
+    $files['windows/update-trust.json'] = $utf8.GetBytes('{"format":1,"keys":[],"sources":[]}')
+    foreach ($name in $files.Keys) {
+        $path = Join-Path $from $name.Replace('/','\')
+        $null = [IO.Directory]::CreateDirectory((Split-Path $path))
+        [IO.File]::WriteAllBytes($path,$files[$name])
+    }
+    foreach ($pass in 1,2) {
+        & {
+            function Get-ServerProcess {}
+            function Get-OpenLaunchers {}
+            function Read-Host { param($Prompt) 'UPGRADE alpha' }
+            Update-Management $root (Join-Path $from 'Manage-RustServer.ps1') 'alpha' 6>$null
+        }
+        $kept = Join-Path $root 'management\windows\update-trust.json'
+        if ($pass -eq 1) {
+            Require (-not (Test-UpdateTrustKeyed $kept)) 'The keyless package did not leave a keyless installation.'
+            Require (Test-ManagementCurrent $root (Join-Path $from 'Manage-RustServer.ps1')) 'A keyless package looked different from itself.'
+            [IO.File]::WriteAllText((Join-Path $from 'windows\update-trust.json'),$trustText)
+            Require (-not (Test-ManagementCurrent $root (Join-Path $from 'Manage-RustServer.ps1'))) 'A package that brings the first signing keys was called nothing to upgrade.'
+            Start-Sleep -Milliseconds 20
+        } else {
+            Require ([IO.File]::ReadAllText($kept) -ceq $trustText) 'An installation without keys did not take the keys of a same-revision package.'
+        }
     }
     Write-Host 'Manual upgrade key tests passed.'
 } finally {

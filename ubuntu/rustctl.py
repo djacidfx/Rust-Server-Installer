@@ -7112,6 +7112,13 @@ def uc_preflight(top, release):
             f'index says {release["revision"]}. Nothing was changed.')
     require(new['schema'] == release['config_schema'], 'The settings schema of the manager in this update differs from the '
             'index. Nothing was changed.')
+    trust = top / 'ubuntu/update-trust.json'
+    try:
+        keys, _ = uc_trust_data(trust.read_bytes())
+    except (OSError, ValueError, KeyError, TypeError):
+        raise ValueError('The update trust file in this update is invalid. Nothing was changed.') from None
+    require(keys, 'This release carries no update signing key, so the version it installs could never verify another '
+            'update. Nothing was changed.')
     installed = uc_installed()
     require(release['revision'] > installed['revision'], 'This update is not newer than the installed manager. Nothing was changed.')
     current = installed['settings_schema']
@@ -7146,16 +7153,12 @@ def uc_changes(top, release):
     for name in UC_DOCUMENTS:
         if (top / name).is_file():
             add(CONFIG / name, (top / name).read_bytes(), 0o644)
-    trust = top / 'ubuntu/update-trust.json'
-    if trust.is_file():
-        data = trust.read_bytes()
-        try:
-            keys, _ = uc_trust_data(data)
-        except (ValueError, KeyError, TypeError):
-            raise ValueError('The update trust file in this update is invalid. Nothing was changed.') from None
-        # A package without keys must not take away the ones that authenticated it.
-        if keys:
-            add(CONFIG / 'update-trust.json', data, 0o644)
+    # Keys only move forward. After a rollback, a release older than the one that brought the installed keys
+    # must not bring back a key that was revoked since, and nor may a manual upgrade, which reads this record.
+    recorded = known(lambda: int(small_text(uc_folder() / 'trust-revision'))) or 0
+    if release['revision'] >= recorded:
+        add(CONFIG / 'update-trust.json', (top / 'ubuntu/update-trust.json').read_bytes(), 0o644)
+        add(uc_folder() / 'trust-revision', f'{release["revision"]}\n'.encode(), 0o600)
     installed = uc_installed()
     if release['config_schema'] != installed['settings_schema']:
         add(uc_folder() / 'schema', f'{release["config_schema"]}\n'.encode(), 0o600)
@@ -7647,7 +7650,7 @@ def uc_rollback():
     for item in meta['files'] + meta['settings']:
         path = Path(item['path'])
         # Keys are never taken back to an older set: the update may have revoked one.
-        if path == CONFIG / 'update-trust.json':
+        if path in (CONFIG / 'update-trust.json', uc_folder() / 'trust-revision'):
             continue
         if uc_digest(path) != item['new']:
             altered.append(item)
@@ -7932,28 +7935,34 @@ def uc_scheduled():
 
 
 def uc_menu():
-    items = (('Check for a new version', ('check',)), ('Status', ('status',)), ('Release notes', ('notes',)),
-             ('Install the update', ('install',)), ('Install a chosen version', ('install', 'Version: ')),
-             ('Install from a file', ('from', 'Path of the .zip file: ')),
-             ('Channel', ('channel', 'stable, recommended, beta or alpha (Enter to show): ')),
-             ('Daily check', ('schedule', 'HH:MM or off (Enter to show): ')),
-             ('Update with a server restart at a chosen time', ('schedule-restart', 'Version (Enter to show): ', 'HH:MM: ')),
-             ('Automatic installation', ('auto', 'on or off (Enter to show): ')),
-             ('Notifications', ('notifications', 'on or off (Enter to show): ')),
-             ('Roll back to the previous version', ('rollback',)), ('History', ('history',)), ('Diagnose', ('diagnose',)))
+    items = (('Check for a new version', 'Looks only. Nothing is installed', ('check',)),
+             ('Status', 'Your version and the choices you have made', ('status',)),
+             ('Release notes', 'Read what changed', ('notes',)),
+             ('Install the update', 'Shows it first and asks you to type INSTALL', ('install',)),
+             ('Install a chosen version', 'The same, for a version you name', ('install', 'Version: ')),
+             ('Install from a file', 'For a .zip you already have, with its signed index beside it', ('from', 'Path of the .zip file: ')),
+             ('Channel', 'How early you want new versions', ('channel', 'stable, recommended, beta or alpha (Enter to show): ')),
+             ('Daily check', 'Look for a new version every day at a time you pick', ('schedule', 'HH:MM or off (Enter to show): ')),
+             ('Update with a server restart', 'Only for a version that needs one, once, at a time you approve', ('schedule-restart', 'Version (Enter to show): ', 'HH:MM: ')),
+             ('Automatic installation', 'Off unless you turn it on. Never restarts a running server', ('auto', 'on or off (Enter to show): ')),
+             ('Notifications', 'Get a message when a new version appears', ('notifications', 'on or off (Enter to show): ')),
+             ('Roll back', 'Return to the version from before the last update', ('rollback',)),
+             ('History', 'What the Update Center did and when', ('history',)),
+             ('Diagnose', 'Details for when something is not working', ('diagnose',)))
     with uc_locked():
         uc_recover()
     while True:
         screen('UPDATE CENTER')
         print('This updates the management software. The Rust game is updated with: sudo rustctl update')
-        for number, (label, _) in enumerate(items, 1):
-            print(f'[{number:2}] {label}')
+        print('New here? Choose 1. Nothing is installed until you type the confirmation it asks for.')
+        for number, (label, explanation, _) in enumerate(items, 1):
+            print(f'[{number:2}] {label}\n       {explanation}')
         choice = ask('Number, or Enter to go back: ')
         if choice in ('', '0', 'q', 'b'):
             return
         if choice not in map(str, range(1, len(items) + 1)):
             continue
-        action, *prompts = items[int(choice) - 1][1]
+        action, *prompts = items[int(choice) - 1][2]
         args = [value for value in (ask(prompt) for prompt in prompts) if value]
         try:
             uc_command((action, *args))
