@@ -167,18 +167,27 @@ function Set-UpdateTrustCopy([string]$Folder,[byte[]]$Bytes,[long]$Revision) {
 # The keys and revision of the scripts one server runs, or nothing. A manual upgrade or a new install puts
 # them there without the Update Center. Only a folder private to this account counts, and not while an
 # interrupted update of it waits to be put right: its files may then be half old and half new.
-function Get-UpdateServerTrust([string]$Root) {
+# With -Strict, an interrupted update or files that are not private are errors rather than nothing to read.
+function Get-UpdateServerTrust([string]$Root,[switch]$Strict) {
     $tools = Join-Path $Root 'management'
     $copy = Join-Path $tools 'windows\update-trust.json'
     $mark = Join-Path $tools 'windows\update-trust.revision'
     try {
-        if ([IO.File]::Exists((Get-UpdateJournalFile $Root))) { return }
+        if ([IO.File]::Exists((Get-UpdateJournalFile $Root))) {
+            if ($Strict) { throw 'An interrupted update is waiting to be undone.' }
+            return
+        }
+        # A server on a release without keys has nothing to record, and its files may not all exist.
+        if (-not (Test-UpdateTrustKeyed $copy)) { return }
         foreach ($path in @($Root,$tools,(Join-Path $tools 'windows'),$copy,(Join-Path $tools 'windows\Common.ps1'),(Join-Path $tools 'windows\Interface.ps1'))) { Assert-Private $path }
         if ([IO.File]::Exists($mark)) { Assert-Private $mark }
         $revision = Get-UpdateTrustRevision $tools
         if ($null -eq $revision -or -not (Test-UpdateTrustKeyed $copy)) { return }
         return [pscustomobject]@{Revision=$revision; Text=[IO.File]::ReadAllText($copy)}
-    } catch { return }
+    } catch {
+        if ($Strict) { throw }
+        return
+    }
 }
 
 function Test-UpdateTrustKeyed([string]$File) {
@@ -206,9 +215,13 @@ function Register-UpdateInstall([string]$Folder) {
         for ($try = 1; -not $held; $try++) {
             try { $held = Open-UpdateLock }
             catch {
-                if ($try -ge (Get-UpdateLockTries)) {
-                    Set-UpdateContent (Get-UpdateRecordFile) ([Text.Encoding]::ASCII.GetBytes('pending'))
-                    Write-Warning 'Another Update Center operation is running, so the signing keys of these scripts are recorded by the next Update Center command, such as update-center status.'
+                $busy = $_.Exception.Message -ceq (Get-UpdateLockBusyText)
+                if (-not $busy -or $try -ge (Get-UpdateLockTries)) {
+                    $problem = $_.Exception.Message
+                    try { Set-UpdateContent (Get-UpdateRecordFile) ([Text.Encoding]::ASCII.GetBytes("pending $([guid]::NewGuid())")) }
+                    catch { $problem += " The note for the next Update Center command could not be written either: $($_.Exception.Message)" }
+                    if ($busy) { Write-Warning 'Another Update Center operation is running, so the signing keys of these scripts are recorded by the next Update Center command, such as update-center status.' }
+                    else { Write-Warning "The Update Center could not record the signing keys of these scripts now: $problem The next Update Center command, such as update-center status, tries again." }
                     return
                 }
                 Start-Sleep -Milliseconds 500
@@ -239,18 +252,35 @@ function Sync-UpdateInstall([string]$Folder) {
 
 # What a manual upgrade could not record while another Update Center operation was running. Called with the
 # update lock held, by the next Update Center command.
+# The marker stays when any server could not be read or recorded, so the next command tries again, and when
+# a manual upgrade wrote it again meanwhile, so that upgrade is not lost.
 function Sync-UpdateServerInstalls {
     $pending = Get-UpdateRecordFile
     if (-not [IO.File]::Exists($pending)) { return }
+    $seen = Get-UpdateRecordMark $pending
+    $complete = $true
     foreach ($server in @(Get-UpdateServers)) {
         try {
-            if (-not (Get-UpdateServerTrust $server.Root)) { continue }
+            if (-not (Get-UpdateServerTrust $server.Root -Strict)) { continue }
             $tools = Join-Path $server.Root 'management'
             foreach ($path in @(Get-UpdateTreeFiles $tools)) { Assert-Private (Join-Path $server.Root $path) }
             Sync-UpdateInstall $tools
-        } catch { Write-Warning "$($server.Name): the signing keys of its scripts could not be recorded: $($_.Exception.Message)" }
+        } catch {
+            $complete = $false
+            Write-Warning "$($server.Name): the signing keys of its scripts could not be recorded, so the next Update Center command tries again: $($_.Exception.Message)"
+        }
     }
-    Remove-UpdateItem $pending
+    if ($complete -and $null -ne $seen -and (Get-UpdateRecordMark $pending) -ceq $seen) { Remove-UpdateItem $pending }
+}
+
+# The content and time of the pending marker, an empty text when it is gone, or $null when it cannot be read,
+# so an unreadable marker is never taken as unchanged and removed.
+function Get-UpdateRecordMark([string]$Path) {
+    try {
+        $info = New-Object IO.FileInfo $Path
+        if (-not $info.Exists) { return '' }
+        return "$($info.LastWriteTimeUtc.Ticks) $([IO.File]::ReadAllText($Path))"
+    } catch { return $null }
 }
 
 function Assert-UpdateKeys($Trust) {
@@ -400,10 +430,23 @@ function Add-UpdateHistoryOnce([string]$Event,[string]$Detail) {
     Add-UpdateHistory $Event $Detail
 }
 
+# Only a lock that another process holds is reported as busy. Any other error, such as a state folder that is
+# not private, says what is wrong.
 function Open-UpdateLock {
     $file = Join-Path (Initialize-UpdateState) 'update.lock'
     try { return [IO.File]::Open($file,'OpenOrCreate','ReadWrite','None') }
-    catch { throw 'Another Update Center operation is running for this Windows account. Wait for it to finish.' }
+    catch {
+        if (Test-UpdateLockBusy $_.Exception) { throw (Get-UpdateLockBusyText) }
+        throw
+    }
+}
+
+function Get-UpdateLockBusyText { return 'Another Update Center operation is running for this Windows account. Wait for it to finish.' }
+
+# A sharing or lock violation (Windows 32 and 33, EAGAIN 11 elsewhere) on the lock file itself.
+function Test-UpdateLockBusy([Exception]$Exception) {
+    while ($Exception -and $Exception -isnot [IO.IOException] -and $Exception.InnerException) { $Exception = $Exception.InnerException }
+    return ($Exception -and $Exception.GetType() -eq [IO.IOException] -and ($Exception.HResult -band 0xFFFF) -in @(11,32,33))
 }
 
 # ---- Network. HTTPS only, including every redirect.
