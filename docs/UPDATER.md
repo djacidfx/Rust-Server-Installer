@@ -17,6 +17,8 @@ A download is trusted only through a **signed update index**. HTTPS and checksum
 - The private key belongs to the maintainer and is kept offline. It is never in this repository, in CI or on a server. Creating it is an owner action and a release dependency.
 - Key rotation: a release may carry a new `update-trust.json`; it is accepted only as part of an archive authenticated by a currently trusted key. A signed release whose trust file holds no keys is refused.
 - A manual upgrade never replaces installed keys with those of a package of the same or an older revision, including after a rollback. An installation that has no keys takes the first ones a package brings.
+- The keys in force are those of the highest revision that holds keys. On Windows that is the highest of the copy that is running, the keys the Update Center recorded, and the copy each server of the account runs (only from a folder private to the account). A copy of a lower revision never wins, and a copy without keys never removes them.
+- On Windows, a manual upgrade, a new install or a clone that puts a higher revision in place also records its keys and refreshes the copy that the scheduled Update Center task runs, so unattended runs stop trusting keys that release removed. Where the Update Center has never been used, nothing is recorded.
 - The copy that the scheduled task runs is never replaced by code of a lower revision, whether by an install, a manual upgrade or setting a schedule from an older package.
 - Downloaded content is never executed, imported or dot-sourced before the signature, size, hash and archive checks have all passed.
 
@@ -131,7 +133,7 @@ For each release:
 1. Stop using K1. Secure the GitHub account and remove anything you did not publish.
 2. Build a clean release, higher `revision`, trust files without K1 (K2 plus a new spare).
 3. Publish its index signed by K2, with a `sequence` well above the last one you published. This reaches installations that have accepted nothing from the thief. It may never reach one that has: a thief can publish a `sequence` of any size, and can set a `next_source` of their own.
-4. Tell administrators directly, through the releases page and website, what happened and between which dates. An installation keeps trusting K1 until it installs the clean release, and whoever holds K1 and can answer its update checks can offer it code until then. Ask them to turn automatic installation off now.
+4. Tell administrators directly, through the releases page and website, what happened and between which dates. An installation keeps trusting K1 until it installs the clean release, through the Update Center or a manual upgrade, and whoever holds K1 and can answer its update checks can offer it code until then. Ask them to turn automatic installation off now. On Windows a manual upgrade to the clean release also updates the keys of the scheduled task.
 5. **A machine that installed anything signed by the stolen key is compromised.** That code ran with the manager's rights, root on Ubuntu, and may have replaced the keys, the Update Center and anything else. A manual upgrade or another update is not recovery, and may keep the thief's keys. Such a machine has to be rebuilt from a verified package on a clean system, with passwords and tokens changed, world data checked before it is carried over, and no Update Center state or management files reused.
 
 **Recovery:**

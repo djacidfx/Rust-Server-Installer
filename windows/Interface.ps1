@@ -610,5 +610,7 @@ function Install-Launchers([string]$Root,[string]$Manager) {
         Assert-Private $path
         Require ([IO.File]::ReadAllText($path) -ceq $content) "Preserving different launcher $path"
     }
+    # Newer keys installed here must also reach the Update Center's records and its scheduled copy.
+    if (Get-Command Register-UpdateInstall -ErrorAction Ignore) { Register-UpdateInstall $tools }
     Write-Host "Management launchers ready in $Root"
 }

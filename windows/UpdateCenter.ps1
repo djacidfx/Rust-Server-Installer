@@ -104,18 +104,40 @@ function ConvertFrom-UpdateTrust([string]$Text) {
     return [pscustomobject]@{Keys=$keys; Sources=$sources}
 }
 
-# The keys in force. Keys that arrived with an installed update are remembered with its revision, so
-# that an older package or a rolled-back copy cannot bring revoked keys back.
+# The keys in force: those of the highest revision among this copy, the keys the Update Center recorded
+# and the copy each server of this account runs. Keys arrive with a release and are remembered with its
+# revision, so that an older package, a rolled-back copy or a scheduled copy that was left behind cannot
+# bring revoked keys back. A copy without keys never wins.
 function Read-UpdateTrust {
     $file = Get-UpdateTrustFile
+    $best = $null
+    $own = Get-UpdateCodeInfo (Split-Path (Split-Path $file))
+    if ($own -and (Test-UpdateTrustKeyed $file)) { $best = [pscustomobject]@{Revision=[long]$own.Revision; Text=[IO.File]::ReadAllText($file)} }
     $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
     if ([IO.File]::Exists($rotated)) {
         $saved = Read-UpdateJson $rotated
-        $own = Get-UpdateCodeInfo (Split-Path (Split-Path $file))
-        if (-not $own -or $saved.revision -ge $own.Revision -or -not (Test-UpdateTrustKeyed $file)) { return (ConvertFrom-UpdateTrust ([string]$saved.trust)) }
+        if (-not $best -or $saved.revision -ge $best.Revision) { $best = [pscustomobject]@{Revision=[long]$saved.revision; Text=[string]$saved.trust} }
     }
+    foreach ($server in @(Get-UpdateServers)) {
+        $found = Get-UpdateServerTrust $server.Root
+        if ($found -and (-not $best -or $found.Revision -gt $best.Revision)) { $best = $found }
+    }
+    if ($best) { return (ConvertFrom-UpdateTrust $best.Text) }
     Require ([IO.File]::Exists($file)) 'This copy of the manager has no update-trust.json, so it cannot check updates.'
     return (ConvertFrom-UpdateTrust ([IO.File]::ReadAllText($file)))
+}
+
+# The keys and revision of the scripts one server runs, or nothing. A manual upgrade or a new install puts
+# them there without the Update Center. Only a folder private to this account counts.
+function Get-UpdateServerTrust([string]$Root) {
+    $tools = Join-Path $Root 'management'
+    $copy = Join-Path $tools 'windows\update-trust.json'
+    try {
+        foreach ($path in @($Root,$tools,(Join-Path $tools 'windows'),$copy,(Join-Path $tools 'windows\Common.ps1'),(Join-Path $tools 'windows\Interface.ps1'))) { Assert-Private $path }
+        $info = Get-UpdateCodeInfo $tools
+        if (-not $info -or -not (Test-UpdateTrustKeyed $copy)) { return }
+        return [pscustomobject]@{Revision=[long]$info.Revision; Text=[IO.File]::ReadAllText($copy)}
+    } catch { return }
 }
 
 function Test-UpdateTrustKeyed([string]$File) {
@@ -126,6 +148,27 @@ function Save-UpdateTrust([string]$Tree,[int]$Revision) {
     $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
     if ([IO.File]::Exists($rotated) -and (Read-UpdateJson $rotated).revision -gt $Revision) { return }
     Write-UpdateJson $rotated ([ordered]@{revision=$Revision; trust=[IO.File]::ReadAllText((Join-Path $Tree 'windows\update-trust.json'))})
+}
+
+# A manual upgrade, a new install and a clone put scripts and keys in place without the Update Center.
+# When that copy is newer than what the Update Center recorded, its keys are recorded and the copy that
+# the scheduled task runs is refreshed from it, so unattended runs stop trusting keys the release removed.
+function Register-UpdateInstall([string]$Folder) {
+    try {
+        $info = Get-UpdateCodeInfo $Folder
+        if (-not $info -or -not (Test-UpdateTrustKeyed (Join-Path $Folder 'windows\update-trust.json'))) { return }
+        # Nothing is recorded yet where the Update Center has never been used. It reads the servers' own copies.
+        if (-not [IO.Directory]::Exists((Get-UpdateStateRoot))) { return }
+        $null = Initialize-UpdateState
+        $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
+        if (-not [IO.File]::Exists($rotated) -or (Read-UpdateJson $rotated).revision -lt $info.Revision) {
+            Save-UpdateTrust $Folder $info.Revision
+            Add-UpdateHistory 'keys' "recorded from $($info.Version) (revision $($info.Revision)), installed outside the Update Center"
+        }
+        $runner = Get-UpdateRunnerFolder
+        $scheduled = if ($runner) { Get-UpdateCodeInfo $runner }
+        if ($runner -and (-not $scheduled -or $scheduled.Revision -lt $info.Revision)) { Update-UpdateRunner $Folder }
+    } catch { Write-Warning "The Update Center could not record the signing keys of these scripts: $($_.Exception.Message) Run upgrade again, or set update-center schedule again." }
 }
 
 function Assert-UpdateKeys($Trust) {

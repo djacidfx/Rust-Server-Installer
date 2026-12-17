@@ -295,6 +295,7 @@ try {
     # ---- The shipped trust file has no keys, and then nothing is fetched or installed
     Reset-World
     [IO.File]::Copy((Join-Path $repo 'windows\update-trust.json'),$trustFile,$true)
+    [IO.File]::Copy((Join-Path $repo 'windows\update-trust.json'),(Join-Path $base 'Alpha\management\windows\update-trust.json'),$true)
     Require (@((Read-UpdateTrust).Keys).Count -eq 0) 'The shipped trust file is not empty.'
     foreach ($words in @(@('check'),@('install'),@('notes'),@('from',(Join-Path $work 'none.zip')),@('auto','on'),@('notifications','on'))) {
         Reject { Run $words } 'no update signing key'
@@ -1324,6 +1325,71 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
         }
     }
     Write-Host 'Manual upgrade key tests passed.'
+
+    # ---- The keys in force are those of the highest revision, wherever that copy is
+    Reset-World
+    $null = Initialize-UpdateState
+    $alphaTools = Join-Path $base 'Alpha\management'
+    function Get-TrustKey([string]$Text) { (ConvertFrom-UpdateTrust $Text).Keys[0].n }
+    function Read-TrustAs([string]$Tree) {
+        & {
+            function Get-UpdateTrustFile { Join-Path $Tree 'windows\update-trust.json' }
+            (Read-UpdateTrust).Keys[0].n
+        }
+    }
+    function Set-ServerCode([int]$Revision,[string]$Trust) {
+        $files = Get-CodeFiles '2.0.0-rc.4' $Revision
+        foreach ($name in 'windows/Common.ps1','windows/Interface.ps1') { [IO.File]::WriteAllBytes((Join-Path $alphaTools $name.Replace('/','\')),$files[$name]) }
+        [IO.File]::WriteAllText((Join-Path $alphaTools 'windows\update-trust.json'),$Trust)
+    }
+    $rotated = Join-Path $state 'trust.json'
+    Write-UpdateJson $rotated ([ordered]@{revision=11; trust=$keysA})
+    Require ((Read-TrustAs (New-Tree 'own12' 12 $keysB)) -ceq (Get-TrustKey $keysB)) 'A newer copy did not use its own keys.'
+    # A copy left behind, such as the scheduled one, while a server was upgraded by hand.
+    Set-ServerCode 12 $keysB
+    Require ((Read-TrustAs (New-Tree 'own11' 11 $keysA)) -ceq (Get-TrustKey $keysB)) 'A server upgraded by hand did not bring its newer keys into force.'
+    Write-UpdateJson $rotated ([ordered]@{revision=13; trust=$keysB})
+    Set-ServerCode 12 $keysA
+    Require ((Read-TrustAs (New-Tree 'own11b' 11 $keysA)) -ceq (Get-TrustKey $keysB)) 'A server copy of a lower revision than the recorded keys won.'
+    Set-ServerCode 14 $none
+    Require ((Read-TrustAs (New-Tree 'own11c' 11 $keysA)) -ceq (Get-TrustKey $keysB)) 'A newer copy without keys removed the keys in force.'
+    Set-ServerCode 14 $keysA
+    $notPrivate = & {
+        function Assert-Private($Path) { if ("$Path".StartsWith((Join-Path $base 'Alpha'))) { throw "Unexpected permissions: $Path" } }
+        Read-TrustAs (New-Tree 'own11d' 11 $keysA)
+    }
+    Require ($notPrivate -ceq (Get-TrustKey $keysB)) 'The keys of a server folder that is not private were used.'
+    Require ((Read-TrustAs (New-Tree 'own11e' 11 $keysA)) -ceq (Get-TrustKey $keysA)) 'The newest server copy did not win.'
+    Write-Host 'Highest-revision key tests passed.'
+
+    # ---- A manual upgrade to a newer revision records its keys and refreshes the scheduled copy
+    Reset-World
+    $null = Initialize-UpdateState
+    $root = Join-Path $base 'Alpha'
+    Update-UpdateRunner (New-Tree 'run11' 11 $keysA) -Create
+    Write-UpdateJson (Join-Path $state 'trust.json') ([ordered]@{revision=11; trust=$keysA})
+    # The newer package no longer trusts the first key, as after a theft of it.
+    $from = New-Tree 'revoke12' 12 $keysB
+    & {
+        function Get-ServerProcess {}
+        function Get-OpenLaunchers {}
+        function Read-Host { param($Prompt) 'UPGRADE alpha' }
+        Update-Management $root (Join-Path $from 'Manage-RustServer.ps1') 'alpha' 6>$null 3>$null
+    }
+    $recorded = Read-UpdateJson (Join-Path $state 'trust.json')
+    Require ($recorded.revision -eq 12 -and [string]$recorded.trust -ceq $keysB) 'A manual upgrade to a newer revision did not record its keys.'
+    Require ((Get-UpdateCodeInfo (Get-UpdateRunnerFolder)).Revision -eq 12 -and (Get-RunnerTrust) -ceq $keysB) 'The scheduled copy kept the old code and keys after a manual upgrade.'
+    Require ((Read-TrustAs (Get-UpdateRunnerFolder)) -ceq (Get-TrustKey $keysB)) 'The scheduled copy still trusts the revoked key.'
+    Require ((Run @('history')).Contains('installed outside the Update Center')) 'Recording the keys is not in the history.'
+    # Installing launchers again from an older package records nothing and leaves the scheduled copy.
+    $pointer = [IO.File]::ReadAllText((Join-Path $state 'runner\current.txt'))
+    Register-UpdateInstall (New-Tree 'back11' 11 $keysA)
+    Require ([IO.File]::ReadAllText((Join-Path $state 'runner\current.txt')) -ceq $pointer -and (Read-UpdateJson (Join-Path $state 'trust.json')).revision -eq 12) 'An older copy changed the recorded keys or the scheduled copy.'
+    # Where the Update Center was never used, a new install creates nothing.
+    Remove-UpdateItem $state
+    Register-UpdateInstall (New-Tree 'fresh13' 13 $keysB)
+    Require (-not [IO.Directory]::Exists($state)) 'A new install created Update Center state.'
+    Write-Host 'Manual upgrade recording tests passed.'
 
     # ---- An install that needs no restart never moves the scheduled copy back
     Reset-World
