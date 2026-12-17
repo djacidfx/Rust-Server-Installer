@@ -40,6 +40,11 @@ $script:dieOnStart = $false
 $script:failStart = $false
 
 function Assert-Private($Path) {}
+# Off Windows there is no account identity to name the scheduled task after.
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+    function Get-UpdateTaskName { 'WildCat Rust S-1-5-21-0 update-center' }
+    function Get-UpdateAccountName { 'TEST\user' }
+}
 function New-PrivateRoot([string]$Path) { $null = [IO.Directory]::CreateDirectory($Path) }
 function Get-UpdateStateRoot { $state }
 function Get-UpdateServerBase { $base }
@@ -118,6 +123,10 @@ $harness = $harness.Replace('__REPO__',$repo.Replace("'","''")).Replace('__WORK_
 $harnessFile = Join-Path $work 'harness.ps1'
 [IO.File]::WriteAllText($harnessFile,$harness)
 . $harnessFile
+
+# Some checks need Windows file sharing rules or Windows accounts. Elsewhere they are listed as skipped.
+$onWindows = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
+$skipped = [Collections.Generic.List[string]]::new()
 
 function Reject([scriptblock]$Check,[string]$Contains = '') {
     try { $null = & $Check } catch {
@@ -251,7 +260,7 @@ function Reset-World([string[]]$Names = @('Alpha')) {
 function Get-DataState([string]$Name,[switch]$WithoutSettings) {
     $root = Join-Path $base $Name
     $lines = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
-        $relative = $file.FullName.Substring($root.Length + 1)
+        $relative = $file.FullName.Substring($root.Length + 1).Replace('/','\')
         if ($relative -like 'management\*' -or $relative -like '*.bat' -or $relative -in @('manager.lock','console.lock')) { continue }
         if ($WithoutSettings -and $relative -eq 'server-config.json') { continue }
         "$relative $(Get-UpdateFileHash $file.FullName)"
@@ -263,7 +272,7 @@ function Get-DataState([string]$Name,[switch]$WithoutSettings) {
 function Get-CodeState([string]$Name) {
     $root = Join-Path $base $Name
     $lines = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
-        $relative = $file.FullName.Substring($root.Length + 1)
+        $relative = $file.FullName.Substring($root.Length + 1).Replace('/','\')
         if (($relative -notlike 'management\*' -and $relative -notlike '*.bat') -or $relative -like 'management\update\*') { continue }
         "$relative $(Get-UpdateFileHash $file.FullName)"
     }
@@ -575,10 +584,12 @@ try {
     Require (-not $said.Contains('Alpha: updated.')) "A held file did not stop the update: $said"
     Require ((Get-CodeState 'Alpha') -ceq $code -and (Test-NoJournal 'Alpha')) 'A held file left a half state.'
     # A file that can be read but not replaced is found before anything changes.
-    $reader = [IO.File]::Open((Join-Path $base 'Alpha\management\windows\Common.ps1'),'Open','Read','Read')
-    try { $said = Run @('install') } finally { $reader.Dispose() }
-    Require ($said.Contains('left unchanged. another program is holding management/windows/Common.ps1 open')) "A held file was not reported: $said"
-    Require ((Get-CodeState 'Alpha') -ceq $code -and (Test-NoJournal 'Alpha')) 'A held file left a half state.'
+    if ($onWindows) {
+        $reader = [IO.File]::Open((Join-Path $base 'Alpha\management\windows\Common.ps1'),'Open','Read','Read')
+        try { $said = Run @('install') } finally { $reader.Dispose() }
+        Require ($said.Contains('left unchanged. another program is holding management/windows/Common.ps1 open')) "A held file was not reported: $said"
+        Require ((Get-CodeState 'Alpha') -ceq $code -and (Test-NoJournal 'Alpha')) 'A held file left a half state.'
+    } else { $skipped.Add('a file shared for reading only is reported before anything changes') }
     # A program working in the folder does not stop file by file activation.
     Push-Location -LiteralPath (Join-Path $base 'Alpha\management')
     $here = [Environment]::CurrentDirectory
@@ -892,31 +903,33 @@ try {
         Require (-not [IO.File]::Exists($marker)) "A script from the server folder was executed by $action."
         Require ((Get-CodeState 'Alpha') -ceq $before -and -not (Test-NoJournal 'Alpha')) "A journal in a folder outside LocalAppData was acted on by $action."
     }
-    $safeBase = Join-Path $work 'safe'
-    $null = [IO.Directory]::CreateDirectory($safeBase)
-    $safe = Join-Path $safeBase 'Server'
-    $null = [IO.Directory]::CreateDirectory($safe)
-    $acl = [Security.AccessControl.DirectorySecurity]::new()
-    $acl.SetAccessRuleProtection($true,$false)
-    foreach ($sid in @([Security.Principal.WindowsIdentity]::GetCurrent().User,[Security.Principal.SecurityIdentifier]::new('S-1-5-18'))) {
-        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
-    }
-    Set-Acl -LiteralPath $safe -AclObject $acl
-    $null = [IO.Directory]::CreateDirectory((Join-Path $safe 'management\update\saving'))
-    $safeJournal = Join-Path $safe 'management\update\journal.json'
-    [IO.File]::WriteAllText($safeJournal,'{}')
-    Assert-UpdateRecoverSafe $safe $safeBase
-    Reject { Assert-UpdateRecoverSafe $safe $work } 'LocalAppData'
-    $outside = Join-Path $work 'outside'
-    $null = [IO.Directory]::CreateDirectory($outside)
-    $link = Join-Path $safe 'management\update\saving\linked'
-    $null = New-Item -ItemType Junction -Path $link -Target $outside
-    Reject { Assert-UpdateRecoverSafe $safe $safeBase } 'file link'
-    [IO.Directory]::Delete($link)
-    $open = Get-Acl -LiteralPath $safeJournal
-    $open.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-1-0'),'Modify','Allow'))
-    Set-Acl -LiteralPath $safeJournal -AclObject $open
-    Reject { Assert-UpdateRecoverSafe $safe $safeBase } 'Unexpected permissions'
+    if ($onWindows) {
+        $safeBase = Join-Path $work 'safe'
+        $null = [IO.Directory]::CreateDirectory($safeBase)
+        $safe = Join-Path $safeBase 'Server'
+        $null = [IO.Directory]::CreateDirectory($safe)
+        $acl = [Security.AccessControl.DirectorySecurity]::new()
+        $acl.SetAccessRuleProtection($true,$false)
+        foreach ($sid in @([Security.Principal.WindowsIdentity]::GetCurrent().User,[Security.Principal.SecurityIdentifier]::new('S-1-5-18'))) {
+            $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
+        }
+        Set-Acl -LiteralPath $safe -AclObject $acl
+        $null = [IO.Directory]::CreateDirectory((Join-Path $safe 'management\update\saving'))
+        $safeJournal = Join-Path $safe 'management\update\journal.json'
+        [IO.File]::WriteAllText($safeJournal,'{}')
+        Assert-UpdateRecoverSafe $safe $safeBase
+        Reject { Assert-UpdateRecoverSafe $safe $work } 'LocalAppData'
+        $outside = Join-Path $work 'outside'
+        $null = [IO.Directory]::CreateDirectory($outside)
+        $link = Join-Path $safe 'management\update\saving\linked'
+        $null = New-Item -ItemType Junction -Path $link -Target $outside
+        Reject { Assert-UpdateRecoverSafe $safe $safeBase } 'file link'
+        [IO.Directory]::Delete($link)
+        $open = Get-Acl -LiteralPath $safeJournal
+        $open.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-1-0'),'Modify','Allow'))
+        Set-Acl -LiteralPath $safeJournal -AclObject $open
+        Reject { Assert-UpdateRecoverSafe $safe $safeBase } 'Unexpected permissions'
+    } else { $skipped.Add('the recovery refuses a folder with foreign permissions or a junction (Windows ACLs)') }
     Write-Host 'Untrusted folder tests passed.'
 
     # ---- Rollback cancels an approved restart, and an approval cannot install a held version
@@ -1242,7 +1255,7 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
     Require (([IO.File]::ReadAllText((Join-Path $root 'delegated.txt'))).Trim() -ceq 'clone') 'An older package would clone with its own older scripts.'
     foreach ($unsafe in @('\management',('management'+[char]92+'windows'),'Common.ps1','UpdateCenter.ps1')) {
         [IO.File]::Delete((Join-Path $root 'delegated.txt'))
-        $env:RSI_TEST_REFUSE = $unsafe
+        $env:RSI_TEST_REFUSE = $unsafe.Replace([char]92,[IO.Path]::DirectorySeparatorChar)
         try { Reject { & (Join-Path $package 'Manage-RustServer.ps1') status -InstallRoot $root 6>$null } 'Unexpected permissions' }
         finally { $env:RSI_TEST_REFUSE = $null }
         Require (-not [IO.File]::Exists((Join-Path $root 'delegated.txt'))) "Delegated although $unsafe is not private."
@@ -1316,4 +1329,5 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
     $otherKey.Dispose()
     try { [IO.Directory]::Delete($work,$true) } catch { Write-Warning "Could not remove $work" }
 }
+foreach ($check in $skipped) { Write-Host "Skipped on this platform: $check" }
 Write-Host 'Update Center tests passed.'

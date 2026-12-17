@@ -14,6 +14,7 @@ function Get-UpdateServerBase { return [Environment]::GetFolderPath('LocalApplic
 function Get-UpdateTrustFile { return Join-Path $PSScriptRoot 'update-trust.json' }
 function Get-UpdateNow { return [datetime]::UtcNow }
 function Get-UpdateFreeBytes([string]$Path) { return [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Path)).AvailableFreeSpace }
+function Get-UpdateAccountName { return [Security.Principal.WindowsIdentity]::GetCurrent().Name }
 
 # 1, 0 or -1, with prereleases before their release, as in Semantic Versioning.
 function Compare-UpdateVersion([string]$Left,[string]$Right) {
@@ -1327,9 +1328,8 @@ function Set-UpdateSchedule([string]$Value,[string]$Source) {
     $null = Initialize-UpdateState
     Update-UpdateRunner $Source -Create
     Show-TaskPolicyNotice
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $trigger = New-ScheduledTaskTrigger -Daily -At $Value
-    $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
+    $principal = New-ScheduledTaskPrincipal -UserId (Get-UpdateAccountName) -LogonType Interactive -RunLevel Limited
     $action = New-ScheduledTaskAction -Execute (Get-Process -Id $PID).Path -Argument ('-NoProfile -NonInteractive ' + (Get-PolicyArgument) + $tail)
     $limits = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::FromHours(2))
     Register-ScheduledTask -TaskName $name -Action $action -Principal $principal -Trigger $trigger -Settings $limits | Out-Null
@@ -1388,9 +1388,8 @@ function Set-UpdateRestartSchedule([string]$Version,[string]$Time,[string]$Sourc
     Update-UpdateRunner $Source -Create
     Show-TaskPolicyNotice
     Write-UpdateJson (Get-UpdateRestartFile) ([ordered]@{version=$Version; sha256=$asset.sha256; at=$at.ToUniversalTime().Ticks})
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $trigger = New-ScheduledTaskTrigger -Once -At $at
-    $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
+    $principal = New-ScheduledTaskPrincipal -UserId (Get-UpdateAccountName) -LogonType Interactive -RunLevel Limited
     $action = New-ScheduledTaskAction -Execute (Get-Process -Id $PID).Path -Argument ('-NoProfile -NonInteractive ' + (Get-PolicyArgument) + '-File "' + $manager + '" update-center run-restart')
     $limits = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::FromHours(3))
     try { Register-ScheduledTask -TaskName ((Get-UpdateTaskName) + '-restart') -Action $action -Principal $principal -Trigger $trigger -Settings $limits | Out-Null }
