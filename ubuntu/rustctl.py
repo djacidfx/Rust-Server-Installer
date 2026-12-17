@@ -7671,14 +7671,29 @@ def uc_from(name):
                       local=True)
     public_directory(STATE, 0o700)
     public_directory(uc_staging(), 0o700)
-    size = source.stat().st_size
-    require(size <= UC_EXPANDED_LIMIT, 'The file is larger than any update can be. Nothing was changed.')
-    uc_space(uc_staging(), size + (64 << 20))
-    # Checked and used from a private copy, so the file cannot change between the two.
-    copy = uc_staging() / 'local.zip'
-    remove_path(copy)
-    shutil.copyfile(source, copy)
+    # Checked and used from a private copy, so the file cannot change between the two. The size is taken from the
+    # open file and no more than that is copied, so a file that is swapped or keeps growing cannot fill the disk.
     try:
+        stream = os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb')
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise ValueError(f'{source} is a symbolic link. Give the path of the .zip file itself. '
+                             'Nothing was changed.') from None
+        raise
+    copy = uc_staging() / 'local.zip'
+    try:
+        with stream:
+            info = os.fstat(stream.fileno())
+            require(stat.S_ISREG(info.st_mode), f'{source} is not a regular file. Nothing was changed.')
+            size = info.st_size
+            require(size <= UC_EXPANDED_LIMIT, 'The file is larger than any update can be. Nothing was changed.')
+            uc_space(uc_staging(), size + (64 << 20))
+            remove_path(copy)
+            with os.fdopen(os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), 'wb') as out:
+                left = size
+                while left and (block := stream.read(min(left, 1 << 20))):
+                    out.write(block)
+                    left -= len(block)
         digest, size = uc_hash(copy), copy.stat().st_size
         release = next((item for item in index['releases']
                         if (asset := item['assets'].get('ubuntu')) and asset['sha256'] == digest and asset['size'] == size), None)

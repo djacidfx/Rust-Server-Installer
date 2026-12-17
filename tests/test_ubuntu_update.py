@@ -1978,6 +1978,24 @@ class Offline(Tree):
     def test_no_such_file(self):
         self.refused('There is no file', 'from', str(self.folder / 'none.zip'))
 
+    def test_a_symbolic_link_is_refused(self):
+        link = self.folder / 'link.zip'
+        link.symlink_to(self.file)
+        self.refused('symbolic link', 'from', str(link))
+        self.assert_unchanged()
+
+    def test_a_file_that_grows_after_its_size_was_checked_is_copied_only_up_to_that_size(self):
+        real = r.uc_space
+
+        def space(folder, needed):
+            real(folder, needed)
+            with open(self.file, 'ab') as out:
+                out.write(b'\0' * (8 << 20))
+        with patch.object(r, 'uc_space', space):
+            self.command('from', str(self.file))
+        self.assert_updated()
+        self.assertEqual(list(r.uc_staging().iterdir()), [])
+
 
 class Commands(Tree):
     def test_menu_entry_help_and_search(self):
