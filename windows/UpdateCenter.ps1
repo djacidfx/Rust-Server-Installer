@@ -213,9 +213,13 @@ function Register-UpdateInstall([string]$Folder) {
         for ($try = 1; -not $held; $try++) {
             try { $held = Open-UpdateLock }
             catch {
-                if ($try -ge (Get-UpdateLockTries)) {
-                    Set-UpdateContent (Get-UpdateRecordFile) ([Text.Encoding]::ASCII.GetBytes("pending $([guid]::NewGuid())"))
-                    Write-Warning 'Another Update Center operation is running, so the signing keys of these scripts are recorded by the next Update Center command, such as update-center status.'
+                $busy = $_.Exception.Message -ceq (Get-UpdateLockBusyText)
+                if (-not $busy -or $try -ge (Get-UpdateLockTries)) {
+                    $problem = $_.Exception.Message
+                    try { Set-UpdateContent (Get-UpdateRecordFile) ([Text.Encoding]::ASCII.GetBytes("pending $([guid]::NewGuid())")) }
+                    catch { $problem += " The note for the next Update Center command could not be written either: $($_.Exception.Message)" }
+                    if ($busy) { Write-Warning 'Another Update Center operation is running, so the signing keys of these scripts are recorded by the next Update Center command, such as update-center status.' }
+                    else { Write-Warning "The Update Center could not record the signing keys of these scripts now: $problem The next Update Center command, such as update-center status, tries again." }
                     return
                 }
                 Start-Sleep -Milliseconds 500
@@ -423,10 +427,23 @@ function Add-UpdateHistoryOnce([string]$Event,[string]$Detail) {
     Add-UpdateHistory $Event $Detail
 }
 
+# Only a lock that another process holds is reported as busy. Any other error, such as a state folder that is
+# not private, says what is wrong.
 function Open-UpdateLock {
     $file = Join-Path (Initialize-UpdateState) 'update.lock'
     try { return [IO.File]::Open($file,'OpenOrCreate','ReadWrite','None') }
-    catch { throw 'Another Update Center operation is running for this Windows account. Wait for it to finish.' }
+    catch {
+        if (Test-UpdateLockBusy $_.Exception) { throw (Get-UpdateLockBusyText) }
+        throw
+    }
+}
+
+function Get-UpdateLockBusyText { return 'Another Update Center operation is running for this Windows account. Wait for it to finish.' }
+
+# A sharing or lock violation (Windows 32 and 33, EAGAIN 11 elsewhere) on the lock file itself.
+function Test-UpdateLockBusy([Exception]$Exception) {
+    while ($Exception -and $Exception -isnot [IO.IOException] -and $Exception.InnerException) { $Exception = $Exception.InnerException }
+    return ($Exception -and $Exception.GetType() -eq [IO.IOException] -and ($Exception.HResult -band 0xFFFF) -in @(11,32,33))
 }
 
 # ---- Network. HTTPS only, including every redirect.

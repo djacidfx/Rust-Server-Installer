@@ -1630,6 +1630,17 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
     Require ([IO.File]::Exists($marker) -and [IO.File]::ReadAllText($marker) -ceq 'pending second') 'A marker written again during the recording was removed.'
     Sync-UpdateServerInstalls 3>$null
     Require (-not [IO.File]::Exists($marker)) 'The pending recording was left behind after every server was recorded.'
+    # A lock that cannot be opened for another reason is reported as it is, not as a busy Update Center.
+    $script:slept = 0
+    $said = & {
+        function Initialize-UpdateState { throw 'Unexpected permissions on private files.' }
+        function Start-Sleep { $script:slept++ }
+        Register-UpdateInstall (Join-Path $root 'management') 3>&1 | Out-String -Width 4096
+    }
+    Require ($said.Contains('Unexpected permissions on private files.') -and -not $said.Contains('Another Update Center operation')) "A lock error was reported as a busy Update Center: $said"
+    Require ($script:slept -eq 0) 'A lock error that is not a busy lock was retried.'
+    Require ([IO.File]::Exists($marker)) 'A lock error did not leave the recording to the next Update Center command.'
+    Remove-UpdateItem $marker
     Write-Host 'Manual upgrade recording lock tests passed.'
 
     # ---- An install that needs no restart never moves the scheduled copy back
