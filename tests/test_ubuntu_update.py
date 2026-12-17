@@ -1826,6 +1826,32 @@ class ScheduledRestart(Tree):
         self.command('status')
         self.assertIn(f'Version {NEW} is approved to install at', self.output.getvalue())
 
+    def test_a_time_that_has_passed_is_not_shown_as_still_coming(self):
+        self.approve()
+        self.due(late=600)
+        self.command('status')
+        out = self.output.getvalue()
+        self.assertNotIn('is approved to install at', out)
+        self.assertIn('but it has not started', out)
+        self.assertIsNotNone(r.uc_approval())
+
+    def test_a_missed_time_is_withdrawn_and_shown_as_missed(self):
+        r.uc_save(notifications=True)
+        self.approve()
+        self.due(late=2 * 3600)
+        self.calls.clear()
+        self.command('status')
+        out = self.output.getvalue()
+        self.assertIn('did not run at that time', out)
+        self.assertIn('No update is scheduled to restart servers.', out)
+        self.assertNotIn('is approved to install at', out)
+        self.assertIsNone(r.uc_approval())
+        self.assertIn(('systemctl', 'disable', '--now', 'rust-manager-restart.timer'), self.calls)
+        self.assertEqual(self.sent, ['manager-update-waiting'])
+        self.assertIn('did not run at that time', (r.CONFIG / 'update/history.jsonl').read_text())
+        self.assertEqual(self.server_calls, [])
+        self.assert_unchanged()
+
 
 class Scheduling(Tree):
     def test_off_by_default_and_silent(self):

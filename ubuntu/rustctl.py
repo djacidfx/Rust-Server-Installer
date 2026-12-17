@@ -7417,7 +7417,10 @@ def uc_exclusive():
 
 
 def uc_recover():
-    """Finish or undo an interrupted update. Every Update Center command starts with this, under the lock."""
+    """Finish or undo an interrupted update and drop a missed restart approval.
+
+    Every Update Center command starts with this, under the lock.
+    """
     journal = uc_journal()
     if journal:
         with uc_exclusive():
@@ -7431,6 +7434,7 @@ def uc_recover():
         uc_record('recovered', text)
         print(text)
     uc_start_again()
+    uc_drop_missed_approval()
 
 
 def uc_server_command(name, action):
@@ -7827,12 +7831,38 @@ def uc_cancel_restart():
         run('systemctl', 'disable', '--now', timer)
 
 
+def uc_drop_missed_approval():
+    """Withdraw an approval whose time is more than the allowed delay ago. Its run can no longer act on it.
+
+    The timer does not catch up a minute missed while the computer was off, so without this the approval would
+    keep looking pending.
+    """
+    approval = uc_approval()
+    if not approval or time.time() - approval['at'] <= UC_RESTART_WINDOW:
+        return
+    uc_cancel_restart()
+    when = time.strftime('%Y-%m-%d %H:%M', time.localtime(approval['at']))
+    text = (f'The update of {approval["version"]} approved for {when} did not run at that time (the computer may '
+            'have been off), so the approval was withdrawn and nothing was changed. To choose a new time, run: '
+            f'sudo rustctl update-center schedule-restart {approval["version"]} HH:MM')
+    say('WARN', text, 'warn')
+    uc_record('schedule-restart', text)
+    uc_notify('manager-update-waiting')
+
+
 def uc_schedule_restart(*args):
     pending_approval = uc_approval()
     if not args:
         if pending_approval:
+            version = pending_approval['version']
             when = time.strftime('%Y-%m-%d %H:%M', time.localtime(pending_approval['at']))
-            print(f'Version {pending_approval["version"]} is approved to install at {when}, restarting running servers.')
+            if pending_approval['at'] > time.time():
+                print(f'Version {version} is approved to install at {when}, restarting running servers.')
+            else:
+                until = time.strftime('%H:%M', time.localtime(pending_approval['at'] + UC_RESTART_WINDOW))
+                print(f'Version {version} was approved to install at {when}, but it has not started. If the computer '
+                      f'was off or busy at that minute, it does not run later; the approval is withdrawn at {until}. '
+                      f'To choose a new time: sudo rustctl update-center schedule-restart {version} HH:MM')
             print('Cancel with: sudo rustctl update-center schedule-restart off')
         else:
             print('No update is scheduled to restart servers.')
