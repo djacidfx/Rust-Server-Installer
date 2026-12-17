@@ -198,8 +198,12 @@ function Get-UpdateSigner([byte[]]$Data,[byte[]]$Signature,$Keys) {
 # ---- Index
 
 function ConvertFrom-UpdateTime($Value,[string]$Name) {
-    # PowerShell 7 turns ISO dates into DateTime while parsing.
-    if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+    # PowerShell 7 before 7.5 turns date-like text into DateTime while parsing. Only what the exact text
+    # form allows is accepted: whole seconds in UTC. A time without Z or with an offset is refused.
+    if ($Value -is [datetime]) {
+        Require ($Value.Kind -eq [DateTimeKind]::Utc -and $Value.Ticks % [TimeSpan]::TicksPerSecond -eq 0) "The update index has no valid $Name time."
+        return $Value
+    }
     Require ($Value -is [string] -and $Value -cmatch '\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\z') "The update index has no valid $Name time."
     return [datetime]::ParseExact($Value,"yyyy-MM-dd'T'HH:mm:ss'Z'",[cultureinfo]::InvariantCulture,[Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal')
 }
@@ -213,7 +217,10 @@ function ConvertFrom-UpdateIndex([byte[]]$Data,[byte[]]$SignatureFile,$Trust) {
     try { $signature = [Convert]::FromBase64String(($text -replace '\s','')) } catch { throw 'The update signature is not valid.' }
     $signer = Get-UpdateSigner $Data $signature $Trust.Keys
     Require ([bool]$signer) 'The update index is not signed by a key this installation trusts. Nothing was downloaded or changed.'
-    try { $index = [Text.UTF8Encoding]::new($false,$true).GetString($Data) | ConvertFrom-Json } catch { throw 'The update index cannot be read.' }
+    # Text stays text where PowerShell can be told so (7.5 and later), as in Windows PowerShell 5.1.
+    $json = @{}
+    if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $json.DateKind = 'String' }
+    try { $index = [Text.UTF8Encoding]::new($false,$true).GetString($Data) | ConvertFrom-Json @json } catch { throw 'The update index cannot be read.' }
     $bad = 'The update index is not valid: '
     foreach ($name in @('format','product','sequence','published','expires','channels','next_source','releases')) {
         Require (Test-UpdateProperty $index $name) "$bad$name is missing."

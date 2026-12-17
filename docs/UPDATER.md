@@ -50,7 +50,7 @@ A download is trusted only through a **signed update index**. HTTPS and checksum
 Rules, identical on both platforms:
 
 1. Verify the signature over the raw bytes before parsing. Index at most 1 MiB, signature at most 4 KiB.
-2. Reject unknown `format`, wrong `product`, missing or mistyped fields, non-HTTPS URLs.
+2. Reject unknown `format`, wrong `product`, missing or mistyped fields, non-HTTPS URLs. `published` and `expires` are UTC in exactly the form `2027-01-10T12:00:00Z`; a time without `Z`, with an offset or with fractions of a second is refused, in Windows PowerShell 5.1 and PowerShell 7 alike.
 3. Remember the highest accepted `sequence`; reject a lower one (replay). Reject an index past `expires`, except for an explicit local-archive install, which warns instead.
 4. `next_source` is `null` or an `https://` index URL. From a verified index it becomes the source for later checks and is recorded in the update history. This is how distribution can move to another repository without reinstalling.
 5. `revision` is a monotonic integer (the manager's `ManagementRevision` / `MANAGER_REVISION`). A lower revision than installed is an incompatible downgrade and is refused; returning to the previous version is done only through rollback.

@@ -354,6 +354,24 @@ try {
     }
     Write-Host 'Index schema tests passed.'
 
+    # ---- Times read the same in Windows PowerShell 5.1 and PowerShell 7
+    $noZone = $good.Replace('2999-01-01T00:00:00Z','2999-01-01T00:00:00')
+    $offset = $good.Replace('2999-01-01T00:00:00Z','2999-01-01T00:00:00+05:00')
+    foreach ($case in @($noZone,$offset)) {
+        $bytes = $utf8.GetBytes($case)
+        Reject { ConvertFrom-UpdateIndex $bytes (Get-Signature $bytes) $trust } 'no valid expiry time'
+    }
+    # PowerShell 7 before 7.5 cannot keep such text as text, and refuses the index instead.
+    if ($PSVersionTable.PSVersion.Major -lt 6 -or (Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) {
+        $dated = $utf8.GetBytes($good.Replace('Notes for 2.0.0-rc.4','2026-01-01T00:00:00Z'))
+        Require ((ConvertFrom-UpdateIndex $dated (Get-Signature $dated) $trust).Expires -eq [datetime]::new(2999,1,1,0,0,0,[DateTimeKind]::Utc)) 'Notes that look like a time were refused.'
+    }
+    Require ((ConvertFrom-UpdateTime ([datetime]::new(2030,5,6,7,8,9,[DateTimeKind]::Utc)) 'expiry') -eq [datetime]::new(2030,5,6,7,8,9,[DateTimeKind]::Utc)) 'A UTC time was not accepted.'
+    foreach ($bad in @([datetime]::new(2030,5,6,7,8,9,[DateTimeKind]::Unspecified),[datetime]::new(2030,5,6,7,8,9,[DateTimeKind]::Local),[datetime]::new(2030,5,6,7,8,9,500,[DateTimeKind]::Utc))) {
+        Reject { ConvertFrom-UpdateTime $bad 'expiry' } 'no valid expiry time'
+    }
+    Write-Host 'Index time tests passed.'
+
     # ---- Replay, expiry and next_source
     Reset-World
     $release = New-Release '2.0.0-rc.4' 12 $plain
