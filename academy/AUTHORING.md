@@ -123,7 +123,7 @@ When Rust, Oxide or Carbon change, re-read the sources behind the affected lesso
 ## Public content rules
 
 - Every example is described as source-reviewed only unless a maintainer has compiled and run it on a real server and recorded where in `registers/runtime-assumptions.md`.
-- Public files carry WildCat Studio branding only. `check` scans lessons, projects, templates, reference pages, registers and assets for disallowed attribution text, using a private term list (set `ACADEMY_BANNED_TERMS` to its path) plus built-in generic patterns, and fails the build on a match.
+- Public files carry WildCat Studio branding only. `check` scans lessons, projects, templates, reference pages, registers and assets for disallowed attribution text, using built-in generic patterns plus an optional local term list, one term per line, named with `--banned-terms FILE` or the `ACADEMY_BANNED_TERMS` environment variable, and fails the build on a match. Without a term list only the generic patterns apply.
 - Working notes, research files and briefs stay in the private workspace, never in a commit, pull request, issue, Wiki page or archive.
 - Facepunch assemblies, game assets and third-party plugin source are never added. Keep third-party notices that the licence register lists.
 
