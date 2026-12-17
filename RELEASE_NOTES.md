@@ -16,6 +16,7 @@
 - An update interrupted by a crash or power loss is undone. A rolled-back version is not reinstalled automatically.
 - Windows: a server is stopped for a release that needs a restart only after every check that could leave it unchanged has passed. A server restarted without the update is reported as such.
 - Windows: signing keys that arrive with a manual upgrade or a new install also reach the scheduled Update Center task, and the copy that task runs is never moved back to older code or keys.
+- Windows: an approved restart whose run never came expires at the next Update Center command, a rollback that fails no longer holds its version back, a scheduled run records in the history why it left a server alone, and index times are read the same way in Windows PowerShell 5.1 and PowerShell 7.
 
 ### Upgrading
 
