@@ -1951,6 +1951,20 @@ class Offline(Tree):
         self.assertEqual(self.requests, [])
         self.assertEqual(self.file.read_bytes(), self.archive)
 
+    def test_turning_down_the_restart_of_a_file_install_names_the_next_step(self):
+        index = self.publish([release(NEW, OLD_REVISION + 1, self.archive, 1, True)])
+        (self.folder / 'update-index.json').write_bytes(index)
+        (self.folder / 'update-index.json.sig').write_bytes(sign(index))
+        self.states.update({'rust-dedicated.service': 'active'})
+
+        def answer(prompt=''):
+            return 'no' if 'RESTART' in prompt else Tree.answer(self, prompt)
+        with patch('builtins.input', answer):
+            message = self.refused('Cancelled', 'from', str(self.file))
+        self.assertNotIn('schedule-restart', message)
+        self.assertIn('update-center from command again', message)
+        self.assert_unchanged()
+
     def test_expired_index_warns_and_continues(self):
         self.place(expires='2020-01-01T00:00:00Z', next_source='https://elsewhere.example.test/i.json')
         self.command('from', str(self.file))

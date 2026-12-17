@@ -7569,8 +7569,10 @@ def uc_apply(index, release, archive=None, unattended=False, approved=False):
     except UpdateCancelled as cancelled:
         # Turning down the restart is a choice, not a failure: the version stays available to install later.
         uc_record('cancelled', f'The update to {release["version"]} was cancelled before anything was changed.')
-        raise UpdateCancelled(f'{cancelled} To install {release["version"]} later at a quiet time, run: '
-                              f'sudo rustctl update-center schedule-restart {release["version"]} HH:MM') from None
+        # An approved time installs from the online index, which a file install may not be able to reach.
+        later = (f'run: sudo rustctl update-center schedule-restart {release["version"]} HH:MM' if archive is None else
+                 'run the same update-center from command again then, and type RESTART SERVERS when asked')
+        raise UpdateCancelled(f'{cancelled} To install {release["version"]} later at a quiet time, {later}') from None
     except Exception as error:
         uc_save(failed=key)
         uc_record('failed', f'The update to {release["version"]} was not installed: {error}')
