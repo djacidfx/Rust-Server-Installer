@@ -21,6 +21,10 @@
 - Ubuntu: a problem after an update is in place is reported as installed with a follow-up step; rolling back a settings conversion leaves out servers removed since; `from FILE.zip` refuses symbolic links and copies no more than the size it checked.
 - The index signing tool signs only an unexpired update index that both the Windows and the Ubuntu manager accept, and refuses the public test key.
 
+### Fixed
+
+- Windows: `restore undo` does nothing and asks to be run again when the Update Center changed the management scripts while it was starting, as every other command that takes the manager lock does.
+
 ### Known limitations
 
 - On Windows with Windows PowerShell 5.1, Update Center installs need .NET Framework 4.7.2 or later (included from Windows 10 1803 and Windows Server 2019). On an older framework the Update Center says so and changes nothing.

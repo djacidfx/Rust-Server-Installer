@@ -1217,6 +1217,12 @@ function Get-Roles { [IO.File]::WriteAllText((Join-Path $InstallRoot 'acted.txt'
 function Stop-Game { [IO.File]::WriteAllText((Join-Path $InstallRoot 'acted.txt'),'stop') }
 function Get-Installations { @() }
 function Get-EarlierSettings { [IO.File]::WriteAllText((Join-Path $InstallRoot 'acted.txt'),'repair') }
+function Get-RestoreNotice([string]$Root) {}
+function Undo-Restore([string]$Root) { [IO.File]::WriteAllText((Join-Path $Root 'acted.txt'),'undo') }
+function Read-Host([string]$Prompt) {
+    if ($Prompt -clike 'Type UNDO RESTORE * to continue') { return $Prompt.Substring(5,$Prompt.Length - 17) }
+    Microsoft.PowerShell.Utility\Read-Host $Prompt
+}
 '@
     $null = [IO.Directory]::CreateDirectory((Join-Path $root 'management\update'))
     $acted = Join-Path $root 'acted.txt'
@@ -1239,6 +1245,14 @@ function Get-EarlierSettings { [IO.File]::WriteAllText((Join-Path $InstallRoot '
     $ran = Invoke-Fake 'edit' '1'
     Require (-not [IO.File]::Exists($acted) -and ("$($ran.Errors)$($ran.Output)" -replace '[\s|]','').Contains('wereupdatedwhilethiswas')) "A settings repair acted although the scripts changed before it had the lock. $($ran.Output) $($ran.Errors)"
     [IO.File]::WriteAllText($settingsFile,$settingsText)
+    # Undoing a cut-off restore takes the manager lock on its own path too.
+    $pendingRestore = Join-Path $root 'restore-pending.json'
+    [IO.File]::WriteAllText($pendingRestore,'{}')
+    $ran = Invoke-Fake 'restore undo' ''
+    Require ([IO.File]::Exists($acted) -and [IO.File]::ReadAllText($acted) -ceq 'undo') "Test setup: the restore undo did not run. $($ran.Output) $($ran.Errors)"
+    $ran = Invoke-Fake 'restore undo' '1'
+    Require (-not [IO.File]::Exists($acted) -and ("$($ran.Errors)$($ran.Output)" -replace '[\s|]','').Contains('wereupdatedwhilethiswas')) "A restore undo acted although the scripts changed before it had the lock. $($ran.Output) $($ran.Errors)"
+    [IO.File]::Delete($pendingRestore)
     [IO.File]::WriteAllText((Get-UpdateJournalFile $root),'{"format":1,"kind":"update","phase":"applying","files":[{"path":"management/windows/Doctor.ps1","existed":true}]}')
     $ran = Invoke-Fake 'admins' ''
     Require (-not [IO.File]::Exists($acted) -and $ran.ExitCode -ne 0) 'An action ran although recovery failed.'
