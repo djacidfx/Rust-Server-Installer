@@ -233,12 +233,17 @@ def lesson_checks(data):
     return problems, warnings
 
 
-def _banned():
-    """Generic patterns plus any extra terms listed in the private file named by ACADEMY_BANNED_TERMS."""
+def _banned(extra=None):
+    """Generic patterns plus any extra terms listed one per line in a local file.
+
+    The file is named by --banned-terms or, failing that, the ACADEMY_BANNED_TERMS environment variable. Without
+    either, or when the variable names a file that does not exist, only the generic patterns apply. A file named
+    with --banned-terms must exist.
+    """
     import os
     terms = ["co-authored-by", "generated with"]
-    extra = os.environ.get("ACADEMY_BANNED_TERMS", "C:/Development/academy-private/banned-terms.txt")
-    if os.path.exists(extra):
+    extra = extra or os.environ.get("ACADEMY_BANNED_TERMS")
+    if extra and os.path.exists(extra):
         terms += [t.strip() for t in open(extra, encoding="utf-8") if t.strip()]
     return re.compile("|".join(r"\b%s\b" % re.escape(t) for t in terms), re.I)
 
@@ -247,7 +252,7 @@ BANNED = _banned()
 
 
 def attribution_scan(root=None):
-    """Return public-content lines that contain disallowed attribution text (owner directive)."""
+    """Return public-content lines that contain disallowed attribution text."""
     hits = []
     for base in ("lessons", "projects", "templates", "reference", "registers", "assets"):
         for f in (root or ACA).joinpath(base).rglob("*"):
@@ -1360,7 +1365,15 @@ def main():
     ap.add_argument("--clone", help="Wiki clone for merge-wiki")
     ap.add_argument("--research", help="directory holding local research files for 'register'")
     ap.add_argument("--lenient", action="store_true", help="build even when validation finds problems")
+    ap.add_argument("--banned-terms", metavar="FILE",
+                    help="file of extra terms, one per line, that public content must not contain "
+                         "(default: the file named by ACADEMY_BANNED_TERMS, if any)")
     a = ap.parse_args()
+    if a.banned_terms:
+        if not Path(a.banned_terms).is_file():
+            raise SystemExit("--banned-terms: no such file: %s" % a.banned_terms)
+        global BANNED
+        BANNED = _banned(a.banned_terms)
     if a.command == "headers":
         total, changed = stamp_headers()
         print("%d example files, %d updated" % (total, len(changed)))

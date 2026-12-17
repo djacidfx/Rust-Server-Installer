@@ -169,6 +169,7 @@ if ($undoing) {
     Require (Test-Path -LiteralPath (Join-Path $InstallRoot 'restore-pending.json')) 'No restore is waiting to be undone.'
     $lock = [IO.File]::Open((Join-Path $InstallRoot 'manager.lock'),'OpenOrCreate','ReadWrite','None')
     try {
+        Assert-UpdateGeneration
         Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
         Resolve-UpdatePending $InstallRoot
         Write-Host 'This puts back the files an unfinished restore moved aside. Nothing is deleted.'

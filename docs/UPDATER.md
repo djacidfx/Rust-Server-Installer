@@ -17,6 +17,10 @@ A download is trusted only through a **signed update index**. HTTPS and checksum
 - The private key belongs to the maintainer and is kept offline. It is never in this repository, in CI or on a server. Creating it is an owner action and a release dependency.
 - Key rotation: a release may carry a new `update-trust.json`; it is accepted only as part of an archive authenticated by a currently trusted key. A signed release whose trust file holds no keys is refused.
 - A manual upgrade never replaces installed keys with those of a package of the same or an older revision, including after a rollback. An installation that has no keys takes the first ones a package brings.
+- The keys in force are those of the highest revision that holds keys. On Windows that is the highest of the copy that is running, the keys the Update Center recorded, and the copy each server of the account runs (only from a folder private to the account, and not while an interrupted update of it waits to be put right). A copy of a lower revision never wins, and a copy without keys never removes them.
+- Keys count with the revision of the release they arrived with, never with that of newer code they were later placed beside. On Windows, where keys are carried over to newer code (a manual upgrade from a package without keys, or the copy that the scheduled task runs keeping its keys across a refresh), `update-trust.revision` beside them records the revision they came with and the SHA-256 of the trust file it speaks for, and the lower of that and the code's revision counts. A manual upgrade from a package without keys carries over the keys in force, or the server's own if those came with a newer release. A mark that does not match the trust file beside it is ignored; a damaged one makes those keys count as revision 0.
+- On Windows, a manual upgrade, a new install or a clone that brings keys of a higher revision also records them and refreshes the copy that the scheduled Update Center task runs when that copy's code is older, so unattended runs stop trusting keys that release removed. This waits up to about five seconds for another Update Center operation of the same account; if that one is still running, the next Update Center command records them instead. Where the Update Center has never been used, nothing is recorded.
+- The copy that the scheduled task runs is never replaced by code of a lower revision, whether by an install, a manual upgrade or setting a schedule from an older package.
 - Downloaded content is never executed, imported or dot-sourced before the signature, size, hash and archive checks have all passed.
 
 ## Index format
@@ -47,7 +51,7 @@ A download is trusted only through a **signed update index**. HTTPS and checksum
 Rules, identical on both platforms:
 
 1. Verify the signature over the raw bytes before parsing. Index at most 1 MiB, signature at most 4 KiB.
-2. Reject unknown `format`, wrong `product`, missing or mistyped fields, non-HTTPS URLs.
+2. Reject unknown `format`, wrong `product`, missing or mistyped fields, non-HTTPS URLs. `published` and `expires` are UTC in exactly the form `2027-01-10T12:00:00Z`; a time without `Z`, with an offset or with fractions of a second is refused, in Windows PowerShell 5.1 and PowerShell 7 alike.
 3. Remember the highest accepted `sequence`; reject a lower one (replay). Reject an index past `expires`, except for an explicit local-archive install, which warns instead.
 4. `next_source` is `null` or an `https://` index URL. From a verified index it becomes the source for later checks and is recorded in the update history. This is how distribution can move to another repository without reinstalling.
 5. `revision` is a monotonic integer (the manager's `ManagementRevision` / `MANAGER_REVISION`). A lower revision than installed is an incompatible downgrade and is refused; returning to the previous version is done only through rollback.
@@ -75,17 +79,28 @@ Rules, identical on both platforms:
 
 A crash or power loss before commit is undone by step 2; after commit nothing is undone automatically.
 
+A problem after the commit, for example while keeping the previous copy for rollback, does not undo anything: the update is reported as installed with a follow-up warning, is not recorded as failed, and the next Update Center command finishes the bookkeeping. Servers stopped for the update are started again as usual.
+
+On Ubuntu the success message says whether the settings files were converted by a migration; otherwise it says that no setting was changed.
+
 ## Running servers
 
 A management update does not stop, start or restart a game server. If the signed asset says `restart_required`, the Update Center shows `restart_reason` and refuses to continue while any server runs unless the administrator confirms; it then uses the existing save-checked stop, or waits for a scheduled window. Unattended updates never stop a server.
+
+On Windows, where each server has its own copy of the scripts, every check that could leave a server unchanged runs before that server is stopped for such a release: folder privacy, the health check of the new scripts, other maintenance, the version and settings schema, open launchers and files held by other programs. A server that fails one of them is reported as left unchanged and is not stopped. A scheduled run records each server it leaves alone, and why, in the history once rather than every day. If something changes while it stops and the update is then not installed, it is started again and reported as restarted but not updated, with the notice `manager-update-restarted-unchanged`.
+
+On Ubuntu one installation serves every server. Its checks run before any server is stopped and again with the locks held after the stop. If the second check refuses the update or the install fails, it is reported as a failed install, the files are put back, and the servers that were stopped are started again once they are whole; a server found running again makes the update wait instead.
+Turning down that confirmation cancels the install before anything changes. It is recorded as cancelled, not as a failed install, sends no failure notification, and does not stop automatic installation from installing that version later once no server is running.
 
 ## Data that is never touched
 
 Server settings and credentials, identities and worlds, player data, roles, plugins and their data, backups, wipe and backup schedules, startup registrations, remote profiles, notification settings and history. Rollback restores management files (and reverses a settings migration from its own saved copy). It never restores world data.
 
+Rolling back a settings migration on Ubuntu: the previous manager is tried before activation only against settings it is not about to get back, and the final health check covers every server. Settings of a server removed or renamed since the update are left out, so no removed server is brought back. A server added or renamed since then keeps the newer format; if the previous version cannot read it, the rollback stops and nothing changes. An interrupted update's journal is checked by the shape of each settings path, not by which servers are registered at that moment.
+
 ## Commands
 
-`update-center` opens the menu. Subcommands on both platforms: `check`, `status`, `notes [VERSION]`, `install [VERSION]`, `from FILE.zip` (expects `update-index.json` and `.sig` beside the file), `channel [NAME]`, `schedule [HH:MM|off]`, `auto [on|off]`, `notifications [on|off]`, `rollback`, `history`, `diagnose`. Notifications and automatic installation are both **off** until turned on. With notifications off and no schedule, nothing contacts the network unless the administrator asks.
+`update-center` opens the menu. Subcommands on both platforms: `check`, `status`, `notes [VERSION]`, `install [VERSION]`, `from FILE.zip` (expects `update-index.json` and `.sig` beside the file; on Ubuntu the file must not be a symbolic link, and no more than the size read from the opened file is copied into staging), `channel [NAME]`, `schedule [HH:MM|off]`, `auto [on|off]`, `notifications [on|off]`, `rollback`, `history`, `diagnose`. Notifications and automatic installation are both **off** until turned on. With notifications off and no schedule, nothing contacts the network unless the administrator asks.
 
 The existing `update` command keeps its meaning: it updates the Rust game.
 
@@ -94,9 +109,13 @@ The existing `update` command keeps its meaning: it updates the Rust game.
 - Ubuntu: `/etc/rust-dedicated/update/` (root-owned): settings, highest sequence, journal, history, retained previous manager and unit files. One manager serves all instances.
 - Windows: `%LOCALAPPDATA%\WildCat Studio\RustServerUpdates\` for settings, staging and history; each server's `management` folder keeps its own previous copy and journal entry. One update covers every server owned by the current user; a server that cannot be updated safely right now is reported and left unchanged.
 
+## Requirements
+
+- Windows: installing an update, online or from a file, needs .NET Framework 4.7.2 or later under Windows PowerShell 5.1, because the archive check reads `ZipArchiveEntry.ExternalAttributes` to refuse links and special files. Windows 10 version 1803 and later, Windows 11 and Windows Server 2019 and later include it; Windows Server 2016 needs .NET Framework 4.8 installed first. On an older framework the Update Center says so before anything is downloaded and changes nothing. PowerShell 7 always has it.
+
 ## Scheduling a release that needs a restart
 
-`schedule-restart VERSION HH:MM` approves one version, pinned to its archive hash, for one run at the chosen time. Only that run may stop servers. `schedule-restart off`, a rollback, or a missed window cancels the approval. On Ubuntu this uses `rust-manager-restart.{service,timer}`, unattended installs use `rust-manager-update.{service,timer}`, and `rust-manager-recover.service` undoes an unfinished update at boot.
+`schedule-restart VERSION HH:MM` approves one version, pinned to its archive hash, for one run at the chosen time. Only that run may stop servers. `schedule-restart off`, a rollback, or a missed window cancels the approval. A time missed while the computer was off (or, on Windows, while nobody was signed in) is not caught up. On Ubuntu, once the time has passed, status shows that the update has not started instead of showing it as still to come. One hour after the approved time the next Update Center command or scheduled run withdraws the approval (on Windows, together with its task), records it in the history and says how to choose a new time; on Ubuntu it also sends a waiting notification if notifications are on. On Ubuntu this uses `rust-manager-restart.{service,timer}`, unattended installs use `rust-manager-update.{service,timer}`, and `rust-manager-recover.service` undoes an unfinished update at boot.
 
 ## Publishing a signed release (maintainer)
 
@@ -111,7 +130,7 @@ For each release:
 
 1. Build the archives with `tools/package.py` and note their sizes and SHA-256 values.
 2. Write `update-index.json` with a higher `sequence`, an `expires` date and the new release entry.
-3. Sign it: `python3 tools/sign_update_index.py sign release-signing.pem update-index.json`
+3. Sign it: `python3 tools/sign_update_index.py sign release-signing.pem update-index.json`. The tool signs only an index that both managers accept and that has not expired. For every field it applies the stricter of the two managers' rules, because a manager refuses the whole index over one field it cannot read: versions in Semantic Versioning form such as `2.0.0` or `2.0.0-rc.3` (numbers of at most six digits, at most 64 characters), `revision` and `config_schema` at most 999999999, `restart_reason` at most 1000 characters and notes at most 4000 (characters outside the Basic Multilingual Plane count twice), addresses of at most 2000 characters with an ordinary host name and no quotes, angle brackets or backslashes, and no field name that is empty or repeated with other capitals. It also refuses the public test key from `tests/fixtures`, for `sign` and for `public`.
 4. Publish the archives first, check they download, then publish the index and `.sig` on the `update-index` branch under `v1/`.
 
 ## Signing keys: backup, rotation, revocation and recovery (maintainer)
@@ -130,7 +149,7 @@ For each release:
 1. Stop using K1. Secure the GitHub account and remove anything you did not publish.
 2. Build a clean release, higher `revision`, trust files without K1 (K2 plus a new spare).
 3. Publish its index signed by K2, with a `sequence` well above the last one you published. This reaches installations that have accepted nothing from the thief. It may never reach one that has: a thief can publish a `sequence` of any size, and can set a `next_source` of their own.
-4. Tell administrators directly, through the releases page and website, what happened and between which dates. An installation keeps trusting K1 until it installs the clean release, and whoever holds K1 and can answer its update checks can offer it code until then. Ask them to turn automatic installation off now.
+4. Tell administrators directly, through the releases page and website, what happened and between which dates. An installation keeps trusting K1 until it installs the clean release, through the Update Center or a manual upgrade, and whoever holds K1 and can answer its update checks can offer it code until then. Ask them to turn automatic installation off now. On Windows a manual upgrade to the clean release also updates the keys of the scheduled task.
 5. **A machine that installed anything signed by the stolen key is compromised.** That code ran with the manager's rights, root on Ubuntu, and may have replaced the keys, the Update Center and anything else. A manual upgrade or another update is not recovery, and may keep the thief's keys. Such a machine has to be rebuilt from a verified package on a clean system, with passwords and tokens changed, world data checked before it is carried over, and no Update Center state or management files reused.
 
 **Recovery:**

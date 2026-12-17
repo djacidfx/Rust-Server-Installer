@@ -3,18 +3,132 @@
 """Sign an Update Center index with the maintainer's offline key. Needs openssl on PATH. Never creates a key.
 
 Usage: python3 tools/sign_update_index.py sign PRIVATE_KEY.pem update-index.json
-           Writes update-index.json.sig beside the index.
+           Checks that the index is one the Update Center accepts, then writes update-index.json.sig beside it.
        python3 tools/sign_update_index.py public PRIVATE_KEY.pem KEY_ID [SPARE_KEY.pem SPARE_ID ...]
            Prints the public keys as an update-trust.json file. Ship a spare beside the signing key.
 """
 import base64
+from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
+import urllib.parse
 
 SOURCE = 'https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json'
+# The stricter of the two managers' rules for every field (ubuntu/rustctl.py uc_parse_index and
+# windows/UpdateCenter.ps1 ConvertFrom-UpdateIndex), so that both accept every index signed here. A manager
+# refuses the whole index when one field is wrong, so an index only one of them accepts strands the other.
+PRODUCT = 'wildcat-rust-server-installer'
+CHANNELS = ('stable', 'recommended', 'beta', 'alpha')
+# Ubuntu: at most 64 characters of this set. Windows: Semantic Versioning with numbers of at most six digits.
+VERSION = r'[0-9A-Za-z][0-9A-Za-z.+-]{0,63}'
+SEMVER = r'(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?'
+INDEX_LIMIT = 1 << 20
+EXPANDED_LIMIT = 512 << 20
+# Windows reads revision and config_schema up to 999999999 and sequence as a 64-bit number.
+REVISION_LIMIT = 999999999
+SEQUENCE_LIMIT = (1 << 63) - 1
+# Windows counts text in UTF-16 units and allows 1000 for restart_reason; Ubuntu allows 4000.
+NOTES_LIMIT = 4000
+REASON_LIMIT = 1000
+URL_LIMIT = 2000
+# SHA-256 of the hex modulus of tests/fixtures/update-test-key.json. That private key is public, so nothing signed
+# with it and no trust file naming it may ever be published.
+TEST_KEYS = {'c1d87a5c691a67045890969fedd266f4ce8ce4ef1d988e2c129fe1342195e811'}
+
+
+def https(url):
+    """An address both managers accept: printable ASCII without quotes, angle brackets or backslashes, at most
+    2000 characters, an ordinary host name and a valid port, and no user name."""
+    if not (isinstance(url, str) and len(url) <= URL_LIMIT and re.fullmatch(r'https://[!-~]+', url)
+            and not re.search(r'["<>\\]', url)):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(url)
+        parts.port
+    except ValueError:
+        return False
+    host = parts.hostname or ''
+    return '@' not in parts.netloc and bool(re.fullmatch(r'[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*', host))
+
+
+def length(text):
+    """The length Windows sees: UTF-16 units, so a character outside the Basic Multilingual Plane counts twice."""
+    return len(text.encode('utf-16-le')) // 2
+
+
+def moment(value):
+    if not (isinstance(value, str) and re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', value)):
+        raise ValueError('a date is not written as YYYY-MM-DDTHH:MM:SSZ')
+    return datetime.fromisoformat(value[:-1] + '+00:00')
+
+
+def whole(value, low, high):
+    return type(value) is int and low <= value <= high
+
+
+def unique_names(pairs):
+    """Windows PowerShell refuses an object with an empty name or two names that differ only in capitals."""
+    seen = set()
+    for name, _ in pairs:
+        if not name or name.lower() in seen:
+            raise ValueError(f'the name {name!r} is empty or used twice (capitals are not told apart on Windows)')
+        seen.add(name.lower())
+    return dict(pairs)
+
+
+def check_index(data):
+    """Refuse anything either manager would refuse to parse, so a signature is never spent on it."""
+    def require(ok, what):
+        if not ok:
+            raise ValueError(what)
+
+    require(len(data) <= INDEX_LIMIT, 'it is larger than the 1 MiB the Update Center accepts')
+    index = json.loads(data.decode('utf-8'), object_pairs_hook=unique_names)
+    require(isinstance(index, dict), 'it is not a JSON object')
+    require(type(index.get('format')) is int and index['format'] == 1, 'format must be 1')
+    require(index.get('product') == PRODUCT, f'product must be {PRODUCT}')
+    require(whole(index.get('sequence'), 1, SEQUENCE_LIMIT), f'sequence must be a whole number from 1 to {SEQUENCE_LIMIT}')
+    moment(index.get('published'))
+    expires = moment(index.get('expires'))
+    require('next_source' in index and (index['next_source'] is None or https(index['next_source'])),
+            'next_source must be null or an https address')
+    channels = index.get('channels')
+    require(isinstance(channels, dict) and all(name in channels and (channels[name] is None or isinstance(channels[name], str))
+                                               for name in CHANNELS), 'channels must name ' + ', '.join(CHANNELS))
+    require(isinstance(index.get('releases'), list), 'releases must be a list')
+    versions = set()
+    for release in index['releases']:
+        require(isinstance(release, dict), 'a release is not an object')
+        version = release.get('version')
+        # Windows compares versions without regard to capitals when it looks for one listed twice.
+        require(isinstance(version, str) and re.fullmatch(VERSION, version) and re.fullmatch(SEMVER, version)
+                and version.lower() not in {v.lower() for v in versions},
+                f'version {version!r} is not a version both managers read (such as 2.0.0 or 2.0.0-rc.3), or is listed twice')
+        versions.add(version)
+        for field in ('revision', 'config_schema'):
+            require(whole(release.get(field), 1, REVISION_LIMIT), f'{version}: {field} must be a whole number from 1 to {REVISION_LIMIT}')
+        require(isinstance(release.get('notes'), str) and length(release['notes']) <= NOTES_LIMIT,
+                f'{version}: notes must be text of at most {NOTES_LIMIT} characters')
+        require(https(release.get('notes_url')), f'{version}: notes_url must be an https address')
+        assets = release.get('assets')
+        require(isinstance(assets, dict) and assets, f'{version}: assets')
+        for name, asset in assets.items():
+            where = f'{version} {name}'
+            require(isinstance(asset, dict) and https(asset.get('url')), f'{where}: url must be an https address')
+            require(whole(asset.get('size'), 1, EXPANDED_LIMIT), f'{where}: size')
+            require(isinstance(asset.get('sha256'), str) and re.fullmatch(r'[0-9a-f]{64}', asset['sha256']),
+                    f'{where}: sha256 must be 64 lowercase hex digits')
+            require(type(asset.get('restart_required')) is bool and isinstance(asset.get('restart_reason'), str)
+                    and length(asset['restart_reason']) <= REASON_LIMIT,
+                    f'{where}: restart_required must be true or false and restart_reason text of at most {REASON_LIMIT} characters')
+    require(all(channels[name] is None or channels[name] in versions for name in CHANNELS),
+            'a channel names a version that is not listed')
+    require(expires > datetime.now(timezone.utc), 'it has already expired, so the Update Center would refuse it')
+    return index
 
 
 def openssl(*args, data=None):
@@ -31,6 +145,9 @@ def public_key(key):
     e = int(modulus.group(2))
     if n.bit_length() < 3072 or e != 65537:
         raise SystemExit('The Update Center requires an RSA key of at least 3072 bits with exponent 65537.')
+    if hashlib.sha256(f'{n:x}'.encode()).hexdigest() in TEST_KEYS:
+        raise SystemExit('This is the public test key from tests/fixtures. Anyone can sign with it, so it is refused. '
+                         'Use the release signing key.')
     return n, e
 
 
@@ -38,9 +155,10 @@ def sign(key, index):
     public_key(key)
     index = Path(index)
     data = index.read_bytes()
-    if len(data) > 1 << 20:
-        raise SystemExit('The index is larger than the 1 MiB the Update Center accepts.')
-    json.loads(data)
+    try:
+        check_index(data)
+    except (ValueError, UnicodeDecodeError, RecursionError) as error:
+        raise SystemExit(f'{index} is not an update index the Update Center accepts ({error}). Nothing was signed.')
     signature = openssl('dgst', '-sha256', '-sign', key, data=data)
     target = index.with_name(index.name + '.sig')
     target.write_bytes(base64.b64encode(signature) + b'\n')
