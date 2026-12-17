@@ -1324,6 +1324,21 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
         }
     }
     Write-Host 'Manual upgrade key tests passed.'
+
+    # ---- An install that needs no restart never moves the scheduled copy back
+    Reset-World
+    $null = Initialize-UpdateState
+    Update-UpdateRunner (New-Tree 'ahead14' 14 $keysB) -Create
+    $pointer = [IO.File]::ReadAllText((Join-Path $state 'runner\current.txt'))
+    Update-UpdateRunner (New-Tree 'older12' 12 $keysA)
+    Require ([IO.File]::ReadAllText((Join-Path $state 'runner\current.txt')) -ceq $pointer -and (Get-RunnerTrust) -ceq $keysB) 'An older release replaced the scheduled copy.'
+    Update-UpdateRunner (New-Tree 'same14' 14 $keysA)
+    Require ((Get-UpdateCodeInfo (Get-UpdateRunnerFolder)).Revision -eq 14 -and (Get-RunnerTrust) -ceq $keysB) 'A release of the same revision replaced the keys of the scheduled copy.'
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $said = Run @('install')
+    Require ($said.Contains('Alpha: updated.')) "The install did not run: $said"
+    Require ((Get-UpdateCodeInfo (Get-UpdateRunnerFolder)).Revision -eq 14 -and (Get-RunnerTrust) -ceq $keysB) 'An install moved the scheduled copy back to older code and keys.'
+    Write-Host 'Scheduled copy downgrade tests passed.'
 } finally {
     $key.Dispose()
     $otherKey.Dispose()

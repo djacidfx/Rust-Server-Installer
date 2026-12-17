@@ -1255,14 +1255,15 @@ if ($name -cnotmatch '\A[0-9a-f]{32}\z') { throw 'The Update Center copy for sch
 '@
 }
 
-# The new copy is complete in its own folder before one rename of current.txt puts it in use.
+# The new copy is complete in its own folder before one rename of current.txt puts it in use. Code older
+# than the copy in use never replaces it, and its keys follow the same rule as a manual upgrade.
 function Update-UpdateRunner([string]$Tree,[switch]$Create) {
     $runner = Join-Path (Get-UpdateStateRoot) 'runner'
     if (-not $Create -and -not [IO.Directory]::Exists($runner)) { return }
     try {
         $old = Get-UpdateRunnerFolder
         $keep = ''
-        if ($Create -and $old) {
+        if ($old) {
             # Older keys must not come back, and a package without keys must not remove them.
             $installed = Join-Path $old 'windows\update-trust.json'
             $have = Get-UpdateCodeInfo $old

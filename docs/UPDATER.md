@@ -17,6 +17,7 @@ A download is trusted only through a **signed update index**. HTTPS and checksum
 - The private key belongs to the maintainer and is kept offline. It is never in this repository, in CI or on a server. Creating it is an owner action and a release dependency.
 - Key rotation: a release may carry a new `update-trust.json`; it is accepted only as part of an archive authenticated by a currently trusted key. A signed release whose trust file holds no keys is refused.
 - A manual upgrade never replaces installed keys with those of a package of the same or an older revision, including after a rollback. An installation that has no keys takes the first ones a package brings.
+- The copy that the scheduled task runs is never replaced by code of a lower revision, whether by an install, a manual upgrade or setting a schedule from an older package.
 - Downloaded content is never executed, imported or dot-sourced before the signature, size, hash and archive checks have all passed.
 
 ## Index format
