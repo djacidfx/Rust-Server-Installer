@@ -128,7 +128,7 @@ For each release:
 
 1. Build the archives with `tools/package.py` and note their sizes and SHA-256 values.
 2. Write `update-index.json` with a higher `sequence`, an `expires` date and the new release entry.
-3. Sign it: `python3 tools/sign_update_index.py sign release-signing.pem update-index.json`. The tool signs only an index the managers accept (same fields, types and limits) that has not expired, and refuses the public test key from `tests/fixtures`, for `sign` and for `public`.
+3. Sign it: `python3 tools/sign_update_index.py sign release-signing.pem update-index.json`. The tool signs only an index that both managers accept and that has not expired. For every field it applies the stricter of the two managers' rules, because a manager refuses the whole index over one field it cannot read: versions in Semantic Versioning form such as `2.0.0` or `2.0.0-rc.3` (numbers of at most six digits, at most 64 characters), `revision` and `config_schema` at most 999999999, `restart_reason` at most 1000 characters and notes at most 4000 (characters outside the Basic Multilingual Plane count twice), addresses of at most 2000 characters with an ordinary host name and no quotes, angle brackets or backslashes, and no field name that is empty or repeated with other capitals. It also refuses the public test key from `tests/fixtures`, for `sign` and for `public`.
 4. Publish the archives first, check they download, then publish the index and `.sig` on the `update-index` branch under `v1/`.
 
 ## Signing keys: backup, rotation, revocation and recovery (maintainer)

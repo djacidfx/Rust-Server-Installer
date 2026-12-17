@@ -2135,6 +2135,71 @@ class SigningTool(unittest.TestCase):
         self.assertEqual(self.signs(INDEX).returncode, 0)
         r.uc_parse_index(json.dumps(INDEX).encode())
 
+    @staticmethod
+    def windows_only_refusals():
+        """Indexes Ubuntu reads but Windows refuses as a whole, so the signing tool must refuse them too."""
+        def changed(**fields):
+            return dict(INDEX, **fields)
+
+        release = INDEX['releases'][0]
+
+        def released(**fields):
+            return changed(releases=[dict(release, **fields)])
+
+        def asset(**fields):
+            return released(assets=dict(ubuntu=dict(release['assets']['ubuntu'], **fields)))
+
+        def versioned(version):
+            return changed(channels=dict(INDEX['channels'], recommended=version), releases=[dict(release, version=version)])
+        text = json.dumps(INDEX)
+        return [asset(restart_reason='x' * 1001), released(notes='x' * 3999 + '\U0001F600'), versioned('2.0.0rc3'),
+                versioned('v2.0.0'), versioned('1234567.0.0'), versioned('2.0.0+build.1'),
+                asset(url='https://updates.example.test/a"b.zip'), asset(url='https://updates.example.test/<a>.zip'),
+                asset(url='https://updates.example.test/a\\b.zip'), released(notes_url='https://' + 'a' * 1993),
+                released(revision=1000000000), released(config_schema=1000000000), changed(sequence=1 << 63),
+                changed(releases=[release, dict(release, version='2.0.0-RC.3')]),
+                text.replace('"notes": "Notes"', '"notes": "Notes", "Notes": "Again"').encode(),
+                text.replace('"notes": "Notes"', '"notes": "Notes", "": 1').encode()]
+
+    def test_an_index_windows_refuses_is_not_signed(self):
+        for index in self.windows_only_refusals():
+            data = index if isinstance(index, bytes) else json.dumps(index).encode()
+            with self.subTest(index=data[:120]):
+                result = self.signs(index)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Nothing was signed', result.stderr)
+        self.assertEqual(self.signs(INDEX).returncode, 0)
+
+    @unittest.skipUnless(shutil.which('pwsh'), 'needs PowerShell to run the Windows index parser')
+    def test_the_windows_manager_agrees_with_the_signing_tool(self):
+        script = self.folder / 'parse.ps1'
+        script.write_text("""param([string]$Repo,[Parameter(ValueFromRemainingArguments=$true)][string[]]$Paths)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+. (Join-Path $Repo 'windows/Common.ps1')
+. (Join-Path $Repo 'windows/UpdateCenter.ps1')
+# The signature is not what is tested here, only what the parser accepts after it.
+function Get-UpdateSigner { 'test' }
+foreach ($path in $Paths) {
+    try { $null = ConvertFrom-UpdateIndex ([IO.File]::ReadAllBytes($path)) ([Text.Encoding]::ASCII.GetBytes('AAAA')) ([pscustomobject]@{Keys=@()}); 'accepted' }
+    catch { 'refused' }
+}
+""")
+        windows = dict(INDEX['releases'][0]['assets']['ubuntu'], url='https://updates.example.test/w.zip')
+        accepted = [INDEX, dict(INDEX, releases=[dict(INDEX['releases'][0], assets=dict(INDEX['releases'][0]['assets'], windows=windows))])]
+        cases = [(index, 'accepted') for index in accepted] + [(index, 'refused') for index in self.windows_only_refusals()]
+        paths = []
+        for number, (index, _) in enumerate(cases):
+            path = self.folder / f'index-{number}.json'
+            path.write_bytes(index if isinstance(index, bytes) else json.dumps(index).encode())
+            paths.append(str(path))
+        result = subprocess.run(['pwsh', '-NoProfile', '-NonInteractive', '-File', str(script), str(ROOT), *paths],
+                                capture_output=True, text=True, timeout=300)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.split(), [expected for _, expected in cases])
+        for index, _ in cases[:len(accepted)]:
+            self.assertEqual(self.signs(index).returncode, 0)
+
     def test_the_public_test_key_is_refused(self):
         key = self.folder / 'test-key.pem'
         key.write_text(fixture_key_pem())

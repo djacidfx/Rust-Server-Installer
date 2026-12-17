@@ -18,25 +18,46 @@ import sys
 import urllib.parse
 
 SOURCE = 'https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json'
-# The same limits as the managers (ubuntu/rustctl.py uc_parse_index, windows/UpdateCenter.ps1).
+# The stricter of the two managers' rules for every field (ubuntu/rustctl.py uc_parse_index and
+# windows/UpdateCenter.ps1 ConvertFrom-UpdateIndex), so that both accept every index signed here. A manager
+# refuses the whole index when one field is wrong, so an index only one of them accepts strands the other.
 PRODUCT = 'wildcat-rust-server-installer'
 CHANNELS = ('stable', 'recommended', 'beta', 'alpha')
+# Ubuntu: at most 64 characters of this set. Windows: Semantic Versioning with numbers of at most six digits.
 VERSION = r'[0-9A-Za-z][0-9A-Za-z.+-]{0,63}'
+SEMVER = r'(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?'
 INDEX_LIMIT = 1 << 20
 EXPANDED_LIMIT = 512 << 20
+# Windows reads revision and config_schema up to 999999999 and sequence as a 64-bit number.
+REVISION_LIMIT = 999999999
+SEQUENCE_LIMIT = (1 << 63) - 1
+# Windows counts text in UTF-16 units and allows 1000 for restart_reason; Ubuntu allows 4000.
+NOTES_LIMIT = 4000
+REASON_LIMIT = 1000
+URL_LIMIT = 2000
 # SHA-256 of the hex modulus of tests/fixtures/update-test-key.json. That private key is public, so nothing signed
 # with it and no trust file naming it may ever be published.
 TEST_KEYS = {'c1d87a5c691a67045890969fedd266f4ce8ce4ef1d988e2c129fe1342195e811'}
 
 
 def https(url):
-    if not (isinstance(url, str) and re.fullmatch(r'https://[!-~]{1,2000}', url)):
+    """An address both managers accept: printable ASCII without quotes, angle brackets or backslashes, at most
+    2000 characters, an ordinary host name and a valid port, and no user name."""
+    if not (isinstance(url, str) and len(url) <= URL_LIMIT and re.fullmatch(r'https://[!-~]+', url)
+            and not re.search(r'["<>\\]', url)):
         return False
     try:
-        host = urllib.parse.urlsplit(url).netloc
+        parts = urllib.parse.urlsplit(url)
+        parts.port
     except ValueError:
         return False
-    return bool(host) and '@' not in host
+    host = parts.hostname or ''
+    return '@' not in parts.netloc and bool(re.fullmatch(r'[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*', host))
+
+
+def length(text):
+    """The length Windows sees: UTF-16 units, so a character outside the Basic Multilingual Plane counts twice."""
+    return len(text.encode('utf-16-le')) // 2
 
 
 def moment(value):
@@ -45,18 +66,32 @@ def moment(value):
     return datetime.fromisoformat(value[:-1] + '+00:00')
 
 
+def whole(value, low, high):
+    return type(value) is int and low <= value <= high
+
+
+def unique_names(pairs):
+    """Windows PowerShell refuses an object with an empty name or two names that differ only in capitals."""
+    seen = set()
+    for name, _ in pairs:
+        if not name or name.lower() in seen:
+            raise ValueError(f'the name {name!r} is empty or used twice (capitals are not told apart on Windows)')
+        seen.add(name.lower())
+    return dict(pairs)
+
+
 def check_index(data):
-    """Refuse anything the Update Center would refuse to parse, so a signature is never spent on it."""
+    """Refuse anything either manager would refuse to parse, so a signature is never spent on it."""
     def require(ok, what):
         if not ok:
             raise ValueError(what)
 
     require(len(data) <= INDEX_LIMIT, 'it is larger than the 1 MiB the Update Center accepts')
-    index = json.loads(data.decode('utf-8'))
+    index = json.loads(data.decode('utf-8'), object_pairs_hook=unique_names)
     require(isinstance(index, dict), 'it is not a JSON object')
     require(type(index.get('format')) is int and index['format'] == 1, 'format must be 1')
     require(index.get('product') == PRODUCT, f'product must be {PRODUCT}')
-    require(type(index.get('sequence')) is int and index['sequence'] >= 1, 'sequence must be a whole number from 1')
+    require(whole(index.get('sequence'), 1, SEQUENCE_LIMIT), f'sequence must be a whole number from 1 to {SEQUENCE_LIMIT}')
     moment(index.get('published'))
     expires = moment(index.get('expires'))
     require('next_source' in index and (index['next_source'] is None or https(index['next_source'])),
@@ -69,23 +104,27 @@ def check_index(data):
     for release in index['releases']:
         require(isinstance(release, dict), 'a release is not an object')
         version = release.get('version')
-        require(isinstance(version, str) and re.fullmatch(VERSION, version) and version not in versions,
-                f'version {version!r} is invalid or listed twice')
+        # Windows compares versions without regard to capitals when it looks for one listed twice.
+        require(isinstance(version, str) and re.fullmatch(VERSION, version) and re.fullmatch(SEMVER, version)
+                and version.lower() not in {v.lower() for v in versions},
+                f'version {version!r} is not a version both managers read (such as 2.0.0 or 2.0.0-rc.3), or is listed twice')
         versions.add(version)
         for field in ('revision', 'config_schema'):
-            require(type(release.get(field)) is int and release[field] >= 1, f'{version}: {field} must be a whole number from 1')
-        require(isinstance(release.get('notes'), str) and len(release['notes']) <= 4000, f'{version}: notes')
+            require(whole(release.get(field), 1, REVISION_LIMIT), f'{version}: {field} must be a whole number from 1 to {REVISION_LIMIT}')
+        require(isinstance(release.get('notes'), str) and length(release['notes']) <= NOTES_LIMIT,
+                f'{version}: notes must be text of at most {NOTES_LIMIT} characters')
         require(https(release.get('notes_url')), f'{version}: notes_url must be an https address')
         assets = release.get('assets')
         require(isinstance(assets, dict) and assets, f'{version}: assets')
         for name, asset in assets.items():
             where = f'{version} {name}'
             require(isinstance(asset, dict) and https(asset.get('url')), f'{where}: url must be an https address')
-            require(type(asset.get('size')) is int and 0 < asset['size'] <= EXPANDED_LIMIT, f'{where}: size')
+            require(whole(asset.get('size'), 1, EXPANDED_LIMIT), f'{where}: size')
             require(isinstance(asset.get('sha256'), str) and re.fullmatch(r'[0-9a-f]{64}', asset['sha256']),
                     f'{where}: sha256 must be 64 lowercase hex digits')
             require(type(asset.get('restart_required')) is bool and isinstance(asset.get('restart_reason'), str)
-                    and len(asset['restart_reason']) <= 4000, f'{where}: restart_required and restart_reason')
+                    and length(asset['restart_reason']) <= REASON_LIMIT,
+                    f'{where}: restart_required must be true or false and restart_reason text of at most {REASON_LIMIT} characters')
     require(all(channels[name] is None or channels[name] in versions for name in CHANNELS),
             'a channel names a version that is not listed')
     require(expires > datetime.now(timezone.utc), 'it has already expired, so the Update Center would refuse it')
