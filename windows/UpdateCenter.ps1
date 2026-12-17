@@ -1453,7 +1453,10 @@ function Update-UpdateRunner([string]$Tree,[switch]$Create) {
             $have = Get-UpdateCodeInfo $old
             $offered = Get-UpdateCodeInfo $Tree
             # Older code would also read its own older keys as current, so the copy stays as it is.
-            if ($have -and (-not $offered -or $offered.Revision -lt $have.Revision)) { return }
+            if ($have -and (-not $offered -or $offered.Revision -lt $have.Revision)) {
+                if ($Create) { Write-Host "The scheduled task keeps its copy of the Update Center from $($have.Version), which is newer than these scripts." }
+                return
+            }
             # Older keys must not come back, and a package without keys must not remove them. A copy
             # without keys has nothing to protect and takes whatever this package brings.
             if ((Test-UpdateTrustKeyed (Join-Path $old 'windows\update-trust.json')) -and

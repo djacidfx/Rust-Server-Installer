@@ -1133,7 +1133,8 @@ try {
     Require ((Get-RunnerTrust) -ceq $keysA) 'The first copy has the wrong keys.'
     Update-UpdateRunner (New-Tree 'b11' 11 $keysB) -Create
     Require ((Get-RunnerTrust) -ceq $keysA) 'A package of the same revision replaced the keys.'
-    Update-UpdateRunner (New-Tree 'b10' 10 $keysB) -Create
+    $said = Update-UpdateRunner (New-Tree 'b10' 10 $keysB) -Create 6>&1 | Out-String
+    Require ($said.Contains('keeps its copy of the Update Center')) 'Scheduling from an older package did not say that the newer copy was kept.'
     Require ((Get-RunnerTrust) -ceq $keysA) 'An older package replaced the keys.'
     Update-UpdateRunner (New-Tree 'b12' 12 $keysB) -Create
     Require ((Get-RunnerTrust) -ceq $keysB) 'A newer package left revoked keys with the scheduled task.'
