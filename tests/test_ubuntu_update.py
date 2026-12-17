@@ -2088,6 +2088,8 @@ class Commands(Tree):
         self.assertIn('no previous version', self.output.getvalue())
 
 
+# Found before any test changes PATH.
+PWSH = shutil.which('pwsh')
 INDEX = dict(format=1, product='wildcat-rust-server-installer', sequence=3, published='2026-01-01T00:00:00Z',
              expires='2099-01-01T00:00:00Z', next_source=None,
              channels=dict(stable=None, recommended='2.0.0-rc.3', beta=None, alpha=None),
@@ -2207,7 +2209,7 @@ class SigningTool(unittest.TestCase):
                 self.assertIn('Nothing was signed', result.stderr)
         self.assertEqual(self.signs(INDEX).returncode, 0)
 
-    @unittest.skipUnless(shutil.which('pwsh'), 'needs PowerShell to run the Windows index parser')
+    @unittest.skipUnless(PWSH, 'needs PowerShell to run the Windows index parser')
     def test_the_windows_manager_agrees_with_the_signing_tool(self):
         script = self.folder / 'parse.ps1'
         script.write_text("""param([string]$Repo,[Parameter(ValueFromRemainingArguments=$true)][string[]]$Paths)
@@ -2230,7 +2232,7 @@ foreach ($path in $Paths) {
             path = self.folder / f'index-{number}.json'
             path.write_bytes(index if isinstance(index, bytes) else json.dumps(index).encode())
             paths.append(str(path))
-        result = subprocess.run(['pwsh', '-NoProfile', '-NonInteractive', '-File', str(script), str(ROOT), *paths],
+        result = subprocess.run([PWSH, '-NoProfile', '-NonInteractive', '-File', str(script), str(ROOT), *paths],
                                 capture_output=True, text=True, timeout=300)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.split(), [expected for _, expected in cases])
