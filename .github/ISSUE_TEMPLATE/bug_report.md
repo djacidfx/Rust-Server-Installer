@@ -20,7 +20,7 @@ A clear description, including the exact message shown.
 
 **Setup**
  - Platform: [Windows 11 or Ubuntu 24.04]
- - Installer version: [shown by `about`, for example 2.0.0-rc.2]
+ - Installer version: [shown by `about`, for example 2.1.0-alpha.2]
  - Rust branch: [stable or staging]
  - Framework: [vanilla, Oxide/uMod or Carbon]
 

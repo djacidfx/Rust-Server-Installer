@@ -11,6 +11,7 @@ import base64
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -35,6 +36,12 @@ SEQUENCE_LIMIT = (1 << 63) - 1
 NOTES_LIMIT = 4000
 REASON_LIMIT = 1000
 URL_LIMIT = 2000
+# The deepest nesting the format has: index, releases, a release, its assets, an asset.
+DEPTH_LIMIT = 5
+# PowerShell 7.0 to 7.4 turns a string that is exactly a date and time (ISO 8601, or /Date(...)/) into a DateTime,
+# and then refuses notes and restart_reason that are not text.
+DATE_TEXT = (r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}(:?[0-9]{2})?)?'
+             r'|/Date\(-?[0-9]+([+-][0-9]{4})?\)/')
 # SHA-256 of the hex modulus of tests/fixtures/update-test-key.json. That private key is public, so nothing signed
 # with it and no trust file naming it may ever be published.
 TEST_KEYS = {'c1d87a5c691a67045890969fedd266f4ce8ce4ef1d988e2c129fe1342195e811'}
@@ -80,6 +87,44 @@ def unique_names(pairs):
     return dict(pairs)
 
 
+def depth(text):
+    """How deeply objects and lists nest, counted outside strings, before anything is parsed."""
+    level = deepest = 0
+    quoted = escaped = False
+    for char in text:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == '\\':
+                escaped = True
+            elif char == '"':
+                quoted = False
+        elif char == '"':
+            quoted = True
+        elif char in '[{':
+            level += 1
+            deepest = max(deepest, level)
+        elif char in ']}':
+            level -= 1
+    return deepest
+
+
+def no_constant(name):
+    raise ValueError(f'{name} is not a number the Update Center reads')
+
+
+def finite(text):
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError(f'{text} is too large for a number the Update Center reads')
+    return value
+
+
+def plain_text(value):
+    """Text that every PowerShell version reads as text."""
+    return isinstance(value, str) and not re.fullmatch(DATE_TEXT, value)
+
+
 def check_index(data):
     """Refuse anything either manager would refuse to parse, so a signature is never spent on it."""
     def require(ok, what):
@@ -87,7 +132,9 @@ def check_index(data):
             raise ValueError(what)
 
     require(len(data) <= INDEX_LIMIT, 'it is larger than the 1 MiB the Update Center accepts')
-    index = json.loads(data.decode('utf-8'), object_pairs_hook=unique_names)
+    text = data.decode('utf-8')
+    require(depth(text) <= DEPTH_LIMIT, f'objects and lists nest deeper than the {DEPTH_LIMIT} levels of the index format')
+    index = json.loads(text, object_pairs_hook=unique_names, parse_constant=no_constant, parse_float=finite)
     require(isinstance(index, dict), 'it is not a JSON object')
     require(type(index.get('format')) is int and index['format'] == 1, 'format must be 1')
     require(index.get('product') == PRODUCT, f'product must be {PRODUCT}')
@@ -111,8 +158,8 @@ def check_index(data):
         versions.add(version)
         for field in ('revision', 'config_schema'):
             require(whole(release.get(field), 1, REVISION_LIMIT), f'{version}: {field} must be a whole number from 1 to {REVISION_LIMIT}')
-        require(isinstance(release.get('notes'), str) and length(release['notes']) <= NOTES_LIMIT,
-                f'{version}: notes must be text of at most {NOTES_LIMIT} characters')
+        require(plain_text(release.get('notes')) and length(release['notes']) <= NOTES_LIMIT,
+                f'{version}: notes must be text of at most {NOTES_LIMIT} characters, not only a date and time')
         require(https(release.get('notes_url')), f'{version}: notes_url must be an https address')
         assets = release.get('assets')
         require(isinstance(assets, dict) and assets, f'{version}: assets')
@@ -122,9 +169,9 @@ def check_index(data):
             require(whole(asset.get('size'), 1, EXPANDED_LIMIT), f'{where}: size')
             require(isinstance(asset.get('sha256'), str) and re.fullmatch(r'[0-9a-f]{64}', asset['sha256']),
                     f'{where}: sha256 must be 64 lowercase hex digits')
-            require(type(asset.get('restart_required')) is bool and isinstance(asset.get('restart_reason'), str)
+            require(type(asset.get('restart_required')) is bool and plain_text(asset.get('restart_reason'))
                     and length(asset['restart_reason']) <= REASON_LIMIT,
-                    f'{where}: restart_required must be true or false and restart_reason text of at most {REASON_LIMIT} characters')
+                    f'{where}: restart_required must be true or false and restart_reason text of at most {REASON_LIMIT} characters, not only a date and time')
     require(all(channels[name] is None or channels[name] in versions for name in CHANNELS),
             'a channel names a version that is not listed')
     require(expires > datetime.now(timezone.utc), 'it has already expired, so the Update Center would refuse it')

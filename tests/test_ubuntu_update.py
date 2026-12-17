@@ -2209,6 +2209,34 @@ class SigningTool(unittest.TestCase):
                 self.assertIn('Nothing was signed', result.stderr)
         self.assertEqual(self.signs(INDEX).returncode, 0)
 
+    def test_numbers_nesting_and_dates_powershell_misreads_are_not_signed(self):
+        release = INDEX['releases'][0]
+        text = json.dumps(INDEX)
+
+        def extra(value):
+            return (text[:-1] + ', "extra": ' + value + '}').encode()
+
+        def released(**fields):
+            return dict(INDEX, releases=[dict(release, **fields)])
+
+        def asset(**fields):
+            return released(assets=dict(ubuntu=dict(release['assets']['ubuntu'], **fields)))
+        bad = [extra('NaN'), extra('Infinity'), extra('-Infinity'), extra('1e999'), extra('[[[[[1]]]]]'),
+               extra('{"a": {"b": {"c": {"d": {"e": 1}}}}}'), b'[' * 100000 + b']' * 100000,
+               released(notes='2026-12-17T10:00:00Z'), released(notes='2026-12-17T10:00:00.1234567+01:00'),
+               released(notes='/Date(0)/'), asset(restart_reason='2026-12-17T10:00:00+0100')]
+        for index in bad:
+            data = index if isinstance(index, bytes) else json.dumps(index).encode()
+            with self.subTest(index=data[-80:]):
+                result = self.signs(index)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Nothing was signed', result.stderr)
+        # Text that only begins with a date, nesting the format already has, and ordinary numbers are signed.
+        for index in (released(notes='2026-12-17T10:00:00Z: security fixes'), asset(restart_reason='2026-12-17'),
+                      extra('[[[[1.5]]]]')):
+            with self.subTest(index=index[-80:] if isinstance(index, bytes) else index):
+                self.assertEqual(self.signs(index).returncode, 0)
+
     @unittest.skipUnless(PWSH, 'needs PowerShell to run the Windows index parser')
     def test_the_windows_manager_agrees_with_the_signing_tool(self):
         script = self.folder / 'parse.ps1'
