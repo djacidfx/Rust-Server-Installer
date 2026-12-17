@@ -956,6 +956,18 @@ try {
     $script:running = @($exePath)
     $null = Run @('run-restart')
     Require ($script:managerCalls.Count -eq 0) 'The approval worked twice.'
+    # An approval whose run never came (the PC was off, nobody was signed in) expires at the next command.
+    $script:now = [datetime]::new(2026,6,10,12,0,0,[DateTimeKind]::Local).ToUniversalTime()
+    Approve-Restart
+    $script:now = $script:now.AddHours(2).AddMinutes(30)
+    $null = Run @('status')
+    Require ($script:tasks.Count -eq 1 -and [IO.File]::Exists((Get-UpdateRestartFile))) 'An approval still within its hour was removed.'
+    $script:now = $script:now.AddHours(1)
+    $said = Run @('status')
+    Require ($said.Contains('did not run at its time and has expired') -and $script:tasks.Count -eq 0 -and -not [IO.File]::Exists((Get-UpdateRestartFile))) "A missed approval was kept: $said"
+    Require ((Run @('schedule-restart')).Contains('No update with a restart is scheduled')) 'A missed approval is still shown.'
+    Require ((Run @('history')).Contains('The approval expired')) 'The expired approval is not in the history.'
+    Require ($script:managerCalls.Count -eq 0) 'An expired approval stopped a server.'
     # Cut off between the stop and the start: nothing is remembered that could start the server later.
     Reset-World
     $script:running = @($exePath)

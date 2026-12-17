@@ -105,7 +105,7 @@ The existing `update` command keeps its meaning: it updates the Rust game.
 
 ## Scheduling a release that needs a restart
 
-`schedule-restart VERSION HH:MM` approves one version, pinned to its archive hash, for one run at the chosen time. Only that run may stop servers. `schedule-restart off`, a rollback, or a missed window cancels the approval. On Ubuntu this uses `rust-manager-restart.{service,timer}`, unattended installs use `rust-manager-update.{service,timer}`, and `rust-manager-recover.service` undoes an unfinished update at boot.
+`schedule-restart VERSION HH:MM` approves one version, pinned to its archive hash, for one run at the chosen time. Only that run may stop servers. `schedule-restart off`, a rollback, or a missed window cancels the approval. On Windows an approval whose run did not come within an hour of its time (the PC was off, or nobody was signed in) is removed, with its task, by the next Update Center command or scheduled run, and the history says so. On Ubuntu this uses `rust-manager-restart.{service,timer}`, unattended installs use `rust-manager-update.{service,timer}`, and `rust-manager-recover.service` undoes an unfinished update at boot.
 
 ## Publishing a signed release (maintainer)
 
