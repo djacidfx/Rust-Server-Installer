@@ -178,7 +178,11 @@ function Get-UpdateServerTrust([string]$Root,[switch]$Strict) {
             return
         }
         # A server on a release without keys has nothing to record, and its files may not all exist.
-        if (-not (Test-UpdateTrustKeyed $copy)) { return }
+        # A copy that is there but cannot be read (locked or half written) is not taken as one without keys.
+        if (-not (Test-UpdateTrustKeyed $copy)) {
+            if ($Strict -and [IO.File]::Exists($copy)) { $null = ConvertFrom-UpdateTrust ([IO.File]::ReadAllText($copy)) }
+            return
+        }
         foreach ($path in @($Root,$tools,(Join-Path $tools 'windows'),$copy,(Join-Path $tools 'windows\Common.ps1'),(Join-Path $tools 'windows\Interface.ps1'))) { Assert-Private $path }
         if ([IO.File]::Exists($mark)) { Assert-Private $mark }
         $revision = Get-UpdateTrustRevision $tools
