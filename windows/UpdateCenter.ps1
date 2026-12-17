@@ -1145,6 +1145,8 @@ function Invoke-UpdateRollback {
     }
     $agreed = @{}
     $going = @()
+    # Versions this run put on hold, and whether a rollback from them went through.
+    $holding = @{}
     foreach ($server in $candidates) {
         $record = Read-UpdateJson (Join-Path (Get-UpdateWorkFolder $server.Root) 'previous.json')
         if (@($record.files | Where-Object { $_.path -ceq 'server-config.json' }).Count) {
@@ -1206,18 +1208,28 @@ function Invoke-UpdateRollback {
                 Require ($back -and $back.Version -ceq [string]$record.from.version -and $back.Revision -eq $record.from.revision) 'The restored scripts do not report the previous version.'
             }
             # Recorded first: even if this is cut off after its commit, the schedule must not reinstall it.
+            # A rollback that does not go through takes the hold off again below.
             $settings = Read-UpdateSettings
-            if ([string]$record.to.version -cnotin @("$($settings.held)" -split ' ')) {
-                $settings.held = "$($settings.held) $($record.to.version)".Trim()
+            $version = [string]$record.to.version
+            if ($version -cnotin @("$($settings.held)" -split ' ')) {
+                $settings.held = "$($settings.held) $version".Trim()
                 Save-UpdateSettings $settings
+                if (-not $holding.ContainsKey($version)) { $holding[$version] = $false }
             }
             Invoke-UpdateChange $root 'rollback' $record.to $record.from $plan $check
+            if ($holding.ContainsKey($version)) { $holding[$version] = $true }
             Write-Host "  $($server.Name): back on $($record.from.version)."
             Add-UpdateHistory 'rollback' "$($server.Name): $($record.to.version) back to $($record.from.version)"
         } catch {
             Write-Host "  $($server.Name): FAILED. $($_.Exception.Message)"
             Add-UpdateHistory 'rollback-failed' "$($server.Name): $($_.Exception.Message)"
         } finally { Close-UpdateServerLocks $locks }
+    }
+    $released = @($holding.Keys | Where-Object { -not $holding[$_] })
+    if ($released.Count) {
+        $settings = Read-UpdateSettings
+        $settings.held = @("$($settings.held)" -split ' ' | Where-Object { $_ -and $_ -cnotin $released }) -join ' '
+        Save-UpdateSettings $settings
     }
     Write-Host 'Close and reopen any open server menu.'
 }

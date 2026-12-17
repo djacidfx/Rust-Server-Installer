@@ -825,6 +825,21 @@ try {
     Publish-Index @((New-Release '2.0.0-rc.4' 12 $plain),(New-Release '2.0.0-rc.5' 13 (New-ReleaseZip '2.0.0-rc.5' 13))) @{recommended='2.0.0-rc.5'} 2
     $null = Run @('run')
     Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.5') 'A later version was held back too.'
+    # A rollback that does not go through does not hold the version back.
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $null = Run @('install')
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('ROLLBACK'))
+    $said = & {
+        function Invoke-UpdateCheckpoint([string]$Name) { if ($Name -ceq 'healthy') { throw 'Simulated failure.' } }
+        Run @('rollback')
+    }
+    Require ($said.Contains('Alpha: FAILED.') -and (Get-Version 'Alpha') -ceq '2.0.0-rc.4') "The rollback did not fail as planned: $said"
+    Require ('2.0.0-rc.4' -cnotin @("$((Read-UpdateSettings).held)" -split ' ')) 'A rollback that failed held the version back.'
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('ROLLBACK'))
+    $null = Run @('rollback')
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.3' -and '2.0.0-rc.4' -cin @("$((Read-UpdateSettings).held)" -split ' ')) 'A rollback that went through did not hold the version back.'
+    $script:answers = $null
     Write-Host 'Rolled-back version hold tests passed.'
 
     # ---- Rotated keys stay after rollback; an uncommitted update leaves the old ones
