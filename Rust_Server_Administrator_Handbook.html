@@ -177,7 +177,7 @@ sudo ufw allow from 192.168.1.0/24 to any port 28015,28017 proto udp</code></pre
 <figure><a href="img/windows-network-report.webp"><img src="img/windows-network-report.webp" alt="Network report showing game and query ports free, the administration port closed and a note that only this computer can join, followed by the dashboard and menu" width="1280" height="752" loading="lazy"></a><figcaption><span class="os win">Windows</span> The report for a stopped, local-only server.</figcaption></figure></section>
 <section data-group="Configuration" id="extensions"><h2>Frameworks, plugins and custom maps</h2>
 <p>A <dfn>vanilla</dfn> server is the unmodified game. <dfn>Oxide/uMod</dfn> and <dfn>Carbon</dfn> are third-party frameworks that run plugins. Rust dedicated servers support them on both Windows and Ubuntu, and this installer installs and manages them on both.</p>
-<p>On <span class="os win">Windows</span> 2.0.0-rc.1 tested this with one small test plugin per framework; 2.0.0-rc.2 has not been qualified on a real system. On <span class="os ubu">Ubuntu</span> it is new since 2.0.0-rc.1, not yet tried on a real system; see <a href="#coming-plugins">plugin frameworks and plugins</a>. A framework you added by hand is not managed: the manager refuses to update or roll back that server.</p>
+<p>On <span class="os win">Windows</span> 2.0.0-rc.1 tested this with one small test plugin per framework; 2.0.0-rc.2 and rc.3 have not been qualified on a real system. On <span class="os ubu">Ubuntu</span> it is new since 2.0.0-rc.1, not yet tried on a real system; see <a href="#coming-plugins">plugin frameworks and plugins</a>. A framework you added by hand is not managed: the manager refuses to update or roll back that server.</p>
 <h3>Install or remove a framework</h3>
 <ol><li><span class="os">Windows and Ubuntu</span> Stop the server and back it up. Free at least 20 GiB.</li>
 <li><span class="os">Windows and Ubuntu</span> Choose <b>framework</b>, then <code>oxide</code> or <code>carbon</code>. To remove one, answer <code>none</code> on Windows or <code>vanilla</code> on Ubuntu. Stable build only.</li>
@@ -342,7 +342,7 @@ sudo rustctl import /media/you/disk/ID</code></pre>
 <li>Automatic installs and update notifications are off until you turn them on. Your channel changes only when you change it.</li>
 <li>If the power fails during an update, the unfinished update is undone. <code>update-center rollback</code> puts the previous manager back and never rolls back your world.</li></ul>
 <p>The Update Center has automated tests. It has not been qualified on a real system yet.</p>
-<h3>Upgrade from 2.0.0-rc.1 or an earlier package</h3>
+<h3>Upgrade from 2.0.0-rc.2, 2.0.0-rc.1 or an earlier package</h3>
 <p>This replaces the management scripts, not the game. Game files, saves, backups and settings stay, and no optional feature is turned on. To update the game use <a href="#update">update</a>. Back up every server first and extract the 2.0.0-rc.3 package into a new folder. Upgrading to 2.0.0-rc.3 has not been tried on a real system.</p>
 <p><span class="os win">Windows</span> Stop every server. Run the newer package's <b>Start-Installer.bat</b>, choose Manage with your folder name, type <code>a</code> to show all entries, then choose <b>upgrade</b> and type the phrase shown. It updates only that server folder, so repeat this for each server. Close other server management windows first. The old scripts are kept. Until a server is upgraded, the newer package refuses to start or change it.</p>
 <p><span class="os ubu">Ubuntu</span> Stop every server with <code>sudo rustctl stop</code> (add <code>--instance NAME</code> for the others). Run this from the newer folder, compare the versions shown and type <code>UPGRADE</code>. It also installs the service files that the new features need.</p>
@@ -480,7 +480,7 @@ sudo rustctl logs</code></pre>
 <section data-group="Reference" id="faq"><h2>Questions and answers</h2>
 <h3>Is it free?</h3><p>Yes. There are no paid features.</p>
 <h3>Do I need to buy Rust?</h3><p>Not to install the server. Yes, to play on it: every player needs the game.</p>
-<h3>Can my friends join?</h3><p>The installer can set up network play, but no player join, LAN or internet, was tested with 2.0.0-rc.1, and 2.0.0-rc.2 has not been qualified on a real system. See <a href="#network">network</a>.</p>
+<h3>Can my friends join?</h3><p>The installer can set up network play, but no player join, LAN or internet, was tested with 2.0.0-rc.1, and 2.0.0-rc.2 and rc.3 have not been qualified on a real system. See <a href="#network">network</a>.</p>
 <h3>Does closing a window stop the server?</h3><p><span class="os win">Windows</span> Closing the server's own window ends it without a confirmed save; use stop. Closing the manager window does not stop the server. <span class="os ubu">Ubuntu</span> Closing the terminal does not stop the server; it runs as a service until you stop it or the machine shuts down.</p>
 <h3>Will it stay up after I sign out or restart?</h3><p><span class="os win">Windows</span> Treat it as running only while you are signed in. After a restart it starts again only if you turned on <b>startup</b>, and only when you sign in. <span class="os ubu">Ubuntu</span> After a restart it starts only if you turned on <b>startup</b>.</p>
 <h3>Can I move an older batch installation into this?</h3><p>No. Nothing is imported, and existing worlds are not converted. Keep the old folder unchanged and never run both on the same ports. <b>docs/MIGRATION.md</b> in the package explains how to move carefully.</p>
@@ -512,7 +512,7 @@ sudo rustctl logs</code></pre>
 <tr><td>Other Linux distributions, ARM, containers</td><td>Not supported</td></tr>
 </tbody></table></div>
 <h3>Features: 2.0.0-rc.1 results</h3>
-<p>These results do not carry over to 2.0.0-rc.2.</p>
+<p>These results do not carry over to 2.0.0-rc.2 or 2.0.0-rc.3.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Tested features"><table><thead><tr><th scope="col">Feature in 2.0.0-rc.1</th><th scope="col">Windows</th><th scope="col">Ubuntu</th></tr></thead><tbody>
 <tr><td>Guided install, Quick Start and Advanced</td><td>Tested</td><td>Tested</td></tr>
 <tr><td>Finishing an interrupted installation</td><td>Tested</td><td>Tested</td></tr>
@@ -540,8 +540,10 @@ sudo rustctl logs</code></pre>
 <li>The staging branch, and an update that changes the game's network protocol.</li>
 <li>Running out of disk space while installing or updating.</li>
 <li>Third-party plugins, custom-built maps and RustEdit maps.</li></ul>
-<h3>Known limitations of 2.0.0-rc.2</h3>
-<ul><li>Remote console is unavailable.</li>
+<h3>Known limitations of 2.0.0-rc.3</h3>
+<ul><li>The <a href="#upkeep">Update Center</a> installs nothing until your copy holds the publisher's update signing key; a copy without one says so, and you upgrade from a package instead. 2.0.0-rc.1 and rc.2 have no Update Center and need one manual upgrade first.</li>
+<li>Automatic Update Center installs never stop a server. A release that needs a restart waits until the servers are stopped or until a time you approve.</li>
+<li>Remote console is unavailable.</li>
 <li>The query port may listen on all network interfaces even when the game address is this computer only.</li>
 <li><span class="os win">Windows</span> Stopping needs the server's own console window (or <code>-UseConsole</code>). Scheduled tasks, crash restart, history, stop notices and automatic updates need you to stay signed in.</li>
 <li><span class="os win">Windows</span> Players, moderation and history work by typing into the server window. A reply that cannot be read back is reported as <b>sent, not confirmed</b>.</li>
