@@ -14,6 +14,10 @@
 - Management updates leave running Rust servers running. A release that needs a restart says so and waits for approval or an approved maintenance time.
 - Releases are verified against a signed update index before anything is extracted or run. A copy with no trusted signing key refuses to install updates.
 - An update interrupted by a crash or power loss is undone. A rolled-back version is not reinstalled automatically.
+- Ubuntu: turning down the server restart that an update needs cancels it without recording a failed install, so automatic installation can still install it later.
+- Ubuntu: a restart update whose approved time was missed while the computer was off is shown as not started, and is withdrawn after an hour with a note on how to choose a new time.
+- Ubuntu: a problem after an update is in place is reported as installed with a follow-up step; rolling back a settings conversion leaves out servers removed since; `from FILE.zip` refuses symbolic links and copies no more than the size it checked.
+- The index signing tool signs only a valid, unexpired update index and refuses the public test key.
 
 ### Upgrading
 

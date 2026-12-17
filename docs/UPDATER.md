@@ -75,17 +75,25 @@ Rules, identical on both platforms:
 
 A crash or power loss before commit is undone by step 2; after commit nothing is undone automatically.
 
+A problem after the commit, for example while keeping the previous copy for rollback, does not undo anything: the update is reported as installed with a follow-up warning, is not recorded as failed, and the next Update Center command finishes the bookkeeping. Servers stopped for the update are started again as usual.
+
+On Ubuntu the success message says whether the settings files were converted by a migration; otherwise it says that no setting was changed.
+
 ## Running servers
 
 A management update does not stop, start or restart a game server. If the signed asset says `restart_required`, the Update Center shows `restart_reason` and refuses to continue while any server runs unless the administrator confirms; it then uses the existing save-checked stop, or waits for a scheduled window. Unattended updates never stop a server.
+
+Turning down that confirmation cancels the install before anything changes. It is recorded as cancelled, not as a failed install, sends no failure notification, and does not stop automatic installation from installing that version later once no server is running.
 
 ## Data that is never touched
 
 Server settings and credentials, identities and worlds, player data, roles, plugins and their data, backups, wipe and backup schedules, startup registrations, remote profiles, notification settings and history. Rollback restores management files (and reverses a settings migration from its own saved copy). It never restores world data.
 
+Rolling back a settings migration on Ubuntu: the previous manager is tried before activation only against settings it is not about to get back, and the final health check covers every server. Settings of a server removed or renamed since the update are left out, so no removed server is brought back. A server added or renamed since then keeps the newer format; if the previous version cannot read it, the rollback stops and nothing changes. An interrupted update's journal is checked by the shape of each settings path, not by which servers are registered at that moment.
+
 ## Commands
 
-`update-center` opens the menu. Subcommands on both platforms: `check`, `status`, `notes [VERSION]`, `install [VERSION]`, `from FILE.zip` (expects `update-index.json` and `.sig` beside the file), `channel [NAME]`, `schedule [HH:MM|off]`, `auto [on|off]`, `notifications [on|off]`, `rollback`, `history`, `diagnose`. Notifications and automatic installation are both **off** until turned on. With notifications off and no schedule, nothing contacts the network unless the administrator asks.
+`update-center` opens the menu. Subcommands on both platforms: `check`, `status`, `notes [VERSION]`, `install [VERSION]`, `from FILE.zip` (expects `update-index.json` and `.sig` beside the file; on Ubuntu the file must not be a symbolic link, and no more than the size read from the opened file is copied into staging), `channel [NAME]`, `schedule [HH:MM|off]`, `auto [on|off]`, `notifications [on|off]`, `rollback`, `history`, `diagnose`. Notifications and automatic installation are both **off** until turned on. With notifications off and no schedule, nothing contacts the network unless the administrator asks.
 
 The existing `update` command keeps its meaning: it updates the Rust game.
 
@@ -96,7 +104,7 @@ The existing `update` command keeps its meaning: it updates the Rust game.
 
 ## Scheduling a release that needs a restart
 
-`schedule-restart VERSION HH:MM` approves one version, pinned to its archive hash, for one run at the chosen time. Only that run may stop servers. `schedule-restart off`, a rollback, or a missed window cancels the approval. On Ubuntu this uses `rust-manager-restart.{service,timer}`, unattended installs use `rust-manager-update.{service,timer}`, and `rust-manager-recover.service` undoes an unfinished update at boot.
+`schedule-restart VERSION HH:MM` approves one version, pinned to its archive hash, for one run at the chosen time. Only that run may stop servers. `schedule-restart off`, a rollback, or a missed window cancels the approval. The timer does not catch up a time missed while the computer was off. After the time has passed, status shows that the update has not started instead of showing it as still to come. One hour after the approved time the next Update Center command withdraws the approval, records it in the history, sends a waiting notification if notifications are on, and says how to choose a new time. On Ubuntu this uses `rust-manager-restart.{service,timer}`, unattended installs use `rust-manager-update.{service,timer}`, and `rust-manager-recover.service` undoes an unfinished update at boot.
 
 ## Publishing a signed release (maintainer)
 
@@ -111,7 +119,7 @@ For each release:
 
 1. Build the archives with `tools/package.py` and note their sizes and SHA-256 values.
 2. Write `update-index.json` with a higher `sequence`, an `expires` date and the new release entry.
-3. Sign it: `python3 tools/sign_update_index.py sign release-signing.pem update-index.json`
+3. Sign it: `python3 tools/sign_update_index.py sign release-signing.pem update-index.json`. The tool signs only an index the managers accept (same fields, types and limits) that has not expired, and refuses the public test key from `tests/fixtures`, for `sign` and for `public`.
 4. Publish the archives first, check they download, then publish the index and `.sig` on the `update-index` branch under `v1/`.
 
 ## Signing keys: backup, rotation, revocation and recovery (maintainer)
