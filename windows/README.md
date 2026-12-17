@@ -1,8 +1,8 @@
 # WildCat Studio · Windows setup
 
-> This guide describes 2.0.0-rc.2. For 2.0.0-rc.1 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+> This guide describes 2.0.0-rc.3, which adds the Update Center. For the published 2.0.0-rc.2 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/windows/README.md), and for 2.0.0-rc.1 [its guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
 
-Free software, release candidate. Start on a test PC. 2.0.0-rc.2 has not yet been run against a real server. 2.0.0-rc.1 was tested on Windows 11 Pro x64 with a real Rust server, using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
+Free software, release candidate. Start on a test PC. 2.0.0-rc.2 and 2.0.0-rc.3 have not yet been run against a real server. 2.0.0-rc.1 was tested on Windows 11 Pro x64 with a real Rust server, using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
 
 ## Menu and screens
 
@@ -166,6 +166,38 @@ Choose `config` to keep the newest 3 to 999 backups, or 0 to keep all (the defau
 ## Upgrading the management scripts
 
 Launchers and scheduled tasks run the copy kept in the server folder. After downloading a newer package, open it, choose Manage and run `upgrade` with the server stopped. It updates only the server folder it runs on, so run it once for each server. Until then the newer package refuses to start or change that server. The old scripts are kept beside the new ones.
+
+From 2.0.0-rc.3 the Update Center, below, can do the same for every server at once from a signed release. A manual `upgrade` is still needed to move up from 2.0.0-rc.1 or rc.2, which have no Update Center, and whenever the Update Center reports that it has no signing key. Step-by-step instructions are in [updating the management software](../docs/OPERATIONS.md#updating-the-management-software).
+
+## Update Center: updating the installer itself
+
+The Update Center is new in 2.0.0-rc.3 and has not yet been qualified on a real system. It replaces this installer's own management scripts and launchers. It does not update the Rust game (that is `update`), SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, player data, backups or schedules. A release may convert the settings file to a newer format; a copy is kept for rollback.
+
+Open it with `./Manage-RustServer.ps1 update-center`, or choose `update-center` in the MAINTENANCE group of the menu. Use an ordinary PowerShell window, not one run as administrator. One update covers every server of your Windows account. A server that cannot be changed safely at that moment, for example while a wipe, restore or game update of it is unfinished, is left unchanged and listed with the reason.
+
+| Command | What happens |
+|---|---|
+| `update-center check`, `notes [VERSION]` | Looks for a newer version on your channel and shows what changed. Nothing is installed. |
+| `update-center install [VERSION]` | Downloads the newest version on your channel, or the one you name, checks it and lists the servers it will change. Type `UPDATE VERSION` to go ahead. Game servers keep running unless the release needs a restart. |
+| `update-center from FILE.zip` | The same from an archive you already have, for a PC without internet access. `update-index.json` and `update-index.json.sig` must be in the same folder. |
+| `update-center status` | The version of each server's scripts, whether a rollback is available, and your choices. |
+| `update-center channel [NAME]` | `stable`, `recommended` (the default), `beta` or `alpha`. It changes only when you change it. |
+| `update-center schedule HH:MM`, `auto on`, `notifications on` | Daily checks and automatic installs. All off until you turn them on; see below. |
+| `update-center schedule-restart VERSION HH:MM` | Approves a release that needs a restart for one time you choose; see below. |
+| `update-center rollback` | Returns to the scripts from before the last update. Type `ROLLBACK`. |
+| `update-center history`, `diagnose` | What the Update Center did, and details to include when asking for help. |
+
+**Only signed releases are installed.** A download is trusted only through an update index signed with the publisher's key, and only if the file matches the size and SHA-256 listed in that index. A copy of the installer that holds no signing key says so and installs nothing, online or from a file; upgrade it from a package you downloaded and checked yourself, as described above.
+
+**Automatic installs.** `update-center schedule HH:MM` adds a daily Task Scheduler task that runs only while you are signed in. On its own it contacts nothing. With `notifications on` it sends a notice through each server's `notify` webhook when a newer version appears. With `auto on` it downloads, checks and installs that version without asking. An automatic install never stops a game server, skips a server whose scheduled wipe is due within the hour, and does not install again a version you rolled back. `schedule off`, `auto off` and `notifications off` turn them off.
+
+**Releases that need a restart.** A release can be marked as needing the game servers to restart, with the reason shown. When you install it while a server runs, type `RESTART` to have each running server saved, stopped with the usual save check, updated and started again, or press Enter to update only the servers that are stopped. An automatic install leaves a running server for later. To approve the restart for a quiet time instead, run `update-center schedule-restart VERSION HH:MM` and type the phrase shown. Once, at that time and while you are signed in, the running servers are saved, stopped, updated and started again. A server whose save cannot be confirmed is left running. If the time is missed by more than an hour, nothing happens. `update-center schedule-restart off` cancels the approval, and so does a rollback.
+
+**Rollback.** `update-center rollback` puts back the management scripts and launchers from before the last update, for every server whose scripts have not been changed since. Game servers keep running. If that update converted the settings and you have changed them since, it asks before replacing them. Worlds and player data are never rolled back with it.
+
+**Interrupted updates.** If the PC loses power or the window is closed during an update, the next manager command, and every Update Center command, first finishes or undoes it, so a server is not left with a mix of two versions. `update-center status` shows the result and `update-center history` records it.
+
+The trust model, file formats and maintainer procedures are in [Update Center design](../docs/UPDATER.md).
 
 ## Windows firewall question
 
