@@ -1142,6 +1142,8 @@ function Get-ServerProcess {}
 function Resolve-UpdatePending {}
 function Get-Roles { [IO.File]::WriteAllText((Join-Path $InstallRoot 'acted.txt'),'admins') }
 function Stop-Game { [IO.File]::WriteAllText((Join-Path $InstallRoot 'acted.txt'),'stop') }
+function Get-Installations { @() }
+function Get-EarlierSettings { [IO.File]::WriteAllText((Join-Path $InstallRoot 'acted.txt'),'repair') }
 '@
     $null = [IO.Directory]::CreateDirectory((Join-Path $root 'management\update'))
     $acted = Join-Path $root 'acted.txt'
@@ -1155,6 +1157,15 @@ function Stop-Game { [IO.File]::WriteAllText((Join-Path $InstallRoot 'acted.txt'
     Require ([IO.File]::Exists($acted)) "Test setup: the stand-in manager does not act. $($ran.Output) $($ran.Errors)"
     $ran = Invoke-Fake 'admins' '1'
     Require (-not [IO.File]::Exists($acted) -and ("$($ran.Errors)$($ran.Output)" -replace '[\s|]','').Contains('wereupdatedwhilethiswas')) "A manager acted although the scripts changed before it had the lock. $($ran.Output) $($ran.Errors)"
+    # Repairing damaged settings takes the manager lock on its own path, and checks the same.
+    $settingsFile = Join-Path $root 'server-config.json'
+    $settingsText = [IO.File]::ReadAllText($settingsFile)
+    [IO.File]::WriteAllText($settingsFile,'{ damaged')
+    $ran = Invoke-Fake 'edit' ''
+    Require ([IO.File]::Exists($acted) -and [IO.File]::ReadAllText($acted) -ceq 'repair') "Test setup: the settings repair did not run. $($ran.Output) $($ran.Errors)"
+    $ran = Invoke-Fake 'edit' '1'
+    Require (-not [IO.File]::Exists($acted) -and ("$($ran.Errors)$($ran.Output)" -replace '[\s|]','').Contains('wereupdatedwhilethiswas')) "A settings repair acted although the scripts changed before it had the lock. $($ran.Output) $($ran.Errors)"
+    [IO.File]::WriteAllText($settingsFile,$settingsText)
     [IO.File]::WriteAllText((Get-UpdateJournalFile $root),'{"format":1,"kind":"update","phase":"applying","files":[{"path":"management/windows/Doctor.ps1","existed":true}]}')
     $ran = Invoke-Fake 'admins' ''
     Require (-not [IO.File]::Exists($acted) -and $ran.ExitCode -ne 0) 'An action ran although recovery failed.'

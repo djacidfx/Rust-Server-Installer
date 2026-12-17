@@ -412,6 +412,8 @@ function Repair-Settings([string]$Root,[string]$File) {
     Require ($null -eq (Get-ServerProcess)) 'Stop the server first.'
     $lock = [IO.File]::Open((Join-Path $Root 'manager.lock'),'OpenOrCreate','ReadWrite','None')
     try {
+        # As on every other locked path: scripts that changed while this loaded are not used.
+        if (Get-Command Assert-UpdateGeneration -ErrorAction Ignore) { Assert-UpdateGeneration }
         # Another server with damaged settings must not stop this one from being repaired.
         $others = @(Get-Installations (Split-Path $Root) $Root -SkipDamaged)
         $source = $null
