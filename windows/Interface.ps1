@@ -511,15 +511,21 @@ function Update-Management([string]$Root,[string]$Manager,[string]$Identity) {
     $moved = @()
     $absent = @((Get-LauncherActions).Keys | Where-Object { -not (Test-Path -LiteralPath (Join-Path $Root "$_.bat")) })
     try {
-        # A package brings newer signing keys only when it is itself newer. Otherwise the installed ones stay.
+        # A package brings newer signing keys only when it is itself newer. Otherwise keys are carried over:
+        # the keys in force (Get-UpdateTrustInForce) or the installed ones, whichever came with the newer
+        # release. They keep that release's revision, so the newer code beside them never lends them its own.
         $keys = Join-Path $previous 'windows/update-trust.json'
-        if ((Test-Path -LiteralPath $keys) -and (Get-Command Get-UpdateCodeInfo -ErrorAction Ignore)) {
+        if ((Test-Path -LiteralPath $keys) -and (Get-Command Get-UpdateTrustRevision -ErrorAction Ignore)) {
             $old = Get-UpdateCodeInfo $previous
             $new = Get-UpdateCodeInfo (Split-Path $Manager)
             $keyless = (Test-UpdateTrustKeyed $keys) -and -not (Test-UpdateTrustKeyed (Join-Path (Split-Path $Manager) 'windows/update-trust.json'))
             if ($keyless -or ((Test-UpdateTrustKeyed $keys) -and $old -and $new -and $new.Revision -le $old.Revision)) {
-                $null = [IO.Directory]::CreateDirectory((Join-Path $tools 'windows'))
-                [IO.File]::Copy($keys,(Join-Path $tools 'windows/update-trust.json'),$false)
+                $carry = [pscustomobject]@{Revision=[long](Get-UpdateTrustRevision $previous); Bytes=[IO.File]::ReadAllBytes($keys)}
+                try { $force = Get-UpdateTrustInForce } catch { $force = $null }
+                if ($force -and $force.Revision -gt $carry.Revision) {
+                    $carry = [pscustomobject]@{Revision=$force.Revision; Bytes=[Text.UTF8Encoding]::new($false).GetBytes($force.Text)}
+                }
+                Set-UpdateTrustCopy $tools $carry.Bytes $carry.Revision
             }
         }
         # Launchers change between versions, so keep the old ones beside the old scripts.

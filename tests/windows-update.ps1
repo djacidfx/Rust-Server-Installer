@@ -1507,6 +1507,64 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
     Require (-not [IO.Directory]::Exists($state)) 'A new install created Update Center state.'
     Write-Host 'Manual upgrade recording tests passed.'
 
+    # ---- Keys carried over to newer code keep the revision they came with
+    # A server left on revision 11 with the first key, after release 12 replaced that key (as after a theft),
+    # is upgraded by hand from a package of revision 13 that has no keys. The first key must not come back.
+    Reset-World
+    $null = Initialize-UpdateState
+    $root = Join-Path $base 'Alpha'
+    Update-UpdateRunner (New-Tree 'rv-run12' 12 $keysB) -Create
+    Write-UpdateJson (Join-Path $state 'trust.json') ([ordered]@{revision=12; trust=$keysB})
+    $from = New-Tree 'rv-keyless13' 13 $none
+    & {
+        function Get-ServerProcess {}
+        function Get-OpenLaunchers {}
+        function Read-Host { param($Prompt) 'UPGRADE alpha' }
+        Update-Management $root (Join-Path $from 'Manage-RustServer.ps1') 'alpha' 6>$null 3>$null
+    }
+    Require ((Get-UpdateCodeInfo (Join-Path $root 'management')).Revision -eq 13) 'The manual upgrade did not install the newer code.'
+    $recorded = Read-UpdateJson (Join-Path $state 'trust.json')
+    Require ($recorded.revision -eq 12 -and [string]$recorded.trust -ceq $keysB) 'Keys carried over to newer code were recorded as keys of that code.'
+    Require ((Get-RunnerTrust) -ceq $keysB) 'The scheduled copy took keys that a newer release had replaced.'
+    Require ((Read-TrustAs (Get-UpdateRunnerFolder)) -ceq (Get-TrustKey $keysB)) 'The scheduled copy trusts a key that a newer release had replaced.'
+    Require ((Read-TrustAs (Join-Path $root 'management')) -ceq (Get-TrustKey $keysB)) 'The upgraded server trusts a key that a newer release had replaced.'
+    Require ([IO.File]::ReadAllText((Join-Path $root 'management\windows\update-trust.json')) -ceq $keysB) 'The upgrade did not carry over the keys in force.'
+    Require ((Get-UpdateTrustRevision (Join-Path $root 'management')) -eq 12) 'Carried-over keys do not count with the revision they came with.'
+    Require ((Get-UpdateTrustRevision (Get-UpdateRunnerFolder)) -eq 12) 'The scheduled copy credits its keys with the revision of its code.'
+    # Where nothing else is recorded, the server's own keys are carried over, still with their own revision,
+    # so a copy of release 12 installed later on another server wins over them.
+    Reset-World @('Alpha','Bravo')
+    $from = New-Tree 'rv-keyless13b' 13 $none
+    & {
+        function Get-ServerProcess {}
+        function Get-OpenLaunchers {}
+        function Read-Host { param($Prompt) 'UPGRADE alpha' }
+        Update-Management $root (Join-Path $from 'Manage-RustServer.ps1') 'alpha' 6>$null 3>$null
+    }
+    Require ([IO.File]::ReadAllText((Join-Path $root 'management\windows\update-trust.json')) -ceq $keysA) 'The upgrade did not keep the installed keys.'
+    Require ((Get-UpdateTrustRevision (Join-Path $root 'management')) -eq 11) 'Keys kept from revision 11 count with a newer revision.'
+    $bravoTools = Join-Path $base 'Bravo\management'
+    $files = Get-CodeFiles '2.0.0-rc.4' 12
+    foreach ($name in 'windows/Common.ps1','windows/Interface.ps1') { [IO.File]::WriteAllBytes((Join-Path $bravoTools $name.Replace('/','\')),$files[$name]) }
+    [IO.File]::WriteAllText((Join-Path $bravoTools 'windows\update-trust.json'),$keysB)
+    Require ((Read-TrustAs (Join-Path $root 'management')) -ceq (Get-TrustKey $keysB)) 'Keys carried over from revision 11 won over the keys of revision 12.'
+    # A mark that speaks for other keys does not apply to them, and a damaged mark never lets keys win.
+    [IO.File]::WriteAllText((Join-Path $root 'management\windows\update-trust.json'),$keysB)
+    Require ((Get-UpdateTrustRevision (Join-Path $root 'management')) -eq 13) 'A mark left for other keys lowered the revision of new keys.'
+    [IO.File]::WriteAllText((Join-Path $root 'management\windows\update-trust.revision'),'twelve')
+    Require ((Get-UpdateTrustRevision (Join-Path $root 'management')) -eq 0) 'A damaged mark did not stop the keys from winning.'
+    # The scheduled copy refreshed from a package without keys keeps its keys with their own revision, so a
+    # server copy of the newer code with its own keys wins over them.
+    Reset-World
+    $null = Initialize-UpdateState
+    Update-UpdateRunner (New-Tree 'rv-run12b' 12 $keysB) -Create
+    Update-UpdateRunner (New-Tree 'rv-none13' 13 $none) -Create
+    Require ((Get-UpdateCodeInfo (Get-UpdateRunnerFolder)).Revision -eq 13 -and (Get-RunnerTrust) -ceq $keysB) 'The scheduled copy lost its keys to a package without keys.'
+    $files = Get-CodeFiles '2.0.0-rc.4' 13
+    foreach ($name in 'windows/Common.ps1','windows/Interface.ps1') { [IO.File]::WriteAllBytes((Join-Path $alphaTools $name.Replace('/','\')),$files[$name]) }
+    Require ((Read-TrustAs (Get-UpdateRunnerFolder)) -ceq (Get-TrustKey $keysA)) 'Keys kept from revision 12 won over the keys of revision 13.'
+    Write-Host 'Carried-over key revision tests passed.'
+
     # ---- An install that needs no restart never moves the scheduled copy back
     Reset-World
     $null = Initialize-UpdateState

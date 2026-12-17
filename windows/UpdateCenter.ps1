@@ -107,12 +107,12 @@ function ConvertFrom-UpdateTrust([string]$Text) {
 # The keys in force: those of the highest revision among this copy, the keys the Update Center recorded
 # and the copy each server of this account runs. Keys arrive with a release and are remembered with its
 # revision, so that an older package, a rolled-back copy or a scheduled copy that was left behind cannot
-# bring revoked keys back. A copy without keys never wins.
-function Read-UpdateTrust {
+# bring revoked keys back. A copy without keys never wins. Returns the revision and the text, or nothing.
+function Get-UpdateTrustInForce {
     $file = Get-UpdateTrustFile
     $best = $null
-    $own = Get-UpdateCodeInfo (Split-Path (Split-Path $file))
-    if ($own -and (Test-UpdateTrustKeyed $file)) { $best = [pscustomobject]@{Revision=[long]$own.Revision; Text=[IO.File]::ReadAllText($file)} }
+    $own = Get-UpdateTrustRevision (Split-Path (Split-Path $file))
+    if ($null -ne $own -and (Test-UpdateTrustKeyed $file)) { $best = [pscustomobject]@{Revision=$own; Text=[IO.File]::ReadAllText($file)} }
     $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
     if ([IO.File]::Exists($rotated)) {
         $saved = Read-UpdateJson $rotated
@@ -122,9 +122,46 @@ function Read-UpdateTrust {
         $found = Get-UpdateServerTrust $server.Root
         if ($found -and (-not $best -or $found.Revision -gt $best.Revision)) { $best = $found }
     }
+    return $best
+}
+
+function Read-UpdateTrust {
+    $best = Get-UpdateTrustInForce
     if ($best) { return (ConvertFrom-UpdateTrust $best.Text) }
+    $file = Get-UpdateTrustFile
     Require ([IO.File]::Exists($file)) 'This copy of the manager has no update-trust.json, so it cannot check updates.'
     return (ConvertFrom-UpdateTrust ([IO.File]::ReadAllText($file)))
+}
+
+# The revision that the keys of a management folder count with. Keys count with the revision of the release
+# they arrived with, never with that of code they were later placed beside. Usually that is the code's own
+# revision. Where keys are carried over to newer code (a manual upgrade from a package without keys, or the
+# scheduled copy keeping its keys across a refresh), update-trust.revision beside them names the revision they
+# came with and the checksum of the trust file it speaks for. The lower of the two counts, so a copy of a lower
+# revision never wins over newer keys, wherever it ends up. A mark for other keys, left behind when a release
+# replaced them, does not apply to them. A damaged mark counts as revision 0, so those keys never win.
+# Nothing when the folder holds no recognisable scripts.
+function Get-UpdateTrustRevision([string]$Folder) {
+    $info = Get-UpdateCodeInfo $Folder
+    if (-not $info) { return }
+    $revision = [long]$info.Revision
+    $mark = Join-Path $Folder 'windows\update-trust.revision'
+    $copy = Join-Path $Folder 'windows\update-trust.json'
+    if ([IO.File]::Exists($mark) -and [IO.File]::Exists($copy)) {
+        $text = [IO.File]::ReadAllText($mark).Trim()
+        if ($text -cnotmatch '\A([0-9]{1,9}) ([0-9a-f]{64})\z') { return [long]0 }
+        if ($Matches[2] -ceq (Get-UpdateFileHash $copy)) { $revision = [Math]::Min($revision,[long]$Matches[1]) }
+    }
+    return $revision
+}
+
+# Puts keys that came with an earlier release beside other code, with the revision they came with. The mark
+# is written first: cut off in between, it speaks for nothing and the keys are not yet there.
+function Set-UpdateTrustCopy([string]$Folder,[byte[]]$Bytes,[long]$Revision) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $hash = [BitConverter]::ToString($sha.ComputeHash($Bytes)).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
+    Set-UpdateContent (Join-Path $Folder 'windows\update-trust.revision') ([Text.Encoding]::ASCII.GetBytes("$Revision $hash"))
+    Set-UpdateContent (Join-Path $Folder 'windows\update-trust.json') $Bytes
 }
 
 # The keys and revision of the scripts one server runs, or nothing. A manual upgrade or a new install puts
@@ -132,11 +169,13 @@ function Read-UpdateTrust {
 function Get-UpdateServerTrust([string]$Root) {
     $tools = Join-Path $Root 'management'
     $copy = Join-Path $tools 'windows\update-trust.json'
+    $mark = Join-Path $tools 'windows\update-trust.revision'
     try {
         foreach ($path in @($Root,$tools,(Join-Path $tools 'windows'),$copy,(Join-Path $tools 'windows\Common.ps1'),(Join-Path $tools 'windows\Interface.ps1'))) { Assert-Private $path }
-        $info = Get-UpdateCodeInfo $tools
-        if (-not $info -or -not (Test-UpdateTrustKeyed $copy)) { return }
-        return [pscustomobject]@{Revision=[long]$info.Revision; Text=[IO.File]::ReadAllText($copy)}
+        if ([IO.File]::Exists($mark)) { Assert-Private $mark }
+        $revision = Get-UpdateTrustRevision $tools
+        if ($null -eq $revision -or -not (Test-UpdateTrustKeyed $copy)) { return }
+        return [pscustomobject]@{Revision=$revision; Text=[IO.File]::ReadAllText($copy)}
     } catch { return }
 }
 
@@ -144,26 +183,28 @@ function Test-UpdateTrustKeyed([string]$File) {
     try { return [IO.File]::Exists($File) -and @((ConvertFrom-UpdateTrust ([IO.File]::ReadAllText($File))).Keys).Count -gt 0 } catch { return $false }
 }
 
-function Save-UpdateTrust([string]$Tree,[int]$Revision) {
+function Save-UpdateTrust([string]$Tree,[long]$Revision) {
     $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
     if ([IO.File]::Exists($rotated) -and (Read-UpdateJson $rotated).revision -gt $Revision) { return }
     Write-UpdateJson $rotated ([ordered]@{revision=$Revision; trust=[IO.File]::ReadAllText((Join-Path $Tree 'windows\update-trust.json'))})
 }
 
 # A manual upgrade, a new install and a clone put scripts and keys in place without the Update Center.
-# When that copy is newer than what the Update Center recorded, its keys are recorded and the copy that
-# the scheduled task runs is refreshed from it, so unattended runs stop trusting keys the release removed.
+# When those keys came with a newer release than the keys the Update Center recorded, they are recorded, and
+# the copy that the scheduled task runs is refreshed when its code is older, so unattended runs stop trusting
+# keys the release removed.
 function Register-UpdateInstall([string]$Folder) {
     try {
         $info = Get-UpdateCodeInfo $Folder
-        if (-not $info -or -not (Test-UpdateTrustKeyed (Join-Path $Folder 'windows\update-trust.json'))) { return }
+        $revision = Get-UpdateTrustRevision $Folder
+        if (-not $info -or $null -eq $revision -or -not (Test-UpdateTrustKeyed (Join-Path $Folder 'windows\update-trust.json'))) { return }
         # Nothing is recorded yet where the Update Center has never been used. It reads the servers' own copies.
         if (-not [IO.Directory]::Exists((Get-UpdateStateRoot))) { return }
         $null = Initialize-UpdateState
         $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
-        if (-not [IO.File]::Exists($rotated) -or (Read-UpdateJson $rotated).revision -lt $info.Revision) {
-            Save-UpdateTrust $Folder $info.Revision
-            Add-UpdateHistory 'keys' "recorded from $($info.Version) (revision $($info.Revision)), installed outside the Update Center"
+        if (-not [IO.File]::Exists($rotated) -or (Read-UpdateJson $rotated).revision -lt $revision) {
+            Save-UpdateTrust $Folder $revision
+            Add-UpdateHistory 'keys' "recorded from $($info.Version) (keys of revision $revision), installed outside the Update Center"
         }
         $runner = Get-UpdateRunnerFolder
         $scheduled = if ($runner) { Get-UpdateCodeInfo $runner }
@@ -1359,32 +1400,39 @@ if ($name -cnotmatch '\A[0-9a-f]{32}\z') { throw 'The Update Center copy for sch
 }
 
 # The new copy is complete in its own folder before one rename of current.txt puts it in use. Code older
-# than the copy in use never replaces it, and its keys follow the same rule as a manual upgrade.
+# than the copy in use never replaces it. Of the two sets of keys, those that came with the newer release
+# stay, and they keep the revision they came with (see Get-UpdateTrustRevision).
 function Update-UpdateRunner([string]$Tree,[switch]$Create) {
     $runner = Join-Path (Get-UpdateStateRoot) 'runner'
     if (-not $Create -and -not [IO.Directory]::Exists($runner)) { return }
     try {
         $old = Get-UpdateRunnerFolder
-        $keep = ''
+        $keys = $Tree
         if ($old) {
-            # Older keys must not come back, and a package without keys must not remove them.
-            $installed = Join-Path $old 'windows\update-trust.json'
             $have = Get-UpdateCodeInfo $old
             $offered = Get-UpdateCodeInfo $Tree
             # Older code would also read its own older keys as current, so the copy stays as it is.
             if ($have -and (-not $offered -or $offered.Revision -lt $have.Revision)) { return }
-            $newer = $have -and $offered -and $offered.Revision -gt $have.Revision
-            # A copy without keys has nothing to protect and takes whatever this package brings.
-            if ((Test-UpdateTrustKeyed $installed) -and
-                (-not $newer -or -not (Test-UpdateTrustKeyed (Join-Path $Tree 'windows\update-trust.json')))) { $keep = $installed }
+            # Older keys must not come back, and a package without keys must not remove them. A copy
+            # without keys has nothing to protect and takes whatever this package brings.
+            if ((Test-UpdateTrustKeyed (Join-Path $old 'windows\update-trust.json')) -and
+                (-not (Test-UpdateTrustKeyed (Join-Path $Tree 'windows\update-trust.json')) -or
+                 (Get-UpdateTrustRevision $Tree) -le (Get-UpdateTrustRevision $old))) { $keys = $old }
         }
         $name = [guid]::NewGuid().ToString('N')
         $stage = Join-Path $runner $name
         foreach ($path in @(Get-UpdateTreeFiles $Tree)) {
             $relative = $path.Substring(11).Replace('/','\')
-            $from = if ($keep -and $relative -eq 'windows\update-trust.json') { $keep } else { Join-Path $Tree $relative }
-            Set-UpdateContent (Join-Path $stage $relative) ([IO.File]::ReadAllBytes($from))
+            if ($relative -eq 'windows\update-trust.json') { continue }
+            Set-UpdateContent (Join-Path $stage $relative) ([IO.File]::ReadAllBytes((Join-Path $Tree $relative)))
             Invoke-UpdateCheckpoint "runner:$relative"
+        }
+        $trust = Join-Path $keys 'windows\update-trust.json'
+        if ([IO.File]::Exists($trust)) {
+            $revision = Get-UpdateTrustRevision $keys
+            if ($null -eq $revision) { $revision = 0 }
+            Set-UpdateTrustCopy $stage ([IO.File]::ReadAllBytes($trust)) $revision
+            Invoke-UpdateCheckpoint 'runner:windows\update-trust.json'
         }
         Set-UpdateContent (Join-Path $runner 'Manage-RustServer.ps1') ([Text.Encoding]::ASCII.GetBytes((Get-UpdateRunnerScript)))
         Set-UpdateContent (Join-Path $runner 'current.txt') ([Text.Encoding]::ASCII.GetBytes($name))
