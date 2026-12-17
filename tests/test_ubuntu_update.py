@@ -1475,6 +1475,29 @@ class HeldAfterRollback(Tree):
             raise ValueError('stopped here')
         with patch.object(r, 'uc_transaction', transaction):
             self.refused('stopped here', 'rollback')
+        # The rollback did not go through, so the version is not held back, as on Windows.
+        self.assertEqual(r.uc_settings()['held'], [])
+
+    def test_a_rollback_that_cannot_be_undone_yet_keeps_the_hold(self):
+        key = f'{NEW} {self.item["assets"]["ubuntu"]["sha256"]}'
+
+        def health(path, expected, readable):
+            if path == r.TOOL:
+                raise ValueError('simulated')
+        with patch.object(r, 'uc_health', health), patch.object(r, 'uc_undo', side_effect=ValueError('undo failed')):
+            self.refused('undo failed', 'rollback')
+        self.assertTrue((r.CONFIG / 'update/journal.json').exists())
+        self.assertEqual(r.uc_settings()['held'], [key])
+
+    def test_a_failed_rollback_without_its_package_turns_auto_on_again(self):
+        path = r.CONFIG / 'update/previous/meta.json'
+        meta = json.loads(path.read_text())
+        del meta['release']
+        path.write_text(json.dumps(meta))
+        r.uc_save(auto=True)
+        with patch.object(r, 'uc_transaction', side_effect=ValueError('stopped here')):
+            self.refused('stopped here', 'rollback')
+        self.assertTrue(r.uc_settings()['auto'])
 
     def test_an_update_recorded_without_its_package_turns_auto_off(self):
         path = r.CONFIG / 'update/previous/meta.json'

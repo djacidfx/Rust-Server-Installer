@@ -7765,14 +7765,24 @@ def uc_rollback():
                 uc_record('schedule-restart', 'The scheduled restart update was cancelled by a rollback.')
             # Recorded first, so that no scheduled run puts the version straight back, however this ends.
             key = meta.get('release')
+            before = uc_settings()
             if isinstance(key, str):
-                uc_save(held=list(dict.fromkeys([*uc_settings()['held'], key])))
+                uc_save(held=list(dict.fromkeys([*before['held'], key])))
             else:
                 uc_save(auto=False)
             try:
                 uc_transaction('rollback', changes, dict(version=meta['from_version'], revision=meta['from_revision']))
             except UpdateUnfinished as error:
                 unfinished = error
+            except BaseException:
+                # The rollback did not go through and the newer version is still in place, so it is not held back,
+                # as on Windows. While a journal is left, recovery may still finish either way, so the hold stays.
+                if not os.path.lexists(uc_folder() / 'journal.json'):
+                    if isinstance(key, str) and key not in before['held']:
+                        uc_save(held=[held for held in uc_settings()['held'] if held != key])
+                    elif not isinstance(key, str) and before['auto']:
+                        uc_save(auto=True)
+                raise
             else:
                 unfinished = None
     uc_record('rollback', f'Rolled back from {meta["version"]} to {meta["from_version"]}.')
