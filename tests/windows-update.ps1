@@ -810,6 +810,15 @@ try {
     $script:tasks = @([pscustomobject]@{TaskName=(Get-UpdateTaskName); Actions=@([pscustomobject]@{Execute='C:\other.exe'; Arguments='x'}); State='Ready'})
     Reject { Run @('schedule','04:00') } 'A different task already uses that name'
     Reject { Run @('schedule','25:99') } 'Use update-center schedule'
+    # What a scheduled run leaves alone is in the history once, not once a day.
+    Reset-World
+    $script:running = @(Join-Path $base 'Alpha\game\RustDedicated.exe')
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain $true) @{recommended='2.0.0-rc.4'}
+    $null = Run @('auto','on')
+    foreach ($day in 1,2,3) { $null = Run @('run') }
+    $lines = @([IO.File]::ReadAllLines((Join-Path $state 'history.log')) | Where-Object { $_ -like '*skipped Alpha: 2.0.0-rc.4, it is running*' })
+    Require ($lines.Count -eq 1) "An unattended skip was not recorded once: $($lines.Count) lines."
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.3' -and $script:managerCalls.Count -eq 0) 'The unattended runs changed the server.'
     Write-Host 'Schedule, notification and automatic installation tests passed.'
 
     # ---- A rolled-back version is not reinstalled by the schedule
@@ -822,6 +831,8 @@ try {
     $null = Run @('rollback')
     $script:answers = $null
     Require ((Run @('run')).Contains('was rolled back on this PC') -and (Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'The schedule reinstalled a rolled-back version.'
+    $null = Run @('run')
+    Require (@([IO.File]::ReadAllLines((Join-Path $state 'history.log')) | Where-Object { $_ -like '*held 2.0.0-rc.4 was rolled back*' }).Count -eq 1) 'A held version skipped by the schedule is not in the history once.'
     Publish-Index @((New-Release '2.0.0-rc.4' 12 $plain),(New-Release '2.0.0-rc.5' 13 (New-ReleaseZip '2.0.0-rc.5' 13))) @{recommended='2.0.0-rc.5'} 2
     $null = Run @('run')
     Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.5') 'A later version was held back too.'

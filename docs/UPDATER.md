@@ -82,7 +82,7 @@ A crash or power loss before commit is undone by step 2; after commit nothing is
 
 A management update does not stop, start or restart a game server. If the signed asset says `restart_required`, the Update Center shows `restart_reason` and refuses to continue while any server runs unless the administrator confirms; it then uses the existing save-checked stop, or waits for a scheduled window. Unattended updates never stop a server.
 
-Before a server is stopped for such a release, every check that could leave it unchanged runs first: folder privacy, the health check of the new scripts, other maintenance, the version and settings schema, open launchers and files held by other programs. A server that fails one of them is reported as left unchanged and is not stopped. If something changes while it stops and the update is then not installed, it is started again and reported as restarted but not updated (on Windows, with the notice `manager-update-restarted-unchanged`).
+Before a server is stopped for such a release, every check that could leave it unchanged runs first: folder privacy, the health check of the new scripts, other maintenance, the version and settings schema, open launchers and files held by other programs. A server that fails one of them is reported as left unchanged and is not stopped. A scheduled run records each server it leaves alone, and why, in the history once rather than every day. If something changes while it stops and the update is then not installed, it is started again and reported as restarted but not updated (on Windows, with the notice `manager-update-restarted-unchanged`).
 
 ## Data that is never touched
 

@@ -307,6 +307,17 @@ function Add-UpdateHistory([string]$Event,[string]$Detail) {
     } catch { Write-Warning "The update history could not be written: $($_.Exception.Message)" }
 }
 
+# A scheduled run that leaves a server alone says why in the history, but not again every day for the
+# same reason.
+function Add-UpdateHistoryOnce([string]$Event,[string]$Detail) {
+    $entry = "$Event $($Detail -replace '[\r\n]+',' ')"
+    try {
+        $file = Join-Path (Get-UpdateStateRoot) 'history.log'
+        if ([IO.File]::Exists($file) -and @([IO.File]::ReadAllLines($file) | Select-Object -Last 100 | Where-Object { $_.Length -gt 20 -and $_.Substring(20) -ceq $entry }).Count) { return }
+    } catch {}
+    Add-UpdateHistory $Event $Detail
+}
+
 function Open-UpdateLock {
     $file = Join-Path (Initialize-UpdateState) 'update.lock'
     try { return [IO.File]::Open($file,'OpenOrCreate','ReadWrite','None') }
@@ -995,6 +1006,7 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
     if ($Approved) { Require ($asset.sha256 -ceq $Approved) "The download for $version is not the one the restart was approved for. Nothing was changed." }
     if ($Unattended -and $version -cin @("$($settings.held)" -split ' ')) {
         Write-Host "$version was rolled back on this PC, so it is not installed automatically. Install it by hand if you want it again."
+        Add-UpdateHistoryOnce 'held' "$version was rolled back on this PC, so it is not installed automatically"
         return
     }
     $servers = @(Get-UpdateServers)
@@ -1007,7 +1019,10 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
         else { $results += New-UpdateResult $server.Name $(if ($verdict.State -eq 'current') { 'current' } else { 'skipped' }) $verdict.Detail }
     }
     if (-not $eligible.Count) {
-        foreach ($result in $results) { Write-Host "  $($result.Name): $($result.Detail)" }
+        foreach ($result in $results) {
+            Write-Host "  $($result.Name): $($result.Detail)"
+            if ($Unattended -and $result.Outcome -eq 'skipped') { Add-UpdateHistoryOnce 'skipped' "$($result.Name): $version, $($result.Detail)" }
+        }
         Write-Host "No server can or needs to move to $version. Nothing was changed."
         return
     }
@@ -1109,6 +1124,7 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
             'restarted-unchanged'='restarted, but NOT updated'; 'failed-restarted'='FAILED, and the server was restarted'}[$result.Outcome]
         Write-Host "  $($result.Name): $label. $($result.Detail)"
         if ($result.Outcome -notin @('current','skipped') -or ($result.Outcome -eq 'skipped' -and -not $Unattended)) { Add-UpdateHistory $result.Outcome "$($result.Name): $version, $($result.Detail)" }
+        elseif ($result.Outcome -eq 'skipped') { Add-UpdateHistoryOnce 'skipped' "$($result.Name): $version, $($result.Detail)" }
         $notice = @{updated='manager-update-done'; restarted='manager-update-restarted'; failed='manager-update-failed'
             stopped='manager-update-stopped'; 'failed-stopped'='manager-update-failed-stopped'
             'restarted-unchanged'='manager-update-restarted-unchanged'; 'failed-restarted'='manager-update-restarted-unchanged'}[[string]$result.Outcome]
