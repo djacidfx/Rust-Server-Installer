@@ -826,7 +826,10 @@ function Invoke-UpdateChange([string]$Root,[string]$Kind,$From,$To,[object[]]$Pl
     catch { Write-Warning "The change is in place. Tidying up will be finished later: $($_.Exception.Message)" }
 }
 
-function Update-OneServer($Server,$Release,[string]$Tree,[int]$WipeMinutes) {
+# With Preflight, everything that could leave this server unchanged is looked at and nothing is changed: a server
+# is stopped for a release that needs a restart only once this answers ready. Expected is that answer's
+# health report of the new scripts, which is not asked for twice.
+function Update-OneServer($Server,$Release,[string]$Tree,[int]$WipeMinutes,[switch]$Preflight,$Expected) {
     $root = $Server.Root
     $name = $Server.Name
     $asset = $Release.assets.windows
@@ -834,10 +837,13 @@ function Update-OneServer($Server,$Release,[string]$Tree,[int]$WipeMinutes) {
         foreach ($path in @($root,(Join-Path $root 'management'),(Join-Path $root 'management\windows'))) { Assert-Private $path }
     } catch { return (New-UpdateResult $name 'skipped' "its folder is not private to this account: $($_.Exception.Message)") }
     # The slow look at the new scripts happens before any lock is taken.
-    try {
-        $expected = Invoke-UpdateHealth $Tree $root
-        Require ($expected.version -ceq $Release.version -and $expected.revision -eq $Release.revision) "The archive holds $($expected.version) revision $($expected.revision), not what the signed index says."
-    } catch { return (New-UpdateResult $name 'failed' "$($_.Exception.Message) Nothing was changed.") }
+    $expected = $Expected
+    if (-not $expected) {
+        try {
+            $expected = Invoke-UpdateHealth $Tree $root
+            Require ($expected.version -ceq $Release.version -and $expected.revision -eq $Release.revision) "The archive holds $($expected.version) revision $($expected.revision), not what the signed index says."
+        } catch { return (New-UpdateResult $name 'failed' "$($_.Exception.Message) Nothing was changed.") }
+    }
     $locks = Open-UpdateServerLocks $root
     if (-not $locks) { return (New-UpdateResult $name 'skipped' 'other maintenance is running for it. Try again when that has finished') }
     try {
@@ -847,7 +853,7 @@ function Update-OneServer($Server,$Release,[string]$Tree,[int]$WipeMinutes) {
         if ($busy) { return (New-UpdateResult $name 'skipped' $busy) }
         $verdict = Get-UpdateVerdict $root $Release
         if ($verdict.State -ne 'eligible') { return (New-UpdateResult $name $(if ($verdict.State -eq 'current') { 'current' } else { 'skipped' }) $verdict.Detail) }
-        if ($asset.restart_required -and (Test-UpdateServerRunning $root)) {
+        if ($asset.restart_required -and -not $Preflight -and (Test-UpdateServerRunning $root)) {
             return (New-UpdateResult $name 'skipped' 'this release needs a restart and the server is running')
         }
         $schema = Get-UpdateSettingsSchema $root
@@ -889,6 +895,7 @@ function Update-OneServer($Server,$Release,[string]$Tree,[int]$WipeMinutes) {
         }
         $locked = Get-UpdateLockedFile $root @($plan | ForEach-Object Path)
         if ($locked) { return (New-UpdateResult $name 'skipped' "another program is holding $locked open. Close it and try again") }
+        if ($Preflight) { return [pscustomobject]@{Name=$name; Outcome='ready'; Detail=$verdict.Detail; Expected=$expected} }
         $tools = Join-Path $root 'management'
         $check = {
             if ($migrate) {
@@ -1035,20 +1042,26 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
             foreach ($server in $eligible) {
                 $restart = $server.Name -in @($stop | ForEach-Object Name)
                 $wipeMinutes = if ($Unattended) { 60 } else { 10 }
+                $ready = $null
                 if ($restart) {
-                    # Nothing is stopped for an update that would then be deferred.
-                    $busy = Get-UpdateBusyReason $server.Root $wipeMinutes
-                    if ($busy) { $results += New-UpdateResult $server.Name 'skipped' $busy; continue }
+                    # Nothing is stopped for an update that would then be skipped or refused.
+                    $ready = Update-OneServer $server $release $tree $wipeMinutes -Preflight
+                    if ($ready.Outcome -ne 'ready') { $results += $ready; continue }
                     Write-Host "$($server.Name): saving and stopping..."
                     if (-not (Invoke-UpdateServerManager $server.Root 'stop') -or (Test-UpdateServerRunning $server.Root)) {
                         $results += New-UpdateResult $server.Name 'skipped' 'a save-checked stop was not confirmed, so it was left as it is'
                         continue
                     }
-                }
-                $result = Update-OneServer $server $release $tree $wipeMinutes
+                    $result = Update-OneServer $server $release $tree $wipeMinutes -Expected $ready.Expected
+                } else { $result = Update-OneServer $server $release $tree $wipeMinutes }
                 if ($restart) {
                     if (Invoke-UpdateServerManager $server.Root 'start') {
                         if ($result.Outcome -eq 'updated') { $result.Outcome = 'restarted' }
+                        else {
+                            # Something changed while it stopped. Say that it was restarted for nothing.
+                            $result.Outcome = $(if ($result.Outcome -eq 'failed') { 'failed-restarted' } else { 'restarted-unchanged' })
+                            $result.Detail += '. The server was stopped for this update and started again without it'
+                        }
                     } elseif ($result.Outcome -eq 'updated') {
                         $result.Outcome = 'stopped'
                         $result.Detail += '. The server did not start again. Start it from its manager and check it'
@@ -1075,11 +1088,13 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
     }
     foreach ($result in $results) {
         $label = @{updated='updated'; restarted='updated'; stopped='updated, but the server is STOPPED'; current='up to date'
-            skipped='left unchanged'; failed='FAILED'; 'failed-stopped'='FAILED, and the server is STOPPED'}[$result.Outcome]
+            skipped='left unchanged'; failed='FAILED'; 'failed-stopped'='FAILED, and the server is STOPPED'
+            'restarted-unchanged'='restarted, but NOT updated'; 'failed-restarted'='FAILED, and the server was restarted'}[$result.Outcome]
         Write-Host "  $($result.Name): $label. $($result.Detail)"
         if ($result.Outcome -notin @('current','skipped') -or ($result.Outcome -eq 'skipped' -and -not $Unattended)) { Add-UpdateHistory $result.Outcome "$($result.Name): $version, $($result.Detail)" }
         $notice = @{updated='manager-update-done'; restarted='manager-update-restarted'; failed='manager-update-failed'
-            stopped='manager-update-stopped'; 'failed-stopped'='manager-update-failed-stopped'}[[string]$result.Outcome]
+            stopped='manager-update-stopped'; 'failed-stopped'='manager-update-failed-stopped'
+            'restarted-unchanged'='manager-update-restarted-unchanged'; 'failed-restarted'='manager-update-restarted-unchanged'}[[string]$result.Outcome]
         # A server left stopped is announced whether or not update notices are on.
         if ($Unattended -and $notice -and ($settings.notifications -or $result.Outcome -like '*stopped')) {
             Send-Notice (Join-Path (Get-UpdateServerBase) $result.Name) $notice

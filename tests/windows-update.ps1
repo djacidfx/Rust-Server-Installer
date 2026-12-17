@@ -657,6 +657,50 @@ try {
     Require (($script:managerCalls -join ',') -ceq 'stop Alpha,start Alpha') "Expected a save-checked stop and a start, got: $($script:managerCalls -join ',')"
     Write-Host 'Restart-required tests passed.'
 
+    # ---- A server is stopped for a restart only once nothing else would leave it unchanged
+    $restartLaunchers = New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files['windows/Interface.ps1'] = $files['windows/Interface.ps1'] + $utf8.GetBytes("`n# launcher-change`n") }
+    $openLauncher = { $script:cmdLines = @('C:\Windows\system32\cmd.exe /c ""' + (Join-Path $base 'Alpha\StartServer.bat') + '" "') }
+    $notPrivate = { function Assert-Private($Path) { if ("$Path" -eq (Join-Path $base 'Alpha')) { throw "Unexpected permissions: $Path" } } }
+    foreach ($case in @(@('launcher',$restartLaunchers,$openLauncher,'one of them is open'),@('private',$plain,$notPrivate,'not private'))) {
+        Reset-World
+        $script:running = @(Join-Path $base 'Alpha\game\RustDedicated.exe')
+        Publish-Index @(New-Release '2.0.0-rc.4' 12 $case[1] $true) @{recommended='2.0.0-rc.4'}
+        $code = Get-CodeState 'Alpha'
+        $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('RESTART','UPDATE 2.0.0-rc.4'))
+        $said = & { . $case[2]; Run @('install') }
+        Require ($said.Contains('Alpha: left unchanged.') -and $said.Contains($case[3])) "The $($case[0]) check did not leave the server alone: $said"
+        Require ($script:managerCalls.Count -eq 0 -and $script:running.Count -eq 1) "A server was stopped although the $($case[0]) check refused the update: $($script:managerCalls -join ',')"
+        Require ((Get-CodeState 'Alpha') -ceq $code) "The $($case[0]) check changed files."
+    }
+    # Something that changes while the server stops is reported as a restart without the update.
+    foreach ($unattended in $false,$true) {
+        Reset-World
+        $script:running = @(Join-Path $base 'Alpha\game\RustDedicated.exe')
+        Publish-Index @(New-Release '2.0.0-rc.4' 12 $restartLaunchers $true) @{recommended='2.0.0-rc.4'}
+        $null = Initialize-UpdateState
+        $null = Run @('notifications','on')
+        $said = & {
+            function Invoke-UpdateServerManager([string]$Root,[string]$Action) {
+                $script:managerCalls.Add("$Action $(Split-Path $Root -Leaf)")
+                if ($Action -eq 'stop') { $script:running = @(); & $openLauncher }
+                return $true
+            }
+            if ($unattended) {
+                Write-UpdateJson (Get-UpdateRestartFile) ([ordered]@{version='2.0.0-rc.4'; sha256=(Get-Sha $restartLaunchers); at=$script:now.Ticks})
+                Run @('run-restart')
+            } else {
+                $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('RESTART','UPDATE 2.0.0-rc.4'))
+                Run @('install')
+            }
+        }
+        Require ($said.Contains('Alpha: restarted, but NOT updated.') -and $said.Contains('started again without it')) "A restart without the update was not reported as one: $said"
+        Require (($script:managerCalls -join ',') -ceq 'stop Alpha,start Alpha' -and (Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'The restart without the update did the wrong thing.'
+        Require ((Run @('history')).Contains('restarted-unchanged Alpha')) 'The restart without the update is not in the history.'
+        if ($unattended) { Require (($script:notices -join ',') -ceq 'manager-update-restarted-unchanged Alpha') "Wrong notice: $($script:notices -join ',')" }
+        $script:cmdLines = @()
+    }
+    Write-Host 'Restart preflight tests passed.'
+
     # ---- Settings schema
     Reset-World
     Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain $false 2) @{recommended='2.0.0-rc.4'}

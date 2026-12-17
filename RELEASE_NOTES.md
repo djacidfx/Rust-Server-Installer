@@ -14,6 +14,7 @@
 - Management updates leave running Rust servers running. A release that needs a restart says so and waits for approval or an approved maintenance time.
 - Releases are verified against a signed update index before anything is extracted or run. A copy with no trusted signing key refuses to install updates.
 - An update interrupted by a crash or power loss is undone. A rolled-back version is not reinstalled automatically.
+- Windows: a server is stopped for a release that needs a restart only after every check that could leave it unchanged has passed. A server restarted without the update is reported as such.
 - Windows: signing keys that arrive with a manual upgrade or a new install also reach the scheduled Update Center task, and the copy that task runs is never moved back to older code or keys.
 
 ### Upgrading
