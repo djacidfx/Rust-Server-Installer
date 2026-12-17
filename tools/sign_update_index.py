@@ -3,18 +3,93 @@
 """Sign an Update Center index with the maintainer's offline key. Needs openssl on PATH. Never creates a key.
 
 Usage: python3 tools/sign_update_index.py sign PRIVATE_KEY.pem update-index.json
-           Writes update-index.json.sig beside the index.
+           Checks that the index is one the Update Center accepts, then writes update-index.json.sig beside it.
        python3 tools/sign_update_index.py public PRIVATE_KEY.pem KEY_ID [SPARE_KEY.pem SPARE_ID ...]
            Prints the public keys as an update-trust.json file. Ship a spare beside the signing key.
 """
 import base64
+from datetime import datetime, timezone
+import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
 import sys
+import urllib.parse
 
 SOURCE = 'https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json'
+# The same limits as the managers (ubuntu/rustctl.py uc_parse_index, windows/UpdateCenter.ps1).
+PRODUCT = 'wildcat-rust-server-installer'
+CHANNELS = ('stable', 'recommended', 'beta', 'alpha')
+VERSION = r'[0-9A-Za-z][0-9A-Za-z.+-]{0,63}'
+INDEX_LIMIT = 1 << 20
+EXPANDED_LIMIT = 512 << 20
+# SHA-256 of the hex modulus of tests/fixtures/update-test-key.json. That private key is public, so nothing signed
+# with it and no trust file naming it may ever be published.
+TEST_KEYS = {'c1d87a5c691a67045890969fedd266f4ce8ce4ef1d988e2c129fe1342195e811'}
+
+
+def https(url):
+    if not (isinstance(url, str) and re.fullmatch(r'https://[!-~]{1,2000}', url)):
+        return False
+    try:
+        host = urllib.parse.urlsplit(url).netloc
+    except ValueError:
+        return False
+    return bool(host) and '@' not in host
+
+
+def moment(value):
+    if not (isinstance(value, str) and re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', value)):
+        raise ValueError('a date is not written as YYYY-MM-DDTHH:MM:SSZ')
+    return datetime.fromisoformat(value[:-1] + '+00:00')
+
+
+def check_index(data):
+    """Refuse anything the Update Center would refuse to parse, so a signature is never spent on it."""
+    def require(ok, what):
+        if not ok:
+            raise ValueError(what)
+
+    require(len(data) <= INDEX_LIMIT, 'it is larger than the 1 MiB the Update Center accepts')
+    index = json.loads(data.decode('utf-8'))
+    require(isinstance(index, dict), 'it is not a JSON object')
+    require(type(index.get('format')) is int and index['format'] == 1, 'format must be 1')
+    require(index.get('product') == PRODUCT, f'product must be {PRODUCT}')
+    require(type(index.get('sequence')) is int and index['sequence'] >= 1, 'sequence must be a whole number from 1')
+    moment(index.get('published'))
+    expires = moment(index.get('expires'))
+    require('next_source' in index and (index['next_source'] is None or https(index['next_source'])),
+            'next_source must be null or an https address')
+    channels = index.get('channels')
+    require(isinstance(channels, dict) and all(name in channels and (channels[name] is None or isinstance(channels[name], str))
+                                               for name in CHANNELS), 'channels must name ' + ', '.join(CHANNELS))
+    require(isinstance(index.get('releases'), list), 'releases must be a list')
+    versions = set()
+    for release in index['releases']:
+        require(isinstance(release, dict), 'a release is not an object')
+        version = release.get('version')
+        require(isinstance(version, str) and re.fullmatch(VERSION, version) and version not in versions,
+                f'version {version!r} is invalid or listed twice')
+        versions.add(version)
+        for field in ('revision', 'config_schema'):
+            require(type(release.get(field)) is int and release[field] >= 1, f'{version}: {field} must be a whole number from 1')
+        require(isinstance(release.get('notes'), str) and len(release['notes']) <= 4000, f'{version}: notes')
+        require(https(release.get('notes_url')), f'{version}: notes_url must be an https address')
+        assets = release.get('assets')
+        require(isinstance(assets, dict) and assets, f'{version}: assets')
+        for name, asset in assets.items():
+            where = f'{version} {name}'
+            require(isinstance(asset, dict) and https(asset.get('url')), f'{where}: url must be an https address')
+            require(type(asset.get('size')) is int and 0 < asset['size'] <= EXPANDED_LIMIT, f'{where}: size')
+            require(isinstance(asset.get('sha256'), str) and re.fullmatch(r'[0-9a-f]{64}', asset['sha256']),
+                    f'{where}: sha256 must be 64 lowercase hex digits')
+            require(type(asset.get('restart_required')) is bool and isinstance(asset.get('restart_reason'), str)
+                    and len(asset['restart_reason']) <= 4000, f'{where}: restart_required and restart_reason')
+    require(all(channels[name] is None or channels[name] in versions for name in CHANNELS),
+            'a channel names a version that is not listed')
+    require(expires > datetime.now(timezone.utc), 'it has already expired, so the Update Center would refuse it')
+    return index
 
 
 def openssl(*args, data=None):
@@ -31,6 +106,9 @@ def public_key(key):
     e = int(modulus.group(2))
     if n.bit_length() < 3072 or e != 65537:
         raise SystemExit('The Update Center requires an RSA key of at least 3072 bits with exponent 65537.')
+    if hashlib.sha256(f'{n:x}'.encode()).hexdigest() in TEST_KEYS:
+        raise SystemExit('This is the public test key from tests/fixtures. Anyone can sign with it, so it is refused. '
+                         'Use the release signing key.')
     return n, e
 
 
@@ -38,9 +116,10 @@ def sign(key, index):
     public_key(key)
     index = Path(index)
     data = index.read_bytes()
-    if len(data) > 1 << 20:
-        raise SystemExit('The index is larger than the 1 MiB the Update Center accepts.')
-    json.loads(data)
+    try:
+        check_index(data)
+    except (ValueError, UnicodeDecodeError, RecursionError) as error:
+        raise SystemExit(f'{index} is not an update index the Update Center accepts ({error}). Nothing was signed.')
     signature = openssl('dgst', '-sha256', '-sign', key, data=data)
     target = index.with_name(index.name + '.sig')
     target.write_bytes(base64.b64encode(signature) + b'\n')

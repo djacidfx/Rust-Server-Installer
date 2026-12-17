@@ -2051,14 +2051,106 @@ class Commands(Tree):
         self.assertIn('no previous version', self.output.getvalue())
 
 
+INDEX = dict(format=1, product='wildcat-rust-server-installer', sequence=3, published='2026-01-01T00:00:00Z',
+             expires='2099-01-01T00:00:00Z', next_source=None,
+             channels=dict(stable=None, recommended='2.0.0-rc.3', beta=None, alpha=None),
+             releases=[dict(version='2.0.0-rc.3', revision=12, config_schema=1, notes='Notes',
+                            notes_url='https://updates.example.test/notes',
+                            assets=dict(ubuntu=dict(url='https://updates.example.test/u.zip', size=10, sha256='a' * 64,
+                                                    restart_required=False, restart_reason='')))])
+
+
+def fixture_key_pem():
+    """The fixture key written as a PEM file, as a maintainer might try to use it."""
+    secret = json.loads((ROOT / 'tests/fixtures/update-test-key.json').read_text())
+    n, e, d = (int(secret[name], 16) for name in ('n', 'e', 'd'))
+    k = d * e - 1
+    t = (k & -k).bit_length() - 1
+    for g in range(2, 100):
+        y = pow(g, k >> t, n)
+        for _ in range(t):
+            x = pow(y, 2, n)
+            if x == 1 and y not in (1, n - 1):
+                p = __import__('math').gcd(y - 1, n)
+                break
+            y = x
+        else:
+            continue
+        break
+    q = n // p
+
+    def integer(value):
+        body = value.to_bytes(value.bit_length() // 8 + 1, 'big')
+        return b'\x02' + length(len(body)) + body
+
+    def length(size):
+        return bytes([size]) if size < 128 else bytes([0x80 | ((size.bit_length() + 7) // 8)]) + size.to_bytes((size.bit_length() + 7) // 8, 'big')
+    body = b''.join(integer(value) for value in (0, n, e, d, p, q, d % (p - 1), d % (q - 1), pow(q, -1, p)))
+    der = b'\x30' + length(len(body)) + body
+    text = base64.encodebytes(der).decode().replace('\n', '')
+    lines = '\n'.join(text[i:i + 64] for i in range(0, len(text), 64))
+    return f'-----BEGIN RSA PRIVATE KEY-----\n{lines}\n-----END RSA PRIVATE KEY-----\n'
+
+
 @unittest.skipUnless(shutil.which('openssl'), 'needs openssl')
 class SigningTool(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.tool = [sys.executable, '-B', str(ROOT / 'tools/sign_update_index.py')]
+        self.key = self.folder / 'key.pem'
+        # A throwaway key that exists only for the length of this test.
+        subprocess.run(['openssl', 'genrsa', '-out', str(self.key), '3072'], check=True, capture_output=True)
+
+    def signs(self, index, key=None):
+        path = self.folder / 'update-index.json'
+        path.write_bytes(index if isinstance(index, bytes) else json.dumps(index).encode())
+        (self.folder / 'update-index.json.sig').unlink(missing_ok=True)
+        result = subprocess.run([*self.tool, 'sign', str(key or self.key), str(path)], capture_output=True, text=True)
+        self.assertEqual(result.returncode == 0, (self.folder / 'update-index.json.sig').exists())
+        return result
+
+    def test_only_an_index_the_managers_accept_is_signed(self):
+        def changed(**fields):
+            return dict(INDEX, **fields)
+
+        def asset(**fields):
+            return changed(releases=[dict(INDEX['releases'][0], assets=dict(ubuntu=dict(INDEX['releases'][0]['assets']['ubuntu'], **fields)))])
+        bad = [b'{"format": 1}', b'[]', b'not json', changed(product='other'), changed(sequence=0), changed(format=2),
+               changed(expires='soon'), changed(next_source='http://plain.example.test/i.json'),
+               changed(channels=dict(stable=None)), changed(channels=dict(INDEX['channels'], beta='9.9.9')),
+               changed(releases=INDEX['releases'] * 2), asset(sha256='A' * 64), asset(size=0), asset(url='ftp://x'),
+               asset(restart_required='no'), changed(releases=[dict(INDEX['releases'][0], notes='x' * 4001)])]
+        for index in bad:
+            data = index if isinstance(index, bytes) else json.dumps(index).encode()
+            with self.subTest(index=data[:80]):
+                result = self.signs(index)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Nothing was signed', result.stderr)
+                with self.assertRaises((ValueError, KeyError, TypeError)):
+                    r.uc_parse_index(data)
+        result = self.signs(changed(expires='2020-01-01T00:00:00Z'))
+        self.assertIn('already expired', result.stderr)
+        self.assertEqual(self.signs(INDEX).returncode, 0)
+        r.uc_parse_index(json.dumps(INDEX).encode())
+
+    def test_the_public_test_key_is_refused(self):
+        key = self.folder / 'test-key.pem'
+        key.write_text(fixture_key_pem())
+        result = self.signs(INDEX, key)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('public test key', result.stderr)
+        result = subprocess.run([*self.tool, 'public', str(key), 'test'], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('public test key', result.stderr)
+
     def test_signature_and_public_key_work_with_the_manager(self):
         with tempfile.TemporaryDirectory() as tmp:
             key, index = Path(tmp) / 'key.pem', Path(tmp) / 'update-index.json'
             # A throwaway key that exists only for the length of this test.
             subprocess.run(['openssl', 'genrsa', '-out', str(key), '3072'], check=True, capture_output=True)
-            index.write_text('{"format": 1}\n')
+            index.write_text(json.dumps(INDEX))
             tool = [sys.executable, '-B', str(ROOT / 'tools/sign_update_index.py')]
             subprocess.run([*tool, 'sign', str(key), str(index)], check=True, capture_output=True)
             printed = subprocess.run([*tool, 'public', str(key), 'maintainer'], check=True, capture_output=True).stdout
