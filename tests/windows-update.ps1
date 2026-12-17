@@ -1476,6 +1476,11 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
     }
     Require ($notPrivate -ceq (Get-TrustKey $keysB)) 'The keys of a server folder that is not private were used.'
     Require ((Read-TrustAs (New-Tree 'own11e' 11 $keysA)) -ceq (Get-TrustKey $keysA)) 'The newest server copy did not win.'
+    # A copy with an interrupted update waiting to be put right may be half old and half new, so it is not read.
+    $null = [IO.Directory]::CreateDirectory((Join-Path $alphaTools 'update'))
+    [IO.File]::WriteAllText((Get-UpdateJournalFile (Join-Path $base 'Alpha')),'{}')
+    Require ((Read-TrustAs (New-Tree 'own11f' 11 $keysA)) -ceq (Get-TrustKey $keysB)) 'The keys of a server copy with an interrupted update were used.'
+    Remove-UpdateItem (Join-Path $alphaTools 'update')
     Write-Host 'Highest-revision key tests passed.'
 
     # ---- A manual upgrade to a newer revision records its keys and refreshes the scheduled copy

@@ -165,12 +165,14 @@ function Set-UpdateTrustCopy([string]$Folder,[byte[]]$Bytes,[long]$Revision) {
 }
 
 # The keys and revision of the scripts one server runs, or nothing. A manual upgrade or a new install puts
-# them there without the Update Center. Only a folder private to this account counts.
+# them there without the Update Center. Only a folder private to this account counts, and not while an
+# interrupted update of it waits to be put right: its files may then be half old and half new.
 function Get-UpdateServerTrust([string]$Root) {
     $tools = Join-Path $Root 'management'
     $copy = Join-Path $tools 'windows\update-trust.json'
     $mark = Join-Path $tools 'windows\update-trust.revision'
     try {
+        if ([IO.File]::Exists((Get-UpdateJournalFile $Root))) { return }
         foreach ($path in @($Root,$tools,(Join-Path $tools 'windows'),$copy,(Join-Path $tools 'windows\Common.ps1'),(Join-Path $tools 'windows\Interface.ps1'))) { Assert-Private $path }
         if ([IO.File]::Exists($mark)) { Assert-Private $mark }
         $revision = Get-UpdateTrustRevision $tools
