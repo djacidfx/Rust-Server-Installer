@@ -7329,7 +7329,11 @@ def uc_transaction(kind, changes, expected, migration=None, meta=None):
             uc_undo(current)
         raise
     uc_checkpoint('committed')
-    uc_finish(dict(journal, state='committed'))
+    try:
+        uc_finish(dict(journal, state='committed'))
+    except Exception as error:
+        # The change is complete and stays. Only the bookkeeping is left, and the journal says how to finish it.
+        raise UpdateUnfinished(str(error)) from error
 
 
 def uc_undo(journal):
@@ -7468,8 +7472,8 @@ def uc_servers_stopped(needed, reason, unattended, approved=False):
         if unattended and not approved:
             raise UpdateWaiting('The update needs a server restart, so it waits until no server is running. To choose '
                                 'a time for it, run: sudo rustctl update-center schedule-restart VERSION HH:MM')
-        if not approved:
-            confirm('RESTART SERVERS')
+        if not approved and ask('Type RESTART SERVERS to continue: ') != 'RESTART SERVERS':
+            raise UpdateCancelled('Cancelled. Nothing was changed and every server keeps running.')
         public_directory(uc_folder(), 0o700)
         write_file(uc_folder() / 'restart.json',
                    json.dumps(dict(servers=running, boot=uc_boot_id(), time=time.time())).encode(), 0o600)
@@ -7480,8 +7484,10 @@ def uc_servers_stopped(needed, reason, unattended, approved=False):
                     f'Server {name} did not stop normally, so nothing was changed.')
         yield
     finally:
-        # Not while a journal is left: recovery starts them once the files are whole again.
-        if not os.path.lexists(uc_folder() / 'journal.json'):
+        # Not while an uncommitted journal is left: recovery starts them once the files are whole again.
+        # A committed one only has bookkeeping left, and the files are already whole.
+        left = os.path.lexists(uc_folder() / 'journal.json')
+        if not left or (known(uc_journal) or {}).get('state') == 'committed':
             uc_start_again(own=True)
 
 
@@ -7522,6 +7528,7 @@ def uc_apply(index, release, archive=None, unattended=False, approved=False):
         raise UpdateWaiting(f'{release["version"]} needs a server restart, so it waits until no server is running.')
     package = archive or uc_download(asset)
     top = uc_extract(package, release['version'])
+    migration = unfinished = None
     try:
         uc_preflight(top, release)
         if unattended:
@@ -7541,6 +7548,13 @@ def uc_apply(index, release, archive=None, unattended=False, approved=False):
                                                release=key))
     except UpdateWaiting:
         raise
+    except UpdateUnfinished as error:
+        unfinished = error
+    except UpdateCancelled as cancelled:
+        # Turning down the restart is a choice, not a failure: the version stays available to install later.
+        uc_record('cancelled', f'The update to {release["version"]} was cancelled before anything was changed.')
+        raise UpdateCancelled(f'{cancelled} To install {release["version"]} later at a quiet time, run: '
+                              f'sudo rustctl update-center schedule-restart {release["version"]} HH:MM') from None
     except Exception as error:
         uc_save(failed=key)
         uc_record('failed', f'The update to {release["version"]} was not installed: {error}')
@@ -7552,12 +7566,36 @@ def uc_apply(index, release, archive=None, unattended=False, approved=False):
     remove_path(package)
     uc_record('installed', f'Installed {release["version"]} (revision {release["revision"]}).')
     uc_notify('manager-updated')
-    print(f'The management software is now {release["version"]}. No world, setting or backup was changed.')
-    print('To return to the previous version: sudo rustctl update-center rollback')
+    print(f'The management software is now {release["version"]}.')
+    if migration:
+        print(f'The settings file of every server was converted to the format of this version (schema {migration[1]}). '
+              'A copy from before is kept for a rollback. No world or backup was changed.')
+    else:
+        print('No world, setting or backup was changed.')
+    if unfinished:
+        uc_unfinished_warning(unfinished)
+    else:
+        print('To return to the previous version: sudo rustctl update-center rollback')
+
+
+def uc_unfinished_warning(error):
+    text = (f'The change is complete, but cleaning up afterwards failed: {error}. Nothing needs to be undone. '
+            'The next Update Center command finishes the clean-up, so run: sudo rustctl update-center status. '
+            'If the problem stays, check free disk space and then run sudo rustctl update-center diagnose.')
+    say('WARN', text, 'warn')
+    uc_record('warning', text)
 
 
 class UpdateWaiting(ValueError):
     pass
+
+
+class UpdateUnfinished(ValueError):
+    """Raised after the commit point: the change is in place and only its bookkeeping is left for recovery."""
+
+
+class UpdateCancelled(ValueError):
+    """The administrator turned down a step that the update needed. Nothing was changed."""
 
 
 def uc_describe(release):
@@ -7683,9 +7721,16 @@ def uc_rollback():
                 uc_save(held=list(dict.fromkeys([*uc_settings()['held'], key])))
             else:
                 uc_save(auto=False)
-            uc_transaction('rollback', changes, dict(version=meta['from_version'], revision=meta['from_revision']))
+            try:
+                uc_transaction('rollback', changes, dict(version=meta['from_version'], revision=meta['from_revision']))
+            except UpdateUnfinished as error:
+                unfinished = error
+            else:
+                unfinished = None
     uc_record('rollback', f'Rolled back from {meta["version"]} to {meta["from_version"]}.')
     print(f'The management software is {meta["from_version"]} again.')
+    if unfinished:
+        uc_unfinished_warning(unfinished)
 
 
 def uc_status():

@@ -299,6 +299,7 @@ class Success(Tree):
         self.assertEqual(list(self.base.rglob('.*.rsi-update')), [])
         self.command('history')
         self.assertIn(f'Installed {NEW}', self.output.getvalue())
+        self.assertIn('No world, setting or backup was changed.', self.output.getvalue())
 
     def test_several_running_servers_are_never_stopped_started_or_restarted(self):
         self.states.update({'rust-dedicated.service': 'active', 'rust-dedicated@second.service': 'active'})
@@ -925,6 +926,56 @@ class Failures(Tree):
         self.assert_updated()
 
 
+class AfterCommit(Tree):
+    """A problem after the commit point leaves the change in place and its bookkeeping for the next command."""
+
+    def failing_once(self):
+        real, calls = r.uc_finish, []
+
+        def finish(journal):
+            calls.append(journal['kind'])
+            if len(calls) == 1:
+                raise OSError(28, 'No space left on device')
+            return real(journal)
+        return patch.object(r, 'uc_finish', finish)
+
+    def test_install_is_reported_as_installed_with_a_follow_up(self):
+        r.uc_save(notifications=True)
+        self.offer()
+        with self.failing_once():
+            self.command('install')
+        out = self.output.getvalue()
+        self.assertIn(f'The management software is now {NEW}.', out)
+        self.assertIn('cleaning up afterwards failed', out)
+        self.assertIn('sudo rustctl update-center status', out)
+        self.assertNotIn('not installed', out)
+        self.assertIsNone(r.uc_settings()['failed'])
+        self.assertEqual(self.sent, ['manager-updated'])
+        history = (r.CONFIG / 'update/history.jsonl').read_text()
+        self.assertIn('"installed"', history)
+        self.assertNotIn('"failed"', history)
+        self.assertEqual(json.loads((r.CONFIG / 'update/journal.json').read_text())['state'], 'committed')
+        self.command('status')
+        self.assertFalse((r.CONFIG / 'update/journal.json').exists())
+        self.assertTrue((r.CONFIG / 'update/previous/meta.json').exists())
+        self.assert_updated()
+        self.command('rollback')
+        self.assertEqual(self.managed(), self.managed_before)
+
+    def test_rollback_is_reported_as_done_with_a_follow_up(self):
+        self.offer()
+        self.command('install')
+        with self.failing_once():
+            self.command('rollback')
+        out = self.output.getvalue()
+        self.assertIn(f'The management software is {OLD_VERSION} again.', out)
+        self.assertIn('cleaning up afterwards failed', out)
+        self.assertEqual(self.managed(), self.managed_before)
+        self.command('status')
+        self.assertFalse((r.CONFIG / 'update/journal.json').exists())
+        self.assertFalse((r.CONFIG / 'update/previous').exists())
+
+
 class Schema(Tree):
     MIGRATION = "{2: lambda c: dict(c, migrated='yes')}"
 
@@ -952,6 +1003,8 @@ class Schema(Tree):
         for name in ('default', 'second'):
             self.assertEqual(json.loads(r.layout(name)['SETTINGS'].read_text())['migrated'], 'yes')
         self.assertEqual(r.uc_installed()['settings_schema'], 2)
+        self.assertIn('The settings file of every server was converted', self.output.getvalue())
+        self.assertNotIn('No world, setting or backup was changed.', self.output.getvalue())
         self.command('rollback')
         self.assertEqual(self.managed(), self.managed_before)
         self.assertEqual(self.data(), self.data_before)
@@ -1166,6 +1219,33 @@ class RestartRequired(Tree):
         self.assertIn('The service file changed.', self.output.getvalue())
         self.assertEqual(self.server_calls, [])
         self.assert_unchanged()
+
+    def test_turning_down_the_restart_is_a_cancellation_not_a_failure(self):
+        r.uc_save(notifications=True)
+
+        def answer(prompt=''):
+            return 'no' if 'RESTART' in prompt else Tree.answer(self, prompt)
+        with patch('builtins.input', answer):
+            message = self.refused('Cancelled')
+        self.assertIn(f'schedule-restart {NEW} HH:MM', message)
+        self.assertIsNone(r.uc_settings()['failed'])
+        self.assertEqual(self.sent, [])
+        history = (r.CONFIG / 'update/history.jsonl').read_text()
+        self.assertIn('"cancelled"', history)
+        self.assertNotIn('"failed"', history)
+        self.assert_unchanged()
+        # The version is still installed by the daily run once no server is running.
+        self.states.clear()
+        r.uc_save(schedule='05:00', auto=True)
+        self.command('scheduled')
+        self.assert_updated()
+
+    def test_a_problem_after_the_commit_still_starts_the_servers_again(self):
+        with patch.object(r, 'uc_finish', side_effect=OSError('simulated')):
+            self.command('install')
+        self.assertEqual(r.TOOL.read_bytes(), package_files()['ubuntu/rustctl.py'])
+        self.assertEqual(self.server_calls[-2:], [('default', 'start'), ('second', 'start')])
+        self.assertFalse((r.CONFIG / 'update/restart.json').exists())
 
     def test_confirmed_stops_and_starts_again(self):
         self.command('install')
