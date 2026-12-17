@@ -192,24 +192,63 @@ function Save-UpdateTrust([string]$Tree,[long]$Revision) {
 # A manual upgrade, a new install and a clone put scripts and keys in place without the Update Center.
 # When those keys came with a newer release than the keys the Update Center recorded, they are recorded, and
 # the copy that the scheduled task runs is refreshed when its code is older, so unattended runs stop trusting
-# keys the release removed.
+# keys the release removed. This changes the Update Center's own files, so it waits briefly for any other
+# Update Center operation. If that one is still running, the next Update Center command does it instead.
 function Register-UpdateInstall([string]$Folder) {
     try {
         $info = Get-UpdateCodeInfo $Folder
-        $revision = Get-UpdateTrustRevision $Folder
-        if (-not $info -or $null -eq $revision -or -not (Test-UpdateTrustKeyed (Join-Path $Folder 'windows\update-trust.json'))) { return }
+        if (-not $info -or -not (Test-UpdateTrustKeyed (Join-Path $Folder 'windows\update-trust.json'))) { return }
         # Nothing is recorded yet where the Update Center has never been used. It reads the servers' own copies.
         if (-not [IO.Directory]::Exists((Get-UpdateStateRoot))) { return }
-        $null = Initialize-UpdateState
-        $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
-        if (-not [IO.File]::Exists($rotated) -or (Read-UpdateJson $rotated).revision -lt $revision) {
-            Save-UpdateTrust $Folder $revision
-            Add-UpdateHistory 'keys' "recorded from $($info.Version) (keys of revision $revision), installed outside the Update Center"
+        $held = $null
+        for ($try = 1; -not $held; $try++) {
+            try { $held = Open-UpdateLock }
+            catch {
+                if ($try -ge (Get-UpdateLockTries)) {
+                    Set-UpdateContent (Get-UpdateRecordFile) ([Text.Encoding]::ASCII.GetBytes('pending'))
+                    Write-Warning 'Another Update Center operation is running, so the signing keys of these scripts are recorded by the next Update Center command, such as update-center status.'
+                    return
+                }
+                Start-Sleep -Milliseconds 500
+            }
         }
-        $runner = Get-UpdateRunnerFolder
-        $scheduled = if ($runner) { Get-UpdateCodeInfo $runner }
-        if ($runner -and (-not $scheduled -or $scheduled.Revision -lt $info.Revision)) { Update-UpdateRunner $Folder }
+        try { Sync-UpdateInstall $Folder } finally { $held.Dispose() }
     } catch { Write-Warning "The Update Center could not record the signing keys of these scripts: $($_.Exception.Message) Run upgrade again, or set update-center schedule again." }
+}
+
+function Get-UpdateLockTries { return 10 }
+function Get-UpdateRecordFile { return Join-Path (Get-UpdateStateRoot) 'record-pending' }
+
+# Called with the update lock held.
+function Sync-UpdateInstall([string]$Folder) {
+    $info = Get-UpdateCodeInfo $Folder
+    $revision = Get-UpdateTrustRevision $Folder
+    if (-not $info -or $null -eq $revision -or -not (Test-UpdateTrustKeyed (Join-Path $Folder 'windows\update-trust.json'))) { return }
+    $null = Initialize-UpdateState
+    $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
+    if (-not [IO.File]::Exists($rotated) -or (Read-UpdateJson $rotated).revision -lt $revision) {
+        Save-UpdateTrust $Folder $revision
+        Add-UpdateHistory 'keys' "recorded from $($info.Version) (keys of revision $revision), installed outside the Update Center"
+    }
+    $runner = Get-UpdateRunnerFolder
+    $scheduled = if ($runner) { Get-UpdateCodeInfo $runner }
+    if ($runner -and (-not $scheduled -or $scheduled.Revision -lt $info.Revision)) { Update-UpdateRunner $Folder }
+}
+
+# What a manual upgrade could not record while another Update Center operation was running. Called with the
+# update lock held, by the next Update Center command.
+function Sync-UpdateServerInstalls {
+    $pending = Get-UpdateRecordFile
+    if (-not [IO.File]::Exists($pending)) { return }
+    foreach ($server in @(Get-UpdateServers)) {
+        try {
+            if (-not (Get-UpdateServerTrust $server.Root)) { continue }
+            $tools = Join-Path $server.Root 'management'
+            foreach ($path in @(Get-UpdateTreeFiles $tools)) { Assert-Private (Join-Path $server.Root $path) }
+            Sync-UpdateInstall $tools
+        } catch { Write-Warning "$($server.Name): the signing keys of its scripts could not be recorded: $($_.Exception.Message)" }
+    }
+    Remove-UpdateItem $pending
 }
 
 function Assert-UpdateKeys($Trust) {
@@ -1650,6 +1689,7 @@ function Invoke-UpdateCenterCommand([string[]]$Words,[string]$Source) {
     $held = Open-UpdateLock
     try {
         Repair-UpdateServers
+        Sync-UpdateServerInstalls
         # The approved run itself says why it does nothing when it comes late.
         if ($word -cne 'run-restart') { Clear-UpdateMissedRestart }
         switch ($word) {

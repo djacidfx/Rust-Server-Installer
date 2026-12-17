@@ -1565,6 +1565,32 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
     Require ((Read-TrustAs (Get-UpdateRunnerFolder)) -ceq (Get-TrustKey $keysA)) 'Keys kept from revision 12 won over the keys of revision 13.'
     Write-Host 'Carried-over key revision tests passed.'
 
+    # ---- Recording a manual upgrade waits for another Update Center operation, or leaves it to the next one
+    Reset-World
+    $null = Initialize-UpdateState
+    $root = Join-Path $base 'Alpha'
+    Update-UpdateRunner (New-Tree 'lk-run11' 11 $keysA) -Create
+    Write-UpdateJson (Join-Path $state 'trust.json') ([ordered]@{revision=11; trust=$keysA})
+    $from = New-Tree 'lk-12' 12 $keysB
+    $other = [IO.File]::Open((Join-Path $state 'update.lock'),'OpenOrCreate','ReadWrite','None')
+    try {
+        $said = & {
+            function Get-ServerProcess {}
+            function Get-OpenLaunchers {}
+            function Get-UpdateLockTries { 1 }
+            function Read-Host { param($Prompt) 'UPGRADE alpha' }
+            Update-Management $root (Join-Path $from 'Manage-RustServer.ps1') 'alpha' 6>&1 3>&1 | Out-String -Width 4096
+        }
+    } finally { $other.Dispose() }
+    Require ($said.Contains('recorded by the next Update Center command')) "A busy Update Center was not reported: $said"
+    Require ((Read-UpdateJson (Join-Path $state 'trust.json')).revision -eq 11 -and (Get-UpdateCodeInfo (Get-UpdateRunnerFolder)).Revision -eq 11) 'Keys were recorded while another Update Center operation was running.'
+    $null = Run @('status')
+    $recorded = Read-UpdateJson (Join-Path $state 'trust.json')
+    Require ($recorded.revision -eq 12 -and [string]$recorded.trust -ceq $keysB) 'The next Update Center command did not record the keys of the manual upgrade.'
+    Require ((Get-UpdateCodeInfo (Get-UpdateRunnerFolder)).Revision -eq 12 -and (Get-RunnerTrust) -ceq $keysB) 'The next Update Center command did not refresh the scheduled copy.'
+    Require (-not [IO.File]::Exists((Join-Path $state 'record-pending'))) 'The pending recording was left behind.'
+    Write-Host 'Manual upgrade recording lock tests passed.'
+
     # ---- An install that needs no restart never moves the scheduled copy back
     Reset-World
     $null = Initialize-UpdateState
