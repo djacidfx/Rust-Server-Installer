@@ -177,6 +177,8 @@ function Get-UpdateServerTrust([string]$Root,[switch]$Strict) {
             if ($Strict) { throw 'An interrupted update is waiting to be undone.' }
             return
         }
+        # A server on a release without keys has nothing to record, and its files may not all exist.
+        if (-not (Test-UpdateTrustKeyed $copy)) { return }
         foreach ($path in @($Root,$tools,(Join-Path $tools 'windows'),$copy,(Join-Path $tools 'windows\Common.ps1'),(Join-Path $tools 'windows\Interface.ps1'))) { Assert-Private $path }
         if ([IO.File]::Exists($mark)) { Assert-Private $mark }
         $revision = Get-UpdateTrustRevision $tools
@@ -268,16 +270,17 @@ function Sync-UpdateServerInstalls {
             Write-Warning "$($server.Name): the signing keys of its scripts could not be recorded, so the next Update Center command tries again: $($_.Exception.Message)"
         }
     }
-    if ($complete -and (Get-UpdateRecordMark $pending) -ceq $seen) { Remove-UpdateItem $pending }
+    if ($complete -and $null -ne $seen -and (Get-UpdateRecordMark $pending) -ceq $seen) { Remove-UpdateItem $pending }
 }
 
-# The content and time of the pending marker, or nothing when it is gone.
+# The content and time of the pending marker, an empty text when it is gone, or $null when it cannot be read,
+# so an unreadable marker is never taken as unchanged and removed.
 function Get-UpdateRecordMark([string]$Path) {
     try {
         $info = New-Object IO.FileInfo $Path
         if (-not $info.Exists) { return '' }
         return "$($info.LastWriteTimeUtc.Ticks) $([IO.File]::ReadAllText($Path))"
-    } catch { return '' }
+    } catch { return $null }
 }
 
 function Assert-UpdateKeys($Trust) {

@@ -1630,6 +1630,23 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
     Require ([IO.File]::Exists($marker) -and [IO.File]::ReadAllText($marker) -ceq 'pending second') 'A marker written again during the recording was removed.'
     Sync-UpdateServerInstalls 3>$null
     Require (-not [IO.File]::Exists($marker)) 'The pending recording was left behind after every server was recorded.'
+    # A server on a release without keys does not hold the marker back, even where the permission check
+    # needs each file to exist.
+    $bare = Join-Path $base 'Bare'
+    [IO.Directory]::CreateDirectory((Join-Path $bare 'management\windows')) | Out-Null
+    [IO.File]::WriteAllText($marker,'pending bare')
+    $said = & {
+        function Get-UpdateServers { [pscustomobject]@{Name='bare'; Root=$bare} }
+        function Assert-Private($Path) { $null = Get-Item -LiteralPath $Path -ErrorAction Stop }
+        Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096
+    }
+    Require (-not [IO.File]::Exists($marker)) "A server without keys held back the pending recording: $said"
+    # A marker that cannot be read is kept rather than taken as unchanged.
+    [IO.File]::WriteAllText($marker,'pending unreadable')
+    & { function Get-UpdateRecordMark { $null }; Sync-UpdateServerInstalls 3>$null }
+    Require ([IO.File]::Exists($marker)) 'An unreadable pending marker was removed.'
+    Sync-UpdateServerInstalls 3>$null
+    Require (-not [IO.File]::Exists($marker)) 'The pending recording was left behind after a readable pass.'
     # A lock that cannot be opened for another reason is reported as it is, not as a busy Update Center.
     $script:slept = 0
     $said = & {
