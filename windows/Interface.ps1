@@ -597,7 +597,20 @@ function Install-Launchers([string]$Root,[string]$Manager) {
     foreach ($file in Get-ManagementFiles $source) {
         $src = Join-Path $source $file
         $dest = Join-Path $tools $file
-        if (-not (Test-Path -LiteralPath $dest)) { [IO.File]::Copy($src,$dest,$false) }
+        if (-not (Test-Path -LiteralPath $dest)) {
+            # Keys carried over to newer code keep the revision they came with wherever the scripts are
+            # copied from (clone, launchers, an upgrade from another server's copy), so the mark goes with them.
+            $credit = $null
+            if ($file -eq 'windows/update-trust.json' -and (Get-Command Get-UpdateTrustRevision -ErrorAction Ignore)) {
+                $info = Get-UpdateCodeInfo $source
+                $credit = Get-UpdateTrustRevision $source
+                if (-not $info -or $null -eq $credit -or $credit -ge [long]$info.Revision) { $credit = $null }
+            }
+            if ($null -ne $credit) {
+                Set-UpdateTrustCopy $tools ([IO.File]::ReadAllBytes($src)) $credit
+                Assert-Private (Join-Path $tools 'windows\update-trust.revision')
+            } else { [IO.File]::Copy($src,$dest,$false) }
+        }
         Assert-Private $dest
         if ($file -eq 'windows/update-trust.json') { continue }
         Require ((Get-FileHash -LiteralPath $src).Hash -eq (Get-FileHash -LiteralPath $dest).Hash) "Preserving different file $dest"

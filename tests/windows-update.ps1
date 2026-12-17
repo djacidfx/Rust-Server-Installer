@@ -1560,6 +1560,14 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
     }
     Require ([IO.File]::ReadAllText((Join-Path $root 'management\windows\update-trust.json')) -ceq $keysA) 'The upgrade did not keep the installed keys.'
     Require ((Get-UpdateTrustRevision (Join-Path $root 'management')) -eq 11) 'Keys kept from revision 11 count with a newer revision.'
+    # Copying those scripts to another server (clone, launchers, or an upgrade from this server's copy) keeps
+    # the revision the keys came with.
+    $copyRoot = Join-Path $base 'Copied'
+    [IO.Directory]::CreateDirectory($copyRoot) | Out-Null
+    Install-Launchers $copyRoot (Join-Path $root 'management\Manage-RustServer.ps1') 6>$null 3>$null
+    Require ([IO.File]::ReadAllText((Join-Path $copyRoot 'management\windows\update-trust.json')) -ceq $keysA) 'Copied scripts did not keep their keys.'
+    Require ((Get-UpdateTrustRevision (Join-Path $copyRoot 'management')) -eq 11) 'Keys copied from another server count with the revision of the code beside them.'
+    Remove-UpdateItem $copyRoot
     $bravoTools = Join-Path $base 'Bravo\management'
     $files = Get-CodeFiles '2.0.0-rc.4' 12
     foreach ($name in 'windows/Common.ps1','windows/Interface.ps1') { [IO.File]::WriteAllBytes((Join-Path $bravoTools $name.Replace('/','\')),$files[$name]) }
