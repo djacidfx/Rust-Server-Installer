@@ -25,6 +25,9 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'ubuntu'))
+# The installer tests reuse test_ubuntu, which sits beside this file, so no PYTHONPATH is needed.
+if str(ROOT / 'tests') not in sys.path:
+    sys.path.insert(0, str(ROOT / 'tests'))
 import rustctl as r  # noqa: E402
 
 SOURCE = 'https://updates.example.test/update-index.json'
@@ -299,6 +302,7 @@ class Success(Tree):
         self.assertEqual(list(self.base.rglob('.*.rsi-update')), [])
         self.command('history')
         self.assertIn(f'Installed {NEW}', self.output.getvalue())
+        self.assertIn('No world, setting or backup was changed.', self.output.getvalue())
 
     def test_several_running_servers_are_never_stopped_started_or_restarted(self):
         self.states.update({'rust-dedicated.service': 'active', 'rust-dedicated@second.service': 'active'})
@@ -925,6 +929,56 @@ class Failures(Tree):
         self.assert_updated()
 
 
+class AfterCommit(Tree):
+    """A problem after the commit point leaves the change in place and its bookkeeping for the next command."""
+
+    def failing_once(self):
+        real, calls = r.uc_finish, []
+
+        def finish(journal):
+            calls.append(journal['kind'])
+            if len(calls) == 1:
+                raise OSError(28, 'No space left on device')
+            return real(journal)
+        return patch.object(r, 'uc_finish', finish)
+
+    def test_install_is_reported_as_installed_with_a_follow_up(self):
+        r.uc_save(notifications=True)
+        self.offer()
+        with self.failing_once():
+            self.command('install')
+        out = self.output.getvalue()
+        self.assertIn(f'The management software is now {NEW}.', out)
+        self.assertIn('cleaning up afterwards failed', out)
+        self.assertIn('sudo rustctl update-center status', out)
+        self.assertNotIn('not installed', out)
+        self.assertIsNone(r.uc_settings()['failed'])
+        self.assertEqual(self.sent, ['manager-updated'])
+        history = (r.CONFIG / 'update/history.jsonl').read_text()
+        self.assertIn('"installed"', history)
+        self.assertNotIn('"failed"', history)
+        self.assertEqual(json.loads((r.CONFIG / 'update/journal.json').read_text())['state'], 'committed')
+        self.command('status')
+        self.assertFalse((r.CONFIG / 'update/journal.json').exists())
+        self.assertTrue((r.CONFIG / 'update/previous/meta.json').exists())
+        self.assert_updated()
+        self.command('rollback')
+        self.assertEqual(self.managed(), self.managed_before)
+
+    def test_rollback_is_reported_as_done_with_a_follow_up(self):
+        self.offer()
+        self.command('install')
+        with self.failing_once():
+            self.command('rollback')
+        out = self.output.getvalue()
+        self.assertIn(f'The management software is {OLD_VERSION} again.', out)
+        self.assertIn('cleaning up afterwards failed', out)
+        self.assertEqual(self.managed(), self.managed_before)
+        self.command('status')
+        self.assertFalse((r.CONFIG / 'update/journal.json').exists())
+        self.assertFalse((r.CONFIG / 'update/previous').exists())
+
+
 class Schema(Tree):
     MIGRATION = "{2: lambda c: dict(c, migrated='yes')}"
 
@@ -952,6 +1006,8 @@ class Schema(Tree):
         for name in ('default', 'second'):
             self.assertEqual(json.loads(r.layout(name)['SETTINGS'].read_text())['migrated'], 'yes')
         self.assertEqual(r.uc_installed()['settings_schema'], 2)
+        self.assertIn('The settings file of every server was converted', self.output.getvalue())
+        self.assertNotIn('No world, setting or backup was changed.', self.output.getvalue())
         self.command('rollback')
         self.assertEqual(self.managed(), self.managed_before)
         self.assertEqual(self.data(), self.data_before)
@@ -982,6 +1038,96 @@ class Schema(Tree):
         self.answers = None
         self.command('rollback')
         self.assertEqual(self.data(), self.data_before)
+
+
+class UnreadableMigration(Tree):
+    """A migration whose result the previous version cannot read, as a real change of the settings format would be.
+
+    The registered migration wraps every settings file, and the newer manager unwraps it when reading.
+    """
+    MIGRATION = "{2: lambda c: dict(v2=c)}"
+
+    def setUp(self):
+        super().setUp()
+        files = package_files(schema=2, migrations=self.MIGRATION)
+        source = files['ubuntu/rustctl.py'].decode()
+        reading = '    c = json.loads(path.read_text())\n'
+        self.assertEqual(source.count(reading), 1)
+        files['ubuntu/rustctl.py'] = source.replace(reading, reading + "    c = c['v2'] if isinstance(c, dict) and 'v2' in c else c\n").encode()
+        data = build_zip(files)
+        self.publish([release(NEW, OLD_REVISION + 1, data, schema=2)], archives=[data])
+        self.command('install')
+        for name in ('default', 'second'):
+            self.assertIn('v2', json.loads(r.layout(name)['SETTINGS'].read_text()))
+        # From here this process stands for the newer manager that a real rollback runs in.
+        older = r.read_settings
+        folder = self.base / 'usb'
+
+        def newer(path):
+            value = json.loads(path.read_text())
+            if not (isinstance(value, dict) and set(value) == {'v2'}):
+                raise ValueError('not in the newer format')
+            (folder / 'unwrapped.json').write_text(json.dumps(value['v2']))
+            return older(folder / 'unwrapped.json')
+        patcher = patch.object(r, 'read_settings', newer)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_the_previous_version_cannot_read_the_converted_settings(self):
+        result = r.uc_run_manager(r.TOOL, 'health')
+        self.assertEqual(json.loads(result.stdout.strip().splitlines()[-1])['settings'], ['default', 'second'])
+        old = self.base / 'old-manager'
+        old.write_text(manager_source(OLD_VERSION, OLD_REVISION))
+        result = r.uc_run_manager(old, 'health')
+        self.assertEqual(json.loads(result.stdout.strip().splitlines()[-1])['settings'], [])
+
+    def test_rollback_puts_back_the_settings_the_previous_version_reads(self):
+        self.command('rollback')
+        self.assertEqual(self.managed(), self.managed_before)
+        self.assertEqual(self.data(), self.data_before)
+        self.assertEqual(r.uc_installed()['settings_schema'], 1)
+        self.assertFalse((r.CONFIG / 'update/journal.json').exists())
+
+    def test_a_removed_server_is_not_brought_back(self):
+        shutil.rmtree(r.layout('second')['SETTINGS'].parent)
+        self.command('rollback')
+        self.assertFalse(r.layout('second')['SETTINGS'].parent.exists())
+        self.assertEqual(r.registered(), ['default'])
+        self.assertEqual(r.layout('default')['SETTINGS'].read_bytes(), self.data_before[str(r.layout('default')['SETTINGS'])])
+        self.assertEqual(self.managed(), self.managed_before)
+        self.assertIn('removed or renamed', self.output.getvalue())
+
+    def test_a_renamed_server_whose_settings_the_previous_version_cannot_read_stops_the_rollback(self):
+        folder = r.layout('second')['SETTINGS'].parent
+        folder.rename(folder.parent / 'third')
+        after = self.managed()
+        self.refused('cannot read the settings of third', 'rollback')
+        self.assertIn('Server third was added or renamed after that update', self.output.getvalue())
+        self.assertEqual(self.managed(), after)
+        self.assertFalse(folder.exists())
+        self.assertFalse((r.CONFIG / 'update/journal.json').exists())
+        self.assertTrue((r.CONFIG / 'update/previous/meta.json').exists())
+
+    def test_an_interrupted_rollback_after_a_server_was_removed_is_recovered(self):
+        shutil.rmtree(r.layout('second')['SETTINGS'].parent)
+        after = self.managed()
+        child = os.fork()
+        if child == 0:
+            def end(name):
+                if name == 'activated-0':
+                    os._exit(77)
+            try:
+                r.uc_checkpoint = end
+                r.uc_command(('rollback',))
+            except BaseException:
+                os._exit(1)
+            os._exit(0)
+        _, status = os.waitpid(child, 0)
+        self.assertEqual(os.waitstatus_to_exitcode(status), 77)
+        self.command('status')
+        self.assertIn('was undone', self.output.getvalue())
+        self.assertEqual(self.managed(), after)
+        self.assertFalse(r.layout('second')['SETTINGS'].parent.exists())
 
 
 class Rollback(Tree):
@@ -1152,6 +1298,28 @@ class Interruption(Tree):
         self.assertEqual(victim.read_text(), 'keep')
 
 
+    def test_journal_naming_the_settings_of_a_server_removed_since_is_still_read(self):
+        removed = r.CONFIG / 'instances/gone/settings.json'
+        (r.CONFIG / 'update').mkdir(mode=0o700)
+        (r.CONFIG / 'update/journal.json').write_text(json.dumps(dict(
+            state='activating', kind='rollback', version='2.0.0-rc.1', settings=[], units=False,
+            files=[dict(path=str(removed), old=None, new='0')])))
+        self.command('status')
+        self.assertIn('was undone', self.output.getvalue())
+        self.assertFalse((r.CONFIG / 'update/journal.json').exists())
+        self.assertFalse(removed.exists())
+
+    def test_journal_naming_a_file_that_only_looks_like_settings_is_refused(self):
+        for victim in (r.CONFIG / 'instances/settings.json', r.CONFIG / 'instances/Bad Name/settings.json',
+                       r.CONFIG / 'instances/second/notify.json', self.base / 'usb/instances/second/settings.json'):
+            shutil.rmtree(r.CONFIG / 'update', ignore_errors=True)
+            (r.CONFIG / 'update').mkdir(mode=0o700)
+            (r.CONFIG / 'update/journal.json').write_text(json.dumps(dict(
+                state='activating', kind='install', settings=[], units=False,
+                files=[dict(path=str(victim), old=None, new='0')])))
+            self.refused('cannot be read', 'status')
+
+
 class RestartRequired(Tree):
     def setUp(self):
         super().setUp()
@@ -1166,6 +1334,33 @@ class RestartRequired(Tree):
         self.assertIn('The service file changed.', self.output.getvalue())
         self.assertEqual(self.server_calls, [])
         self.assert_unchanged()
+
+    def test_turning_down_the_restart_is_a_cancellation_not_a_failure(self):
+        r.uc_save(notifications=True)
+
+        def answer(prompt=''):
+            return 'no' if 'RESTART' in prompt else Tree.answer(self, prompt)
+        with patch('builtins.input', answer):
+            message = self.refused('Cancelled')
+        self.assertIn(f'schedule-restart {NEW} HH:MM', message)
+        self.assertIsNone(r.uc_settings()['failed'])
+        self.assertEqual(self.sent, [])
+        history = (r.CONFIG / 'update/history.jsonl').read_text()
+        self.assertIn('"cancelled"', history)
+        self.assertNotIn('"failed"', history)
+        self.assert_unchanged()
+        # The version is still installed by the daily run once no server is running.
+        self.states.clear()
+        r.uc_save(schedule='05:00', auto=True)
+        self.command('scheduled')
+        self.assert_updated()
+
+    def test_a_problem_after_the_commit_still_starts_the_servers_again(self):
+        with patch.object(r, 'uc_finish', side_effect=OSError('simulated')):
+            self.command('install')
+        self.assertEqual(r.TOOL.read_bytes(), package_files()['ubuntu/rustctl.py'])
+        self.assertEqual(self.server_calls[-2:], [('default', 'start'), ('second', 'start')])
+        self.assertFalse((r.CONFIG / 'update/restart.json').exists())
 
     def test_confirmed_stops_and_starts_again(self):
         self.command('install')
@@ -1634,6 +1829,32 @@ class ScheduledRestart(Tree):
         self.command('status')
         self.assertIn(f'Version {NEW} is approved to install at', self.output.getvalue())
 
+    def test_a_time_that_has_passed_is_not_shown_as_still_coming(self):
+        self.approve()
+        self.due(late=600)
+        self.command('status')
+        out = self.output.getvalue()
+        self.assertNotIn('is approved to install at', out)
+        self.assertIn('but it has not started', out)
+        self.assertIsNotNone(r.uc_approval())
+
+    def test_a_missed_time_is_withdrawn_and_shown_as_missed(self):
+        r.uc_save(notifications=True)
+        self.approve()
+        self.due(late=2 * 3600)
+        self.calls.clear()
+        self.command('status')
+        out = self.output.getvalue()
+        self.assertIn('did not run at that time', out)
+        self.assertIn('No update is scheduled to restart servers.', out)
+        self.assertNotIn('is approved to install at', out)
+        self.assertIsNone(r.uc_approval())
+        self.assertIn(('systemctl', 'disable', '--now', 'rust-manager-restart.timer'), self.calls)
+        self.assertEqual(self.sent, ['manager-update-waiting'])
+        self.assertIn('did not run at that time', (r.CONFIG / 'update/history.jsonl').read_text())
+        self.assertEqual(self.server_calls, [])
+        self.assert_unchanged()
+
 
 class Scheduling(Tree):
     def test_off_by_default_and_silent(self):
@@ -1760,6 +1981,24 @@ class Offline(Tree):
     def test_no_such_file(self):
         self.refused('There is no file', 'from', str(self.folder / 'none.zip'))
 
+    def test_a_symbolic_link_is_refused(self):
+        link = self.folder / 'link.zip'
+        link.symlink_to(self.file)
+        self.refused('symbolic link', 'from', str(link))
+        self.assert_unchanged()
+
+    def test_a_file_that_grows_after_its_size_was_checked_is_copied_only_up_to_that_size(self):
+        real = r.uc_space
+
+        def space(folder, needed):
+            real(folder, needed)
+            with open(self.file, 'ab') as out:
+                out.write(b'\0' * (8 << 20))
+        with patch.object(r, 'uc_space', space):
+            self.command('from', str(self.file))
+        self.assert_updated()
+        self.assertEqual(list(r.uc_staging().iterdir()), [])
+
 
 class Commands(Tree):
     def test_menu_entry_help_and_search(self):
@@ -1812,14 +2051,106 @@ class Commands(Tree):
         self.assertIn('no previous version', self.output.getvalue())
 
 
+INDEX = dict(format=1, product='wildcat-rust-server-installer', sequence=3, published='2026-01-01T00:00:00Z',
+             expires='2099-01-01T00:00:00Z', next_source=None,
+             channels=dict(stable=None, recommended='2.0.0-rc.3', beta=None, alpha=None),
+             releases=[dict(version='2.0.0-rc.3', revision=12, config_schema=1, notes='Notes',
+                            notes_url='https://updates.example.test/notes',
+                            assets=dict(ubuntu=dict(url='https://updates.example.test/u.zip', size=10, sha256='a' * 64,
+                                                    restart_required=False, restart_reason='')))])
+
+
+def fixture_key_pem():
+    """The fixture key written as a PEM file, as a maintainer might try to use it."""
+    secret = json.loads((ROOT / 'tests/fixtures/update-test-key.json').read_text())
+    n, e, d = (int(secret[name], 16) for name in ('n', 'e', 'd'))
+    k = d * e - 1
+    t = (k & -k).bit_length() - 1
+    for g in range(2, 100):
+        y = pow(g, k >> t, n)
+        for _ in range(t):
+            x = pow(y, 2, n)
+            if x == 1 and y not in (1, n - 1):
+                p = __import__('math').gcd(y - 1, n)
+                break
+            y = x
+        else:
+            continue
+        break
+    q = n // p
+
+    def integer(value):
+        body = value.to_bytes(value.bit_length() // 8 + 1, 'big')
+        return b'\x02' + length(len(body)) + body
+
+    def length(size):
+        return bytes([size]) if size < 128 else bytes([0x80 | ((size.bit_length() + 7) // 8)]) + size.to_bytes((size.bit_length() + 7) // 8, 'big')
+    body = b''.join(integer(value) for value in (0, n, e, d, p, q, d % (p - 1), d % (q - 1), pow(q, -1, p)))
+    der = b'\x30' + length(len(body)) + body
+    text = base64.encodebytes(der).decode().replace('\n', '')
+    lines = '\n'.join(text[i:i + 64] for i in range(0, len(text), 64))
+    return f'-----BEGIN RSA PRIVATE KEY-----\n{lines}\n-----END RSA PRIVATE KEY-----\n'
+
+
 @unittest.skipUnless(shutil.which('openssl'), 'needs openssl')
 class SigningTool(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.tool = [sys.executable, '-B', str(ROOT / 'tools/sign_update_index.py')]
+        self.key = self.folder / 'key.pem'
+        # A throwaway key that exists only for the length of this test.
+        subprocess.run(['openssl', 'genrsa', '-out', str(self.key), '3072'], check=True, capture_output=True)
+
+    def signs(self, index, key=None):
+        path = self.folder / 'update-index.json'
+        path.write_bytes(index if isinstance(index, bytes) else json.dumps(index).encode())
+        (self.folder / 'update-index.json.sig').unlink(missing_ok=True)
+        result = subprocess.run([*self.tool, 'sign', str(key or self.key), str(path)], capture_output=True, text=True)
+        self.assertEqual(result.returncode == 0, (self.folder / 'update-index.json.sig').exists())
+        return result
+
+    def test_only_an_index_the_managers_accept_is_signed(self):
+        def changed(**fields):
+            return dict(INDEX, **fields)
+
+        def asset(**fields):
+            return changed(releases=[dict(INDEX['releases'][0], assets=dict(ubuntu=dict(INDEX['releases'][0]['assets']['ubuntu'], **fields)))])
+        bad = [b'{"format": 1}', b'[]', b'not json', changed(product='other'), changed(sequence=0), changed(format=2),
+               changed(expires='soon'), changed(next_source='http://plain.example.test/i.json'),
+               changed(channels=dict(stable=None)), changed(channels=dict(INDEX['channels'], beta='9.9.9')),
+               changed(releases=INDEX['releases'] * 2), asset(sha256='A' * 64), asset(size=0), asset(url='ftp://x'),
+               asset(restart_required='no'), changed(releases=[dict(INDEX['releases'][0], notes='x' * 4001)])]
+        for index in bad:
+            data = index if isinstance(index, bytes) else json.dumps(index).encode()
+            with self.subTest(index=data[:80]):
+                result = self.signs(index)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Nothing was signed', result.stderr)
+                with self.assertRaises((ValueError, KeyError, TypeError)):
+                    r.uc_parse_index(data)
+        result = self.signs(changed(expires='2020-01-01T00:00:00Z'))
+        self.assertIn('already expired', result.stderr)
+        self.assertEqual(self.signs(INDEX).returncode, 0)
+        r.uc_parse_index(json.dumps(INDEX).encode())
+
+    def test_the_public_test_key_is_refused(self):
+        key = self.folder / 'test-key.pem'
+        key.write_text(fixture_key_pem())
+        result = self.signs(INDEX, key)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('public test key', result.stderr)
+        result = subprocess.run([*self.tool, 'public', str(key), 'test'], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('public test key', result.stderr)
+
     def test_signature_and_public_key_work_with_the_manager(self):
         with tempfile.TemporaryDirectory() as tmp:
             key, index = Path(tmp) / 'key.pem', Path(tmp) / 'update-index.json'
             # A throwaway key that exists only for the length of this test.
             subprocess.run(['openssl', 'genrsa', '-out', str(key), '3072'], check=True, capture_output=True)
-            index.write_text('{"format": 1}\n')
+            index.write_text(json.dumps(INDEX))
             tool = [sys.executable, '-B', str(ROOT / 'tools/sign_update_index.py')]
             subprocess.run([*tool, 'sign', str(key), str(index)], check=True, capture_output=True)
             printed = subprocess.run([*tool, 'public', str(key), 'maintainer'], check=True, capture_output=True).stdout

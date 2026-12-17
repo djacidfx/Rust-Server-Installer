@@ -7234,13 +7234,21 @@ def uc_journal():
         require(journal['state'] in ('activating', 'committed') and journal['kind'] in ('install', 'rollback'), '')
         for item in journal['files'] + journal['settings']:
             place = Path(item['path'])
+            # Settings paths are checked by their shape, not by today's registrations: a rollback may run after a
+            # server was removed or renamed, and its own record must still be readable.
             require(place == TOOL or place.parent in (SYSTEMD, CONFIG, CONFIG / 'templates', uc_folder())
-                    or place in [layout(name)['SETTINGS'] for name in registered()], '')
+                    or uc_settings_path(place), '')
             require(item['old'] is None or type(item['old']) is int, '')
     except (ValueError, KeyError, TypeError):
         raise ValueError(f'The record of an interrupted update in {path} cannot be read, so nothing was changed. '
                          'Run sudo bash ubuntu-install.sh --upgrade from a trusted package after moving it away.') from None
     return journal
+
+
+def uc_settings_path(path):
+    """True for the place where a server's settings file lives, whether or not that server is registered now."""
+    return path == CONFIG / 'settings.json' or (path.name == 'settings.json' and path.parent.parent == CONFIG / 'instances'
+                                                and instance_name(path.parent.name))
 
 
 def uc_write_journal(journal):
@@ -7276,6 +7284,10 @@ def uc_transaction(kind, changes, expected, migration=None, meta=None):
         return item
 
     files = [saved(number, path, data) for number, (path, data, _) in enumerate(changes)]
+    # Settings files that this transaction puts back (a rollback of a migration) are in the other manager's format
+    # until they are replaced, so only the final check can expect them to be readable.
+    replaced = {path for path, _, _ in changes}
+    early = [name for name in readable if layout(name)['SETTINGS'] not in replaced]
     settings = []
     if migration:
         settings = [saved(len(files) + number, layout(name)['SETTINGS'], None) for number, name in enumerate(registered())]
@@ -7296,7 +7308,7 @@ def uc_transaction(kind, changes, expected, migration=None, meta=None):
                 temporary.unlink(missing_ok=True)
                 with open(temporary, 'xb') as out:
                     out.write(data)
-                uc_health(temporary, expected, () if migration else readable)
+                uc_health(temporary, expected, () if migration else early)
                 temporary.unlink()
         uc_checkpoint('tried')
         for number, (path, data, mode) in enumerate(changes):
@@ -7329,7 +7341,11 @@ def uc_transaction(kind, changes, expected, migration=None, meta=None):
             uc_undo(current)
         raise
     uc_checkpoint('committed')
-    uc_finish(dict(journal, state='committed'))
+    try:
+        uc_finish(dict(journal, state='committed'))
+    except Exception as error:
+        # The change is complete and stays. Only the bookkeeping is left, and the journal says how to finish it.
+        raise UpdateUnfinished(str(error)) from error
 
 
 def uc_undo(journal):
@@ -7401,7 +7417,10 @@ def uc_exclusive():
 
 
 def uc_recover():
-    """Finish or undo an interrupted update. Every Update Center command starts with this, under the lock."""
+    """Finish or undo an interrupted update and drop a missed restart approval.
+
+    Every Update Center command starts with this, under the lock.
+    """
     journal = uc_journal()
     if journal:
         with uc_exclusive():
@@ -7415,6 +7434,7 @@ def uc_recover():
         uc_record('recovered', text)
         print(text)
     uc_start_again()
+    uc_drop_missed_approval()
 
 
 def uc_server_command(name, action):
@@ -7468,8 +7488,8 @@ def uc_servers_stopped(needed, reason, unattended, approved=False):
         if unattended and not approved:
             raise UpdateWaiting('The update needs a server restart, so it waits until no server is running. To choose '
                                 'a time for it, run: sudo rustctl update-center schedule-restart VERSION HH:MM')
-        if not approved:
-            confirm('RESTART SERVERS')
+        if not approved and ask('Type RESTART SERVERS to continue: ') != 'RESTART SERVERS':
+            raise UpdateCancelled('Cancelled. Nothing was changed and every server keeps running.')
         public_directory(uc_folder(), 0o700)
         write_file(uc_folder() / 'restart.json',
                    json.dumps(dict(servers=running, boot=uc_boot_id(), time=time.time())).encode(), 0o600)
@@ -7480,8 +7500,10 @@ def uc_servers_stopped(needed, reason, unattended, approved=False):
                     f'Server {name} did not stop normally, so nothing was changed.')
         yield
     finally:
-        # Not while a journal is left: recovery starts them once the files are whole again.
-        if not os.path.lexists(uc_folder() / 'journal.json'):
+        # Not while an uncommitted journal is left: recovery starts them once the files are whole again.
+        # A committed one only has bookkeeping left, and the files are already whole.
+        left = os.path.lexists(uc_folder() / 'journal.json')
+        if not left or (known(uc_journal) or {}).get('state') == 'committed':
             uc_start_again(own=True)
 
 
@@ -7522,6 +7544,7 @@ def uc_apply(index, release, archive=None, unattended=False, approved=False):
         raise UpdateWaiting(f'{release["version"]} needs a server restart, so it waits until no server is running.')
     package = archive or uc_download(asset)
     top = uc_extract(package, release['version'])
+    migration = unfinished = None
     try:
         uc_preflight(top, release)
         if unattended:
@@ -7541,6 +7564,13 @@ def uc_apply(index, release, archive=None, unattended=False, approved=False):
                                                release=key))
     except UpdateWaiting:
         raise
+    except UpdateUnfinished as error:
+        unfinished = error
+    except UpdateCancelled as cancelled:
+        # Turning down the restart is a choice, not a failure: the version stays available to install later.
+        uc_record('cancelled', f'The update to {release["version"]} was cancelled before anything was changed.')
+        raise UpdateCancelled(f'{cancelled} To install {release["version"]} later at a quiet time, run: '
+                              f'sudo rustctl update-center schedule-restart {release["version"]} HH:MM') from None
     except Exception as error:
         uc_save(failed=key)
         uc_record('failed', f'The update to {release["version"]} was not installed: {error}')
@@ -7552,12 +7582,36 @@ def uc_apply(index, release, archive=None, unattended=False, approved=False):
     remove_path(package)
     uc_record('installed', f'Installed {release["version"]} (revision {release["revision"]}).')
     uc_notify('manager-updated')
-    print(f'The management software is now {release["version"]}. No world, setting or backup was changed.')
-    print('To return to the previous version: sudo rustctl update-center rollback')
+    print(f'The management software is now {release["version"]}.')
+    if migration:
+        print(f'The settings file of every server was converted to the format of this version (schema {migration[1]}). '
+              'A copy from before is kept for a rollback. No world or backup was changed.')
+    else:
+        print('No world, setting or backup was changed.')
+    if unfinished:
+        uc_unfinished_warning(unfinished)
+    else:
+        print('To return to the previous version: sudo rustctl update-center rollback')
+
+
+def uc_unfinished_warning(error):
+    text = (f'The change is complete, but cleaning up afterwards failed: {error}. Nothing needs to be undone. '
+            'The next Update Center command finishes the clean-up, so run: sudo rustctl update-center status. '
+            'If the problem stays, check free disk space and then run sudo rustctl update-center diagnose.')
+    say('WARN', text, 'warn')
+    uc_record('warning', text)
 
 
 class UpdateWaiting(ValueError):
     pass
+
+
+class UpdateUnfinished(ValueError):
+    """Raised after the commit point: the change is in place and only its bookkeeping is left for recovery."""
+
+
+class UpdateCancelled(ValueError):
+    """The administrator turned down a step that the update needed. Nothing was changed."""
 
 
 def uc_describe(release):
@@ -7617,14 +7671,29 @@ def uc_from(name):
                       local=True)
     public_directory(STATE, 0o700)
     public_directory(uc_staging(), 0o700)
-    size = source.stat().st_size
-    require(size <= UC_EXPANDED_LIMIT, 'The file is larger than any update can be. Nothing was changed.')
-    uc_space(uc_staging(), size + (64 << 20))
-    # Checked and used from a private copy, so the file cannot change between the two.
-    copy = uc_staging() / 'local.zip'
-    remove_path(copy)
-    shutil.copyfile(source, copy)
+    # Checked and used from a private copy, so the file cannot change between the two. The size is taken from the
+    # open file and no more than that is copied, so a file that is swapped or keeps growing cannot fill the disk.
     try:
+        stream = os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb')
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise ValueError(f'{source} is a symbolic link. Give the path of the .zip file itself. '
+                             'Nothing was changed.') from None
+        raise
+    copy = uc_staging() / 'local.zip'
+    try:
+        with stream:
+            info = os.fstat(stream.fileno())
+            require(stat.S_ISREG(info.st_mode), f'{source} is not a regular file. Nothing was changed.')
+            size = info.st_size
+            require(size <= UC_EXPANDED_LIMIT, 'The file is larger than any update can be. Nothing was changed.')
+            uc_space(uc_staging(), size + (64 << 20))
+            remove_path(copy)
+            with os.fdopen(os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), 'wb') as out:
+                left = size
+                while left and (block := stream.read(min(left, 1 << 20))):
+                    out.write(block)
+                    left -= len(block)
         digest, size = uc_hash(copy), copy.stat().st_size
         release = next((item for item in index['releases']
                         if (asset := item['assets'].get('ubuntu')) and asset['sha256'] == digest and asset['size'] == size), None)
@@ -7646,11 +7715,17 @@ def uc_rollback():
     require(isinstance(meta, dict), 'There is no previous version to roll back to.')
     print(f'This returns the management software from {meta["version"]} to {meta["from_version"]}. '
           'Worlds, backups and game files are not touched.')
-    changes, altered = [], []
+    changes, altered, gone = [], [], []
+    current = [layout(name)['SETTINGS'] for name in registered()]
     for item in meta['files'] + meta['settings']:
         path = Path(item['path'])
         # Keys are never taken back to an older set: the update may have revoked one.
         if path in (CONFIG / 'update-trust.json', uc_folder() / 'trust-revision'):
+            continue
+        # A server removed or renamed since the update keeps no registration: putting its old settings back would
+        # bring a server back that no longer exists.
+        if item in meta['settings'] and path not in current:
+            gone.append(path)
             continue
         if uc_digest(path) != item['new']:
             altered.append(item)
@@ -7666,6 +7741,15 @@ def uc_rollback():
         print('That update converted the settings files, and they have been edited since. Rolling back puts back the '
               'copies from before the update, so those edits are lost.')
         confirm('REVERSE SETTINGS')
+    for path in gone:
+        print(f'The settings in {path} were converted by that update, but that server has been removed or renamed '
+              'since, so they are left out.')
+    converted = {Path(item['path']) for item in meta['settings']}
+    for name in registered() if converted else ():
+        if layout(name)['SETTINGS'] not in converted:
+            print(f'Server {name} was added or renamed after that update, so its settings are in the format of '
+                  f'{meta["version"]} and stay as they are. If {meta["from_version"]} cannot read them, the rollback '
+                  'stops and nothing is changed.')
     confirm(f'ROLLBACK {meta["from_version"]}')
     changes.sort(key=lambda change: change[0] == TOOL)
     checked = {path: uc_digest(path) for path, _, _ in changes}
@@ -7683,9 +7767,16 @@ def uc_rollback():
                 uc_save(held=list(dict.fromkeys([*uc_settings()['held'], key])))
             else:
                 uc_save(auto=False)
-            uc_transaction('rollback', changes, dict(version=meta['from_version'], revision=meta['from_revision']))
+            try:
+                uc_transaction('rollback', changes, dict(version=meta['from_version'], revision=meta['from_revision']))
+            except UpdateUnfinished as error:
+                unfinished = error
+            else:
+                unfinished = None
     uc_record('rollback', f'Rolled back from {meta["version"]} to {meta["from_version"]}.')
     print(f'The management software is {meta["from_version"]} again.')
+    if unfinished:
+        uc_unfinished_warning(unfinished)
 
 
 def uc_status():
@@ -7755,12 +7846,38 @@ def uc_cancel_restart():
         run('systemctl', 'disable', '--now', timer)
 
 
+def uc_drop_missed_approval():
+    """Withdraw an approval whose time is more than the allowed delay ago. Its run can no longer act on it.
+
+    The timer does not catch up a minute missed while the computer was off, so without this the approval would
+    keep looking pending.
+    """
+    approval = uc_approval()
+    if not approval or time.time() - approval['at'] <= UC_RESTART_WINDOW:
+        return
+    uc_cancel_restart()
+    when = time.strftime('%Y-%m-%d %H:%M', time.localtime(approval['at']))
+    text = (f'The update of {approval["version"]} approved for {when} did not run at that time (the computer may '
+            'have been off), so the approval was withdrawn and nothing was changed. To choose a new time, run: '
+            f'sudo rustctl update-center schedule-restart {approval["version"]} HH:MM')
+    say('WARN', text, 'warn')
+    uc_record('schedule-restart', text)
+    uc_notify('manager-update-waiting')
+
+
 def uc_schedule_restart(*args):
     pending_approval = uc_approval()
     if not args:
         if pending_approval:
+            version = pending_approval['version']
             when = time.strftime('%Y-%m-%d %H:%M', time.localtime(pending_approval['at']))
-            print(f'Version {pending_approval["version"]} is approved to install at {when}, restarting running servers.')
+            if pending_approval['at'] > time.time():
+                print(f'Version {version} is approved to install at {when}, restarting running servers.')
+            else:
+                until = time.strftime('%H:%M', time.localtime(pending_approval['at'] + UC_RESTART_WINDOW))
+                print(f'Version {version} was approved to install at {when}, but it has not started. If the computer '
+                      f'was off or busy at that minute, it does not run later; the approval is withdrawn at {until}. '
+                      f'To choose a new time: sudo rustctl update-center schedule-restart {version} HH:MM')
             print('Cancel with: sudo rustctl update-center schedule-restart off')
         else:
             print('No update is scheduled to restart servers.')
