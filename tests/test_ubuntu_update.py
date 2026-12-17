@@ -25,6 +25,9 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'ubuntu'))
+# The installer tests reuse test_ubuntu, which sits beside this file, so no PYTHONPATH is needed.
+if str(ROOT / 'tests') not in sys.path:
+    sys.path.insert(0, str(ROOT / 'tests'))
 import rustctl as r  # noqa: E402
 
 SOURCE = 'https://updates.example.test/update-index.json'
