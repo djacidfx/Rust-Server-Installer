@@ -1,6 +1,6 @@
 # WildCat Studio · Ubuntu setup
 
-> This guide describes 2.0.0-rc.2, which has not yet been qualified on a real system. For 2.0.0-rc.1 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+> This guide describes 2.0.0-rc.3, which adds the Update Center and has not yet been qualified on a real system. For the published 2.0.0-rc.2 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/ubuntu/README.md), and for 2.0.0-rc.1 [its guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
 
 Free software, release candidate, for Rust servers, vanilla by default. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. With 2.0.0-rc.1 a small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
 
@@ -188,6 +188,38 @@ An export holds the identity folder, `manifest.json`, `settings.json` and, when 
 ## Upgrading from an earlier package
 
 Extract the newer package, stop every server (`sudo rustctl stop`, and `--instance NAME` for others), then run `sudo bash ubuntu-install.sh --upgrade` from the new folder and type `UPGRADE`. It shows the installed and packaged versions, then installs the package's manager, service files and documents. Game files, saves, backups and settings are not touched. Service files added by a newer version are installed, and nothing new is turned on. The replaced manager and service files are kept in /etc/rust-dedicated; documents are simply replaced. Running it from an older package installs the older manager, so check the versions before typing UPGRADE. Update the game itself with `sudo rustctl update`.
+
+From 2.0.0-rc.3 the Update Center, below, can update the manager from a signed release without a new package. This manual upgrade is still needed to move up from 2.0.0-rc.1 or rc.2, which have no Update Center, and whenever the Update Center reports that it has no signing key. Step-by-step instructions are in [updating the management software](../docs/OPERATIONS.md#updating-the-management-software).
+
+## Update Center: updating the installer itself
+
+The Update Center is new in 2.0.0-rc.3 and has not yet been qualified on a real system. It replaces this installer's own manager (`rustctl`), its service and timer files and the documents installed with it. It does not update the Rust game (that is `sudo rustctl update`), SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, player data, backups or schedules. A release may convert the settings files to a newer format; a copy is kept for rollback.
+
+Open it with `sudo rustctl update-center`, or choose **Update Center** in the MAINTENANCE group of the menu. One manager serves every server on the computer, so one update covers them all.
+
+| Command | What happens |
+|---|---|
+| `sudo rustctl update-center check`, `notes [VERSION]` | Looks for a newer version on your channel and shows what changed. Nothing is installed. |
+| `sudo rustctl update-center install [VERSION]` | Downloads the newest version on your channel, or the one you name, and shows it. Type `INSTALL VERSION` to go ahead. Game servers keep running unless the release needs a restart. |
+| `sudo rustctl update-center from FILE.zip` | The same from an archive you already have, for a machine without internet access. `update-index.json` and `update-index.json.sig` must be in the same folder. |
+| `sudo rustctl update-center status` | The installed version, your choices and whether a rollback is available. |
+| `sudo rustctl update-center channel [NAME]` | `stable`, `recommended` (the default), `beta` or `alpha`. It changes only when you change it. |
+| `sudo rustctl update-center schedule HH:MM`, `auto on`, `notifications on` | Daily checks and automatic installs. All off until you turn them on; see below. |
+| `sudo rustctl update-center schedule-restart VERSION HH:MM` | Approves a release that needs a restart for one time you choose; see below. |
+| `sudo rustctl update-center rollback` | Returns to the manager from before the last update. Type the `ROLLBACK VERSION` phrase shown. |
+| `sudo rustctl update-center history`, `diagnose` | What the Update Center did, and details to include when asking for help. |
+
+**Only signed releases are installed.** A download is trusted only through an update index signed with the publisher's key, and only if the file matches the size and SHA-256 listed in that index. A copy of the installer that holds no signing key says so and installs nothing, online or from a file; upgrade it from a package you downloaded and checked yourself, as described above.
+
+**Automatic installs.** `sudo rustctl update-center schedule HH:MM` turns on a daily check by the `rust-manager-update` timer, which looks for a newer version on your channel. With `notifications on` you get a message through each server's `notify` webhook when one appears, and when an update is installed or fails. With `auto on` the version is downloaded, checked and installed without asking. An automatic install never stops a game server, waits while a scheduled wipe is less than three hours away, and does not install again by itself a version you rolled back or one that failed here before. `schedule off`, `auto off` and `notifications off` turn them off. If the timer is missing, run `sudo bash ubuntu-install.sh --upgrade` from the package first.
+
+**Releases that need a restart.** A release can be marked as needing the game servers to restart, with the reason shown. When you install it while servers run, you are asked to type `RESTART SERVERS`: each running server is then stopped with the usual save check, the update is installed and the servers are started again. A server that does not stop normally means nothing is changed. An automatic install waits until no server is running. To approve the restart for a quiet time instead, run `sudo rustctl update-center schedule-restart VERSION HH:MM` and type the phrase shown. At that time the version is installed once without asking again, and running servers are stopped after a confirmed save and started again afterwards. If the time is missed by more than an hour, nothing happens; with notifications on you get a message. `schedule-restart off` cancels the approval, and so does a rollback.
+
+**Rollback.** `sudo rustctl update-center rollback` puts back the manager and files from before the last update. It refuses if those files were changed since, for example by a manual upgrade. If the update needed a restart, rolling it back asks to restart the running servers too. If that update converted the settings and they have been edited since, it asks before reversing them. Worlds and player data are never rolled back with it.
+
+**Interrupted updates.** If the machine loses power or is reset during an update, `rust-manager-recover.service` finishes or undoes it at the next boot, before the game servers start, and every Update Center command does the same first. Servers that were stopped for the update are started again only if this happens within an hour and without a reboot; otherwise you are told to check them with `sudo rustctl instances`. `sudo rustctl update-center status` and `history` show what happened.
+
+The trust model, file formats and maintainer procedures are in [Update Center design](../docs/UPDATER.md).
 
 ## Several servers on one host
 
