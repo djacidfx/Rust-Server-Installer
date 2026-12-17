@@ -167,18 +167,25 @@ function Set-UpdateTrustCopy([string]$Folder,[byte[]]$Bytes,[long]$Revision) {
 # The keys and revision of the scripts one server runs, or nothing. A manual upgrade or a new install puts
 # them there without the Update Center. Only a folder private to this account counts, and not while an
 # interrupted update of it waits to be put right: its files may then be half old and half new.
-function Get-UpdateServerTrust([string]$Root) {
+# With -Strict, an interrupted update or files that are not private are errors rather than nothing to read.
+function Get-UpdateServerTrust([string]$Root,[switch]$Strict) {
     $tools = Join-Path $Root 'management'
     $copy = Join-Path $tools 'windows\update-trust.json'
     $mark = Join-Path $tools 'windows\update-trust.revision'
     try {
-        if ([IO.File]::Exists((Get-UpdateJournalFile $Root))) { return }
+        if ([IO.File]::Exists((Get-UpdateJournalFile $Root))) {
+            if ($Strict) { throw 'An interrupted update is waiting to be undone.' }
+            return
+        }
         foreach ($path in @($Root,$tools,(Join-Path $tools 'windows'),$copy,(Join-Path $tools 'windows\Common.ps1'),(Join-Path $tools 'windows\Interface.ps1'))) { Assert-Private $path }
         if ([IO.File]::Exists($mark)) { Assert-Private $mark }
         $revision = Get-UpdateTrustRevision $tools
         if ($null -eq $revision -or -not (Test-UpdateTrustKeyed $copy)) { return }
         return [pscustomobject]@{Revision=$revision; Text=[IO.File]::ReadAllText($copy)}
-    } catch { return }
+    } catch {
+        if ($Strict) { throw }
+        return
+    }
 }
 
 function Test-UpdateTrustKeyed([string]$File) {
@@ -207,7 +214,7 @@ function Register-UpdateInstall([string]$Folder) {
             try { $held = Open-UpdateLock }
             catch {
                 if ($try -ge (Get-UpdateLockTries)) {
-                    Set-UpdateContent (Get-UpdateRecordFile) ([Text.Encoding]::ASCII.GetBytes('pending'))
+                    Set-UpdateContent (Get-UpdateRecordFile) ([Text.Encoding]::ASCII.GetBytes("pending $([guid]::NewGuid())"))
                     Write-Warning 'Another Update Center operation is running, so the signing keys of these scripts are recorded by the next Update Center command, such as update-center status.'
                     return
                 }
@@ -239,18 +246,34 @@ function Sync-UpdateInstall([string]$Folder) {
 
 # What a manual upgrade could not record while another Update Center operation was running. Called with the
 # update lock held, by the next Update Center command.
+# The marker stays when any server could not be read or recorded, so the next command tries again, and when
+# a manual upgrade wrote it again meanwhile, so that upgrade is not lost.
 function Sync-UpdateServerInstalls {
     $pending = Get-UpdateRecordFile
     if (-not [IO.File]::Exists($pending)) { return }
+    $seen = Get-UpdateRecordMark $pending
+    $complete = $true
     foreach ($server in @(Get-UpdateServers)) {
         try {
-            if (-not (Get-UpdateServerTrust $server.Root)) { continue }
+            if (-not (Get-UpdateServerTrust $server.Root -Strict)) { continue }
             $tools = Join-Path $server.Root 'management'
             foreach ($path in @(Get-UpdateTreeFiles $tools)) { Assert-Private (Join-Path $server.Root $path) }
             Sync-UpdateInstall $tools
-        } catch { Write-Warning "$($server.Name): the signing keys of its scripts could not be recorded: $($_.Exception.Message)" }
+        } catch {
+            $complete = $false
+            Write-Warning "$($server.Name): the signing keys of its scripts could not be recorded, so the next Update Center command tries again: $($_.Exception.Message)"
+        }
     }
-    Remove-UpdateItem $pending
+    if ($complete -and (Get-UpdateRecordMark $pending) -ceq $seen) { Remove-UpdateItem $pending }
+}
+
+# The content and time of the pending marker, or nothing when it is gone.
+function Get-UpdateRecordMark([string]$Path) {
+    try {
+        $info = New-Object IO.FileInfo $Path
+        if (-not $info.Exists) { return '' }
+        return "$($info.LastWriteTimeUtc.Ticks) $([IO.File]::ReadAllText($Path))"
+    } catch { return '' }
 }
 
 function Assert-UpdateKeys($Trust) {

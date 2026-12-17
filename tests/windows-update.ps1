@@ -1614,6 +1614,22 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
     Require ($recorded.revision -eq 12 -and [string]$recorded.trust -ceq $keysB) 'The next Update Center command did not record the keys of the manual upgrade.'
     Require ((Get-UpdateCodeInfo (Get-UpdateRunnerFolder)).Revision -eq 12 -and (Get-RunnerTrust) -ceq $keysB) 'The next Update Center command did not refresh the scheduled copy.'
     Require (-not [IO.File]::Exists((Join-Path $state 'record-pending'))) 'The pending recording was left behind.'
+    # The marker stays while a server is skipped or fails, or when a manual upgrade writes it again meanwhile.
+    $marker = Join-Path $state 'record-pending'
+    $journal = Get-UpdateJournalFile $root
+    [IO.File]::WriteAllText($marker,'pending first')
+    [IO.Directory]::CreateDirectory((Split-Path $journal)) | Out-Null
+    [IO.File]::WriteAllText($journal,'{}')
+    $said = Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096
+    Require ([IO.File]::Exists($marker)) 'The pending recording was removed while a server had an interrupted update.'
+    Require ($said.Contains('next Update Center command tries again')) "A skipped server was not reported: $said"
+    [IO.File]::Delete($journal)
+    $said = & { function Sync-UpdateInstall { throw 'disk full' }; Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096 }
+    Require ([IO.File]::Exists($marker) -and $said.Contains('disk full')) "The pending recording was removed after a server failed: $said"
+    & { function Sync-UpdateInstall { [IO.File]::WriteAllText((Join-Path $state 'record-pending'),'pending second') }; Sync-UpdateServerInstalls 3>$null }
+    Require ([IO.File]::Exists($marker) -and [IO.File]::ReadAllText($marker) -ceq 'pending second') 'A marker written again during the recording was removed.'
+    Sync-UpdateServerInstalls 3>$null
+    Require (-not [IO.File]::Exists($marker)) 'The pending recording was left behind after every server was recorded.'
     Write-Host 'Manual upgrade recording lock tests passed.'
 
     # ---- An install that needs no restart never moves the scheduled copy back
