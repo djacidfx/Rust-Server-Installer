@@ -1601,7 +1601,12 @@ function Clear-UpdateMissedRestart {
     try {
         $plan = Read-UpdateJson $file
         if (((Get-UpdateNow) - [datetime]::new([long]$plan.at,[DateTimeKind]::Utc)).TotalMinutes -le 60) { return }
-        Remove-UpdateRestartSchedule
+        try { Remove-UpdateRestartSchedule }
+        catch {
+            # The approval is used up even where its task cannot be removed, so this is not said on every command.
+            Remove-UpdateItem $file
+            Write-Warning "The scheduled task of the expired approval was left in place: $($_.Exception.Message)"
+        }
         Add-UpdateHistory 'restart-schedule' "$($plan.version): the approved time passed without the run. The approval expired and nothing was stopped"
         Write-Host "The approved restart for $($plan.version) did not run at its time and has expired. Nothing was stopped or changed."
     } catch { Write-Warning "An approved restart that did not run could not be cleared: $($_.Exception.Message)" }

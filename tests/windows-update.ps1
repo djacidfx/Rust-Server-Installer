@@ -979,6 +979,17 @@ try {
     Require ((Run @('schedule-restart')).Contains('No update with a restart is scheduled')) 'A missed approval is still shown.'
     Require ((Run @('history')).Contains('The approval expired')) 'The expired approval is not in the history.'
     Require ($script:managerCalls.Count -eq 0) 'An expired approval stopped a server.'
+    # A task of another program under the same name stays, but the expired approval is still used up.
+    $script:now = [datetime]::new(2026,6,10,12,0,0,[DateTimeKind]::Local).ToUniversalTime()
+    Approve-Restart
+    $foreign = [pscustomobject]@{TaskName=$script:tasks[0].TaskName; Actions=@([pscustomobject]@{Execute='C:\Other\tool.exe'; Arguments='run'}); Trigger='once'; State='Ready'}
+    $script:tasks = @($foreign)
+    $script:now = $script:now.AddHours(3).AddMinutes(30)
+    $said = Run @('status')
+    Require ($said.Contains('left in place') -and $said.Contains('has expired') -and -not [IO.File]::Exists((Get-UpdateRestartFile))) "An expired approval whose task could not be removed was kept: $said"
+    Require ($script:tasks.Count -eq 1 -and $script:tasks[0].Actions[0].Execute -ceq 'C:\Other\tool.exe') 'A task of another program was removed.'
+    Require (-not (Run @('status')).Contains('expired')) 'The expired approval was reported again.'
+    $script:tasks = @()
     # Cut off between the stop and the start: nothing is remembered that could start the server later.
     Reset-World
     $script:running = @($exePath)
