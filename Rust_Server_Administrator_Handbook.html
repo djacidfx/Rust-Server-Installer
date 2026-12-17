@@ -342,7 +342,7 @@ sudo rustctl import /media/you/disk/ID</code></pre>
 <li>Automatic installs and update notifications are off until you turn them on. Your channel changes only when you change it.</li>
 <li>If the power fails during an update, the unfinished update is undone. <code>update-center rollback</code> puts the previous manager back and never rolls back your world.</li></ul>
 <p>The Update Center has automated tests. It has not been qualified on a real system yet.</p>
-<h3>Upgrade from 2.0.0-rc.2, 2.0.0-rc.1 or an earlier package</h3>
+<h3>Upgrade from an earlier package</h3>
 <p>This replaces the management scripts, not the game. Game files, saves, backups and settings stay, and no optional feature is turned on. To update the game use <a href="#update">update</a>. Back up every server first and extract the 2.0.0-rc.3 package into a new folder. Upgrading to 2.0.0-rc.3 has not been tried on a real system.</p>
 <p><span class="os win">Windows</span> Stop every server. Run the newer package's <b>Start-Installer.bat</b>, choose Manage with your folder name, type <code>a</code> to show all entries, then choose <b>upgrade</b> and type the phrase shown. It updates only that server folder, so repeat this for each server. Close other server management windows first. The old scripts are kept. Until a server is upgraded, the newer package refuses to start or change it.</p>
 <p><span class="os ubu">Ubuntu</span> Stop every server with <code>sudo rustctl stop</code> (add <code>--instance NAME</code> for the others). Run this from the newer folder, compare the versions shown and type <code>UPGRADE</code>. It also installs the service files that the new features need.</p>
