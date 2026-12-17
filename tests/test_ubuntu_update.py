@@ -1037,6 +1037,96 @@ class Schema(Tree):
         self.assertEqual(self.data(), self.data_before)
 
 
+class UnreadableMigration(Tree):
+    """A migration whose result the previous version cannot read, as a real change of the settings format would be.
+
+    The registered migration wraps every settings file, and the newer manager unwraps it when reading.
+    """
+    MIGRATION = "{2: lambda c: dict(v2=c)}"
+
+    def setUp(self):
+        super().setUp()
+        files = package_files(schema=2, migrations=self.MIGRATION)
+        source = files['ubuntu/rustctl.py'].decode()
+        reading = '    c = json.loads(path.read_text())\n'
+        self.assertEqual(source.count(reading), 1)
+        files['ubuntu/rustctl.py'] = source.replace(reading, reading + "    c = c['v2'] if isinstance(c, dict) and 'v2' in c else c\n").encode()
+        data = build_zip(files)
+        self.publish([release(NEW, OLD_REVISION + 1, data, schema=2)], archives=[data])
+        self.command('install')
+        for name in ('default', 'second'):
+            self.assertIn('v2', json.loads(r.layout(name)['SETTINGS'].read_text()))
+        # From here this process stands for the newer manager that a real rollback runs in.
+        older = r.read_settings
+        folder = self.base / 'usb'
+
+        def newer(path):
+            value = json.loads(path.read_text())
+            if not (isinstance(value, dict) and set(value) == {'v2'}):
+                raise ValueError('not in the newer format')
+            (folder / 'unwrapped.json').write_text(json.dumps(value['v2']))
+            return older(folder / 'unwrapped.json')
+        patcher = patch.object(r, 'read_settings', newer)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_the_previous_version_cannot_read_the_converted_settings(self):
+        result = r.uc_run_manager(r.TOOL, 'health')
+        self.assertEqual(json.loads(result.stdout.strip().splitlines()[-1])['settings'], ['default', 'second'])
+        old = self.base / 'old-manager'
+        old.write_text(manager_source(OLD_VERSION, OLD_REVISION))
+        result = r.uc_run_manager(old, 'health')
+        self.assertEqual(json.loads(result.stdout.strip().splitlines()[-1])['settings'], [])
+
+    def test_rollback_puts_back_the_settings_the_previous_version_reads(self):
+        self.command('rollback')
+        self.assertEqual(self.managed(), self.managed_before)
+        self.assertEqual(self.data(), self.data_before)
+        self.assertEqual(r.uc_installed()['settings_schema'], 1)
+        self.assertFalse((r.CONFIG / 'update/journal.json').exists())
+
+    def test_a_removed_server_is_not_brought_back(self):
+        shutil.rmtree(r.layout('second')['SETTINGS'].parent)
+        self.command('rollback')
+        self.assertFalse(r.layout('second')['SETTINGS'].parent.exists())
+        self.assertEqual(r.registered(), ['default'])
+        self.assertEqual(r.layout('default')['SETTINGS'].read_bytes(), self.data_before[str(r.layout('default')['SETTINGS'])])
+        self.assertEqual(self.managed(), self.managed_before)
+        self.assertIn('removed or renamed', self.output.getvalue())
+
+    def test_a_renamed_server_whose_settings_the_previous_version_cannot_read_stops_the_rollback(self):
+        folder = r.layout('second')['SETTINGS'].parent
+        folder.rename(folder.parent / 'third')
+        after = self.managed()
+        self.refused('cannot read the settings of third', 'rollback')
+        self.assertIn('Server third was added or renamed after that update', self.output.getvalue())
+        self.assertEqual(self.managed(), after)
+        self.assertFalse(folder.exists())
+        self.assertFalse((r.CONFIG / 'update/journal.json').exists())
+        self.assertTrue((r.CONFIG / 'update/previous/meta.json').exists())
+
+    def test_an_interrupted_rollback_after_a_server_was_removed_is_recovered(self):
+        shutil.rmtree(r.layout('second')['SETTINGS'].parent)
+        after = self.managed()
+        child = os.fork()
+        if child == 0:
+            def end(name):
+                if name == 'activated-0':
+                    os._exit(77)
+            try:
+                r.uc_checkpoint = end
+                r.uc_command(('rollback',))
+            except BaseException:
+                os._exit(1)
+            os._exit(0)
+        _, status = os.waitpid(child, 0)
+        self.assertEqual(os.waitstatus_to_exitcode(status), 77)
+        self.command('status')
+        self.assertIn('was undone', self.output.getvalue())
+        self.assertEqual(self.managed(), after)
+        self.assertFalse(r.layout('second')['SETTINGS'].parent.exists())
+
+
 class Rollback(Tree):
     def test_rollback_restores_the_previous_files(self):
         self.offer()
@@ -1203,6 +1293,28 @@ class Interruption(Tree):
             files=[dict(path=str(victim), old=None, new='0')])))
         self.refused('cannot be read', 'status')
         self.assertEqual(victim.read_text(), 'keep')
+
+
+    def test_journal_naming_the_settings_of_a_server_removed_since_is_still_read(self):
+        removed = r.CONFIG / 'instances/gone/settings.json'
+        (r.CONFIG / 'update').mkdir(mode=0o700)
+        (r.CONFIG / 'update/journal.json').write_text(json.dumps(dict(
+            state='activating', kind='rollback', version='2.0.0-rc.1', settings=[], units=False,
+            files=[dict(path=str(removed), old=None, new='0')])))
+        self.command('status')
+        self.assertIn('was undone', self.output.getvalue())
+        self.assertFalse((r.CONFIG / 'update/journal.json').exists())
+        self.assertFalse(removed.exists())
+
+    def test_journal_naming_a_file_that_only_looks_like_settings_is_refused(self):
+        for victim in (r.CONFIG / 'instances/settings.json', r.CONFIG / 'instances/Bad Name/settings.json',
+                       r.CONFIG / 'instances/second/notify.json', self.base / 'usb/instances/second/settings.json'):
+            shutil.rmtree(r.CONFIG / 'update', ignore_errors=True)
+            (r.CONFIG / 'update').mkdir(mode=0o700)
+            (r.CONFIG / 'update/journal.json').write_text(json.dumps(dict(
+                state='activating', kind='install', settings=[], units=False,
+                files=[dict(path=str(victim), old=None, new='0')])))
+            self.refused('cannot be read', 'status')
 
 
 class RestartRequired(Tree):

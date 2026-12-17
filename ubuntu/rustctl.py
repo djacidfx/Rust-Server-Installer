@@ -7234,13 +7234,21 @@ def uc_journal():
         require(journal['state'] in ('activating', 'committed') and journal['kind'] in ('install', 'rollback'), '')
         for item in journal['files'] + journal['settings']:
             place = Path(item['path'])
+            # Settings paths are checked by their shape, not by today's registrations: a rollback may run after a
+            # server was removed or renamed, and its own record must still be readable.
             require(place == TOOL or place.parent in (SYSTEMD, CONFIG, CONFIG / 'templates', uc_folder())
-                    or place in [layout(name)['SETTINGS'] for name in registered()], '')
+                    or uc_settings_path(place), '')
             require(item['old'] is None or type(item['old']) is int, '')
     except (ValueError, KeyError, TypeError):
         raise ValueError(f'The record of an interrupted update in {path} cannot be read, so nothing was changed. '
                          'Run sudo bash ubuntu-install.sh --upgrade from a trusted package after moving it away.') from None
     return journal
+
+
+def uc_settings_path(path):
+    """True for the place where a server's settings file lives, whether or not that server is registered now."""
+    return path == CONFIG / 'settings.json' or (path.name == 'settings.json' and path.parent.parent == CONFIG / 'instances'
+                                                and instance_name(path.parent.name))
 
 
 def uc_write_journal(journal):
@@ -7276,6 +7284,10 @@ def uc_transaction(kind, changes, expected, migration=None, meta=None):
         return item
 
     files = [saved(number, path, data) for number, (path, data, _) in enumerate(changes)]
+    # Settings files that this transaction puts back (a rollback of a migration) are in the other manager's format
+    # until they are replaced, so only the final check can expect them to be readable.
+    replaced = {path for path, _, _ in changes}
+    early = [name for name in readable if layout(name)['SETTINGS'] not in replaced]
     settings = []
     if migration:
         settings = [saved(len(files) + number, layout(name)['SETTINGS'], None) for number, name in enumerate(registered())]
@@ -7296,7 +7308,7 @@ def uc_transaction(kind, changes, expected, migration=None, meta=None):
                 temporary.unlink(missing_ok=True)
                 with open(temporary, 'xb') as out:
                     out.write(data)
-                uc_health(temporary, expected, () if migration else readable)
+                uc_health(temporary, expected, () if migration else early)
                 temporary.unlink()
         uc_checkpoint('tried')
         for number, (path, data, mode) in enumerate(changes):
@@ -7684,11 +7696,17 @@ def uc_rollback():
     require(isinstance(meta, dict), 'There is no previous version to roll back to.')
     print(f'This returns the management software from {meta["version"]} to {meta["from_version"]}. '
           'Worlds, backups and game files are not touched.')
-    changes, altered = [], []
+    changes, altered, gone = [], [], []
+    current = [layout(name)['SETTINGS'] for name in registered()]
     for item in meta['files'] + meta['settings']:
         path = Path(item['path'])
         # Keys are never taken back to an older set: the update may have revoked one.
         if path in (CONFIG / 'update-trust.json', uc_folder() / 'trust-revision'):
+            continue
+        # A server removed or renamed since the update keeps no registration: putting its old settings back would
+        # bring a server back that no longer exists.
+        if item in meta['settings'] and path not in current:
+            gone.append(path)
             continue
         if uc_digest(path) != item['new']:
             altered.append(item)
@@ -7704,6 +7722,15 @@ def uc_rollback():
         print('That update converted the settings files, and they have been edited since. Rolling back puts back the '
               'copies from before the update, so those edits are lost.')
         confirm('REVERSE SETTINGS')
+    for path in gone:
+        print(f'The settings in {path} were converted by that update, but that server has been removed or renamed '
+              'since, so they are left out.')
+    converted = {Path(item['path']) for item in meta['settings']}
+    for name in registered() if converted else ():
+        if layout(name)['SETTINGS'] not in converted:
+            print(f'Server {name} was added or renamed after that update, so its settings are in the format of '
+                  f'{meta["version"]} and stay as they are. If {meta["from_version"]} cannot read them, the rollback '
+                  'stops and nothing is changed.')
     confirm(f'ROLLBACK {meta["from_version"]}')
     changes.sort(key=lambda change: change[0] == TOOL)
     checked = {path: uc_digest(path) for path, _, _ in changes}
