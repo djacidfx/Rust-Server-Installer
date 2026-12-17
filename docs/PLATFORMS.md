@@ -56,8 +56,11 @@ Linux Rust servers, Ubuntu included, run Oxide/uMod and Carbon. "Not automated" 
 
 ## Known limitations
 
-These apply to 2.0.0-rc.2.
+These apply to 2.0.0-rc.3 and to 2.0.1-beta.2, which is built on it. All but the Update Center entries also apply to 2.0.0-rc.2.
 
+- The Update Center, new in 2.0.0-rc.3, has not been qualified on a real system. It installs nothing unless the installed copy holds the publisher's update signing key and the release is listed in an index signed with it; a copy without a key says so, and is upgraded manually from a package instead. 2.0.0-rc.1 and rc.2 have no Update Center and need one manual upgrade first. See [updating the management software](OPERATIONS.md#updating-the-management-software) and the [Update Center design](UPDATER.md).
+- The Update Center updates only the installer's own management software. The Rust game, SteamCMD, frameworks and plugins keep their own commands, and its rollback goes back one update and never restores world data.
+- Automatic Update Center installs never stop a game server. A release marked as needing a restart waits until the servers are stopped, or until a time you approve with `schedule-restart`. On Windows the scheduled check runs only while you are signed in.
 - Remote console is unavailable: Rust did not accept a password from the private configuration file, and the installer never puts a password on the command line.
 - The server's query port may listen on all network interfaces even when the game address is this computer only. Keep your firewall on.
 - Windows server stop needs the server's own console window (or `-UseConsole`), and Windows tasks run only while you are signed in.

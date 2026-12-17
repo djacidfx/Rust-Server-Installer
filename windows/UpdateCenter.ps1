@@ -14,6 +14,7 @@ function Get-UpdateServerBase { return [Environment]::GetFolderPath('LocalApplic
 function Get-UpdateTrustFile { return Join-Path $PSScriptRoot 'update-trust.json' }
 function Get-UpdateNow { return [datetime]::UtcNow }
 function Get-UpdateFreeBytes([string]$Path) { return [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Path)).AvailableFreeSpace }
+function Get-UpdateAccountName { return [Security.Principal.WindowsIdentity]::GetCurrent().Name }
 
 # 1, 0 or -1, with prereleases before their release, as in Semantic Versioning.
 function Compare-UpdateVersion([string]$Left,[string]$Right) {
@@ -103,28 +104,153 @@ function ConvertFrom-UpdateTrust([string]$Text) {
     return [pscustomobject]@{Keys=$keys; Sources=$sources}
 }
 
-# The keys in force. Keys that arrived with an installed update are remembered with its revision, so
-# that an older package or a rolled-back copy cannot bring revoked keys back.
-function Read-UpdateTrust {
+# The keys in force: those of the highest revision among this copy, the keys the Update Center recorded
+# and the copy each server of this account runs. Keys arrive with a release and are remembered with its
+# revision, so that an older package, a rolled-back copy or a scheduled copy that was left behind cannot
+# bring revoked keys back. A copy without keys never wins. Returns the revision and the text, or nothing.
+function Get-UpdateTrustInForce {
     $file = Get-UpdateTrustFile
+    $best = $null
+    $own = Get-UpdateTrustRevision (Split-Path (Split-Path $file))
+    if ($null -ne $own -and (Test-UpdateTrustKeyed $file)) { $best = [pscustomobject]@{Revision=$own; Text=[IO.File]::ReadAllText($file)} }
     $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
     if ([IO.File]::Exists($rotated)) {
         $saved = Read-UpdateJson $rotated
-        $own = Get-UpdateCodeInfo (Split-Path (Split-Path $file))
-        if (-not $own -or $saved.revision -ge $own.Revision -or -not (Test-UpdateTrustKeyed $file)) { return (ConvertFrom-UpdateTrust ([string]$saved.trust)) }
+        if (-not $best -or $saved.revision -ge $best.Revision) { $best = [pscustomobject]@{Revision=[long]$saved.revision; Text=[string]$saved.trust} }
     }
+    foreach ($server in @(Get-UpdateServers)) {
+        $found = Get-UpdateServerTrust $server.Root
+        if ($found -and (-not $best -or $found.Revision -gt $best.Revision)) { $best = $found }
+    }
+    return $best
+}
+
+function Read-UpdateTrust {
+    $best = Get-UpdateTrustInForce
+    if ($best) { return (ConvertFrom-UpdateTrust $best.Text) }
+    $file = Get-UpdateTrustFile
     Require ([IO.File]::Exists($file)) 'This copy of the manager has no update-trust.json, so it cannot check updates.'
     return (ConvertFrom-UpdateTrust ([IO.File]::ReadAllText($file)))
+}
+
+# The revision that the keys of a management folder count with. Keys count with the revision of the release
+# they arrived with, never with that of code they were later placed beside. Usually that is the code's own
+# revision. Where keys are carried over to newer code (a manual upgrade from a package without keys, or the
+# scheduled copy keeping its keys across a refresh), update-trust.revision beside them names the revision they
+# came with and the checksum of the trust file it speaks for. The lower of the two counts, so a copy of a lower
+# revision never wins over newer keys, wherever it ends up. A mark for other keys, left behind when a release
+# replaced them, does not apply to them. A damaged mark counts as revision 0, so those keys never win.
+# Nothing when the folder holds no recognisable scripts.
+function Get-UpdateTrustRevision([string]$Folder) {
+    $info = Get-UpdateCodeInfo $Folder
+    if (-not $info) { return }
+    $revision = [long]$info.Revision
+    $mark = Join-Path $Folder 'windows\update-trust.revision'
+    $copy = Join-Path $Folder 'windows\update-trust.json'
+    if ([IO.File]::Exists($mark) -and [IO.File]::Exists($copy)) {
+        $text = [IO.File]::ReadAllText($mark).Trim()
+        if ($text -cnotmatch '\A([0-9]{1,9}) ([0-9a-f]{64})\z') { return [long]0 }
+        if ($Matches[2] -ceq (Get-UpdateFileHash $copy)) { $revision = [Math]::Min($revision,[long]$Matches[1]) }
+    }
+    return $revision
+}
+
+# Puts keys that came with an earlier release beside other code, with the revision they came with. The mark
+# is written first: cut off in between, it speaks for nothing and the keys are not yet there.
+function Set-UpdateTrustCopy([string]$Folder,[byte[]]$Bytes,[long]$Revision) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $hash = [BitConverter]::ToString($sha.ComputeHash($Bytes)).Replace('-','').ToLowerInvariant() } finally { $sha.Dispose() }
+    Set-UpdateContent (Join-Path $Folder 'windows\update-trust.revision') ([Text.Encoding]::ASCII.GetBytes("$Revision $hash"))
+    Set-UpdateContent (Join-Path $Folder 'windows\update-trust.json') $Bytes
+}
+
+# The keys and revision of the scripts one server runs, or nothing. A manual upgrade or a new install puts
+# them there without the Update Center. Only a folder private to this account counts, and not while an
+# interrupted update of it waits to be put right: its files may then be half old and half new.
+function Get-UpdateServerTrust([string]$Root) {
+    $tools = Join-Path $Root 'management'
+    $copy = Join-Path $tools 'windows\update-trust.json'
+    $mark = Join-Path $tools 'windows\update-trust.revision'
+    try {
+        if ([IO.File]::Exists((Get-UpdateJournalFile $Root))) { return }
+        foreach ($path in @($Root,$tools,(Join-Path $tools 'windows'),$copy,(Join-Path $tools 'windows\Common.ps1'),(Join-Path $tools 'windows\Interface.ps1'))) { Assert-Private $path }
+        if ([IO.File]::Exists($mark)) { Assert-Private $mark }
+        $revision = Get-UpdateTrustRevision $tools
+        if ($null -eq $revision -or -not (Test-UpdateTrustKeyed $copy)) { return }
+        return [pscustomobject]@{Revision=$revision; Text=[IO.File]::ReadAllText($copy)}
+    } catch { return }
 }
 
 function Test-UpdateTrustKeyed([string]$File) {
     try { return [IO.File]::Exists($File) -and @((ConvertFrom-UpdateTrust ([IO.File]::ReadAllText($File))).Keys).Count -gt 0 } catch { return $false }
 }
 
-function Save-UpdateTrust([string]$Tree,[int]$Revision) {
+function Save-UpdateTrust([string]$Tree,[long]$Revision) {
     $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
     if ([IO.File]::Exists($rotated) -and (Read-UpdateJson $rotated).revision -gt $Revision) { return }
     Write-UpdateJson $rotated ([ordered]@{revision=$Revision; trust=[IO.File]::ReadAllText((Join-Path $Tree 'windows\update-trust.json'))})
+}
+
+# A manual upgrade, a new install and a clone put scripts and keys in place without the Update Center.
+# When those keys came with a newer release than the keys the Update Center recorded, they are recorded, and
+# the copy that the scheduled task runs is refreshed when its code is older, so unattended runs stop trusting
+# keys the release removed. This changes the Update Center's own files, so it waits briefly for any other
+# Update Center operation. If that one is still running, the next Update Center command does it instead.
+function Register-UpdateInstall([string]$Folder) {
+    try {
+        $info = Get-UpdateCodeInfo $Folder
+        if (-not $info -or -not (Test-UpdateTrustKeyed (Join-Path $Folder 'windows\update-trust.json'))) { return }
+        # Nothing is recorded yet where the Update Center has never been used. It reads the servers' own copies.
+        if (-not [IO.Directory]::Exists((Get-UpdateStateRoot))) { return }
+        $held = $null
+        for ($try = 1; -not $held; $try++) {
+            try { $held = Open-UpdateLock }
+            catch {
+                if ($try -ge (Get-UpdateLockTries)) {
+                    Set-UpdateContent (Get-UpdateRecordFile) ([Text.Encoding]::ASCII.GetBytes('pending'))
+                    Write-Warning 'Another Update Center operation is running, so the signing keys of these scripts are recorded by the next Update Center command, such as update-center status.'
+                    return
+                }
+                Start-Sleep -Milliseconds 500
+            }
+        }
+        try { Sync-UpdateInstall $Folder } finally { $held.Dispose() }
+    } catch { Write-Warning "The Update Center could not record the signing keys of these scripts: $($_.Exception.Message) Run upgrade again, or set update-center schedule again." }
+}
+
+function Get-UpdateLockTries { return 10 }
+function Get-UpdateRecordFile { return Join-Path (Get-UpdateStateRoot) 'record-pending' }
+
+# Called with the update lock held.
+function Sync-UpdateInstall([string]$Folder) {
+    $info = Get-UpdateCodeInfo $Folder
+    $revision = Get-UpdateTrustRevision $Folder
+    if (-not $info -or $null -eq $revision -or -not (Test-UpdateTrustKeyed (Join-Path $Folder 'windows\update-trust.json'))) { return }
+    $null = Initialize-UpdateState
+    $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
+    if (-not [IO.File]::Exists($rotated) -or (Read-UpdateJson $rotated).revision -lt $revision) {
+        Save-UpdateTrust $Folder $revision
+        Add-UpdateHistory 'keys' "recorded from $($info.Version) (keys of revision $revision), installed outside the Update Center"
+    }
+    $runner = Get-UpdateRunnerFolder
+    $scheduled = if ($runner) { Get-UpdateCodeInfo $runner }
+    if ($runner -and (-not $scheduled -or $scheduled.Revision -lt $info.Revision)) { Update-UpdateRunner $Folder }
+}
+
+# What a manual upgrade could not record while another Update Center operation was running. Called with the
+# update lock held, by the next Update Center command.
+function Sync-UpdateServerInstalls {
+    $pending = Get-UpdateRecordFile
+    if (-not [IO.File]::Exists($pending)) { return }
+    foreach ($server in @(Get-UpdateServers)) {
+        try {
+            if (-not (Get-UpdateServerTrust $server.Root)) { continue }
+            $tools = Join-Path $server.Root 'management'
+            foreach ($path in @(Get-UpdateTreeFiles $tools)) { Assert-Private (Join-Path $server.Root $path) }
+            Sync-UpdateInstall $tools
+        } catch { Write-Warning "$($server.Name): the signing keys of its scripts could not be recorded: $($_.Exception.Message)" }
+    }
+    Remove-UpdateItem $pending
 }
 
 function Assert-UpdateKeys($Trust) {
@@ -154,8 +280,12 @@ function Get-UpdateSigner([byte[]]$Data,[byte[]]$Signature,$Keys) {
 # ---- Index
 
 function ConvertFrom-UpdateTime($Value,[string]$Name) {
-    # PowerShell 7 turns ISO dates into DateTime while parsing.
-    if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+    # PowerShell 7 before 7.5 turns date-like text into DateTime while parsing. Only what the exact text
+    # form allows is accepted: whole seconds in UTC. A time without Z or with an offset is refused.
+    if ($Value -is [datetime]) {
+        Require ($Value.Kind -eq [DateTimeKind]::Utc -and $Value.Ticks % [TimeSpan]::TicksPerSecond -eq 0) "The update index has no valid $Name time."
+        return $Value
+    }
     Require ($Value -is [string] -and $Value -cmatch '\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\z') "The update index has no valid $Name time."
     return [datetime]::ParseExact($Value,"yyyy-MM-dd'T'HH:mm:ss'Z'",[cultureinfo]::InvariantCulture,[Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal')
 }
@@ -169,7 +299,10 @@ function ConvertFrom-UpdateIndex([byte[]]$Data,[byte[]]$SignatureFile,$Trust) {
     try { $signature = [Convert]::FromBase64String(($text -replace '\s','')) } catch { throw 'The update signature is not valid.' }
     $signer = Get-UpdateSigner $Data $signature $Trust.Keys
     Require ([bool]$signer) 'The update index is not signed by a key this installation trusts. Nothing was downloaded or changed.'
-    try { $index = [Text.UTF8Encoding]::new($false,$true).GetString($Data) | ConvertFrom-Json } catch { throw 'The update index cannot be read.' }
+    # Text stays text where PowerShell can be told so (7.5 and later), as in Windows PowerShell 5.1.
+    $json = @{}
+    if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $json.DateKind = 'String' }
+    try { $index = [Text.UTF8Encoding]::new($false,$true).GetString($Data) | ConvertFrom-Json @json } catch { throw 'The update index cannot be read.' }
     $bad = 'The update index is not valid: '
     foreach ($name in @('format','product','sequence','published','expires','channels','next_source','releases')) {
         Require (Test-UpdateProperty $index $name) "$bad$name is missing."
@@ -254,6 +387,17 @@ function Add-UpdateHistory([string]$Event,[string]$Detail) {
         $lines += '{0} {1} {2}' -f (Get-UpdateNow).ToString('yyyy-MM-dd HH:mm:ss',[cultureinfo]::InvariantCulture),$Event,($Detail -replace '[\r\n]+',' ')
         [IO.File]::WriteAllLines($file,[string[]]$lines)
     } catch { Write-Warning "The update history could not be written: $($_.Exception.Message)" }
+}
+
+# A scheduled run that leaves a server alone says why in the history, but not again every day for the
+# same reason.
+function Add-UpdateHistoryOnce([string]$Event,[string]$Detail) {
+    $entry = "$Event $($Detail -replace '[\r\n]+',' ')"
+    try {
+        $file = Join-Path (Get-UpdateStateRoot) 'history.log'
+        if ([IO.File]::Exists($file) -and @([IO.File]::ReadAllLines($file) | Select-Object -Last 100 | Where-Object { $_.Length -gt 20 -and $_.Substring(20) -ceq $entry }).Count) { return }
+    } catch {}
+    Add-UpdateHistory $Event $Detail
 }
 
 function Open-UpdateLock {
@@ -421,10 +565,19 @@ function Get-UpdateIndex($Trust,[string]$File) {
 
 # ---- Archive
 
-# Verifies every entry against MANIFEST.sha256 and writes only the management files below Destination.
-function Expand-UpdateArchive([string]$Archive,[string]$Version,[string]$Destination) {
+# Links and special files in an archive are recognised by ExternalAttributes, which .NET Framework has
+# only from 4.7.2. Without it no archive can be checked, so nothing is downloaded or opened.
+function Assert-UpdateZipSupport([type]$Entry) {
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
+    if (-not $Entry) { $Entry = [IO.Compression.ZipArchiveEntry] }
+    Require ($null -ne $Entry.GetProperty('ExternalAttributes')) ('The Update Center needs .NET Framework 4.7.2 or later to check update archives, and this PC has an older one. ' +
+        'Install .NET Framework 4.8 from Microsoft or through Windows Update, restart the PC and try again. Nothing was downloaded or changed.')
+}
+
+# Verifies every entry against MANIFEST.sha256 and writes only the management files below Destination.
+function Expand-UpdateArchive([string]$Archive,[string]$Version,[string]$Destination) {
+    Assert-UpdateZipSupport
     $bad = 'The update archive is not safe and was refused: '
     try { $zip = [IO.Compression.ZipFile]::OpenRead($Archive) } catch { throw 'The update archive is damaged and was refused.' }
     try {
@@ -782,7 +935,10 @@ function Invoke-UpdateChange([string]$Root,[string]$Kind,$From,$To,[object[]]$Pl
     catch { Write-Warning "The change is in place. Tidying up will be finished later: $($_.Exception.Message)" }
 }
 
-function Update-OneServer($Server,$Release,[string]$Tree,[int]$WipeMinutes) {
+# With Preflight, everything that could leave this server unchanged is looked at and nothing is changed: a server
+# is stopped for a release that needs a restart only once this answers ready. Expected is that answer's
+# health report of the new scripts, which is not asked for twice.
+function Update-OneServer($Server,$Release,[string]$Tree,[int]$WipeMinutes,[switch]$Preflight,$Expected) {
     $root = $Server.Root
     $name = $Server.Name
     $asset = $Release.assets.windows
@@ -790,10 +946,13 @@ function Update-OneServer($Server,$Release,[string]$Tree,[int]$WipeMinutes) {
         foreach ($path in @($root,(Join-Path $root 'management'),(Join-Path $root 'management\windows'))) { Assert-Private $path }
     } catch { return (New-UpdateResult $name 'skipped' "its folder is not private to this account: $($_.Exception.Message)") }
     # The slow look at the new scripts happens before any lock is taken.
-    try {
-        $expected = Invoke-UpdateHealth $Tree $root
-        Require ($expected.version -ceq $Release.version -and $expected.revision -eq $Release.revision) "The archive holds $($expected.version) revision $($expected.revision), not what the signed index says."
-    } catch { return (New-UpdateResult $name 'failed' "$($_.Exception.Message) Nothing was changed.") }
+    $expected = $Expected
+    if (-not $expected) {
+        try {
+            $expected = Invoke-UpdateHealth $Tree $root
+            Require ($expected.version -ceq $Release.version -and $expected.revision -eq $Release.revision) "The archive holds $($expected.version) revision $($expected.revision), not what the signed index says."
+        } catch { return (New-UpdateResult $name 'failed' "$($_.Exception.Message) Nothing was changed.") }
+    }
     $locks = Open-UpdateServerLocks $root
     if (-not $locks) { return (New-UpdateResult $name 'skipped' 'other maintenance is running for it. Try again when that has finished') }
     try {
@@ -803,7 +962,7 @@ function Update-OneServer($Server,$Release,[string]$Tree,[int]$WipeMinutes) {
         if ($busy) { return (New-UpdateResult $name 'skipped' $busy) }
         $verdict = Get-UpdateVerdict $root $Release
         if ($verdict.State -ne 'eligible') { return (New-UpdateResult $name $(if ($verdict.State -eq 'current') { 'current' } else { 'skipped' }) $verdict.Detail) }
-        if ($asset.restart_required -and (Test-UpdateServerRunning $root)) {
+        if ($asset.restart_required -and -not $Preflight -and (Test-UpdateServerRunning $root)) {
             return (New-UpdateResult $name 'skipped' 'this release needs a restart and the server is running')
         }
         $schema = Get-UpdateSettingsSchema $root
@@ -845,6 +1004,7 @@ function Update-OneServer($Server,$Release,[string]$Tree,[int]$WipeMinutes) {
         }
         $locked = Get-UpdateLockedFile $root @($plan | ForEach-Object Path)
         if ($locked) { return (New-UpdateResult $name 'skipped' "another program is holding $locked open. Close it and try again") }
+        if ($Preflight) { return [pscustomobject]@{Name=$name; Outcome='ready'; Detail=$verdict.Detail; Expected=$expected} }
         $tools = Join-Path $root 'management'
         $check = {
             if ($migrate) {
@@ -928,6 +1088,7 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
     if ($Approved) { Require ($asset.sha256 -ceq $Approved) "The download for $version is not the one the restart was approved for. Nothing was changed." }
     if ($Unattended -and $version -cin @("$($settings.held)" -split ' ')) {
         Write-Host "$version was rolled back on this PC, so it is not installed automatically. Install it by hand if you want it again."
+        Add-UpdateHistoryOnce 'held' "$version was rolled back on this PC, so it is not installed automatically"
         return
     }
     $servers = @(Get-UpdateServers)
@@ -940,7 +1101,10 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
         else { $results += New-UpdateResult $server.Name $(if ($verdict.State -eq 'current') { 'current' } else { 'skipped' }) $verdict.Detail }
     }
     if (-not $eligible.Count) {
-        foreach ($result in $results) { Write-Host "  $($result.Name): $($result.Detail)" }
+        foreach ($result in $results) {
+            Write-Host "  $($result.Name): $($result.Detail)"
+            if ($Unattended -and $result.Outcome -eq 'skipped') { Add-UpdateHistoryOnce 'skipped' "$($result.Name): $version, $($result.Detail)" }
+        }
         Write-Host "No server can or needs to move to $version. Nothing was changed."
         return
     }
@@ -968,6 +1132,7 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
             Write-Host 'The current management scripts are kept, and rollback returns to them.'
             Require ("$(Read-Host "Type UPDATE $version")" -ceq "UPDATE $version") 'Cancelled.'
         }
+        Assert-UpdateZipSupport
         $state = Initialize-UpdateState
         $staging = Join-Path $state 'staging'
         $null = [IO.Directory]::CreateDirectory($staging)
@@ -991,20 +1156,26 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
             foreach ($server in $eligible) {
                 $restart = $server.Name -in @($stop | ForEach-Object Name)
                 $wipeMinutes = if ($Unattended) { 60 } else { 10 }
+                $ready = $null
                 if ($restart) {
-                    # Nothing is stopped for an update that would then be deferred.
-                    $busy = Get-UpdateBusyReason $server.Root $wipeMinutes
-                    if ($busy) { $results += New-UpdateResult $server.Name 'skipped' $busy; continue }
+                    # Nothing is stopped for an update that would then be skipped or refused.
+                    $ready = Update-OneServer $server $release $tree $wipeMinutes -Preflight
+                    if ($ready.Outcome -ne 'ready') { $results += $ready; continue }
                     Write-Host "$($server.Name): saving and stopping..."
                     if (-not (Invoke-UpdateServerManager $server.Root 'stop') -or (Test-UpdateServerRunning $server.Root)) {
                         $results += New-UpdateResult $server.Name 'skipped' 'a save-checked stop was not confirmed, so it was left as it is'
                         continue
                     }
-                }
-                $result = Update-OneServer $server $release $tree $wipeMinutes
+                    $result = Update-OneServer $server $release $tree $wipeMinutes -Expected $ready.Expected
+                } else { $result = Update-OneServer $server $release $tree $wipeMinutes }
                 if ($restart) {
                     if (Invoke-UpdateServerManager $server.Root 'start') {
                         if ($result.Outcome -eq 'updated') { $result.Outcome = 'restarted' }
+                        else {
+                            # Something changed while it stopped. Say that it was restarted for nothing.
+                            $result.Outcome = $(if ($result.Outcome -eq 'failed') { 'failed-restarted' } else { 'restarted-unchanged' })
+                            $result.Detail += '. The server was stopped for this update and started again without it'
+                        }
                     } elseif ($result.Outcome -eq 'updated') {
                         $result.Outcome = 'stopped'
                         $result.Detail += '. The server did not start again. Start it from its manager and check it'
@@ -1031,11 +1202,14 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
     }
     foreach ($result in $results) {
         $label = @{updated='updated'; restarted='updated'; stopped='updated, but the server is STOPPED'; current='up to date'
-            skipped='left unchanged'; failed='FAILED'; 'failed-stopped'='FAILED, and the server is STOPPED'}[$result.Outcome]
+            skipped='left unchanged'; failed='FAILED'; 'failed-stopped'='FAILED, and the server is STOPPED'
+            'restarted-unchanged'='restarted, but NOT updated'; 'failed-restarted'='FAILED, and the server was restarted'}[$result.Outcome]
         Write-Host "  $($result.Name): $label. $($result.Detail)"
         if ($result.Outcome -notin @('current','skipped') -or ($result.Outcome -eq 'skipped' -and -not $Unattended)) { Add-UpdateHistory $result.Outcome "$($result.Name): $version, $($result.Detail)" }
+        elseif ($result.Outcome -eq 'skipped') { Add-UpdateHistoryOnce 'skipped' "$($result.Name): $version, $($result.Detail)" }
         $notice = @{updated='manager-update-done'; restarted='manager-update-restarted'; failed='manager-update-failed'
-            stopped='manager-update-stopped'; 'failed-stopped'='manager-update-failed-stopped'}[[string]$result.Outcome]
+            stopped='manager-update-stopped'; 'failed-stopped'='manager-update-failed-stopped'
+            'restarted-unchanged'='manager-update-restarted-unchanged'; 'failed-restarted'='manager-update-restarted-unchanged'}[[string]$result.Outcome]
         # A server left stopped is announced whether or not update notices are on.
         if ($Unattended -and $notice -and ($settings.notifications -or $result.Outcome -like '*stopped')) {
             Send-Notice (Join-Path (Get-UpdateServerBase) $result.Name) $notice
@@ -1069,6 +1243,8 @@ function Invoke-UpdateRollback {
     }
     $agreed = @{}
     $going = @()
+    # Versions this run put on hold, and whether a rollback from them went through.
+    $holding = @{}
     foreach ($server in $candidates) {
         $record = Read-UpdateJson (Join-Path (Get-UpdateWorkFolder $server.Root) 'previous.json')
         if (@($record.files | Where-Object { $_.path -ceq 'server-config.json' }).Count) {
@@ -1130,18 +1306,28 @@ function Invoke-UpdateRollback {
                 Require ($back -and $back.Version -ceq [string]$record.from.version -and $back.Revision -eq $record.from.revision) 'The restored scripts do not report the previous version.'
             }
             # Recorded first: even if this is cut off after its commit, the schedule must not reinstall it.
+            # A rollback that does not go through takes the hold off again below.
             $settings = Read-UpdateSettings
-            if ([string]$record.to.version -cnotin @("$($settings.held)" -split ' ')) {
-                $settings.held = "$($settings.held) $($record.to.version)".Trim()
+            $version = [string]$record.to.version
+            if ($version -cnotin @("$($settings.held)" -split ' ')) {
+                $settings.held = "$($settings.held) $version".Trim()
                 Save-UpdateSettings $settings
+                if (-not $holding.ContainsKey($version)) { $holding[$version] = $false }
             }
             Invoke-UpdateChange $root 'rollback' $record.to $record.from $plan $check
+            if ($holding.ContainsKey($version)) { $holding[$version] = $true }
             Write-Host "  $($server.Name): back on $($record.from.version)."
             Add-UpdateHistory 'rollback' "$($server.Name): $($record.to.version) back to $($record.from.version)"
         } catch {
             Write-Host "  $($server.Name): FAILED. $($_.Exception.Message)"
             Add-UpdateHistory 'rollback-failed' "$($server.Name): $($_.Exception.Message)"
         } finally { Close-UpdateServerLocks $locks }
+    }
+    $released = @($holding.Keys | Where-Object { -not $holding[$_] })
+    if ($released.Count) {
+        $settings = Read-UpdateSettings
+        $settings.held = @("$($settings.held)" -split ' ' | Where-Object { $_ -and $_ -cnotin $released }) -join ' '
+        Save-UpdateSettings $settings
     }
     Write-Host 'Close and reopen any open server menu.'
 }
@@ -1254,32 +1440,43 @@ if ($name -cnotmatch '\A[0-9a-f]{32}\z') { throw 'The Update Center copy for sch
 '@
 }
 
-# The new copy is complete in its own folder before one rename of current.txt puts it in use.
+# The new copy is complete in its own folder before one rename of current.txt puts it in use. Code older
+# than the copy in use never replaces it. Of the two sets of keys, those that came with the newer release
+# stay, and they keep the revision they came with (see Get-UpdateTrustRevision).
 function Update-UpdateRunner([string]$Tree,[switch]$Create) {
     $runner = Join-Path (Get-UpdateStateRoot) 'runner'
     if (-not $Create -and -not [IO.Directory]::Exists($runner)) { return }
     try {
         $old = Get-UpdateRunnerFolder
-        $keep = ''
-        if ($Create -and $old) {
-            # Older keys must not come back, and a package without keys must not remove them.
-            $installed = Join-Path $old 'windows\update-trust.json'
+        $keys = $Tree
+        if ($old) {
             $have = Get-UpdateCodeInfo $old
             $offered = Get-UpdateCodeInfo $Tree
             # Older code would also read its own older keys as current, so the copy stays as it is.
-            if ($have -and (-not $offered -or $offered.Revision -lt $have.Revision)) { return }
-            $newer = $have -and $offered -and $offered.Revision -gt $have.Revision
-            # A copy without keys has nothing to protect and takes whatever this package brings.
-            if ((Test-UpdateTrustKeyed $installed) -and
-                (-not $newer -or -not (Test-UpdateTrustKeyed (Join-Path $Tree 'windows\update-trust.json')))) { $keep = $installed }
+            if ($have -and (-not $offered -or $offered.Revision -lt $have.Revision)) {
+                if ($Create) { Write-Host "The scheduled task keeps its copy of the Update Center from $($have.Version), which is newer than these scripts." }
+                return
+            }
+            # Older keys must not come back, and a package without keys must not remove them. A copy
+            # without keys has nothing to protect and takes whatever this package brings.
+            if ((Test-UpdateTrustKeyed (Join-Path $old 'windows\update-trust.json')) -and
+                (-not (Test-UpdateTrustKeyed (Join-Path $Tree 'windows\update-trust.json')) -or
+                 (Get-UpdateTrustRevision $Tree) -le (Get-UpdateTrustRevision $old))) { $keys = $old }
         }
         $name = [guid]::NewGuid().ToString('N')
         $stage = Join-Path $runner $name
         foreach ($path in @(Get-UpdateTreeFiles $Tree)) {
             $relative = $path.Substring(11).Replace('/','\')
-            $from = if ($keep -and $relative -eq 'windows\update-trust.json') { $keep } else { Join-Path $Tree $relative }
-            Set-UpdateContent (Join-Path $stage $relative) ([IO.File]::ReadAllBytes($from))
+            if ($relative -eq 'windows\update-trust.json') { continue }
+            Set-UpdateContent (Join-Path $stage $relative) ([IO.File]::ReadAllBytes((Join-Path $Tree $relative)))
             Invoke-UpdateCheckpoint "runner:$relative"
+        }
+        $trust = Join-Path $keys 'windows\update-trust.json'
+        if ([IO.File]::Exists($trust)) {
+            $revision = Get-UpdateTrustRevision $keys
+            if ($null -eq $revision) { $revision = 0 }
+            Set-UpdateTrustCopy $stage ([IO.File]::ReadAllBytes($trust)) $revision
+            Invoke-UpdateCheckpoint 'runner:windows\update-trust.json'
         }
         Set-UpdateContent (Join-Path $runner 'Manage-RustServer.ps1') ([Text.Encoding]::ASCII.GetBytes((Get-UpdateRunnerScript)))
         Set-UpdateContent (Join-Path $runner 'current.txt') ([Text.Encoding]::ASCII.GetBytes($name))
@@ -1327,9 +1524,8 @@ function Set-UpdateSchedule([string]$Value,[string]$Source) {
     $null = Initialize-UpdateState
     Update-UpdateRunner $Source -Create
     Show-TaskPolicyNotice
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $trigger = New-ScheduledTaskTrigger -Daily -At $Value
-    $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
+    $principal = New-ScheduledTaskPrincipal -UserId (Get-UpdateAccountName) -LogonType Interactive -RunLevel Limited
     $action = New-ScheduledTaskAction -Execute (Get-Process -Id $PID).Path -Argument ('-NoProfile -NonInteractive ' + (Get-PolicyArgument) + $tail)
     $limits = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::FromHours(2))
     Register-ScheduledTask -TaskName $name -Action $action -Principal $principal -Trigger $trigger -Settings $limits | Out-Null
@@ -1388,15 +1584,32 @@ function Set-UpdateRestartSchedule([string]$Version,[string]$Time,[string]$Sourc
     Update-UpdateRunner $Source -Create
     Show-TaskPolicyNotice
     Write-UpdateJson (Get-UpdateRestartFile) ([ordered]@{version=$Version; sha256=$asset.sha256; at=$at.ToUniversalTime().Ticks})
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $trigger = New-ScheduledTaskTrigger -Once -At $at
-    $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
+    $principal = New-ScheduledTaskPrincipal -UserId (Get-UpdateAccountName) -LogonType Interactive -RunLevel Limited
     $action = New-ScheduledTaskAction -Execute (Get-Process -Id $PID).Path -Argument ('-NoProfile -NonInteractive ' + (Get-PolicyArgument) + '-File "' + $manager + '" update-center run-restart')
     $limits = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::FromHours(3))
     try { Register-ScheduledTask -TaskName ((Get-UpdateTaskName) + '-restart') -Action $action -Principal $principal -Trigger $trigger -Settings $limits | Out-Null }
     catch { Remove-UpdateItem (Get-UpdateRestartFile); throw }
     Add-UpdateHistory 'restart-schedule' "$Version at $($at.ToString('yyyy-MM-dd HH:mm'))"
     Write-Host 'Scheduled. Cancel it with update-center schedule-restart off.'
+}
+
+# An approval whose time passed without its run is used up, so it is not shown or kept as if still pending.
+function Clear-UpdateMissedRestart {
+    $file = Get-UpdateRestartFile
+    if (-not [IO.File]::Exists($file)) { return }
+    try {
+        $plan = Read-UpdateJson $file
+        if (((Get-UpdateNow) - [datetime]::new([long]$plan.at,[DateTimeKind]::Utc)).TotalMinutes -le 60) { return }
+        try { Remove-UpdateRestartSchedule }
+        catch {
+            # The approval is used up even where its task cannot be removed, so this is not said on every command.
+            Remove-UpdateItem $file
+            Write-Warning "The scheduled task of the expired approval was left in place: $($_.Exception.Message)"
+        }
+        Add-UpdateHistory 'restart-schedule' "$($plan.version): the approved time passed without the run. The approval expired and nothing was stopped"
+        Write-Host "The approved restart for $($plan.version) did not run at its time and has expired. Nothing was stopped or changed."
+    } catch { Write-Warning "An approved restart that did not run could not be cleared: $($_.Exception.Message)" }
 }
 
 function Invoke-UpdateApprovedRestart {
@@ -1486,6 +1699,9 @@ function Invoke-UpdateCenterCommand([string[]]$Words,[string]$Source) {
     $held = Open-UpdateLock
     try {
         Repair-UpdateServers
+        Sync-UpdateServerInstalls
+        # The approved run itself says why it does nothing when it comes late.
+        if ($word -cne 'run-restart') { Clear-UpdateMissedRestart }
         switch ($word) {
             'check' { Show-UpdateCheck }
             'status' { Show-UpdateStatus }

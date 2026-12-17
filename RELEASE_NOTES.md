@@ -10,6 +10,21 @@
 
 2.0.1-beta.1 with the Update Center from 2.0.0-rc.3 added. Everything listed for both, including their known limitations, applies to this version too.
 
+### Update Center fixes from 2.0.0-rc.3
+
+- Windows: a server is stopped for a release that needs a restart only after every check that could leave it unchanged has passed. A server restarted without the update is reported as such.
+- Windows: signing keys that arrive with a manual upgrade or a new install also reach the scheduled Update Center task, and the copy that task runs is never moved back to older code or keys. Keys carried over to newer code keep the revision they came with, so a revoked key cannot come back through a manual upgrade from a package without keys.
+- Windows: an approved restart whose run never came expires an hour after its time, at the next Update Center command, a rollback that fails no longer holds its version back, a scheduled run records in the history why it left a server alone, and index times are read the same way in Windows PowerShell 5.1 and PowerShell 7.
+- Ubuntu: turning down the server restart that an update needs cancels it without recording a failed install, so automatic installation can still install it later.
+- Ubuntu: a rollback that fails and is undone no longer holds its version back, as on Windows.
+- Ubuntu: a restart update whose approved time was missed while the computer was off is shown as not started, and is withdrawn after an hour with a note on how to choose a new time.
+- Ubuntu: a problem after an update is in place is reported as installed with a follow-up step; rolling back a settings conversion leaves out servers removed since; `from FILE.zip` refuses symbolic links and copies no more than the size it checked.
+- The index signing tool signs only an unexpired update index that both the Windows and the Ubuntu manager accept, and refuses the public test key.
+
+### Known limitations
+
+- On Windows with Windows PowerShell 5.1, Update Center installs need .NET Framework 4.7.2 or later (included from Windows 10 1803 and Windows Server 2019). On an older framework the Update Center says so and changes nothing.
+
 
 ## 2.0.0-rc.3 (candidate in preparation, not published)
 

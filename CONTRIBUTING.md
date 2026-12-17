@@ -34,7 +34,7 @@ A hosted job that was never started, with no runner, no steps and an account or 
 
 Read tests/vm/README.md in the source tree for the disposable Ubuntu test. Run native PowerShell and cmd.exe checks in an isolated Windows guest. Include the exact commit, OS, commands, observed failures, retest outcomes and limitations. Distinguish a test double from a real server. Nothing waives independent review.
 
-Build the release archives with `python3 tools/package.py OUTPUT_DIRECTORY [COMMIT]`. The output directory must be new; the same commit gives byte-identical archives. The version is set in `tools/package.py`, `ubuntu/rustctl.py`, `windows/Interface.ps1` and `Start-Installer.bat`. Test from the extracted archives and keep their checksums. Do not publish without approval.
+Build the release archives with `python3 tools/package.py OUTPUT_DIRECTORY [COMMIT]`. The output directory must be new; the same commit gives byte-identical archives. The version is set in three places, which must agree: `VERSION` in `tools/package.py` (archive names and `SOURCE.txt`), `PRODUCT` in `ubuntu/rustctl.py` and `$Product` in `windows/Interface.ps1`. A release that changes the management scripts also raises the revision, kept equal on both platforms: `MANAGER_REVISION` in `ubuntu/rustctl.py` and `$ManagementRevision` in `windows/Common.ps1`. `Start-Installer.bat` prints the version in its first line as plain text; change that line to match. Test from the extracted archives and keep their checksums. Do not publish without approval.
 
 ## Qualification beyond the automated tests
 

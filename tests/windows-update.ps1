@@ -40,6 +40,11 @@ $script:dieOnStart = $false
 $script:failStart = $false
 
 function Assert-Private($Path) {}
+# Off Windows there is no account identity to name the scheduled task after.
+if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+    function Get-UpdateTaskName { 'WildCat Rust S-1-5-21-0 update-center' }
+    function Get-UpdateAccountName { 'TEST\user' }
+}
 function New-PrivateRoot([string]$Path) { $null = [IO.Directory]::CreateDirectory($Path) }
 function Get-UpdateStateRoot { $state }
 function Get-UpdateServerBase { $base }
@@ -118,6 +123,10 @@ $harness = $harness.Replace('__REPO__',$repo.Replace("'","''")).Replace('__WORK_
 $harnessFile = Join-Path $work 'harness.ps1'
 [IO.File]::WriteAllText($harnessFile,$harness)
 . $harnessFile
+
+# Some checks need Windows file sharing rules or Windows accounts. Elsewhere they are listed as skipped.
+$onWindows = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
+$skipped = [Collections.Generic.List[string]]::new()
 
 function Reject([scriptblock]$Check,[string]$Contains = '') {
     try { $null = & $Check } catch {
@@ -251,7 +260,7 @@ function Reset-World([string[]]$Names = @('Alpha')) {
 function Get-DataState([string]$Name,[switch]$WithoutSettings) {
     $root = Join-Path $base $Name
     $lines = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
-        $relative = $file.FullName.Substring($root.Length + 1)
+        $relative = $file.FullName.Substring($root.Length + 1).Replace('/','\')
         if ($relative -like 'management\*' -or $relative -like '*.bat' -or $relative -in @('manager.lock','console.lock')) { continue }
         if ($WithoutSettings -and $relative -eq 'server-config.json') { continue }
         "$relative $(Get-UpdateFileHash $file.FullName)"
@@ -263,7 +272,7 @@ function Get-DataState([string]$Name,[switch]$WithoutSettings) {
 function Get-CodeState([string]$Name) {
     $root = Join-Path $base $Name
     $lines = foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
-        $relative = $file.FullName.Substring($root.Length + 1)
+        $relative = $file.FullName.Substring($root.Length + 1).Replace('/','\')
         if (($relative -notlike 'management\*' -and $relative -notlike '*.bat') -or $relative -like 'management\update\*') { continue }
         "$relative $(Get-UpdateFileHash $file.FullName)"
     }
@@ -286,6 +295,7 @@ try {
     # ---- The shipped trust file has no keys, and then nothing is fetched or installed
     Reset-World
     [IO.File]::Copy((Join-Path $repo 'windows\update-trust.json'),$trustFile,$true)
+    [IO.File]::Copy((Join-Path $repo 'windows\update-trust.json'),(Join-Path $base 'Alpha\management\windows\update-trust.json'),$true)
     Require (@((Read-UpdateTrust).Keys).Count -eq 0) 'The shipped trust file is not empty.'
     foreach ($words in @(@('check'),@('install'),@('notes'),@('from',(Join-Path $work 'none.zip')),@('auto','on'),@('notifications','on'))) {
         Reject { Run $words } 'no update signing key'
@@ -343,6 +353,24 @@ try {
         Reject { ConvertFrom-UpdateIndex $bytes (Get-Signature $bytes) $trust } 'update index'
     }
     Write-Host 'Index schema tests passed.'
+
+    # ---- Times read the same in Windows PowerShell 5.1 and PowerShell 7
+    $noZone = $good.Replace('2999-01-01T00:00:00Z','2999-01-01T00:00:00')
+    $offset = $good.Replace('2999-01-01T00:00:00Z','2999-01-01T00:00:00+05:00')
+    foreach ($case in @($noZone,$offset)) {
+        $bytes = $utf8.GetBytes($case)
+        Reject { ConvertFrom-UpdateIndex $bytes (Get-Signature $bytes) $trust } 'no valid expiry time'
+    }
+    # PowerShell 7 before 7.5 cannot keep such text as text, and refuses the index instead.
+    if ($PSVersionTable.PSVersion.Major -lt 6 -or (Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) {
+        $dated = $utf8.GetBytes($good.Replace('Notes for 2.0.0-rc.4','2026-01-01T00:00:00Z'))
+        Require ((ConvertFrom-UpdateIndex $dated (Get-Signature $dated) $trust).Expires -eq [datetime]::new(2999,1,1,0,0,0,[DateTimeKind]::Utc)) 'Notes that look like a time were refused.'
+    }
+    Require ((ConvertFrom-UpdateTime ([datetime]::new(2030,5,6,7,8,9,[DateTimeKind]::Utc)) 'expiry') -eq [datetime]::new(2030,5,6,7,8,9,[DateTimeKind]::Utc)) 'A UTC time was not accepted.'
+    foreach ($bad in @([datetime]::new(2030,5,6,7,8,9,[DateTimeKind]::Unspecified),[datetime]::new(2030,5,6,7,8,9,[DateTimeKind]::Local),[datetime]::new(2030,5,6,7,8,9,500,[DateTimeKind]::Utc))) {
+        Reject { ConvertFrom-UpdateTime $bad 'expiry' } 'no valid expiry time'
+    }
+    Write-Host 'Index time tests passed.'
 
     # ---- Replay, expiry and next_source
     Reset-World
@@ -503,6 +531,11 @@ try {
     Require ((Get-CodeState 'Alpha') -ceq $code) 'A hostile archive changed files.'
     Write-Host 'Damaged and hostile archive tests passed.'
 
+    # ---- A .NET Framework without ZipArchiveEntry.ExternalAttributes is named, not met with a vague error
+    Assert-UpdateZipSupport
+    Reject { Assert-UpdateZipSupport ([IO.Compression.ZipArchive]) } '.NET Framework 4.7.2 or later'
+    Write-Host 'Archive support tests passed.'
+
     # ---- Interrupted download, resume, and redirects
     Reset-World
     $release = New-Release '2.0.0-rc.4' 12 $plain
@@ -575,10 +608,12 @@ try {
     Require (-not $said.Contains('Alpha: updated.')) "A held file did not stop the update: $said"
     Require ((Get-CodeState 'Alpha') -ceq $code -and (Test-NoJournal 'Alpha')) 'A held file left a half state.'
     # A file that can be read but not replaced is found before anything changes.
-    $reader = [IO.File]::Open((Join-Path $base 'Alpha\management\windows\Common.ps1'),'Open','Read','Read')
-    try { $said = Run @('install') } finally { $reader.Dispose() }
-    Require ($said.Contains('left unchanged. another program is holding management/windows/Common.ps1 open')) "A held file was not reported: $said"
-    Require ((Get-CodeState 'Alpha') -ceq $code -and (Test-NoJournal 'Alpha')) 'A held file left a half state.'
+    if ($onWindows) {
+        $reader = [IO.File]::Open((Join-Path $base 'Alpha\management\windows\Common.ps1'),'Open','Read','Read')
+        try { $said = Run @('install') } finally { $reader.Dispose() }
+        Require ($said.Contains('left unchanged. another program is holding management/windows/Common.ps1 open')) "A held file was not reported: $said"
+        Require ((Get-CodeState 'Alpha') -ceq $code -and (Test-NoJournal 'Alpha')) 'A held file left a half state.'
+    } else { $skipped.Add('a file shared for reading only is reported before anything changes') }
     # A program working in the folder does not stop file by file activation.
     Push-Location -LiteralPath (Join-Path $base 'Alpha\management')
     $here = [Environment]::CurrentDirectory
@@ -644,6 +679,50 @@ try {
     Require ($said.Contains('Alpha: updated.')) "A confirmed restart did not update: $said"
     Require (($script:managerCalls -join ',') -ceq 'stop Alpha,start Alpha') "Expected a save-checked stop and a start, got: $($script:managerCalls -join ',')"
     Write-Host 'Restart-required tests passed.'
+
+    # ---- A server is stopped for a restart only once nothing else would leave it unchanged
+    $restartLaunchers = New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files['windows/Interface.ps1'] = $files['windows/Interface.ps1'] + $utf8.GetBytes("`n# launcher-change`n") }
+    $openLauncher = { $script:cmdLines = @('C:\Windows\system32\cmd.exe /c ""' + (Join-Path $base 'Alpha\StartServer.bat') + '" "') }
+    $notPrivate = { function Assert-Private($Path) { if ("$Path" -eq (Join-Path $base 'Alpha')) { throw "Unexpected permissions: $Path" } } }
+    foreach ($case in @(@('launcher',$restartLaunchers,$openLauncher,'one of them is open'),@('private',$plain,$notPrivate,'not private'))) {
+        Reset-World
+        $script:running = @(Join-Path $base 'Alpha\game\RustDedicated.exe')
+        Publish-Index @(New-Release '2.0.0-rc.4' 12 $case[1] $true) @{recommended='2.0.0-rc.4'}
+        $code = Get-CodeState 'Alpha'
+        $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('RESTART','UPDATE 2.0.0-rc.4'))
+        $said = & { . $case[2]; Run @('install') }
+        Require ($said.Contains('Alpha: left unchanged.') -and $said.Contains($case[3])) "The $($case[0]) check did not leave the server alone: $said"
+        Require ($script:managerCalls.Count -eq 0 -and $script:running.Count -eq 1) "A server was stopped although the $($case[0]) check refused the update: $($script:managerCalls -join ',')"
+        Require ((Get-CodeState 'Alpha') -ceq $code) "The $($case[0]) check changed files."
+    }
+    # Something that changes while the server stops is reported as a restart without the update.
+    foreach ($unattended in $false,$true) {
+        Reset-World
+        $script:running = @(Join-Path $base 'Alpha\game\RustDedicated.exe')
+        Publish-Index @(New-Release '2.0.0-rc.4' 12 $restartLaunchers $true) @{recommended='2.0.0-rc.4'}
+        $null = Initialize-UpdateState
+        $null = Run @('notifications','on')
+        $said = & {
+            function Invoke-UpdateServerManager([string]$Root,[string]$Action) {
+                $script:managerCalls.Add("$Action $(Split-Path $Root -Leaf)")
+                if ($Action -eq 'stop') { $script:running = @(); & $openLauncher }
+                return $true
+            }
+            if ($unattended) {
+                Write-UpdateJson (Get-UpdateRestartFile) ([ordered]@{version='2.0.0-rc.4'; sha256=(Get-Sha $restartLaunchers); at=$script:now.Ticks})
+                Run @('run-restart')
+            } else {
+                $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('RESTART','UPDATE 2.0.0-rc.4'))
+                Run @('install')
+            }
+        }
+        Require ($said.Contains('Alpha: restarted, but NOT updated.') -and $said.Contains('started again without it')) "A restart without the update was not reported as one: $said"
+        Require (($script:managerCalls -join ',') -ceq 'stop Alpha,start Alpha' -and (Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'The restart without the update did the wrong thing.'
+        Require ((Run @('history')).Contains('restarted-unchanged Alpha')) 'The restart without the update is not in the history.'
+        if ($unattended) { Require (($script:notices -join ',') -ceq 'manager-update-restarted-unchanged Alpha') "Wrong notice: $($script:notices -join ',')" }
+        $script:cmdLines = @()
+    }
+    Write-Host 'Restart preflight tests passed.'
 
     # ---- Settings schema
     Reset-World
@@ -731,6 +810,15 @@ try {
     $script:tasks = @([pscustomobject]@{TaskName=(Get-UpdateTaskName); Actions=@([pscustomobject]@{Execute='C:\other.exe'; Arguments='x'}); State='Ready'})
     Reject { Run @('schedule','04:00') } 'A different task already uses that name'
     Reject { Run @('schedule','25:99') } 'Use update-center schedule'
+    # What a scheduled run leaves alone is in the history once, not once a day.
+    Reset-World
+    $script:running = @(Join-Path $base 'Alpha\game\RustDedicated.exe')
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain $true) @{recommended='2.0.0-rc.4'}
+    $null = Run @('auto','on')
+    foreach ($day in 1,2,3) { $null = Run @('run') }
+    $lines = @([IO.File]::ReadAllLines((Join-Path $state 'history.log')) | Where-Object { $_ -like '*skipped Alpha: 2.0.0-rc.4, it is running*' })
+    Require ($lines.Count -eq 1) "An unattended skip was not recorded once: $($lines.Count) lines."
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.3' -and $script:managerCalls.Count -eq 0) 'The unattended runs changed the server.'
     Write-Host 'Schedule, notification and automatic installation tests passed.'
 
     # ---- A rolled-back version is not reinstalled by the schedule
@@ -743,9 +831,26 @@ try {
     $null = Run @('rollback')
     $script:answers = $null
     Require ((Run @('run')).Contains('was rolled back on this PC') -and (Get-Version 'Alpha') -ceq '2.0.0-rc.3') 'The schedule reinstalled a rolled-back version.'
+    $null = Run @('run')
+    Require (@([IO.File]::ReadAllLines((Join-Path $state 'history.log')) | Where-Object { $_ -like '*held 2.0.0-rc.4 was rolled back*' }).Count -eq 1) 'A held version skipped by the schedule is not in the history once.'
     Publish-Index @((New-Release '2.0.0-rc.4' 12 $plain),(New-Release '2.0.0-rc.5' 13 (New-ReleaseZip '2.0.0-rc.5' 13))) @{recommended='2.0.0-rc.5'} 2
     $null = Run @('run')
     Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.5') 'A later version was held back too.'
+    # A rollback that does not go through does not hold the version back.
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $null = Run @('install')
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('ROLLBACK'))
+    $said = & {
+        function Invoke-UpdateCheckpoint([string]$Name) { if ($Name -ceq 'healthy') { throw 'Simulated failure.' } }
+        Run @('rollback')
+    }
+    Require ($said.Contains('Alpha: FAILED.') -and (Get-Version 'Alpha') -ceq '2.0.0-rc.4') "The rollback did not fail as planned: $said"
+    Require ('2.0.0-rc.4' -cnotin @("$((Read-UpdateSettings).held)" -split ' ')) 'A rollback that failed held the version back.'
+    $script:answers = [Collections.Generic.Queue[string]]::new([string[]]@('ROLLBACK'))
+    $null = Run @('rollback')
+    Require ((Get-Version 'Alpha') -ceq '2.0.0-rc.3' -and '2.0.0-rc.4' -cin @("$((Read-UpdateSettings).held)" -split ' ')) 'A rollback that went through did not hold the version back.'
+    $script:answers = $null
     Write-Host 'Rolled-back version hold tests passed.'
 
     # ---- Rotated keys stay after rollback; an uncommitted update leaves the old ones
@@ -862,6 +967,29 @@ try {
     $script:running = @($exePath)
     $null = Run @('run-restart')
     Require ($script:managerCalls.Count -eq 0) 'The approval worked twice.'
+    # An approval whose run never came (the PC was off, nobody was signed in) expires at the next command.
+    $script:now = [datetime]::new(2026,6,10,12,0,0,[DateTimeKind]::Local).ToUniversalTime()
+    Approve-Restart
+    $script:now = $script:now.AddHours(2).AddMinutes(30)
+    $null = Run @('status')
+    Require ($script:tasks.Count -eq 1 -and [IO.File]::Exists((Get-UpdateRestartFile))) 'An approval still within its hour was removed.'
+    $script:now = $script:now.AddHours(1)
+    $said = Run @('status')
+    Require ($said.Contains('did not run at its time and has expired') -and $script:tasks.Count -eq 0 -and -not [IO.File]::Exists((Get-UpdateRestartFile))) "A missed approval was kept: $said"
+    Require ((Run @('schedule-restart')).Contains('No update with a restart is scheduled')) 'A missed approval is still shown.'
+    Require ((Run @('history')).Contains('The approval expired')) 'The expired approval is not in the history.'
+    Require ($script:managerCalls.Count -eq 0) 'An expired approval stopped a server.'
+    # A task of another program under the same name stays, but the expired approval is still used up.
+    $script:now = [datetime]::new(2026,6,10,12,0,0,[DateTimeKind]::Local).ToUniversalTime()
+    Approve-Restart
+    $foreign = [pscustomobject]@{TaskName=$script:tasks[0].TaskName; Actions=@([pscustomobject]@{Execute='C:\Other\tool.exe'; Arguments='run'}); Trigger='once'; State='Ready'}
+    $script:tasks = @($foreign)
+    $script:now = $script:now.AddHours(3).AddMinutes(30)
+    $said = Run @('status')
+    Require ($said.Contains('left in place') -and $said.Contains('has expired') -and -not [IO.File]::Exists((Get-UpdateRestartFile))) "An expired approval whose task could not be removed was kept: $said"
+    Require ($script:tasks.Count -eq 1 -and $script:tasks[0].Actions[0].Execute -ceq 'C:\Other\tool.exe') 'A task of another program was removed.'
+    Require (-not (Run @('status')).Contains('expired')) 'The expired approval was reported again.'
+    $script:tasks = @()
     # Cut off between the stop and the start: nothing is remembered that could start the server later.
     Reset-World
     $script:running = @($exePath)
@@ -892,31 +1020,33 @@ try {
         Require (-not [IO.File]::Exists($marker)) "A script from the server folder was executed by $action."
         Require ((Get-CodeState 'Alpha') -ceq $before -and -not (Test-NoJournal 'Alpha')) "A journal in a folder outside LocalAppData was acted on by $action."
     }
-    $safeBase = Join-Path $work 'safe'
-    $null = [IO.Directory]::CreateDirectory($safeBase)
-    $safe = Join-Path $safeBase 'Server'
-    $null = [IO.Directory]::CreateDirectory($safe)
-    $acl = [Security.AccessControl.DirectorySecurity]::new()
-    $acl.SetAccessRuleProtection($true,$false)
-    foreach ($sid in @([Security.Principal.WindowsIdentity]::GetCurrent().User,[Security.Principal.SecurityIdentifier]::new('S-1-5-18'))) {
-        $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
-    }
-    Set-Acl -LiteralPath $safe -AclObject $acl
-    $null = [IO.Directory]::CreateDirectory((Join-Path $safe 'management\update\saving'))
-    $safeJournal = Join-Path $safe 'management\update\journal.json'
-    [IO.File]::WriteAllText($safeJournal,'{}')
-    Assert-UpdateRecoverSafe $safe $safeBase
-    Reject { Assert-UpdateRecoverSafe $safe $work } 'LocalAppData'
-    $outside = Join-Path $work 'outside'
-    $null = [IO.Directory]::CreateDirectory($outside)
-    $link = Join-Path $safe 'management\update\saving\linked'
-    $null = New-Item -ItemType Junction -Path $link -Target $outside
-    Reject { Assert-UpdateRecoverSafe $safe $safeBase } 'file link'
-    [IO.Directory]::Delete($link)
-    $open = Get-Acl -LiteralPath $safeJournal
-    $open.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-1-0'),'Modify','Allow'))
-    Set-Acl -LiteralPath $safeJournal -AclObject $open
-    Reject { Assert-UpdateRecoverSafe $safe $safeBase } 'Unexpected permissions'
+    if ($onWindows) {
+        $safeBase = Join-Path $work 'safe'
+        $null = [IO.Directory]::CreateDirectory($safeBase)
+        $safe = Join-Path $safeBase 'Server'
+        $null = [IO.Directory]::CreateDirectory($safe)
+        $acl = [Security.AccessControl.DirectorySecurity]::new()
+        $acl.SetAccessRuleProtection($true,$false)
+        foreach ($sid in @([Security.Principal.WindowsIdentity]::GetCurrent().User,[Security.Principal.SecurityIdentifier]::new('S-1-5-18'))) {
+            $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
+        }
+        Set-Acl -LiteralPath $safe -AclObject $acl
+        $null = [IO.Directory]::CreateDirectory((Join-Path $safe 'management\update\saving'))
+        $safeJournal = Join-Path $safe 'management\update\journal.json'
+        [IO.File]::WriteAllText($safeJournal,'{}')
+        Assert-UpdateRecoverSafe $safe $safeBase
+        Reject { Assert-UpdateRecoverSafe $safe $work } 'LocalAppData'
+        $outside = Join-Path $work 'outside'
+        $null = [IO.Directory]::CreateDirectory($outside)
+        $link = Join-Path $safe 'management\update\saving\linked'
+        $null = New-Item -ItemType Junction -Path $link -Target $outside
+        Reject { Assert-UpdateRecoverSafe $safe $safeBase } 'file link'
+        [IO.Directory]::Delete($link)
+        $open = Get-Acl -LiteralPath $safeJournal
+        $open.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]::new('S-1-1-0'),'Modify','Allow'))
+        Set-Acl -LiteralPath $safeJournal -AclObject $open
+        Reject { Assert-UpdateRecoverSafe $safe $safeBase } 'Unexpected permissions'
+    } else { $skipped.Add('the recovery refuses a folder with foreign permissions or a junction (Windows ACLs)') }
     Write-Host 'Untrusted folder tests passed.'
 
     # ---- Rollback cancels an approved restart, and an approval cannot install a held version
@@ -1014,7 +1144,8 @@ try {
     Require ((Get-RunnerTrust) -ceq $keysA) 'The first copy has the wrong keys.'
     Update-UpdateRunner (New-Tree 'b11' 11 $keysB) -Create
     Require ((Get-RunnerTrust) -ceq $keysA) 'A package of the same revision replaced the keys.'
-    Update-UpdateRunner (New-Tree 'b10' 10 $keysB) -Create
+    $said = Update-UpdateRunner (New-Tree 'b10' 10 $keysB) -Create 6>&1 | Out-String
+    Require ($said.Contains('keeps its copy of the Update Center')) 'Scheduling from an older package did not say that the newer copy was kept.'
     Require ((Get-RunnerTrust) -ceq $keysA) 'An older package replaced the keys.'
     Update-UpdateRunner (New-Tree 'b12' 12 $keysB) -Create
     Require ((Get-RunnerTrust) -ceq $keysB) 'A newer package left revoked keys with the scheduled task.'
@@ -1084,6 +1215,8 @@ function Get-ServerProcess {}
 function Resolve-UpdatePending {}
 function Get-Roles { [IO.File]::WriteAllText((Join-Path $InstallRoot 'acted.txt'),'admins') }
 function Stop-Game { [IO.File]::WriteAllText((Join-Path $InstallRoot 'acted.txt'),'stop') }
+function Get-Installations { @() }
+function Get-EarlierSettings { [IO.File]::WriteAllText((Join-Path $InstallRoot 'acted.txt'),'repair') }
 '@
     $null = [IO.Directory]::CreateDirectory((Join-Path $root 'management\update'))
     $acted = Join-Path $root 'acted.txt'
@@ -1097,6 +1230,15 @@ function Stop-Game { [IO.File]::WriteAllText((Join-Path $InstallRoot 'acted.txt'
     Require ([IO.File]::Exists($acted)) "Test setup: the stand-in manager does not act. $($ran.Output) $($ran.Errors)"
     $ran = Invoke-Fake 'admins' '1'
     Require (-not [IO.File]::Exists($acted) -and ("$($ran.Errors)$($ran.Output)" -replace '[\s|]','').Contains('wereupdatedwhilethiswas')) "A manager acted although the scripts changed before it had the lock. $($ran.Output) $($ran.Errors)"
+    # Repairing damaged settings takes the manager lock on its own path, and checks the same.
+    $settingsFile = Join-Path $root 'server-config.json'
+    $settingsText = [IO.File]::ReadAllText($settingsFile)
+    [IO.File]::WriteAllText($settingsFile,'{ damaged')
+    $ran = Invoke-Fake 'edit' ''
+    Require ([IO.File]::Exists($acted) -and [IO.File]::ReadAllText($acted) -ceq 'repair') "Test setup: the settings repair did not run. $($ran.Output) $($ran.Errors)"
+    $ran = Invoke-Fake 'edit' '1'
+    Require (-not [IO.File]::Exists($acted) -and ("$($ran.Errors)$($ran.Output)" -replace '[\s|]','').Contains('wereupdatedwhilethiswas')) "A settings repair acted although the scripts changed before it had the lock. $($ran.Output) $($ran.Errors)"
+    [IO.File]::WriteAllText($settingsFile,$settingsText)
     [IO.File]::WriteAllText((Get-UpdateJournalFile $root),'{"format":1,"kind":"update","phase":"applying","files":[{"path":"management/windows/Doctor.ps1","existed":true}]}')
     $ran = Invoke-Fake 'admins' ''
     Require (-not [IO.File]::Exists($acted) -and $ran.ExitCode -ne 0) 'An action ran although recovery failed.'
@@ -1242,7 +1384,7 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
     Require (([IO.File]::ReadAllText((Join-Path $root 'delegated.txt'))).Trim() -ceq 'clone') 'An older package would clone with its own older scripts.'
     foreach ($unsafe in @('\management',('management'+[char]92+'windows'),'Common.ps1','UpdateCenter.ps1')) {
         [IO.File]::Delete((Join-Path $root 'delegated.txt'))
-        $env:RSI_TEST_REFUSE = $unsafe
+        $env:RSI_TEST_REFUSE = $unsafe.Replace([char]92,[IO.Path]::DirectorySeparatorChar)
         try { Reject { & (Join-Path $package 'Manage-RustServer.ps1') status -InstallRoot $root 6>$null } 'Unexpected permissions' }
         finally { $env:RSI_TEST_REFUSE = $null }
         Require (-not [IO.File]::Exists((Join-Path $root 'delegated.txt'))) "Delegated although $unsafe is not private."
@@ -1311,9 +1453,187 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
         }
     }
     Write-Host 'Manual upgrade key tests passed.'
+
+    # ---- The keys in force are those of the highest revision, wherever that copy is
+    Reset-World
+    $null = Initialize-UpdateState
+    $alphaTools = Join-Path $base 'Alpha\management'
+    function Get-TrustKey([string]$Text) { (ConvertFrom-UpdateTrust $Text).Keys[0].n }
+    function Read-TrustAs([string]$Tree) {
+        & {
+            function Get-UpdateTrustFile { Join-Path $Tree 'windows\update-trust.json' }
+            (Read-UpdateTrust).Keys[0].n
+        }
+    }
+    function Set-ServerCode([int]$Revision,[string]$Trust) {
+        $files = Get-CodeFiles '2.0.0-rc.4' $Revision
+        foreach ($name in 'windows/Common.ps1','windows/Interface.ps1') { [IO.File]::WriteAllBytes((Join-Path $alphaTools $name.Replace('/','\')),$files[$name]) }
+        [IO.File]::WriteAllText((Join-Path $alphaTools 'windows\update-trust.json'),$Trust)
+    }
+    $rotated = Join-Path $state 'trust.json'
+    Write-UpdateJson $rotated ([ordered]@{revision=11; trust=$keysA})
+    Require ((Read-TrustAs (New-Tree 'own12' 12 $keysB)) -ceq (Get-TrustKey $keysB)) 'A newer copy did not use its own keys.'
+    # A copy left behind, such as the scheduled one, while a server was upgraded by hand.
+    Set-ServerCode 12 $keysB
+    Require ((Read-TrustAs (New-Tree 'own11' 11 $keysA)) -ceq (Get-TrustKey $keysB)) 'A server upgraded by hand did not bring its newer keys into force.'
+    Write-UpdateJson $rotated ([ordered]@{revision=13; trust=$keysB})
+    Set-ServerCode 12 $keysA
+    Require ((Read-TrustAs (New-Tree 'own11b' 11 $keysA)) -ceq (Get-TrustKey $keysB)) 'A server copy of a lower revision than the recorded keys won.'
+    Set-ServerCode 14 $none
+    Require ((Read-TrustAs (New-Tree 'own11c' 11 $keysA)) -ceq (Get-TrustKey $keysB)) 'A newer copy without keys removed the keys in force.'
+    Set-ServerCode 14 $keysA
+    $notPrivate = & {
+        function Assert-Private($Path) { if ("$Path".StartsWith((Join-Path $base 'Alpha'))) { throw "Unexpected permissions: $Path" } }
+        Read-TrustAs (New-Tree 'own11d' 11 $keysA)
+    }
+    Require ($notPrivate -ceq (Get-TrustKey $keysB)) 'The keys of a server folder that is not private were used.'
+    Require ((Read-TrustAs (New-Tree 'own11e' 11 $keysA)) -ceq (Get-TrustKey $keysA)) 'The newest server copy did not win.'
+    # A copy with an interrupted update waiting to be put right may be half old and half new, so it is not read.
+    $null = [IO.Directory]::CreateDirectory((Join-Path $alphaTools 'update'))
+    [IO.File]::WriteAllText((Get-UpdateJournalFile (Join-Path $base 'Alpha')),'{}')
+    Require ((Read-TrustAs (New-Tree 'own11f' 11 $keysA)) -ceq (Get-TrustKey $keysB)) 'The keys of a server copy with an interrupted update were used.'
+    Remove-UpdateItem (Join-Path $alphaTools 'update')
+    Write-Host 'Highest-revision key tests passed.'
+
+    # ---- A manual upgrade to a newer revision records its keys and refreshes the scheduled copy
+    Reset-World
+    $null = Initialize-UpdateState
+    $root = Join-Path $base 'Alpha'
+    Update-UpdateRunner (New-Tree 'run11' 11 $keysA) -Create
+    Write-UpdateJson (Join-Path $state 'trust.json') ([ordered]@{revision=11; trust=$keysA})
+    # The newer package no longer trusts the first key, as after a theft of it.
+    $from = New-Tree 'revoke12' 12 $keysB
+    & {
+        function Get-ServerProcess {}
+        function Get-OpenLaunchers {}
+        function Read-Host { param($Prompt) 'UPGRADE alpha' }
+        Update-Management $root (Join-Path $from 'Manage-RustServer.ps1') 'alpha' 6>$null 3>$null
+    }
+    $recorded = Read-UpdateJson (Join-Path $state 'trust.json')
+    Require ($recorded.revision -eq 12 -and [string]$recorded.trust -ceq $keysB) 'A manual upgrade to a newer revision did not record its keys.'
+    Require ((Get-UpdateCodeInfo (Get-UpdateRunnerFolder)).Revision -eq 12 -and (Get-RunnerTrust) -ceq $keysB) 'The scheduled copy kept the old code and keys after a manual upgrade.'
+    Require ((Read-TrustAs (Get-UpdateRunnerFolder)) -ceq (Get-TrustKey $keysB)) 'The scheduled copy still trusts the revoked key.'
+    Require ((Run @('history')).Contains('installed outside the Update Center')) 'Recording the keys is not in the history.'
+    # Installing launchers again from an older package records nothing and leaves the scheduled copy.
+    $pointer = [IO.File]::ReadAllText((Join-Path $state 'runner\current.txt'))
+    Register-UpdateInstall (New-Tree 'back11' 11 $keysA)
+    Require ([IO.File]::ReadAllText((Join-Path $state 'runner\current.txt')) -ceq $pointer -and (Read-UpdateJson (Join-Path $state 'trust.json')).revision -eq 12) 'An older copy changed the recorded keys or the scheduled copy.'
+    # Where the Update Center was never used, a new install creates nothing.
+    Remove-UpdateItem $state
+    Register-UpdateInstall (New-Tree 'fresh13' 13 $keysB)
+    Require (-not [IO.Directory]::Exists($state)) 'A new install created Update Center state.'
+    Write-Host 'Manual upgrade recording tests passed.'
+
+    # ---- Keys carried over to newer code keep the revision they came with
+    # A server left on revision 11 with the first key, after release 12 replaced that key (as after a theft),
+    # is upgraded by hand from a package of revision 13 that has no keys. The first key must not come back.
+    Reset-World
+    $null = Initialize-UpdateState
+    $root = Join-Path $base 'Alpha'
+    Update-UpdateRunner (New-Tree 'rv-run12' 12 $keysB) -Create
+    Write-UpdateJson (Join-Path $state 'trust.json') ([ordered]@{revision=12; trust=$keysB})
+    $from = New-Tree 'rv-keyless13' 13 $none
+    & {
+        function Get-ServerProcess {}
+        function Get-OpenLaunchers {}
+        function Read-Host { param($Prompt) 'UPGRADE alpha' }
+        Update-Management $root (Join-Path $from 'Manage-RustServer.ps1') 'alpha' 6>$null 3>$null
+    }
+    Require ((Get-UpdateCodeInfo (Join-Path $root 'management')).Revision -eq 13) 'The manual upgrade did not install the newer code.'
+    $recorded = Read-UpdateJson (Join-Path $state 'trust.json')
+    Require ($recorded.revision -eq 12 -and [string]$recorded.trust -ceq $keysB) 'Keys carried over to newer code were recorded as keys of that code.'
+    Require ((Get-RunnerTrust) -ceq $keysB) 'The scheduled copy took keys that a newer release had replaced.'
+    Require ((Read-TrustAs (Get-UpdateRunnerFolder)) -ceq (Get-TrustKey $keysB)) 'The scheduled copy trusts a key that a newer release had replaced.'
+    Require ((Read-TrustAs (Join-Path $root 'management')) -ceq (Get-TrustKey $keysB)) 'The upgraded server trusts a key that a newer release had replaced.'
+    Require ([IO.File]::ReadAllText((Join-Path $root 'management\windows\update-trust.json')) -ceq $keysB) 'The upgrade did not carry over the keys in force.'
+    Require ((Get-UpdateTrustRevision (Join-Path $root 'management')) -eq 12) 'Carried-over keys do not count with the revision they came with.'
+    Require ((Get-UpdateTrustRevision (Get-UpdateRunnerFolder)) -eq 12) 'The scheduled copy credits its keys with the revision of its code.'
+    # Where nothing else is recorded, the server's own keys are carried over, still with their own revision,
+    # so a copy of release 12 installed later on another server wins over them.
+    Reset-World @('Alpha','Bravo')
+    $from = New-Tree 'rv-keyless13b' 13 $none
+    & {
+        function Get-ServerProcess {}
+        function Get-OpenLaunchers {}
+        function Read-Host { param($Prompt) 'UPGRADE alpha' }
+        Update-Management $root (Join-Path $from 'Manage-RustServer.ps1') 'alpha' 6>$null 3>$null
+    }
+    Require ([IO.File]::ReadAllText((Join-Path $root 'management\windows\update-trust.json')) -ceq $keysA) 'The upgrade did not keep the installed keys.'
+    Require ((Get-UpdateTrustRevision (Join-Path $root 'management')) -eq 11) 'Keys kept from revision 11 count with a newer revision.'
+    # Copying those scripts to another server (clone, launchers, or an upgrade from this server's copy) keeps
+    # the revision the keys came with.
+    $copyRoot = Join-Path $base 'Copied'
+    [IO.Directory]::CreateDirectory($copyRoot) | Out-Null
+    Install-Launchers $copyRoot (Join-Path $root 'management\Manage-RustServer.ps1') 6>$null 3>$null
+    Require ([IO.File]::ReadAllText((Join-Path $copyRoot 'management\windows\update-trust.json')) -ceq $keysA) 'Copied scripts did not keep their keys.'
+    Require ((Get-UpdateTrustRevision (Join-Path $copyRoot 'management')) -eq 11) 'Keys copied from another server count with the revision of the code beside them.'
+    Remove-UpdateItem $copyRoot
+    $bravoTools = Join-Path $base 'Bravo\management'
+    $files = Get-CodeFiles '2.0.0-rc.4' 12
+    foreach ($name in 'windows/Common.ps1','windows/Interface.ps1') { [IO.File]::WriteAllBytes((Join-Path $bravoTools $name.Replace('/','\')),$files[$name]) }
+    [IO.File]::WriteAllText((Join-Path $bravoTools 'windows\update-trust.json'),$keysB)
+    Require ((Read-TrustAs (Join-Path $root 'management')) -ceq (Get-TrustKey $keysB)) 'Keys carried over from revision 11 won over the keys of revision 12.'
+    # A mark that speaks for other keys does not apply to them, and a damaged mark never lets keys win.
+    [IO.File]::WriteAllText((Join-Path $root 'management\windows\update-trust.json'),$keysB)
+    Require ((Get-UpdateTrustRevision (Join-Path $root 'management')) -eq 13) 'A mark left for other keys lowered the revision of new keys.'
+    [IO.File]::WriteAllText((Join-Path $root 'management\windows\update-trust.revision'),'twelve')
+    Require ((Get-UpdateTrustRevision (Join-Path $root 'management')) -eq 0) 'A damaged mark did not stop the keys from winning.'
+    # The scheduled copy refreshed from a package without keys keeps its keys with their own revision, so a
+    # server copy of the newer code with its own keys wins over them.
+    Reset-World
+    $null = Initialize-UpdateState
+    Update-UpdateRunner (New-Tree 'rv-run12b' 12 $keysB) -Create
+    Update-UpdateRunner (New-Tree 'rv-none13' 13 $none) -Create
+    Require ((Get-UpdateCodeInfo (Get-UpdateRunnerFolder)).Revision -eq 13 -and (Get-RunnerTrust) -ceq $keysB) 'The scheduled copy lost its keys to a package without keys.'
+    $files = Get-CodeFiles '2.0.0-rc.4' 13
+    foreach ($name in 'windows/Common.ps1','windows/Interface.ps1') { [IO.File]::WriteAllBytes((Join-Path $alphaTools $name.Replace('/','\')),$files[$name]) }
+    Require ((Read-TrustAs (Get-UpdateRunnerFolder)) -ceq (Get-TrustKey $keysA)) 'Keys kept from revision 12 won over the keys of revision 13.'
+    Write-Host 'Carried-over key revision tests passed.'
+
+    # ---- Recording a manual upgrade waits for another Update Center operation, or leaves it to the next one
+    Reset-World
+    $null = Initialize-UpdateState
+    $root = Join-Path $base 'Alpha'
+    Update-UpdateRunner (New-Tree 'lk-run11' 11 $keysA) -Create
+    Write-UpdateJson (Join-Path $state 'trust.json') ([ordered]@{revision=11; trust=$keysA})
+    $from = New-Tree 'lk-12' 12 $keysB
+    $other = [IO.File]::Open((Join-Path $state 'update.lock'),'OpenOrCreate','ReadWrite','None')
+    try {
+        $said = & {
+            function Get-ServerProcess {}
+            function Get-OpenLaunchers {}
+            function Get-UpdateLockTries { 1 }
+            function Read-Host { param($Prompt) 'UPGRADE alpha' }
+            Update-Management $root (Join-Path $from 'Manage-RustServer.ps1') 'alpha' 6>&1 3>&1 | Out-String -Width 4096
+        }
+    } finally { $other.Dispose() }
+    Require ($said.Contains('recorded by the next Update Center command')) "A busy Update Center was not reported: $said"
+    Require ((Read-UpdateJson (Join-Path $state 'trust.json')).revision -eq 11 -and (Get-UpdateCodeInfo (Get-UpdateRunnerFolder)).Revision -eq 11) 'Keys were recorded while another Update Center operation was running.'
+    $null = Run @('status')
+    $recorded = Read-UpdateJson (Join-Path $state 'trust.json')
+    Require ($recorded.revision -eq 12 -and [string]$recorded.trust -ceq $keysB) 'The next Update Center command did not record the keys of the manual upgrade.'
+    Require ((Get-UpdateCodeInfo (Get-UpdateRunnerFolder)).Revision -eq 12 -and (Get-RunnerTrust) -ceq $keysB) 'The next Update Center command did not refresh the scheduled copy.'
+    Require (-not [IO.File]::Exists((Join-Path $state 'record-pending'))) 'The pending recording was left behind.'
+    Write-Host 'Manual upgrade recording lock tests passed.'
+
+    # ---- An install that needs no restart never moves the scheduled copy back
+    Reset-World
+    $null = Initialize-UpdateState
+    Update-UpdateRunner (New-Tree 'ahead14' 14 $keysB) -Create
+    $pointer = [IO.File]::ReadAllText((Join-Path $state 'runner\current.txt'))
+    Update-UpdateRunner (New-Tree 'older12' 12 $keysA)
+    Require ([IO.File]::ReadAllText((Join-Path $state 'runner\current.txt')) -ceq $pointer -and (Get-RunnerTrust) -ceq $keysB) 'An older release replaced the scheduled copy.'
+    Update-UpdateRunner (New-Tree 'same14' 14 $keysA)
+    Require ((Get-UpdateCodeInfo (Get-UpdateRunnerFolder)).Revision -eq 14 -and (Get-RunnerTrust) -ceq $keysB) 'A release of the same revision replaced the keys of the scheduled copy.'
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $said = Run @('install')
+    Require ($said.Contains('Alpha: updated.')) "The install did not run: $said"
+    Require ((Get-UpdateCodeInfo (Get-UpdateRunnerFolder)).Revision -eq 14 -and (Get-RunnerTrust) -ceq $keysB) 'An install moved the scheduled copy back to older code and keys.'
+    Write-Host 'Scheduled copy downgrade tests passed.'
 } finally {
     $key.Dispose()
     $otherKey.Dispose()
     try { [IO.Directory]::Delete($work,$true) } catch { Write-Warning "Could not remove $work" }
 }
+foreach ($check in $skipped) { Write-Host "Skipped on this platform: $check" }
 Write-Host 'Update Center tests passed.'
