@@ -465,10 +465,19 @@ function Get-UpdateIndex($Trust,[string]$File) {
 
 # ---- Archive
 
-# Verifies every entry against MANIFEST.sha256 and writes only the management files below Destination.
-function Expand-UpdateArchive([string]$Archive,[string]$Version,[string]$Destination) {
+# Links and special files in an archive are recognised by ExternalAttributes, which .NET Framework has
+# only from 4.7.2. Without it no archive can be checked, so nothing is downloaded or opened.
+function Assert-UpdateZipSupport([type]$Entry) {
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
+    if (-not $Entry) { $Entry = [IO.Compression.ZipArchiveEntry] }
+    Require ($null -ne $Entry.GetProperty('ExternalAttributes')) ('The Update Center needs .NET Framework 4.7.2 or later to check update archives, and this PC has an older one. ' +
+        'Install .NET Framework 4.8 from Microsoft or through Windows Update, restart the PC and try again. Nothing was downloaded or changed.')
+}
+
+# Verifies every entry against MANIFEST.sha256 and writes only the management files below Destination.
+function Expand-UpdateArchive([string]$Archive,[string]$Version,[string]$Destination) {
+    Assert-UpdateZipSupport
     $bad = 'The update archive is not safe and was refused: '
     try { $zip = [IO.Compression.ZipFile]::OpenRead($Archive) } catch { throw 'The update archive is damaged and was refused.' }
     try {
@@ -1019,6 +1028,7 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
             Write-Host 'The current management scripts are kept, and rollback returns to them.'
             Require ("$(Read-Host "Type UPDATE $version")" -ceq "UPDATE $version") 'Cancelled.'
         }
+        Assert-UpdateZipSupport
         $state = Initialize-UpdateState
         $staging = Join-Path $state 'staging'
         $null = [IO.Directory]::CreateDirectory($staging)

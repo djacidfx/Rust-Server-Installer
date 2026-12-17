@@ -99,6 +99,10 @@ The existing `update` command keeps its meaning: it updates the Rust game.
 - Ubuntu: `/etc/rust-dedicated/update/` (root-owned): settings, highest sequence, journal, history, retained previous manager and unit files. One manager serves all instances.
 - Windows: `%LOCALAPPDATA%\WildCat Studio\RustServerUpdates\` for settings, staging and history; each server's `management` folder keeps its own previous copy and journal entry. One update covers every server owned by the current user; a server that cannot be updated safely right now is reported and left unchanged.
 
+## Requirements
+
+- Windows: installing an update, online or from a file, needs .NET Framework 4.7.2 or later under Windows PowerShell 5.1, because the archive check reads `ZipArchiveEntry.ExternalAttributes` to refuse links and special files. Windows 10 version 1803 and later, Windows 11 and Windows Server 2019 and later include it; Windows Server 2016 needs .NET Framework 4.8 installed first. On an older framework the Update Center says so before anything is downloaded and changes nothing. PowerShell 7 always has it.
+
 ## Scheduling a release that needs a restart
 
 `schedule-restart VERSION HH:MM` approves one version, pinned to its archive hash, for one run at the chosen time. Only that run may stop servers. `schedule-restart off`, a rollback, or a missed window cancels the approval. On Ubuntu this uses `rust-manager-restart.{service,timer}`, unattended installs use `rust-manager-update.{service,timer}`, and `rust-manager-recover.service` undoes an unfinished update at boot.

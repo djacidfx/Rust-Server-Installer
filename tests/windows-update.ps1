@@ -513,6 +513,11 @@ try {
     Require ((Get-CodeState 'Alpha') -ceq $code) 'A hostile archive changed files.'
     Write-Host 'Damaged and hostile archive tests passed.'
 
+    # ---- A .NET Framework without ZipArchiveEntry.ExternalAttributes is named, not met with a vague error
+    Assert-UpdateZipSupport
+    Reject { Assert-UpdateZipSupport ([IO.Compression.ZipArchive]) } '.NET Framework 4.7.2 or later'
+    Write-Host 'Archive support tests passed.'
+
     # ---- Interrupted download, resume, and redirects
     Reset-World
     $release = New-Release '2.0.0-rc.4' 12 $plain

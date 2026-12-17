@@ -24,6 +24,7 @@
 ### Known limitations
 
 - Online and offline Update Center installs stay disabled until a release signing key is published in the packages.
+- On Windows with Windows PowerShell 5.1, Update Center installs need .NET Framework 4.7.2 or later (included from Windows 10 1803 and Windows Server 2019). On an older framework the Update Center says so and changes nothing.
 - The Update Center has not been run against a real Rust server, real systemd or the real Windows Task Scheduler, and has not been through a real power failure.
 
 ## 2.0.0-rc.2 (release candidate)
