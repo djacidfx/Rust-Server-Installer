@@ -46,6 +46,15 @@ class ReleaseArchives(unittest.TestCase):
             digest, name = line.split('  ')
             self.assertEqual(hashlib.sha256((self.base / 'first' / name).read_bytes()).hexdigest(), digest)
 
+    def test_preflight_guidance_and_platform_script_are_available_offline(self):
+        for platform, path in [('windows', 'windows/Test-Prerequisites.ps1'),
+                               ('ubuntu', 'ubuntu/check-prerequisites.sh')]:
+            with self.subTest(platform=platform):
+                files = self.files(platform)
+                self.assertIn('docs/SYSTEM_REQUIREMENTS.md', files)
+                self.assertIn(f']({path})', files['README.md'].decode())
+                self.assertEqual(files[path], subprocess.check_output(['git', 'show', f'HEAD:{path}'], cwd=ROOT))
+
     def test_each_platform_gets_its_own_complete_set(self):
         tracked = subprocess.check_output(['git', 'ls-files'], cwd=ROOT, text=True).split()
         for platform, other in (('windows', 'ubuntu'), ('ubuntu', 'windows')):
