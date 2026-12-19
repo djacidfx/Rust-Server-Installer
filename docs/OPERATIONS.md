@@ -98,3 +98,11 @@ If the upgrade stops with a message, read it and keep the folders it names; do n
 | The computer lost power or the window was closed mid-update | Run `update-center status`. An update that did not finish is undone before anything else happens |
 | The new manager misbehaves | `update-center rollback` |
 | Updated, but a server is stopped | Only possible after a release that needed a restart. Read the message, run `doctor`, then `start` |
+
+## If the server reports a certificate error
+
+`Curl error 60` with `UnityTls error code: 7` appeared in the game log during a Windows trial and in an earlier Ubuntu trial. The game rejected a certificate. The message alone does not identify the remote service. A successful Steam login or player query cannot confirm that the affected request succeeded.
+
+1. Identify which program logged the error. If the installer or SteamCMD rejected a download, stop and preserve the exact error. Do not run the file.
+2. For a game log entry, note the game build, time, operation and whether the message repeats. Check the host and guest clocks, time synchronization and trusted certificate updates. If the network inspects HTTPS, ask its administrator to check the affected service.
+3. Compare the same operation on a clean, supported test system. Keep nearby logs private. Share only a sanitized error and the affected hostname if known. Never disable certificate verification, install an unknown certificate or publish a URL containing access credentials.

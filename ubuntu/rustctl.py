@@ -873,7 +873,7 @@ SUPPORT = SITE + 'support/'
 PRODUCT = 'WildCat Studio | Rust Server Installer | 2.0.0-rc.3'
 # The Update Center reads these from the file, without running it. The revision only ever grows. A release that
 # changes what the settings files mean raises the schema and ships MIGRATIONS[new schema] = function(settings).
-MANAGER_REVISION = 11
+MANAGER_REVISION = 12
 CONFIG_SCHEMA = 1
 MIGRATIONS = {}
 
@@ -3544,7 +3544,13 @@ def ready(c, tries=180):
                   capture_output=True, text=True).stdout.strip()
         sockets = run('ss', '-Hlnutp', capture_output=True, text=True).stdout
         if pid != '0' and listening(c, pid, sockets) and journal_match('^Server startup complete$'):
-            print('Game and query UDP bound. RCON authentication unavailable. Verify joining in Rust.')
+            print('Game and query UDP bound. Verify joining in Rust.')
+            # This uses the local supervisor, never a remote RCON login. A slow
+            # console should not turn a healthy game into a failed update.
+            if known(lambda: console_json('serverinfo', timeout=4)) is not None:
+                print('The local server console answered.')
+            else:
+                print(f'Local console response not confirmed yet. Retry with {command_name("players")}.')
             return
         time.sleep(5)
     raise ValueError(f'Startup timed out. See {command()} logs.')

@@ -1,6 +1,14 @@
 # Platforms, features and known limitations
 
-Version 2.0.0-rc.3, a candidate that has not been published. **It has not yet been qualified on a real system.** The tables below record what was run with the previous candidate, [2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1); none of it carries over until it is repeated. "Tested" means it was run with a real Rust server in a test virtual machine, on the computer itself. It does not mean that a player has joined. Automated tests with stand-in programs are not counted as tested.
+Version 2.0.0-rc.3, a candidate that has not been published. **Real-server qualification is incomplete.** The tables below record what was run with the previous candidate, [2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1); none of it carries over until it is repeated. "Tested" means it was run with a real Rust server in a test virtual machine, on the computer itself. It does not mean that a player has joined. Automated tests with stand-in programs are not counted as tested.
+
+## 2.0.0-rc.3 testing in progress
+
+I tested commit `f36ff995b1003315b6ad169ae8bec413ad7da9e0` on disposable systems. These results apply to those archives only.
+
+- Ubuntu 24.04 passed 41 automated checks. Two player checks require a compatible client. Easy Anti-Cheat prevented the Ubuntu client trial. Joining and in-game permissions remain unverified.
+- The Windows 11 standard-account run passed 35 checks and failed seven under Windows PowerShell 5.1. All 42 PowerShell 7 checks were blocked because that guest lacked the shell. Three checks require manual testing. The failed scenarios need focused retests with the current launcher, complete archive, interruption checks and external manager.
+- The Update Center still needs separate qualification. The release remains on hold.
 
 ## Platforms (2.0.0-rc.1 results)
 
