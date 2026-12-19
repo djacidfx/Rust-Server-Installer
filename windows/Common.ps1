@@ -895,7 +895,7 @@ function Show-TaskPolicyNotice {
 }
 
 # Raise this whenever the management scripts change, so an older package cannot replace a newer copy.
-$ManagementRevision = 12
+$ManagementRevision = 13
 # The settings schema these scripts understand. A release that raises it ships windows/Migrate.ps1.
 $ConfigSchema = 1
 
