@@ -51,7 +51,7 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 
 ## Players, announcements, history, updates and notices
 
-These commands are new and have not yet been qualified on a real system. The automated tests use stand-ins for the game, Steam, Task Scheduler and the webhook.
+I have checked some of these commands on a real server. The local regression suite also uses stand-ins for the game, Steam, Task Scheduler and the webhook.
 
 The only way into a running server is its own console window. The manager types one line into it and looks for a reply in `server.log`. I confirmed replies to `serverinfo` and `playerlist` in a Windows 11 test with PowerShell 7.6.11. When nothing can be read back, the manager says `sent, not confirmed`. Do not type in the server window at the same moment. RCON stays off.
 

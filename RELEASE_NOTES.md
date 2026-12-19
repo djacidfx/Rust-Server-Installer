@@ -6,7 +6,7 @@
 
 > **PRE-RELEASE — ACTIVE DEVELOPMENT**
 >
-> I ran automated tests and [focused real-server checks](docs/PLATFORMS.md) on Windows 11 and Ubuntu 24.04. Live updates with connected players still need testing. Bugs, compatibility problems and unexpected behavior may remain. Use it only in disposable or non-production environments and keep verified backups.
+> I ran automated tests and [focused real-server checks](docs/PLATFORMS.md) on Windows 11 and Ubuntu 24.04. Full qualification is incomplete. Client joining, in-game permissions, accessibility, online updates, independent review of outstanding changes and production signing remain open. Bugs, compatibility problems and unexpected behavior may remain. Use it only in disposable or non-production environments and keep verified backups.
 
 ### New
 
@@ -31,7 +31,7 @@
 
 - Online and offline Update Center installs stay disabled until a release signing key is published in the packages.
 - On Windows with Windows PowerShell 5.1, Update Center installs need .NET Framework 4.7.2 or later (included from Windows 10 1803 and Windows Server 2019). On an older framework the Update Center says so and changes nothing.
-- The Update Center has not been run against a real Rust server, real systemd or the real Windows Task Scheduler, and has not been through a real power failure.
+- I tested offline manager updates with disposable keys on real servers in virtual machines, including abrupt guest power loss during activation and rollback. I still need to verify the production signing key and online index, continuity for connected players and unattended scheduled installations.
 
 ## 2.0.0-rc.2 (release candidate)
 

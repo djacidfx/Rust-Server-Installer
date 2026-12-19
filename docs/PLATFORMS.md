@@ -23,7 +23,7 @@ I tested `82bf205705dc0ab9b82641de48503f9a1d049a9b` with real Rust Dedicated Ser
 
 For the long-path check I extracted the complete Windows archive at a short path, verified its contents and moved the folder before running it. Direct extraction to a deep folder can still fail in Windows PowerShell.
 
-The Ubuntu manager checks both UDP listeners and a startup event from the current service run. A separate local console check can still be pending. Keep TCP 28016 closed. Test joining from a compatible Rust client before inviting players.
+The Ubuntu manager checks both UDP listeners and a startup event from the current service run. A separate local console check can still be pending. Keep the administration port closed (TCP 28016 by default). Test joining from a compatible Rust client before inviting players.
 
 On both systems, two Unity services returned a network filter's block-page certificate. Steam and Facepunch comparison checks validated. The game messages did not identify a URL, so I cannot attribute every warning to that filter. Keep certificate verification enabled.
 
@@ -33,7 +33,13 @@ I used disposable signing keys and the manager code from the two commits above. 
 
 On both platforms I verified offline installation, refusal of a different signer and a changed archive, low-space handling, key rotation and rollback after a new save. A retired key stayed rejected. In each guest I interrupted one activation process and cut guest power in three separate trials. Recovery retained the old manager before commit and the new manager after commit. The world, settings and verified backup matched after each recovery.
 
-These runs leave independent review, manual player and accessibility checks, online update scenarios and release approval open. See [release readiness](https://github.com/djacidfx/Rust-Server-Installer/issues/66) and [Update Center qualification](https://github.com/djacidfx/Rust-Server-Installer/issues/131). The following rc.1 tables are historical.
+On each platform I also interrupted rollback from revision 12 four times after a newer world save. Recovery kept revision 12 until commit and restored 11 after commit. All eight rollback trials kept the newer data. The retired key and malformed signatures stayed rejected.
+
+I updated two running servers on each platform without changing their process identities, listeners, settings, backups or world hashes. The first Windows trials failed during live file checks or crossed the 60-second save interval. The successful trial measured the complete manager command inside the guest. It took about 46 seconds. No players were connected.
+
+Both platforms passed manual upgrades from the published rc.2 packages. I verified the retained Oxide plugin loaded, startup and backup schedules stayed enabled, settings and world files matched, and the rc.2 backup restored the original world. The first Ubuntu attempt failed after the test setup created an Oxide directory as root. I corrected the setup to let the game create its directories and repeated the test.
+
+These results cover the named test inputs. Documentation is included in the packages, so final archives will have different checksums and need their own verification. Client joining, in-game roles, accessibility, online and unattended updates, independent review of outstanding changes, production signing and release approval remain open. See [release readiness](https://github.com/djacidfx/Rust-Server-Installer/issues/66) and [Update Center qualification](https://github.com/djacidfx/Rust-Server-Installer/issues/131). The following rc.1 tables are historical. “Tested” means I ran the feature with a real Rust server in a local virtual machine. Automated tests with stand-ins do not count. Results carry forward only after a retest.
 
 ## Platforms (2.0.0-rc.1 results)
 
