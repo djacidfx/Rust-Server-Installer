@@ -432,14 +432,31 @@ class Signatures(Tree):
 
 
 class FailClosed(Tree):
-    def test_the_shipped_trust_file_has_no_keys(self):
-        keys, sources = r.uc_trust_data((ROOT / 'ubuntu/update-trust.json').read_bytes())
-        self.assertEqual(keys, [])
+    def test_published_verification_keys_and_source(self):
+        data = (ROOT / 'ubuntu/update-trust.json').read_bytes()
+        self.assertEqual(data, (ROOT / 'windows/update-trust.json').read_bytes())
+        config = json.loads(data)
+        self.assertEqual(set(config), {'format', 'keys', 'sources'})
+        for key in config['keys']:
+            self.assertEqual(set(key), {'id', 'n', 'e'})
+        keys, sources = r.uc_trust_data(data)
         self.assertEqual(sources, [r.UC_SOURCE])
+        self.assertEqual([key['id'] for key in keys], ['wildcat-1', 'wildcat-2'])
+        self.assertEqual([hashlib.sha256(key['n'].to_bytes(384, 'big')).hexdigest() for key in keys], [
+            '4e4b081f740c0b84b148796d3eafb747a0b24344065a96d1ececeb5b944f1c6a',
+            'e1411fe6b9385fe5f422a60cc9cd8556d330c870f7922b79ee4bb02ccfe264bb',
+        ])
+
+    def test_published_keys_reject_the_test_signer(self):
+        self.offer()
+        (r.CONFIG / 'update-trust.json').write_bytes((ROOT / 'ubuntu/update-trust.json').read_bytes())
+        with self.assertRaisesRegex(ValueError, 'not signed by a trusted key'):
+            r.uc_verify_index(self.served[SOURCE], self.served[SOURCE + '.sig'])
+        self.assertEqual(self.requests, [])
 
     def test_no_keys_refuses_online_and_offline_without_any_request(self):
         item, data = self.offer()
-        (r.CONFIG / 'update-trust.json').write_bytes((ROOT / 'ubuntu/update-trust.json').read_bytes())
+        (r.CONFIG / 'update-trust.json').write_bytes(EMPTY_TRUST)
         self.managed_before = self.managed()
         (self.base / 'usb/update.zip').write_bytes(data)
         for args in (('check',), ('install',), ('notes',), ('from', str(self.base / 'usb/update.zip')),
@@ -2323,7 +2340,15 @@ class Installer(unittest.TestCase):
         self.assertEqual([line for line in calls.splitlines() if 'enable' in line],
                          ['systemctl enable rust-manager-recover.service'])
 
+    def test_same_revision_keyless_install_gets_the_published_verification_keys(self):
+        self.stubs(OLD_REVISION, OLD_REVISION)
+        self.trust.write_bytes(EMPTY_TRUST)
+        code, out, _ = self.case.upgrade('UPGRADE\n')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.trust.read_bytes(), (ROOT / 'ubuntu/update-trust.json').read_bytes())
+
     def test_a_package_without_keys_keeps_installed_keys(self):
+        (self.base / 'package/ubuntu/update-trust.json').write_bytes(EMPTY_TRUST)
         self.trust.write_bytes(TRUST)
         code, out, _ = self.case.upgrade('UPGRADE\n')
         self.assertEqual(code, 0, out)

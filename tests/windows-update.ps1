@@ -292,11 +292,24 @@ try {
     Reject { Compare-UpdateVersion '2.0' '2.0.0' }
     Write-Host 'Version order tests passed.'
 
-    # ---- The shipped trust file has no keys, and then nothing is fetched or installed
+    # ---- Public verification keys, then the upgrade path from a keyless build
+    $published = ConvertFrom-UpdateTrust ([IO.File]::ReadAllText((Join-Path $repo 'windows\update-trust.json')))
+    Require (@($published.Keys).Count -eq 2) 'Expected the primary and spare verification keys.'
+    Require (@($published.Sources).Count -eq 1 -and $published.Sources[0] -ceq 'https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json') 'Unexpected update source.'
+    $fingerprints = @(
+        '4e4b081f740c0b84b148796d3eafb747a0b24344065a96d1ececeb5b944f1c6a'
+        'e1411fe6b9385fe5f422a60cc9cd8556d330c870f7922b79ee4bb02ccfe264bb'
+    )
+    for ($i = 0; $i -lt 2; $i++) {
+        $publicKey = $published.Keys[$i]
+        Require ($publicKey.id -ceq "wildcat-$($i+1)" -and $publicKey.e -eq 65537 -and
+            (Get-Sha (ConvertFrom-UpdateHex $publicKey.n)) -ceq $fingerprints[$i]) 'Unexpected verification key.'
+    }
     Reset-World
-    [IO.File]::Copy((Join-Path $repo 'windows\update-trust.json'),$trustFile,$true)
-    [IO.File]::Copy((Join-Path $repo 'windows\update-trust.json'),(Join-Path $base 'Alpha\management\windows\update-trust.json'),$true)
-    Require (@((Read-UpdateTrust).Keys).Count -eq 0) 'The shipped trust file is not empty.'
+    $emptyTrust = '{"format":1,"keys":[],"sources":["https://updates.test/v1/update-index.json"]}'
+    [IO.File]::WriteAllText($trustFile,$emptyTrust)
+    [IO.File]::WriteAllText((Join-Path $base 'Alpha\management\windows\update-trust.json'),$emptyTrust)
+    Require (@((Read-UpdateTrust).Keys).Count -eq 0) 'The keyless installation unexpectedly has keys.'
     foreach ($words in @(@('check'),@('install'),@('notes'),@('from',(Join-Path $work 'none.zip')),@('auto','on'),@('notifications','on'))) {
         Reject { Run $words } 'no update signing key'
     }
@@ -313,6 +326,7 @@ try {
     $plain = New-ReleaseZip '2.0.0-rc.4' 12
     $release = New-Release '2.0.0-rc.4' 12 $plain
     $data = $utf8.GetBytes((Get-IndexText @($release) @{recommended='2.0.0-rc.4'}))
+    Reject { ConvertFrom-UpdateIndex $data (Get-Signature $data) $published } 'not signed by a key'
     $verified = ConvertFrom-UpdateIndex $data (Get-Signature $data) $trust
     Require ($verified.Signer -ceq 'test' -and $verified.Sequence -eq 1) 'A valid index was not accepted.'
     $changed = [byte[]]$data.Clone(); $changed[$changed.Length - 3] = 32
@@ -514,7 +528,7 @@ try {
     Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='Release-2.0.0-rc.4/windows/Extra.ps1'; Bytes=$evil})) 'MANIFEST'
     Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -SourceVersion '2.0.0-rc.5') 'SOURCE.txt does not name'
     Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files.Remove('windows/UpdateCenter.ps1') }) 'has no windows\UpdateCenter.ps1'
-    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files['windows/update-trust.json'] = [IO.File]::ReadAllBytes((Join-Path $repo 'windows\update-trust.json')) }) 'no update signing key'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files['windows/update-trust.json'] = $utf8.GetBytes($emptyTrust) }) 'no update signing key'
     # One file altered after the manifest was made.
     $files = Get-CodeFiles '2.0.0-rc.4' 12
     $files['SOURCE.txt'] = $utf8.GetBytes("Version 2.0.0-rc.4`n")
