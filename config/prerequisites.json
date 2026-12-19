@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "status": "informational-not-integrated",
+  "published_release": "2.0.0-rc.2",
+  "checks": [
+    {
+      "id": "architecture",
+      "platforms": [
+        "windows",
+        "ubuntu"
+      ],
+      "category": "required",
+      "description": "x86-64 processor and OS"
+    },
+    {
+      "id": "operating_system",
+      "platforms": [
+        "windows"
+      ],
+      "category": "required",
+      "description": "Windows 11 x64 per published platform guide"
+    },
+    {
+      "id": "operating_system",
+      "platforms": [
+        "ubuntu"
+      ],
+      "category": "required",
+      "description": "Ubuntu 24.04 LTS x86-64 per published platform guide"
+    },
+    {
+      "id": "powershell",
+      "platforms": [
+        "windows"
+      ],
+      "category": "required",
+      "description": "64-bit PowerShell compatible with packaged installer"
+    },
+    {
+      "id": "bash",
+      "platforms": [
+        "ubuntu"
+      ],
+      "category": "required",
+      "description": "Bash shell"
+    },
+    {
+      "id": "python3",
+      "platforms": [
+        "ubuntu"
+      ],
+      "category": "required",
+      "description": "Python 3 available for manager"
+    },
+    {
+      "id": "systemd",
+      "platforms": [
+        "ubuntu"
+      ],
+      "category": "required",
+      "description": "systemd for managed service lifecycle"
+    },
+    {
+      "id": "storage",
+      "platforms": [
+        "windows",
+        "ubuntu"
+      ],
+      "category": "recommended",
+      "description": "At least 20 GiB free before installation; additional space for backups and updates",
+      "minimum_free_gib": 20
+    },
+    {
+      "id": "memory",
+      "platforms": [
+        "windows",
+        "ubuntu"
+      ],
+      "category": "recommended",
+      "description": "Facepunch guidance: 12 GB free RAM baseline; workload-dependent",
+      "recommended_free_gib": 12
+    },
+    {
+      "id": "steamcmd",
+      "platforms": [
+        "windows",
+        "ubuntu"
+      ],
+      "category": "installer_managed",
+      "description": "SteamCMD downloaded/managed through installer; do not require manual preinstallation"
+    },
+    {
+      "id": "oxide",
+      "platforms": [
+        "windows",
+        "ubuntu"
+      ],
+      "category": "optional",
+      "description": "Optional Oxide/uMod framework"
+    },
+    {
+      "id": "carbon",
+      "platforms": [
+        "windows",
+        "ubuntu"
+      ],
+      "category": "optional",
+      "description": "Optional Carbon framework; alternative to Oxide"
+    },
+    {
+      "id": "network",
+      "platforms": [
+        "windows",
+        "ubuntu"
+      ],
+      "category": "contextual",
+      "description": "Steam downloads, port conflicts, firewall, and RCON exposure require environment-specific checks"
+    }
+  ],
+  "policy": {
+    "auto_repair": false,
+    "changes_require_consent": true,
+    "do_not_install_dev_dependencies": true,
+    "do_not_claim_real_server_qualification": true
+  }
+}
