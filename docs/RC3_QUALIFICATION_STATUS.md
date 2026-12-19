@@ -1,33 +1,37 @@
-# RC3 qualification status — development evidence
+# RC3 qualification status
 
-> **Unreleased candidate; not an RC3 download or release approval.** I am keeping the published **2.0.0-rc.2** documentation and warnings intact. Results below are reports from the ongoing Codex qualification session, not my independently accepted release evidence. I will update this tracker only after checking the corresponding logs, artifact hashes, exact candidate commit and independent review.
+**RC3 is unreleased.** I still recommend the [published RC2 prerelease](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2) for testing. I have not approved RC3 for publication. I track the remaining work in [release readiness #66](https://github.com/djacidfx/Rust-Server-Installer/issues/66).
 
-## Evidence reported on 2026-12-19
+## Live upgrades on 19 December 2026
 
-| Area | Reported result | Acceptance status |
-|---|---|---|
-| Windows published RC2 → RC3 upgrade | Codex reported successful real Rust server upgrade on Windows 11 using PowerShell 7.6.11, with existing Oxide plugin, world, settings and backup retained | **Provisional**; exact candidate SHA, archive hash, logs and reviewer sign-off required |
-| Ubuntu published RC2 → RC3 upgrade | Codex reported a successful retry following an initial failure; plugin, world, settings and backup retained | **Provisional**; retain initial failure, correction, retest logs and reviewer sign-off |
-| Windows interrupted update recovery | Codex reported four interruption conditions and successful recovery; newer Update Center file inspected | **Provisional**; verify exact starting revision and installed revision |
-| Ubuntu interrupted update recovery | Codex reported four interruption conditions, including before/after commit-point behavior | **Provisional**; verify exact starting revision and installed revision |
-| Cross-platform rollback cases | Codex reported 16 recovery cases across Windows and Ubuntu | **Provisional**; reconcile case inventory and distinct conditions before accepting total |
-| Retired signing key / malformed signature | Codex reported rejected invalid signatures and retired keys | **Provisional**; review trust-root and key-handling evidence without exposing secrets |
+I tested a manual upgrade from the published RC2 archives (commit `f7982e96aae985e7738298a63ddb556acb8f7b38`) to [#150](https://github.com/djacidfx/Rust-Server-Installer/pull/150) at `1a56b4d4fa11ea8e0843d60c4f0e2b38130fdd01`. These results are **provisional pending independent review**. Each row covers one disposable guest running a real Rust Dedicated Server.
 
-## Required before I approve publication
+| Guest | RC2 archive SHA-256 | RC3 test archive SHA-256 | Result |
+|---|---|---|---|
+| Windows 11, standard account, PowerShell 7.6.11 | `f53c4f831ab5c32dae9ae60a167ab2dc82b095f14280502459a852ba671e2927` | `fe2a4db40c45791a828507f9a40eb393b3bdff1893e5146028b4f3d0c16e103a` | Passed |
+| Ubuntu 24.04 | `347e6d964b9c3d374ff8a8a6a866643a295fb186152f77878b3a889b189c02dd` | `e3e56cc916b9caa1ddc82a66cd6952ba413dee1cafedf0de33a668e8c2a04fce` | Passed |
 
-- [ ] Record the exact **RC3 source commit SHA**, candidate artifact hashes, signing-key identifiers (public only), environment, dates and test commands.
-- [ ] Attach redacted Windows and Ubuntu test logs and identify which observations used a real Rust server rather than test doubles.
-- [ ] Preserve the Ubuntu initial failure, root cause, corrective commit and successful retry; confirm the fix was tested on the final candidate.
-- [ ] Independently review upgrade preservation and backup/restore integrity, including plugin settings/data, identity, worlds and scheduling.
-- [ ] Verify clean installation and lifecycle on both platforms, not just upgrades; distinguish port listening, query response and actual client join.
-- [ ] Complete required Windows PowerShell 5.1 and 7 paths, permissions, non-admin behavior, cancellation, disk pressure and recovery scenarios as specified in [qualification procedure](QUALIFICATION.md).
-- [ ] Confirm networking, in-game player join, owner/moderator permissions, update/wipe safety and any outstanding release blockers in [release readiness #66](https://github.com/djacidfx/Rust-Server-Installer/issues/66).
-- [ ] Obtain independent reviewer acceptance and my explicit publication approval. I will not publish RC3 based on this tracker alone.
+On both systems I verified the installed manager and public verification file against the package. The world, settings and plugin files stayed unchanged. Startup and backup schedules remained configured. The server started with the retained Oxide plugin, saved on stop and restored the original world from the RC2 backup. I did not test a production-signed update or a player connection in these trials.
 
-## Publication and synchronization
+The package trusts either public key, `wildcat-1` or `wildcat-2`. I used disposable keys for signature tests. The native Windows PowerShell 5.1 and PowerShell 7.6.11 Update Center tests used simulated updates at `1107791684d46f4188d5233f45f98cf61c3c32f1`. The next commit corrected an Ubuntu test fixture. The Windows code and test script were unchanged.
 
-The [offline HTML handbook](../Rust_Server_Administrator_Handbook.html), [Windows guide](../windows/README.md), [Ubuntu guide](../ubuntu/README.md), [platform matrix](PLATFORMS.md), [release notes](../RELEASE_NOTES.md) and README describe the **published RC2** release unless explicitly labeled otherwise. The online handbook, Wiki, website product page and existing downloadable RC2 archives are **separate publication surfaces**; this source-repository change does not update or verify those surfaces. I will reconcile them with the exact release artifact before approving RC3.
+## Earlier evidence and corrections
 
-### Prerequisite guidance
+I keep the following results with [#139](https://github.com/djacidfx/Rust-Server-Installer/pull/139) at `82bf205705dc0ab9b82641de48503f9a1d049a9b`. Its review recorded acceptance with notes. That review does not cover #150 or approve a release.
 
-Before installation, I recommend [system requirements and read-only preflight checks](SYSTEM_REQUIREMENTS.md). The optional [Windows](../windows/Test-Prerequisites.ps1) and [Ubuntu](../ubuntu/check-prerequisites.sh) preflight scripts are repository tools and should not be represented as included in previously published RC2 ZIP archives without inspecting those archives. They do not automatically install dependencies.
+- The first Ubuntu RC2 upgrade trial timed out at startup. The test created a root-owned plugin directory. I corrected the test to let the game initialize Oxide first and verified the retry. Both newer upgrade trials above used that correction.
+- On each platform I interrupted an update from manager revision 11 to 12 and a rollback from 12 to 11. Each direction covered a process interruption at the health check and three power cuts, at journal creation, at the health check and after commit. That gives eight update cases and eight rollback cases across both platforms. Before commit, recovery kept the starting revision. After commit, it kept the target revision. The world, settings and verified backup survived.
+- The first Windows rotation run failed when the test passed extra arguments to the scheduled wrapper. I kept that failure and verified the retry using the wrapper's documented interface. The disposable signing tests rejected a retired key and malformed signatures. I track the key rotation trials and retests in [Update Center #131](https://github.com/djacidfx/Rust-Server-Installer/issues/131).
+
+## Before I approve publication
+
+- [ ] Record the final integrated commit, archive hashes, environments, commands and redacted results for the [real-system procedure](QUALIFICATION.md). Repeat interruption, rollback and data preservation checks on those exact packages.
+- [ ] Complete both Windows shell paths and Ubuntu installation and lifecycle checks, including permissions, cancellation, disk pressure and recovery. Verify plugin settings and data separately from plugin loading.
+- [ ] Check the startup message, UDP listeners, local console response and an actual player join separately. Easy Anti-Cheat blocked the Ubuntu client trial. Use a compatible licensed client to verify joining, player rights and persistence. Keep certificate validation enabled while investigating network filtering.
+- [ ] Verify update and wipe safeguards, finish the required local checks and obtain independent acceptance of the exact revisions. Keep production signing and publication on hold until I authorize each step.
+
+## Published guides
+
+The [offline handbook](../Rust_Server_Administrator_Handbook.html), [Windows guide](../windows/README.md), [Ubuntu guide](../ubuntu/README.md) and [release notes](../RELEASE_NOTES.md) describe RC2. The [platform tables](PLATFORMS.md) identify older RC1 results. Changes here do not update the published archives, online handbook, Wiki or website.
+
+I recommend reading the [system requirements](SYSTEM_REQUIREMENTS.md) before installing. The optional read-only checks are available in the source repository for [Windows](../windows/Test-Prerequisites.ps1) and [Ubuntu](../ubuntu/check-prerequisites.sh). Neither published RC2 archive includes these scripts. They do not install dependencies.

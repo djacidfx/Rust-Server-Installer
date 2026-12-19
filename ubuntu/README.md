@@ -1,6 +1,6 @@
 # WildCat Studio · Ubuntu setup
 
-> **Unreleased RC3 candidate:** My [candidate qualification tracker](../docs/RC3_QUALIFICATION_STATUS.md) records reported Ubuntu real-server upgrade and recovery evidence. This does not change the RC2-specific qualification limitations in this guide.
+> **Unreleased RC3 candidate:** I ran RC2 with Oxide on Ubuntu 24.04 as the starting point for a [manual upgrade trial](../docs/RC3_QUALIFICATION_STATUS.md). I still need to verify a player connection with a compatible Rust client.
 
 > This guide describes 2.0.0-rc.2, which has not yet been qualified on a real system. For 2.0.0-rc.1 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
 

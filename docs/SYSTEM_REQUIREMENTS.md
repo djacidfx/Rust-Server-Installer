@@ -8,7 +8,7 @@
 | Operating system | Windows 11, x64 | Ubuntu 24.04 LTS, x86-64 |
 | Installer | Included PowerShell launcher / 64-bit PowerShell | Included `ubuntu-install.sh` / Bash |
 | Privileges | Start as ordinary user; approve elevation only when prompted | `sudo` for system installation |
-| Filesystem | Local NTFS recommended | Writable Linux filesystem with correct ownership |
+| Filesystem | Fixed local NTFS disk required | Writable Linux filesystem with correct ownership |
 | Storage | **At least 20 GiB free to begin**, plus additional space for updates, worlds and verified backups | Same |
 | Memory | Facepunch lists **12 GB free RAM** as a server baseline; larger maps, players and plugins need more | Same |
 | Connectivity | Steam content download; ports and firewall planned before inviting players | Same |
@@ -35,7 +35,7 @@ powershell.exe -NoProfile -File .\windows\Test-Prerequisites.ps1
 ```bash
 bash ubuntu/check-prerequisites.sh
 ```
-Run from a source checkout containing these files. The published rc.2 archive may not contain them. Reports contain machine information; review before sharing. Neither script verifies that a real Rust server can be joined.
+Run from a source checkout containing these files. I checked both published RC2 archives. Neither includes these scripts. Reports contain machine information; review before sharing. Neither script verifies that a real Rust server can be joined.
 
 ## Results
 - **PASS**: a basic preflight check succeeded.

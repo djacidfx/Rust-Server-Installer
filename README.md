@@ -57,7 +57,7 @@ Real screens from version 2.0.0-rc.1 running real Rust servers in test virtual m
 ## Get started
 
 > [!TIP]
-> **Before installing:** Review the [system requirements and read-only preflight checks](docs/SYSTEM_REQUIREMENTS.md). Optional [Windows PowerShell](windows/Test-Prerequisites.ps1) and [Ubuntu Bash](ubuntu/check-prerequisites.sh) diagnostic scripts are available in the repository. These checks do not install dependencies or change system settings and are **not included in the published rc.2 archives** unless separately verified. The [machine-readable prerequisites inventory](config/prerequisites.json) is informational and is not yet integrated into the installer.
+> **Before installing:** Review the [system requirements and read-only preflight checks](docs/SYSTEM_REQUIREMENTS.md). Optional [Windows PowerShell](windows/Test-Prerequisites.ps1) and [Ubuntu Bash](ubuntu/check-prerequisites.sh) diagnostic scripts are available in the repository. These checks do not install dependencies or change system settings and are **not included in the published RC2 archives**. The [machine-readable prerequisites inventory](config/prerequisites.json) is informational and is not yet integrated into the installer.
 
 
 Download the archive for your platform, check it against `SHA256SUMS`, and extract it before running anything. `READ-ME-FIRST.txt` gives the first steps. For the first run choose Quick Start and leave internet access to the game closed.
