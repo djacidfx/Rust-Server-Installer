@@ -1,5 +1,7 @@
 # Rust Server Installer
 
+![WildCat Studio — Engineering. Innovation. Imagination.](img/wildcat-studio-hero.webp)
+
 **[Product page](https://wildcatstudio.us/rust-server-installer/)** · **[Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/)** · **[Download 2.0.0-rc.2 (recommended)](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2)** · **[Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki)**
 
 **[System requirements & preflight checks](docs/SYSTEM_REQUIREMENTS.md)** · [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
