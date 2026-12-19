@@ -1,5 +1,7 @@
 # Real-system qualification
 
+> **Candidate tracking:** I record provisional RC3 results and outstanding evidence in [RC3 qualification status](RC3_QUALIFICATION_STATUS.md). A successful upgrade or rollback does not substitute for the full checks below, independent review, or my release approval.
+
 The automated tests use stand-in programs. **Nothing here counts as done until it has been run on a real Rust server from the release archive.** A mocked or simulated result is never recorded in this list. The same procedure serves every release candidate; results for one candidate do not carry over to the next.
 
 ## Before starting
