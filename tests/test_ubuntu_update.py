@@ -2341,7 +2341,8 @@ class Installer(unittest.TestCase):
                          ['systemctl enable rust-manager-recover.service'])
 
     def test_same_revision_keyless_install_gets_the_published_verification_keys(self):
-        self.stubs(OLD_REVISION, OLD_REVISION)
+        for manager in (self.base / "bin/rustctl", self.base / "package/ubuntu/rustctl.py"):
+            manager.write_text(f"MANAGER_REVISION = {r.MANAGER_REVISION}\n")
         self.trust.write_bytes(EMPTY_TRUST)
         code, out, _ = self.case.upgrade('UPGRADE\n')
         self.assertEqual(code, 0, out)
