@@ -1649,6 +1649,34 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
         Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096
     }
     Require ([IO.File]::Exists($marker) -and $said.Contains('cannot be read')) "A damaged key file was taken as one without keys: $said"
+    # A concurrent repair must not hide a failed first read and clear the pending marker.
+    $said = & {
+        $script:attempts = 0
+        function Get-UpdateServers { [pscustomobject]@{Name='bare'; Root=$bare} }
+        function ConvertFrom-UpdateTrust([string]$Text) {
+            $script:attempts++
+            if ($script:attempts -eq 1) { throw 'temporary trust read failure' }
+            [pscustomobject]@{Keys=@('new')}
+        }
+        Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096
+    }
+    Require ($script:attempts -eq 1 -and [IO.File]::Exists($marker) -and $said.Contains('temporary trust read failure')) 'A second read hid an earlier trust error.'
+    # A second failure between the server scan and registration must also keep the marker.
+    $said = & {
+        function Get-UpdateServers { [pscustomobject]@{Name='alpha'; Root=$root} }
+        function Get-UpdateTreeFiles($Folder) { throw 'temporary tree read failure' }
+        Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096
+    }
+    Require ([IO.File]::Exists($marker) -and $said.Contains('temporary tree read failure')) 'An incomplete registration cleared the pending marker.'
+    # Never record different content under the checked revision.
+    $said = & {
+        function Get-UpdateServers { [pscustomobject]@{Name='alpha'; Root=$root} }
+        function Get-UpdateServerTrust([string]$Root,[switch]$Strict) {
+            [pscustomobject]@{Revision=12; Text='changed before recording'}
+        }
+        Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096
+    }
+    Require ([IO.File]::Exists($marker) -and $said.Contains('metadata changed')) 'A changed key file lost its pending marker.'
     # A copy that is complete and simply has no keys still lets the marker go.
     [IO.File]::WriteAllText((Join-Path $bare 'management\windows\update-trust.json'),'{"format":1,"keys":[],"sources":[]}')
     & { function Get-UpdateServers { [pscustomobject]@{Name='bare'; Root=$bare} }; Sync-UpdateServerInstalls 3>$null }

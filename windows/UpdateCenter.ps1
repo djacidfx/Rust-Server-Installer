@@ -178,16 +178,20 @@ function Get-UpdateServerTrust([string]$Root,[switch]$Strict) {
             return
         }
         # A server on a release without keys has nothing to record, and its files may not all exist.
-        # A copy that is there but cannot be read (locked or half written) is not taken as one without keys.
-        if (-not (Test-UpdateTrustKeyed $copy)) {
-            if ($Strict -and [IO.File]::Exists($copy)) { $null = ConvertFrom-UpdateTrust ([IO.File]::ReadAllText($copy)) }
-            return
-        }
+        # Parse a single snapshot. Strict callers must see the first read error
+        # even if a concurrent install completes the file immediately afterwards.
+        try { $text = [IO.File]::ReadAllText($copy) }
+        catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return }
+        $parsed = ConvertFrom-UpdateTrust $text
+        if (-not @($parsed.Keys).Count) { return }
         foreach ($path in @($Root,$tools,(Join-Path $tools 'windows'),$copy,(Join-Path $tools 'windows\Common.ps1'),(Join-Path $tools 'windows\Interface.ps1'))) { Assert-Private $path }
         if ([IO.File]::Exists($mark)) { Assert-Private $mark }
         $revision = Get-UpdateTrustRevision $tools
-        if ($null -eq $revision -or -not (Test-UpdateTrustKeyed $copy)) { return }
-        return [pscustomobject]@{Revision=$revision; Text=[IO.File]::ReadAllText($copy)}
+        if ($null -eq $revision) {
+            if ($Strict) { throw 'Cannot determine the management revision.' }
+            return
+        }
+        return [pscustomobject]@{Revision=$revision; Text=$text}
     } catch {
         if ($Strict) { throw }
         return
@@ -198,10 +202,11 @@ function Test-UpdateTrustKeyed([string]$File) {
     try { return [IO.File]::Exists($File) -and @((ConvertFrom-UpdateTrust ([IO.File]::ReadAllText($File))).Keys).Count -gt 0 } catch { return $false }
 }
 
-function Save-UpdateTrust([string]$Tree,[long]$Revision) {
+function Save-UpdateTrust([string]$Tree,[long]$Revision,[string]$VerifiedText) {
     $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
     if ([IO.File]::Exists($rotated) -and (Read-UpdateJson $rotated).revision -gt $Revision) { return }
-    Write-UpdateJson $rotated ([ordered]@{revision=$Revision; trust=[IO.File]::ReadAllText((Join-Path $Tree 'windows\update-trust.json'))})
+    if (-not $VerifiedText) { $VerifiedText = [IO.File]::ReadAllText((Join-Path $Tree 'windows\update-trust.json')) }
+    Write-UpdateJson $rotated ([ordered]@{revision=$Revision; trust=$VerifiedText})
 }
 
 # A manual upgrade, a new install and a clone put scripts and keys in place without the Update Center.
@@ -239,14 +244,20 @@ function Get-UpdateLockTries { return 10 }
 function Get-UpdateRecordFile { return Join-Path (Get-UpdateStateRoot) 'record-pending' }
 
 # Called with the update lock held.
-function Sync-UpdateInstall([string]$Folder) {
+function Sync-UpdateInstall([string]$Folder,$Verified) {
     $info = Get-UpdateCodeInfo $Folder
     $revision = Get-UpdateTrustRevision $Folder
-    if (-not $info -or $null -eq $revision -or -not (Test-UpdateTrustKeyed (Join-Path $Folder 'windows\update-trust.json'))) { return }
+    $copy = Join-Path $Folder 'windows\update-trust.json'
+    $text = $null
+    if ($Verified) {
+        Require ($info -and $null -ne $revision -and $revision -eq $Verified.Revision -and
+            [IO.File]::ReadAllText($copy) -ceq $Verified.Text) 'The installed signing metadata changed during recording.'
+        $text = $Verified.Text
+    } elseif (-not $info -or $null -eq $revision -or -not (Test-UpdateTrustKeyed $copy)) { return }
     $null = Initialize-UpdateState
     $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
     if (-not [IO.File]::Exists($rotated) -or (Read-UpdateJson $rotated).revision -lt $revision) {
-        Save-UpdateTrust $Folder $revision
+        Save-UpdateTrust $Folder $revision $text
         Add-UpdateHistory 'keys' "recorded from $($info.Version) (keys of revision $revision), installed outside the Update Center"
     }
     $runner = Get-UpdateRunnerFolder
@@ -265,10 +276,11 @@ function Sync-UpdateServerInstalls {
     $complete = $true
     foreach ($server in @(Get-UpdateServers)) {
         try {
-            if (-not (Get-UpdateServerTrust $server.Root -Strict)) { continue }
+            $verified = Get-UpdateServerTrust $server.Root -Strict
+            if (-not $verified) { continue }
             $tools = Join-Path $server.Root 'management'
             foreach ($path in @(Get-UpdateTreeFiles $tools)) { Assert-Private (Join-Path $server.Root $path) }
-            Sync-UpdateInstall $tools
+            Sync-UpdateInstall $tools $verified
         } catch {
             $complete = $false
             Write-Warning "$($server.Name): the signing keys of its scripts could not be recorded, so the next Update Center command tries again: $($_.Exception.Message)"
