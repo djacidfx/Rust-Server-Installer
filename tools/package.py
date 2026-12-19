@@ -5,12 +5,12 @@
 Usage: python3 tools/package.py OUTPUT_DIRECTORY [COMMIT]
 The same commit always produces byte-identical archives.
 """
+import argparse
 import hashlib
 import posixpath
 from pathlib import Path
 import re
 import subprocess
-import sys
 import time
 import zipfile
 
@@ -133,4 +133,8 @@ def build(output, commit='HEAD'):
 
 
 if __name__ == '__main__':
-    build(Path(sys.argv[1]), *sys.argv[2:])
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('output', type=Path, help='new output directory')
+    parser.add_argument('commit', nargs='?', default='HEAD', help='source commit (default HEAD)')
+    args = parser.parse_args()
+    build(args.output, args.commit)

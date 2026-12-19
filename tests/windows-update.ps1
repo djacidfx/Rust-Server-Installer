@@ -1641,6 +1641,18 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
         Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096
     }
     Require (-not [IO.File]::Exists($marker)) "A server without keys held back the pending recording: $said"
+    # A copy that is there but cannot be read is not taken as one without keys: the marker stays.
+    [IO.File]::WriteAllText((Join-Path $bare 'management\windows\update-trust.json'),'{"format":1,"keys":[{"id":')
+    [IO.File]::WriteAllText($marker,'pending damaged')
+    $said = & {
+        function Get-UpdateServers { [pscustomobject]@{Name='bare'; Root=$bare} }
+        Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096
+    }
+    Require ([IO.File]::Exists($marker) -and $said.Contains('cannot be read')) "A damaged key file was taken as one without keys: $said"
+    # A copy that is complete and simply has no keys still lets the marker go.
+    [IO.File]::WriteAllText((Join-Path $bare 'management\windows\update-trust.json'),'{"format":1,"keys":[],"sources":[]}')
+    & { function Get-UpdateServers { [pscustomobject]@{Name='bare'; Root=$bare} }; Sync-UpdateServerInstalls 3>$null }
+    Require (-not [IO.File]::Exists($marker)) 'A key file without keys held back the pending recording.'
     # A marker that cannot be read is kept rather than taken as unchanged.
     [IO.File]::WriteAllText($marker,'pending unreadable')
     & { function Get-UpdateRecordMark { $null }; Sync-UpdateServerInstalls 3>$null }

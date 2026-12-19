@@ -18,6 +18,17 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import package  # noqa: E402
 
 
+class PackageCommand(unittest.TestCase):
+    def test_help_and_invalid_options_do_not_create_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for option, expected in [('--help', 0), ('--unknown', 2)]:
+                result = subprocess.run([sys.executable, package.__file__, option], cwd=folder,
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, expected)
+                self.assertIn('usage:', (result.stdout + result.stderr).lower())
+                self.assertEqual(list(Path(folder).iterdir()), [])
+
+
 class ReleaseArchives(unittest.TestCase):
     """Built from the last commit, so commit before relying on a result."""
 
@@ -45,6 +56,10 @@ class ReleaseArchives(unittest.TestCase):
         for line in sums.splitlines():
             digest, name = line.split('  ')
             self.assertEqual(hashlib.sha256((self.base / 'first' / name).read_bytes()).hexdigest(), digest)
+
+    def test_windows_archive_has_only_the_current_setup_launcher(self):
+        launchers = [name for name in self.files('windows') if '/' not in name and name.lower().endswith('.bat')]
+        self.assertEqual(launchers, ['Start-Installer.bat'])
 
     def test_each_platform_gets_its_own_complete_set(self):
         tracked = subprocess.check_output(['git', 'ls-files'], cwd=ROOT, text=True).split()

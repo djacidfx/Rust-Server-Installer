@@ -211,6 +211,32 @@ echo "Success! App '258550' fully installed."
         with self.assertRaises(ValueError):
             r.listening(self.c, '42', sockets.replace('127.0.0.1', '*'))
 
+    def test_readiness_distinguishes_console_from_game_and_network(self):
+        for reply, message in [({'Framerate': 30}, 'local server console answered'),
+                               (r.NoConsole('private detail'), 'not confirmed yet'),
+                               (TimeoutError('private detail'), 'not confirmed yet')]:
+            with patch.object(r, 'run', return_value=SimpleNamespace(stdout='42')), \
+                    patch.object(r, 'listening', return_value=True), \
+                    patch.object(r, 'journal_match', return_value=True), \
+                    patch.object(r, 'console_json', side_effect=[reply]) as probe, \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                r.ready(self.c, tries=1)
+                probe.assert_called_once_with('serverinfo', timeout=4)
+                text = output.getvalue()
+                self.assertIn('Game and query UDP bound.', text)
+                self.assertIn(message, text)
+                self.assertNotIn('RCON', text)
+                self.assertNotIn('private detail', text)
+
+    def test_missing_startup_record_cannot_be_replaced_by_console_reply(self):
+        with patch.object(r, 'run', return_value=SimpleNamespace(stdout='42')), \
+                patch.object(r, 'listening', return_value=True), \
+                patch.object(r, 'journal_match', return_value=False), \
+                patch.object(r, 'console_json') as probe, patch.object(r.time, 'sleep'):
+            with self.assertRaisesRegex(ValueError, 'Startup timed out'):
+                r.ready(self.c, tries=1)
+            probe.assert_not_called()
+
     def test_support(self):
         with patch.object(sys.stdin, 'isatty', return_value=True), patch.object(
                 sys.stdout, 'isatty', return_value=True), patch.object(r, 'visit') as visit:
