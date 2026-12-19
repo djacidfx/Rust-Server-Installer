@@ -6,7 +6,7 @@
 
 > **PRE-RELEASE — ACTIVE DEVELOPMENT**
 >
-> Automated checks have been performed. Full real-system qualification is not yet complete, including everything about updating a live server. Bugs, compatibility problems and unexpected behavior may remain. Use it only in disposable or non-production environments and keep verified backups.
+> I ran automated tests and [focused real-server checks](docs/PLATFORMS.md) on Windows 11 and Ubuntu 24.04. Live updates with connected players still need testing. Bugs, compatibility problems and unexpected behavior may remain. Use it only in disposable or non-production environments and keep verified backups.
 
 ### New
 

@@ -1,14 +1,39 @@
 # Platforms, features and known limitations
 
-Version 2.0.0-rc.3, a candidate that has not been published. **Real-server qualification is incomplete.** The tables below record what was run with the previous candidate, [2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1); none of it carries over until it is repeated. "Tested" means it was run with a real Rust server in a test virtual machine, on the computer itself. It does not mean that a player has joined. Automated tests with stand-in programs are not counted as tested.
+**2.0.0-rc.3 is unpublished and still under test.** Use a disposable installation. Keep verified backups of any server you care about. A server can start, save and answer local commands before anyone has joined it. I track player testing separately.
 
 ## 2.0.0-rc.3 testing in progress
 
-I tested commit `f36ff995b1003315b6ad169ae8bec413ad7da9e0` on disposable systems. These results apply to those archives only.
+### December 18 baseline
 
-- Ubuntu 24.04 passed 41 automated checks. Two player checks require a compatible client. Easy Anti-Cheat prevented the Ubuntu client trial. Joining and in-game permissions remain unverified.
-- The Windows 11 standard-account run passed 35 checks and failed seven under Windows PowerShell 5.1. All 42 PowerShell 7 checks were blocked because that guest lacked the shell. Three checks require manual testing. The failed scenarios need focused retests with the current launcher, complete archive, interruption checks and external manager.
-- The Update Center still needs separate qualification. The release remains on hold.
+I tested `f36ff995b1003315b6ad169ae8bec413ad7da9e0` in disposable guests. These results apply to those archives only.
+
+- Ubuntu 24.04 passed 41 automated checks with two manual checks left. Easy Anti-Cheat prevented the Ubuntu client trial. That leaves joining and in-game permissions unverified.
+- Windows 11 passed 35 checks and failed seven under Windows PowerShell 5.1. All 42 PowerShell 7 checks were blocked because the guest lacked that shell. Three checks required a person.
+
+### December 19 follow-up
+
+I tested `82bf205705dc0ab9b82641de48503f9a1d049a9b` with real Rust Dedicated Servers in fresh virtual machines.
+
+| Environment | Results | Scope |
+|---|---|---|
+| Windows 11 Pro, standard account, Windows PowerShell 5.1 | 8 passed | Clean install and the seven earlier failures. I checked the current launcher, long paths, three interrupted operations, two-server isolation and clone/archive. |
+| Windows 11 Pro, standard account, PowerShell 7.6.11 | 41 passed, one timeout, zero blocked, three manual | The host suspended during guest setup. After switching the runner to an elapsed-time deadline, clean install and lifecycle both passed separately. All 42 automated rows have a pass across the two reports. |
+| Ubuntu 24.04.5 | 7 passed | Clean install, upgrade from rc.1, lifecycle, backup and restore, game update and rollback, local console and player queries. |
+
+For the long-path check I extracted the complete Windows archive at a short path, verified its contents and moved the folder before running it. Direct extraction to a deep folder can still fail in Windows PowerShell.
+
+The Ubuntu manager checks both UDP listeners and a startup event from the current service run. A separate local console check can still be pending. Keep TCP 28016 closed. Test joining from a compatible Rust client before inviting players.
+
+On both systems, two Unity services returned a network filter's block-page certificate. Steam and Facepunch comparison checks validated. The game messages did not identify a URL, so I cannot attribute every warning to that filter. Keep certificate verification enabled.
+
+### Update Center
+
+I used disposable signing keys and the manager code from the two commits above. The private test packages had different public trust files and manifests. These trials used private packages and disposable keys only.
+
+On both platforms I verified offline installation, refusal of a different signer and a changed archive, low-space handling, key rotation and rollback after a new save. A retired key stayed rejected. In each guest I interrupted one activation process and cut guest power in three separate trials. Recovery retained the old manager before commit and the new manager after commit. The world, settings and verified backup matched after each recovery.
+
+These runs leave independent review, manual player and accessibility checks, online update scenarios and release approval open. See [release readiness](https://github.com/djacidfx/Rust-Server-Installer/issues/66) and [Update Center qualification](https://github.com/djacidfx/Rust-Server-Installer/issues/131). The following rc.1 tables are historical.
 
 ## Platforms (2.0.0-rc.1 results)
 
@@ -66,10 +91,10 @@ Linux Rust servers, Ubuntu included, run Oxide/uMod and Carbon. "Not automated" 
 
 These apply to 2.0.0-rc.3. All but the Update Center entries also apply to 2.0.0-rc.2.
 
-- The Update Center, new in 2.0.0-rc.3, has not been qualified on a real system. It installs nothing unless the installed copy holds the publisher's update signing key and the release is listed in an index signed with it; a copy without a key says so, and is upgraded manually from a package instead. 2.0.0-rc.1 and rc.2 have no Update Center and need one manual upgrade first. See [updating the management software](OPERATIONS.md#updating-the-management-software) and the [Update Center design](UPDATER.md).
+- The Update Center has partial real-server coverage with disposable keys. It installs nothing unless the installed copy holds the publisher's update signing key and the release is listed in an index signed with it. Upgrade a copy without keys manually from a verified package. 2.0.0-rc.1 and rc.2 have no Update Center and need one manual upgrade first. See [updating the management software](OPERATIONS.md#updating-the-management-software) and the [Update Center design](UPDATER.md).
 - The Update Center updates only the installer's own management software. The Rust game, SteamCMD, frameworks and plugins keep their own commands, and its rollback goes back one update and never restores world data.
 - Automatic Update Center installs never stop a game server. A release marked as needing a restart waits until the servers are stopped, or until a time you approve with `schedule-restart`. On Windows the scheduled check runs only while you are signed in.
-- Remote console is unavailable: Rust did not accept a password from the private configuration file, and the installer never puts a password on the command line.
+- The manager uses local commands. It does not offer remote RCON access or put a password on the command line.
 - The server's query port may listen on all network interfaces even when the game address is this computer only. Keep your firewall on.
 - Windows server stop needs the server's own console window (or `-UseConsole`), and Windows tasks run only while you are signed in.
 - Saving on Ubuntu shutdown is not guaranteed; see below.
