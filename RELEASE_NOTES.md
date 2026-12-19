@@ -1,5 +1,7 @@
 # Release notes
 
+> **Unreleased candidate:** I am tracking RC3 testing in [RC3 qualification status](docs/RC3_QUALIFICATION_STATUS.md). This is not an RC3 release announcement. The published RC2 notes below remain release-specific.
+
 [Product page](https://wildcatstudio.us/rust-server-installer/) · [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/) · [Downloads](https://github.com/djacidfx/Rust-Server-Installer/releases)
 
 ## 2.0.0-rc.2 (release candidate)
