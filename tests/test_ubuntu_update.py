@@ -657,13 +657,31 @@ class Downloads(Tree):
         self.served[url] = data[:500]
         self.refused('interrupted')
 
+        failed = Response(b'unsatisfiable')
+
         def answer(headers):
             if headers:
-                raise urllib.error.HTTPError(url, 416, 'range', {}, None)
+                raise urllib.error.HTTPError(url, 416, 'range', {}, failed)
+            self.assertTrue(failed.closed, 'close the error response before retrying')
             return Response(data)
         self.served[url] = answer
         self.command('install')
         self.assert_updated()
+
+    def test_http_error_on_full_retry_closes_both_responses(self):
+        item, data = self.offer()
+        url = item['assets']['ubuntu']['url']
+        self.served[url] = data[:500]
+        self.refused('interrupted')
+        errors = [Response(b'range'), Response(b'temporarily unavailable')]
+
+        def answer(headers):
+            code, body = (416, errors[0]) if headers else (503, errors[1])
+            raise urllib.error.HTTPError(url, code, 'unavailable', {}, body)
+        self.served[url] = answer
+        self.refused('interrupted')
+        self.assertTrue(all(response.closed for response in errors))
+        self.assert_unchanged()
 
     def test_low_disk_space(self):
         item, data = self.offer()

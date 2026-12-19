@@ -37,6 +37,7 @@ import textwrap
 import threading
 import time
 import tty
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -6983,15 +6984,24 @@ def uc_download(asset):
     print(f'Downloading {size_text(size)}. Servers keep running.' + (f' Resuming at {size_text(have)}.' if have else ''),
           flush=True)
     interrupted = 'The download was interrupted. What arrived is kept; run the same command again to resume.'
+
+    def request(headers):
+        try:
+            return uc_open(asset['url'], headers)
+        except urllib.error.HTTPError as error:
+            # HTTPError owns the failed response even when no body is consumed.
+            error.close()
+            raise
+
     try:
         try:
-            response = uc_open(asset['url'], {'Range': f'bytes={have}-'} if have else {})
+            response = request({'Range': f'bytes={have}-'} if have else {})
         except OSError as error:
             if not (have and getattr(error, 'code', None) == 416):
                 raise
             partial.unlink()
             have = 0
-            response = uc_open(asset['url'], {})
+            response = request({})
         with response:
             status = getattr(response, 'status', 200)
             if have and status == 206:
