@@ -1,5 +1,7 @@
 # Platforms, features and known limitations
 
+> **Development evidence:** My [RC3 qualification status](RC3_QUALIFICATION_STATUS.md) tracks candidate-specific test reports separately. The RC2 matrix below describes the published release and must not be interpreted as RC3 acceptance.
+
 Version 2.0.0-rc.2. **It has not yet been qualified on a real system.** The tables below record what was run with the previous candidate, [2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1); none of it carries over until it is repeated. "Tested" means it was run with a real Rust server in a test virtual machine, on the computer itself. It does not mean that a player has joined. Automated tests with stand-in programs are not counted as tested.
 
 ## Platforms (2.0.0-rc.1 results)
