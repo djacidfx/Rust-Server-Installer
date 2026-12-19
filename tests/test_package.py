@@ -28,6 +28,18 @@ class PackageCommand(unittest.TestCase):
                 self.assertIn('usage:', (result.stdout + result.stderr).lower())
                 self.assertEqual(list(Path(folder).iterdir()), [])
 
+    def test_commit_cannot_be_an_option_after_the_separator(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder, 'unused')
+            for ref in ('--help', '--verify', '-n', ''):
+                with self.subTest(ref=ref):
+                    result = subprocess.run([sys.executable, package.__file__, str(output), '--', ref],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn('expected a commit', result.stderr)
+                    self.assertNotIn('Traceback', result.stderr)
+                    self.assertFalse(output.exists())
+
 
 class ReleaseArchives(unittest.TestCase):
     """Built from the last commit, so commit before relying on a result."""

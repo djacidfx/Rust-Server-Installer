@@ -119,7 +119,7 @@ def archive(output, commit, platform, stamp):
 
 
 def build(output, commit='HEAD'):
-    commit = git('rev-parse', '--verify', commit + '^{commit}').decode().strip()
+    commit = git('rev-parse', '--verify', '--end-of-options', commit + '^{commit}').decode().strip()
     # The commit time, so that rebuilding later gives the same bytes.
     stamp = time.gmtime(int(git('show', '-s', '--format=%ct', commit)))[:6]
     output.mkdir()
@@ -137,4 +137,6 @@ if __name__ == '__main__':
     parser.add_argument('output', type=Path, help='new output directory')
     parser.add_argument('commit', nargs='?', default='HEAD', help='source commit (default HEAD)')
     args = parser.parse_args()
+    if not args.commit or args.commit.startswith('-'):
+        parser.error('expected a commit, tag or branch name')
     build(args.output, args.commit)
