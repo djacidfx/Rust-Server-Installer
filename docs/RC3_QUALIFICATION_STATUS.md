@@ -37,6 +37,8 @@ The first Windows offline trial timed out waiting for the guest agent while crea
 
 **The Windows PowerShell 5.1 live update is still unresolved.** In three runs the update took 97.449, 79.518 and 146.402 seconds. The game saves every 60 seconds. Four files changed on each server, including three save files. My second run missed its comparison window because the test used the wrong shell identifier. After I corrected the test, all four paths on each server also changed during 100 seconds without an update. That overlap does not establish who wrote the files during activation. I kept all three failures. See [two-server isolation #28](https://github.com/djacidfx/Rust-Server-Installer/issues/28).
 
+In a fourth Windows PowerShell 5.1 trial on 20 December I recorded file access during activation. The update took 62.754 seconds. On both servers all four changed paths also changed during the 100-second control. The Windows audit showed write or delete access by the matching RustDedicated process on all four paths and no other observed writer. That points to normal autosaves overlapping the comparison. The strict comparison still failed. I found no evidence of manager corruption, but the trace cannot establish that every write was observed.
+
 Both games kept their process identities and UDP listeners in all three environments. Settings and backups matched throughout the comparisons. The full world hashes matched on Ubuntu and PowerShell 7. Ubuntu also saved during service shutdown and reboot. No player was connected.
 
 ## Earlier evidence and corrections

@@ -9,7 +9,7 @@
 > [!IMPORTANT]
 > **Recommended download: 2.0.0-rc.2** — [Windows](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-windows.zip) · [Ubuntu](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-ubuntu.zip) · [checksums](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/SHA256SUMS) · [release page](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2)
 >
-> **This is a pre-release. It is not a production-certified stable release, and full real-system qualification is still outstanding:** it passes the automated tests but has not yet been run against a real Rust server. Try it on a disposable server first, keep verified backups and read the [platforms and limitations](docs/PLATFORMS.md).
+> **Full real-system qualification is still outstanding.** RC2 passed automated tests. I also used it on real Rust servers in isolated Windows and Ubuntu upgrade trials. Those results are provisional. RC2 remains a prerelease. Try it on a disposable server first, keep verified backups and read the [platforms and limitations](docs/PLATFORMS.md).
 >
 > 2.0.0-rc.2 is recommended over 2.0.0-rc.1 because it fixes known data-loss and security defects in rc.1.
 >
