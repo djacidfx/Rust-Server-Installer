@@ -26,14 +26,18 @@ I verified the following results against the saved reports. Independent review i
 | Manual upgrade from published RC1 and restore of its backup | Passed | Passed | Passed |
 | Manual upgrade from published RC2 and restore of its backup | Passed | Passed | Passed |
 | Interrupted update and rollback | 8 passed | 8 passed | 8 passed |
-| Separate offline update and ordinary rollback | Passed | Separate trial pending | Passed on retry |
-| Manager update with two running servers | Passed | Separate trial pending | Passed |
+| Separate offline update and ordinary rollback | Passed | Passed | Passed on retry |
+| Manager update with two running servers | Passed | **Failed** | Passed |
 
 For the Update Center trials I added a disposable verification key to the starting revision 11 test package and signed an offline index with the matching temporary key. I left the revision 12 archives unchanged. In each environment I tested a manager process kill at the health check and three virtual power cuts at journal creation, the health check and commit. I repeated these four cases during rollback. That gives **24 interruption cases** across three environments. These are separate from the earlier trials below.
 
 Recovery preserved the starting manager before commit and the target manager after commit. I verified the world files, settings, backups, journal cleanup and saved shutdown after a fresh start. Rollback restored revision 11 and retained the newer world and revision 12 trust file. The earlier test signer stayed retired.
 
-The first Windows offline trial timed out waiting for the guest agent while creating the clean checkpoint. It never reached installation. A fresh guest passed with unchanged limits. Both offline trials rejected an unrelated signer and a one-byte change to the archive. In the two-server trials both games kept their process identities and UDP listeners. Worlds, settings and backups matched across the update. Ubuntu also saved during service shutdown and reboot. No player was connected.
+The first Windows offline trial timed out waiting for the guest agent while creating the clean checkpoint. It never reached installation. A fresh guest passed with unchanged limits. All three offline trials rejected an unrelated signer and a one-byte change to the archive.
+
+**The Windows PowerShell 5.1 live update is still unresolved.** In three runs the update took 97.449, 79.518 and 146.402 seconds. The game saves every 60 seconds. Four files changed on each server, including three save files. My second run missed its comparison window because the test used the wrong shell identifier. After I corrected the test, all four paths on each server also changed during 100 seconds without an update. That overlap does not establish who wrote the files during activation. I kept all three failures. See [two-server isolation #28](https://github.com/djacidfx/Rust-Server-Installer/issues/28).
+
+Both games kept their process identities and UDP listeners in all three environments. Settings and backups matched throughout the comparisons. The full world hashes matched on Ubuntu and PowerShell 7. Ubuntu also saved during service shutdown and reboot. No player was connected.
 
 ## Earlier evidence and corrections
 
