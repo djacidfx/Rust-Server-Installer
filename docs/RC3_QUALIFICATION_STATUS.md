@@ -27,7 +27,9 @@ I verified the following results against the saved reports. Independent review i
 | Manual upgrade from published RC2 and restore of its backup | Passed | Passed | Passed |
 | Interrupted update and rollback | 8 passed | 8 passed | 8 passed |
 | Separate offline update and ordinary rollback | Passed | Passed | Passed on retry |
-| Manager update with two running servers | Passed | **Failed** | Passed |
+| Manager update with two running servers | Passed | Passed on four-core retest, earlier failures below | Passed |
+| Installation and maintenance selection | 9 passed | 9 passed | 9 passed |
+| HTTPS resume and scheduled Update Center activation | Passed | Passed | Passed |
 
 For the Update Center trials I added a disposable verification key to the starting revision 11 test package and signed an offline index with the matching temporary key. I left the revision 12 archives unchanged. In each environment I tested a manager process kill at the health check and three virtual power cuts at journal creation, the health check and commit. I repeated these four cases during rollback. That gives **24 interruption cases** across three environments. These are separate from the earlier trials below.
 
@@ -35,11 +37,23 @@ Recovery preserved the starting manager before commit and the target manager aft
 
 The first Windows offline trial timed out waiting for the guest agent while creating the clean checkpoint. It never reached installation. A fresh guest passed with unchanged limits. All three offline trials rejected an unrelated signer and a one-byte change to the archive.
 
-**The Windows PowerShell 5.1 live update is still unresolved.** In three runs the update took 97.449, 79.518 and 146.402 seconds. The game saves every 60 seconds. Four files changed on each server, including three save files. My second run missed its comparison window because the test used the wrong shell identifier. After I corrected the test, all four paths on each server also changed during 100 seconds without an update. That overlap does not establish who wrote the files during activation. I kept all three failures. See [two-server isolation #28](https://github.com/djacidfx/Rust-Server-Installer/issues/28).
+## Windows PowerShell 5.1 two-server retest
+
+**I retained the earlier failures.** In three runs the update took 97.449, 79.518 and 146.402 seconds. The game saves every 60 seconds. Four files changed on each server, including three save files. My second run missed its comparison window because the test used the wrong shell identifier. After I corrected the test, all four paths on each server also changed during 100 seconds without an update. That overlap does not establish who wrote the files during activation. I kept all three failures. See [two-server isolation #28](https://github.com/djacidfx/Rust-Server-Installer/issues/28).
 
 In a fourth Windows PowerShell 5.1 trial on 20 December I recorded file access during activation. The update took 62.754 seconds. On both servers all four changed paths also changed during the 100-second control. The Windows audit showed write or delete access by the matching RustDedicated process on all four paths and no other observed writer. That points to normal autosaves overlapping the comparison. The strict comparison still failed. I found no evidence of manager corruption, but the trace cannot establish that every write was observed.
 
-Both games kept their process identities and UDP listeners in all three environments. Settings and backups matched throughout the comparisons. The full world hashes matched on Ubuntu and PowerShell 7. Ubuntu also saved during service shutdown and reboot. No player was connected.
+The original guest presented four single-core sockets. Windows reported two usable logical processors. In a fresh guest with the same four virtual CPUs presented as one socket, Windows and PowerShell saw all four. The first activation took 14.157 seconds with no world differences. The audit query failed on the empty event window before I could verify the remaining checks. I kept that failed run.
+
+I corrected the observer to require audit events from both games during the control and to evaluate activation separately. The full retest passed. Four paths per world changed during the control. Activation took 16.873 seconds, with no audited writes and no changes to either complete world. Both games saved on stop. I kept the same save interval and all file comparisons. This result applies to the four-core profile. The slower profile still overlaps autosaves.
+
+In the completed passing runs on all three environments both games kept their process identities and UDP listeners. Settings and backups matched. The full world hashes also matched on Ubuntu and PowerShell 7. Ubuntu also saved during service shutdown and reboot. No player was connected.
+
+## Supplemental checks on 20 December
+
+The nine checks per environment cover clean installation, backup and restore with export and retention, daily backups, manual and scheduled wipes, Oxide plugin management, migration to Carbon and return to vanilla, configuration repair and automatic game updates. The game was current. I lowered the recorded build number by one in each disposable guest to simulate availability. The native scheduler, backup, update to build 27502668 and restart were real. I did not observe two different Steam builds.
+
+For the separate Update Center check, I used a disposable signer and an isolated HTTPS service in each guest. I interrupted the transfer at 1 MiB. With automatic installation off, the scheduled check left the manager and partial download alone. With installation on, the native scheduler resumed at byte 1048576 and installed the unchanged revision 12 package. I verified trust, process continuity, listeners, settings, backups and a saved stop. This tests the revision 11 downloader. Production hosting, mirror recovery and an online upgrade starting from revision 12 remain unverified.
 
 ## Earlier evidence and corrections
 
