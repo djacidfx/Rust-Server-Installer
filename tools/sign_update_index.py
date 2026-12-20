@@ -31,7 +31,8 @@ INDEX_LIMIT = 1 << 20
 EXPANDED_LIMIT = 512 << 20
 # Windows reads revision and config_schema up to 999999999 and sequence as a 64-bit number.
 REVISION_LIMIT = 999999999
-SEQUENCE_LIMIT = (1 << 63) - 1
+# Earlier Ubuntu readers cannot reopen a saved sequence longer than 18 digits.
+SEQUENCE_LIMIT = 10**18 - 1
 # Windows counts text in UTF-16 units and allows 1000 for restart_reason; Ubuntu allows 4000.
 NOTES_LIMIT = 4000
 REASON_LIMIT = 1000
