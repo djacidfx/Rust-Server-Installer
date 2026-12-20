@@ -2,8 +2,9 @@
 # Copyright (C) 2026 WildCat Studio
 """Sign an Update Center index with the maintainer's offline key. Needs openssl on PATH. Never creates a key.
 
-Usage: python3 tools/sign_update_index.py sign PRIVATE_KEY.pem update-index.json
-           Checks that the index is one the Update Center accepts, then writes update-index.json.sig beside it.
+Usage: python3 tools/sign_update_index.py sign PRIVATE_KEY.pem update-index.json [--expected-spki HEX]
+           Checks that the index is one the Update Center accepts, then creates a new update-index.json.sig beside it.
+           For release use, pin the independently reviewed SHA-256 of the public DER SubjectPublicKeyInfo.
        python3 tools/sign_update_index.py public PRIVATE_KEY.pem KEY_ID [SPARE_KEY.pem SPARE_ID ...]
            Prints the public keys as an update-trust.json file. Ship a spare beside the signing key.
 """
@@ -12,10 +13,12 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import urllib.parse
 
 SOURCE = 'https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json'
@@ -180,12 +183,18 @@ def check_index(data):
 
 def openssl(*args, data=None):
     # openssl asks for the passphrase of an encrypted key itself.
-    return subprocess.run(['openssl', *args], input=data, stdout=subprocess.PIPE, check=True).stdout
+    try:
+        return subprocess.run(['openssl', *args], input=data, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        raise SystemExit('OpenSSL failed. Check the key, signature and interactive terminal.') from None
 
 
 def public_key(key):
-    text = openssl('rsa', '-in', key, '-noout', '-text').decode()
-    modulus = re.search(r'modulus:\s*((?:[0-9a-f:]+\s+)+)publicExponent:\s*(\d+)', text)
+    # Only the public encoding crosses from the key reader into Python.
+    public = openssl('pkey', '-in', key, '-pubout', '-outform', 'DER')
+    text = openssl('rsa', '-pubin', '-inform', 'DER', '-noout', '-text', data=public).decode()
+    modulus = re.search(r'Modulus:\s*((?:[0-9a-f:]+\s+)+)Exponent:\s*(\d+)', text)
     if not modulus:
         raise SystemExit('This is not an RSA private key that openssl can read.')
     n = int(re.sub(r'[^0-9a-f]', '', modulus.group(1)), 16)
@@ -195,30 +204,54 @@ def public_key(key):
     if hashlib.sha256(f'{n:x}'.encode()).hexdigest() in TEST_KEYS:
         raise SystemExit('This is the public test key from tests/fixtures. Anyone can sign with it, so it is refused. '
                          'Use the release signing key.')
-    return n, e
+    return n, e, public
 
 
-def sign(key, index):
-    public_key(key)
+def sign(key, index, expected_spki=None):
     index = Path(index)
-    data = index.read_bytes()
+    target = index.with_name(index.name + '.sig')
+    if index.is_symlink() or not index.is_file() or os.path.lexists(target):
+        raise SystemExit('Use a regular index in a fresh directory. No existing signature will be replaced.')
+    with index.open('rb') as source:
+        data = source.read(INDEX_LIMIT + 1)
     try:
         check_index(data)
     except (ValueError, UnicodeDecodeError, RecursionError) as error:
         raise SystemExit(f'{index} is not an update index the Update Center accepts ({error}). Nothing was signed.')
+    _, _, public = public_key(key)
+    if expected_spki is not None and hashlib.sha256(public).hexdigest() != expected_spki:
+        raise SystemExit('The selected key does not match the approved public fingerprint. Nothing was signed.')
     signature = openssl('dgst', '-sha256', '-sign', key, data=data)
-    target = index.with_name(index.name + '.sig')
-    target.write_bytes(base64.b64encode(signature) + b'\n')
+    # Verify against the original identity even if the key file changed between prompts.
+    with tempfile.TemporaryDirectory(dir=index.parent) as tmp:
+        folder = Path(tmp)
+        verify, raw, encoded = folder / 'public.der', folder / 'signature', folder / 'signature.b64'
+        verify.write_bytes(public)
+        raw.write_bytes(signature)
+        openssl('dgst', '-sha256', '-keyform', 'DER', '-verify', verify, '-signature', raw, data=data)
+        encoded.write_bytes(base64.b64encode(signature) + b'\n')
+        with index.open('rb') as source:
+            if index.is_symlink() or source.read(INDEX_LIMIT + 1) != data:
+                raise SystemExit('The index changed during signing. Signature withheld.')
+        # Publish the complete sidecar without following links or clobbering another run.
+        try:
+            os.link(encoded, target)
+        except OSError:
+            raise SystemExit('Cannot create a new signature. Use a fresh local directory supporting hard links.') from None
     print(target)
 
 
 def main(argv):
     if len(argv) == 3 and argv[0] == 'sign':
         sign(argv[1], argv[2])
+    elif len(argv) == 5 and argv[0] == 'sign' and argv[3] == '--expected-spki':
+        if not re.fullmatch('[0-9a-f]{64}', argv[4]):
+            raise SystemExit('Expected a lowercase SHA-256 public fingerprint.')
+        sign(argv[1], argv[2], argv[4])
     elif len(argv) >= 3 and len(argv) % 2 == 1 and argv[0] == 'public':
         keys = []
         for path, name in zip(argv[1::2], argv[2::2]):
-            n, e = public_key(path)
+            n, e, _ = public_key(path)
             keys.append(dict(id=name, n=f'{n:x}', e=e))
         if len({key['id'] for key in keys}) != len(keys) or len({key['n'] for key in keys}) != len(keys):
             raise SystemExit('Each key needs its own name and its own key file.')
