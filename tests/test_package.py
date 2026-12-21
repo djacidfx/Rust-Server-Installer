@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -39,6 +40,22 @@ class PackageCommand(unittest.TestCase):
                     self.assertIn('expected a commit', result.stderr)
                     self.assertNotIn('Traceback', result.stderr)
                     self.assertFalse(output.exists())
+
+    def test_source_mismatch_is_refused_before_output(self):
+        original = package.content
+        for path, old, new, reason in (
+            ('ubuntu/rustctl.py', b"| 2.0.0'", b"| 2.0.0-rc.3'", 'version mismatch'),
+            ('Start-Installer.bat', b'Installer 2.0.0', b'Installer 2.0.0-rc.3', 'version mismatch'),
+            ('windows/Common.ps1', b'ManagementRevision = 13', b'ManagementRevision = 12', 'revision mismatch'),
+        ):
+            def changed(commit, name):
+                data = original(commit, name)
+                return data.replace(old, new, 1) if name == path else data
+            with self.subTest(path=path), tempfile.TemporaryDirectory() as tmp, patch.object(package, 'content', changed):
+                output = Path(tmp) / 'release'
+                with self.assertRaisesRegex(ValueError, reason):
+                    package.build(output)
+                self.assertFalse(output.exists())
 
 
 class ReleaseArchives(unittest.TestCase):

@@ -121,8 +121,31 @@ def archive(output, commit, platform, stamp):
     return package
 
 
+def verify_identity(commit):
+    """An explicit commit must describe the same release as this packager."""
+    def field(path, pattern):
+        values = re.findall(pattern, content(commit, path).decode('utf-8-sig').replace('\r\n', '\n'), re.M)
+        if len(values) != 1:
+            raise ValueError('Missing or ambiguous release identifier in ' + path)
+        return values[0]
+
+    versions = [
+        field('tools/package.py', r"^VERSION = '([^']+)'$"),
+        field('ubuntu/rustctl.py', r"^PRODUCT = 'WildCat Studio [|] Rust Server Installer [|] ([^']+)'$"),
+        field('windows/Interface.ps1', r"^[$]Product = 'WildCat Studio [|] Rust Server Installer [|] ([^']+)'$"),
+        field('Start-Installer.bat', r"^echo WildCat Studio - Rust Server Installer (\S+)$"),
+    ]
+    if any(version != VERSION for version in versions):
+        raise ValueError('Release version mismatch. Use the packaging tool from the selected commit.')
+    ubuntu = field('ubuntu/rustctl.py', r'^MANAGER_REVISION = ([1-9][0-9]{0,8})$')
+    windows = field('windows/Common.ps1', r'^[$]ManagementRevision = ([1-9][0-9]{0,8})$')
+    if ubuntu != windows:
+        raise ValueError('Manager revision mismatch between Ubuntu and Windows.')
+
+
 def build(output, commit='HEAD'):
     commit = git('rev-parse', '--verify', '--end-of-options', commit + '^{commit}').decode().strip()
+    verify_identity(commit)
     # The commit time, so that rebuilding later gives the same bytes.
     stamp = time.gmtime(int(git('show', '-s', '--format=%ct', commit)))[:6]
     output.mkdir()
@@ -142,4 +165,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if not args.commit or args.commit.startswith('-'):
         parser.error('expected a commit, tag or branch name')
-    build(args.output, args.commit)
+    try:
+        build(args.output, args.commit)
+    except ValueError as error:
+        parser.error(str(error))
