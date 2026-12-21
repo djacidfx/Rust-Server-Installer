@@ -666,11 +666,27 @@ echo "Success! App '258550' fully installed."
             self.assertEqual(busy.exception.code, 75)
         self.assertEqual(before, self.state('default'))
 
+    def order_manifests(self):
+        """Give the ordered fixture names distinct write times, even on coarse guest clocks."""
+        for index, name in enumerate(self.snapshots()):
+            os.utime(r.BACKUPS / name / 'manifest.json', (946684800 + index,) * 2)
+
+    def test_retention_keeps_tied_manifests_when_name_order_alone_would_prune(self):
+        names = self.crashed_history()
+        # The last three manifests are tied. Only the first two are certainly older.
+        for name in names[-3:]:
+            os.utime(r.BACKUPS / name / 'manifest.json', (946685000,) * 2)
+        newest = r.backup('second', prune=True)
+        self.assertEqual(self.snapshots(), [*names[-3:], newest])
+        for name in self.snapshots():
+            r.verify('second', name)
+
     def test_scheduled_and_manual_backups_apply_retention(self):
         r.select('second')
         self.keep('3')
         with self.as_account():
             for action in ('backup', 'scheduled', 'backup', 'scheduled'):
+                self.order_manifests()
                 r.main('--instance', 'second', action)
         self.assertEqual(len(self.snapshots()), 3)
 
@@ -692,6 +708,7 @@ echo "Success! App '258550' fully installed."
         r.select('second')
         for _ in range(6):
             r.backup('second')
+        self.order_manifests()
         names = self.snapshots()
         damaged, extra, linked, foreign = names[:4]
         (r.BACKUPS / damaged / 'second/cfg/server.cfg').write_text('changed')
@@ -963,6 +980,7 @@ echo "Success! App '258550' fully installed."
         r.select('second')
         for _ in range(4):
             r.backup('second')
+        self.order_manifests()
         self.keep('3')
         r.SETTINGS.with_name('backup-before-start').touch()
         return self.snapshots()
@@ -984,6 +1002,7 @@ echo "Success! App '258550' fully installed."
             r.control('stop', self.configs['second'])
 
     def test_automatic_restarts_back_up_once_an_hour_and_keep_free_space(self):
+        self.order_manifests()
         self.keep('3')
         r.SETTINGS.with_name('backup-before-start').touch()
         r.record_launch()
@@ -1072,6 +1091,7 @@ echo "Success! App '258550' fully installed."
         self.assertEqual(len(self.snapshots()), 4)
         self.stop()
         self.assertTrue(r.ended_cleanly())
+        self.order_manifests()
         self.launch()
         self.assertEqual(len(self.snapshots()), 3)
 
