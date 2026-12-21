@@ -101,8 +101,14 @@ If the upgrade stops with a message, read it and keep the folders it names; do n
 
 ## If the server reports a certificate error
 
-`Curl error 60` with `UnityTls error code: 7` appeared in the game log during a Windows trial and in an earlier Ubuntu trial. The game rejected a certificate. The message alone does not identify the remote service. A successful Steam login or player query cannot confirm that the affected request succeeded.
+First check where the message appeared.
 
-1. Identify which program logged the error. If the installer or SteamCMD rejected a download, stop and preserve the exact error. Do not run the file.
-2. For a game log entry, note the game build, time, operation and whether the message repeats. Check the host and guest clocks, time synchronization and trusted certificate updates. If the network inspects HTTPS, ask its administrator to check the affected service.
-3. Compare the same operation on a clean, supported test system. Keep nearby logs private. Share only a sanitized error and the affected hostname if known. Never disable certificate verification, install an unknown certificate or publish a URL containing access credentials.
+- **Installer, SteamCMD or Update Center** — Stop if a download fails certificate verification. Do not run the downloaded file. Keep the original error private and retry only after resolving the cause.
+- **Rust game log after launch** — `Curl error 60` with `UnityTls error code: 7` means the game rejected a certificate. The server may still start, answer local queries and save. Those checks cannot tell you whether the affected online feature works. A separate `Curl error 7` means a connection failed.
+
+### Check the connection safely
+
+1. Record the time, game build, operation and whether the message repeats. Check the date, time zone and synchronization on the server and its host. On Windows open **Settings → Time & language → Date & time**. On Ubuntu run `timedatectl status`.
+2. Check for operating system updates to trusted certificates. If your network filters DNS or inspects HTTPS, ask its administrator to compare the error time with the filtering logs.
+3. In my Windows and Ubuntu tests, filtering affected `config.uca.cloud.unity3d.com` and `cdp.cloud.unity3d.com`. The error alone cannot identify a host on your network. Use these names as clues only. Never disable verification, install an unknown certificate or bypass the network policy.
+4. Repeat the affected operation on a clean, supported system on an approved network. Confirm the feature works before relying on it. If you need help, share only the sanitized error, time and affected hostname if known. Keep raw logs, console passwords and URLs containing credentials private.
