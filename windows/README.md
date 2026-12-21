@@ -1,8 +1,10 @@
 # WildCat Studio · Windows setup
 
-> This guide describes 2.0.0-rc.3, which adds the Update Center. For the published 2.0.0-rc.2 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/windows/README.md), and for 2.0.0-rc.1 [its guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+> I have not verified licensed gameplay, player connectivity over LAN or the internet, or player-visible behavior. I have deferred those checks and the first-time player walkthrough until after publication. A listening server or a successful local console query does not establish that a player can join.
 
-Free software, release candidate. Start on a test PC. The [qualification summary](../docs/PLATFORMS.md) separates the Windows 11 trial of 2.0.0-rc.3 from the remaining checks. 2.0.0-rc.1 was tested on Windows 11 Pro x64 with a real Rust server, using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
+> This guide describes 2.0.0, which adds the Update Center. For the published 2.0.0-rc.2 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/windows/README.md), and for 2.0.0-rc.1 [its guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+
+Free software. Start on a test PC. The [qualification summary](../docs/PLATFORMS.md) separates the Windows 11 trials of RC3 from the remaining checks. 2.0.0-rc.1 was tested on Windows 11 Pro x64 with a real Rust server, using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. I also tested earlier builds on real servers in Windows 11 guests with PowerShell 5.1 and 7. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
 
 I track [provisional trials and outstanding checks](../docs/RC3_QUALIFICATION_STATUS.md) separately for each build.
 
@@ -169,11 +171,11 @@ Choose `config` to keep the newest 3 to 999 backups, or 0 to keep all (the defau
 
 Launchers and scheduled tasks run the copy kept in the server folder. After downloading a newer package, open it, choose Manage and run `upgrade` with the server stopped. It updates only the server folder it runs on, so run it once for each server. Until then the newer package refuses to start or change that server. The old scripts are kept beside the new ones.
 
-From 2.0.0-rc.3 the Update Center, below, can do the same for every server at once from a signed release. A manual `upgrade` is still needed to move up from 2.0.0-rc.1 or rc.2, which have no Update Center, and whenever the Update Center reports that it has no signing key. Step-by-step instructions are in [updating the management software](../docs/OPERATIONS.md#updating-the-management-software).
+From 2.0.0 the Update Center, below, can do the same for every server at once from a signed release. A manual `upgrade` is still needed to move up from 2.0.0-rc.1 or rc.2, which have no Update Center, and whenever the Update Center reports that it has no signing key. Step-by-step instructions are in [updating the management software](../docs/OPERATIONS.md#updating-the-management-software).
 
 ## Update Center: updating the installer itself
 
-The Update Center is new in 2.0.0-rc.3 and has not yet been qualified on a real system. It replaces this installer's own management scripts and launchers. It does not update the Rust game (that is `update`), SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, player data, backups or schedules. A release may convert the settings file to a newer format; a copy is kept for rollback.
+I tested the Update Center on earlier builds with disposable signing keys. It replaces this installer's own management scripts and launchers. It does not update the Rust game (that is `update`), SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, player data, backups or schedules. A release may convert the settings file to a newer format; a copy is kept for rollback.
 
 Open it with `./Manage-RustServer.ps1 update-center`, or choose `update-center` in the MAINTENANCE group of the menu. Use an ordinary PowerShell window, not one run as administrator. One update covers every server of your Windows account. A server that cannot be changed safely at that moment, for example while a wipe, restore or game update of it is unfinished, is left unchanged and listed with the reason.
 

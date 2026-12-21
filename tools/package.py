@@ -14,7 +14,7 @@ import subprocess
 import time
 import zipfile
 
-VERSION = '2.0.0-rc.3'
+VERSION = '2.0.0'
 REPOSITORY = 'https://github.com/djacidfx/Rust-Server-Installer/blob/main/'
 COMMON = ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'THIRD_PARTY.md', 'SECURITY.md',
           'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/PLATFORMS.md', 'docs/MIGRATION.md',

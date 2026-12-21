@@ -1,6 +1,6 @@
 # RC3 qualification status
 
-**RC3 is unreleased.** I still recommend the [published RC2 prerelease](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2) for testing. I have not approved RC3 for publication. I track the remaining work in [release readiness #66](https://github.com/djacidfx/Rust-Server-Installer/issues/66).
+These results describe the unpublished RC3 builds. I track the 2.0.0 release separately in [#66](https://github.com/djacidfx/Rust-Server-Installer/issues/66). I have not verified licensed gameplay, player connectivity over LAN or the internet, or player-visible behavior. I have deferred those checks and the first-time player walkthrough until after publication. A listening server or a successful local console query does not establish that a player can join.
 
 ## Live upgrades on 19–20 December 2026
 
@@ -69,13 +69,13 @@ On #150 at `1a56b4d4fa11ea8e0843d60c4f0e2b38130fdd01`, I verified game updates a
 
 I traced the observed Unity certificate failures to a network block page. Local server startup succeeded while those requests failed. I still need a licensed player to verify online behavior during final qualification. See [certificate troubleshooting](OPERATIONS.md#if-the-server-reports-a-certificate-error).
 
-## Before I approve publication
+## Release checks
 
 - [ ] Record the final integrated commit, archive hashes, environments, commands and redacted results for the [real-system procedure](QUALIFICATION.md). Repeat interruption, rollback and data preservation checks on those exact packages.
 - [ ] Complete the remaining platform matrix, including permissions, cancellation, disk pressure, connected updates and unattended scheduling. Verify plugin settings and data separately from plugin loading.
-- [ ] Check the startup message, UDP listeners, local console response and an actual player join separately. Easy Anti-Cheat blocked the Ubuntu client trial. Use a compatible licensed client to verify joining, player rights and persistence. The latest clean installs recorded Unity TLS or certificate messages on both platforms. Keep validation enabled while investigating network filtering.
-- [ ] Verify update and wipe safeguards, finish the required local checks and obtain independent acceptance of the exact revisions. Keep production signing and publication on hold until I authorize each step.
+- [ ] Check startup, UDP listeners and local console response separately. Player joins, rights and persistence are deferred until after publication. The latest clean installs recorded Unity TLS or certificate messages on both platforms. Keep validation enabled while investigating network filtering.
+- [ ] Verify update and wipe safeguards, finish the required local checks and obtain independent acceptance of the exact revisions. Require production signature verification before publication.
 
 ## Reading the guides
 
-The [offline handbook](../Rust_Server_Administrator_Handbook.html), [Windows guide](../windows/README.md) and [Ubuntu guide](../ubuntu/README.md) in this branch describe the unpublished RC3 candidate. For [RC2](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2), use the guides in its download. Read the [release notes](../RELEASE_NOTES.md) and [system requirements](SYSTEM_REQUIREMENTS.md) before installing.
+The [offline handbook](../Rust_Server_Administrator_Handbook.html), [Windows guide](../windows/README.md) and [Ubuntu guide](../ubuntu/README.md) in this branch describe 2.0.0. For [RC2](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2), use the guides in its download. Read the [release notes](../RELEASE_NOTES.md) and [system requirements](SYSTEM_REQUIREMENTS.md) before installing.

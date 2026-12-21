@@ -1,10 +1,12 @@
 # WildCat Studio · Ubuntu setup
 
-> This guide describes 2.0.0-rc.3, which adds the Update Center. See the [qualification summary](../docs/PLATFORMS.md) for remaining tests. For the published 2.0.0-rc.2 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/ubuntu/README.md), and for 2.0.0-rc.1 [its guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+> I have not verified licensed gameplay, player connectivity over LAN or the internet, or player-visible behavior. I have deferred those checks and the first-time player walkthrough until after publication. A listening server or a successful local console query does not establish that a player can join.
+
+> This guide describes 2.0.0, which adds the Update Center. See the [qualification summary](../docs/PLATFORMS.md) for remaining tests. For the published 2.0.0-rc.2 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/ubuntu/README.md), and for 2.0.0-rc.1 [its guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
 
 I track [provisional trials and outstanding checks](../docs/RC3_QUALIFICATION_STATUS.md) separately for each build.
 
-Free software, release candidate, for Rust servers, vanilla by default. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. With 2.0.0-rc.1 a small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
+Free software for Rust servers, vanilla by default. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. With 2.0.0-rc.1 a small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
 
 **Menu and screens.** `sudo rustctl` shows a status summary read from the server and a grouped menu. See **Menu, status and appearance**.
 
@@ -191,11 +193,11 @@ An export holds the identity folder, `manifest.json`, `settings.json` and, when 
 
 Extract the newer package, stop every server (`sudo rustctl stop`, and `--instance NAME` for others), then run `sudo bash ubuntu-install.sh --upgrade` from the new folder and type `UPGRADE`. It shows the installed and packaged versions, then installs the package's manager, service files and documents. Game files, saves, backups and settings are not touched. Service files added by a newer version are installed, and nothing new is turned on. The replaced manager and service files are kept in /etc/rust-dedicated; documents are simply replaced. Running it from an older package installs the older manager, so check the versions before typing UPGRADE. Update the game itself with `sudo rustctl update`.
 
-From 2.0.0-rc.3 the Update Center, below, can update the manager from a signed release without a new package. This manual upgrade is still needed to move up from 2.0.0-rc.1 or rc.2, which have no Update Center, and whenever the Update Center reports that it has no signing key. Step-by-step instructions are in [updating the management software](../docs/OPERATIONS.md#updating-the-management-software).
+From 2.0.0 the Update Center, below, can update the manager from a signed release without a new package. This manual upgrade is still needed to move up from 2.0.0-rc.1 or rc.2, which have no Update Center, and whenever the Update Center reports that it has no signing key. Step-by-step instructions are in [updating the management software](../docs/OPERATIONS.md#updating-the-management-software).
 
 ## Update Center: updating the installer itself
 
-The Update Center is new in 2.0.0-rc.3 and has not yet been qualified on a real system. It replaces this installer's own manager (`rustctl`), its service and timer files and the documents installed with it. It does not update the Rust game (that is `sudo rustctl update`), SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, player data, backups or schedules. A release may convert the settings files to a newer format; a copy is kept for rollback.
+I tested the Update Center on earlier builds with disposable signing keys. It replaces this installer's own manager (`rustctl`), its service and timer files and the documents installed with it. It does not update the Rust game (that is `sudo rustctl update`), SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, player data, backups or schedules. A release may convert the settings files to a newer format; a copy is kept for rollback.
 
 Open it with `sudo rustctl update-center`, or choose **Update Center** in the MAINTENANCE group of the menu. One manager serves every server on the computer, so one update covers them all.
 

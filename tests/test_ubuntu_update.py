@@ -38,7 +38,7 @@ EMPTY_TRUST = json.dumps(dict(format=1, keys=[], sources=[SOURCE])).encode()
 MANAGER = (ROOT / 'ubuntu/rustctl.py').read_text(encoding='utf-8')
 OLD_VERSION = re.search(r"^PRODUCT = '.* \| (.*)'$", MANAGER, re.M).group(1)
 OLD_REVISION = r.MANAGER_REVISION
-NEW = '2.0.0-rc.90'
+NEW = '2.0.1-rc.90'
 UNITS = sorted(path.name for path in (ROOT / 'ubuntu').glob('rust-*.*') if path.suffix in ('.service', '.timer'))
 
 
@@ -333,7 +333,7 @@ class Success(Tree):
 
     def test_version_skipping(self):
         data = build_zip(package_files(revision=OLD_REVISION + 7))
-        between = [release(f'2.0.0-rc.{80 + n}', OLD_REVISION + 1 + n, b'x') for n in range(3)]
+        between = [release(f'2.0.1-rc.{80 + n}', OLD_REVISION + 1 + n, b'x') for n in range(3)]
         self.publish([*between, release(NEW, OLD_REVISION + 7, data)])
         self.served[f'https://updates.example.test/{NEW}.zip'] = data
         self.command('install')
@@ -1655,7 +1655,7 @@ class Recheck(Tree):
         @contextlib.contextmanager
         def upgraded_meanwhile():
             with real():
-                r.TOOL.write_text(manager_source('2.0.0-rc.99', OLD_REVISION + 50))
+                r.TOOL.write_text(manager_source('2.0.1-rc.99', OLD_REVISION + 50))
                 yield
         with patch.object(r, 'uc_exclusive', upgraded_meanwhile):
             self.refused('not newer than the installed manager')

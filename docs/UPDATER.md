@@ -1,6 +1,6 @@
 # Update Center: design and trust model
 
-Status: in development for 2.0.0-rc.3. This document is the contract for both implementations.
+Version 2.0.0. This document is the contract for both implementations.
 
 ## Scope
 
@@ -32,11 +32,11 @@ A download is trusted only through a **signed update index**. HTTPS and checksum
   "sequence": 7,
   "published": "2027-01-10T12:00:00Z",
   "expires": "2027-07-10T12:00:00Z",
-  "channels": {"stable": null, "recommended": "2.0.0-rc.3", "beta": "2.0.1-beta.2", "alpha": "2.1.0-alpha.2"},
+  "channels": {"stable": "2.0.0", "recommended": "2.0.0", "beta": null, "alpha": null},
   "next_source": null,
   "releases": [{
-    "version": "2.0.0-rc.3",
-    "revision": 12,
+    "version": "2.0.0",
+    "revision": 13,
     "config_schema": 1,
     "notes": "Plain text, at most 4000 characters.",
     "notes_url": "https://...",

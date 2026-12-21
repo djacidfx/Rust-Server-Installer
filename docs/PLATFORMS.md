@@ -1,8 +1,8 @@
 # Platforms, features and known limitations
 
-**2.0.0-rc.3 is unpublished and still under test.** Use a disposable installation. Keep verified backups of any server you care about. A server can start, save and answer local commands before anyone has joined it. I track player testing separately.
+**2.0.0 testing limits.** I have not verified licensed gameplay, player connectivity over LAN or the internet, or player-visible behavior. I have deferred those checks and the first-time player walkthrough until after publication. A listening server or a successful local console query does not establish that a player can join. The results below apply to the named prerelease builds only.
 
-## 2.0.0-rc.3 testing in progress
+## 2.0.0-rc.3 test history
 
 ### December 18 baseline
 

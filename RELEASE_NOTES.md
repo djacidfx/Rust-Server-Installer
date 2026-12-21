@@ -1,21 +1,22 @@
 # Release notes
 
-> **Unreleased candidate:** I am tracking RC3 testing in [RC3 qualification status](docs/RC3_QUALIFICATION_STATUS.md). This is not an RC3 release announcement. The published RC2 notes below remain release-specific.
+## 2.0.0
 
-[Product page](https://wildcatstudio.us/rust-server-installer/) · [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/) · [Downloads](https://github.com/djacidfx/Rust-Server-Installer/releases)
+I have not verified licensed gameplay, player connectivity over LAN or the internet, or player-visible behavior. I have deferred those checks and the first-time player walkthrough until after publication. A listening server or a successful local console query does not establish that a player can join.
 
-## 2.0.0-rc.3 (candidate in preparation, not published)
+### Before upgrading
 
-> **PRE-RELEASE — ACTIVE DEVELOPMENT**
->
-> I ran automated tests and [focused real-server checks](docs/PLATFORMS.md) on Windows 11 and Ubuntu 24.04. Full qualification is incomplete. Client joining, in-game permissions, accessibility, online updates, independent review of outstanding changes and production signing remain open. Bugs, compatibility problems and unexpected behavior may remain. Use it only in disposable or non-production environments and keep verified backups.
+Check the [release list](https://github.com/djacidfx/Rust-Server-Installer/releases) for a published stable v2.0.0. Compare the ZIP checksum with the release record before extracting into a new folder. Keep your previous installer and a verified backup off the server. Use the [Windows](windows/README.md) or [Ubuntu](ubuntu/README.md) instructions for your platform.
 
-### New
+### Changes since RC2
+
+- I added signed management updates and rollback, advanced both manager revisions to 13 and included read-only prerequisite checks.
+- I improved startup reporting, certificate diagnostics and recovery from interrupted updates. The [RC3 test history](docs/RC3_QUALIFICATION_STATUS.md) identifies the exact builds used for earlier tests.
 
 - Update Center on Windows and Ubuntu: check for a newer management version, read its notes, install it, schedule it, install offline, choose a channel and roll back.
 - Management updates leave running Rust servers running. A release that needs a restart says so and waits for approval or an approved maintenance time.
 - Releases are verified against a signed update index before anything is extracted or run. A copy with no trusted signing key refuses to install updates.
-- An update interrupted by a crash or power loss is undone. A rolled-back version is not reinstalled automatically.
+- After a crash or power loss, recovery reverses an incomplete change and preserves a committed change. A rolled-back version is not reinstalled automatically.
 - Windows: a server is stopped for a release that needs a restart only after every check that could leave it unchanged has passed. A server restarted without the update is reported as such.
 - Windows: signing keys that arrive with a manual upgrade or a new install also reach the scheduled Update Center task, and the copy that task runs is never moved back to older code or keys. Keys carried over to newer code keep the revision they came with, so a revoked key cannot come back through a manual upgrade from a package without keys.
 - Windows: an approved restart whose run never came expires an hour after its time, at the next Update Center command, a rollback that fails no longer holds its version back, a scheduled run records in the history why it left a server alone, and index times are read the same way in Windows PowerShell 5.1 and PowerShell 7.
@@ -31,9 +32,9 @@
 
 ### Known limitations
 
-- Online and offline Update Center installs stay disabled until a release signing key is published in the packages.
+- The packages contain public verification keys. Installation through the Update Center requires a valid signed index and a matching archive.
 - On Windows with Windows PowerShell 5.1, Update Center installs need .NET Framework 4.7.2 or later (included from Windows 10 1803 and Windows Server 2019). On an older framework the Update Center says so and changes nothing.
-- I tested offline manager updates with disposable keys on real servers in virtual machines, including abrupt guest power loss during activation and rollback. I still need to verify the production signing key and online index, continuity for connected players and unattended scheduled installations.
+- I tested offline manager updates with disposable keys on real servers in virtual machines, including abrupt guest power loss during activation and rollback. I also tested unattended schedules against a disposable HTTPS feed. Those results do not cover a production feed or connected players.
 
 ## 2.0.0-rc.2 (release candidate)
 

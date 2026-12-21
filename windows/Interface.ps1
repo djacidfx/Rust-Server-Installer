@@ -3,7 +3,7 @@
 . "$PSScriptRoot/Theme.ps1"
 $StudioSite = 'https://wildcatstudio.us/'
 $SupportSite = $StudioSite + 'support/'
-$Product = 'WildCat Studio | Rust Server Installer | 2.0.0-rc.3'
+$Product = 'WildCat Studio | Rust Server Installer | 2.0.0'
 
 function Open-StudioPage([switch]$Website) {
     $url = if ($Website) { $StudioSite } else { $SupportSite }
