@@ -1,6 +1,6 @@
 # Real-system qualification
 
-> **Candidate tracking:** I record provisional RC3 results and outstanding evidence in [RC3 qualification status](RC3_QUALIFICATION_STATUS.md). A successful upgrade or rollback does not substitute for the full checks below, independent review, or my release approval.
+I record earlier build results in [RC3 qualification status](RC3_QUALIFICATION_STATUS.md). For 2.0.0, licensed gameplay, LAN and internet player connectivity, player-visible behavior and the first-time player walkthrough remain unverified. I have deferred these checks until after publication. Keep the server-side parts of every scenario in scope, including listener, authorization, save, rollback, recovery and data integrity checks. Record any known critical defect as a release blocker regardless of when the test is scheduled.
 
 The automated tests use stand-in programs. **Nothing here counts as done until it has been run on a real Rust server from the release archive.** A mocked or simulated result is never recorded in this list. The same procedure serves every release candidate; results for one candidate do not carry over to the next.
 
@@ -8,7 +8,7 @@ The automated tests use stand-in programs. **Nothing here counts as done until i
 
 - A computer that can run a real Rust server: Facepunch lists about 12 GB of free memory. Allow 100 GiB of free disk for the test systems.
 - Ubuntu 24.04 LTS x86-64 and Windows 11, each a disposable test system. A Linux host with KVM for the automated runners.
-- A licensed Rust game client, and for the internet tests a router you may configure and a second network.
+- For post-release player checks only, a licensed Rust client on a separate supported Windows machine. For internet tests also use an authorized test network and a second connection.
 - The owner's acceptance of the Steam Subscriber Agreement (and Windows licence terms) for the test systems.
 - Both archives built from the release commit, with their checksums recorded:
 

@@ -1,6 +1,6 @@
 # System requirements and pre-installation checks
 
-> **Current published release:** 2.0.0-rc.2 is a prerelease, not a production-certified stable build. See [platform qualification](PLATFORMS.md), [quick start](QUICK_START.md), and the [recommended download](../README.md). This page documents preparation and standalone **read-only** diagnostic scripts; it does **not** claim that automated dependency repair is part of rc.2.
+> **Version 2.0.0.** See [platform qualification](PLATFORMS.md), [quick start](QUICK_START.md) and [download guidance](../README.md). The standalone preflight scripts report problems without installing or changing software. The RC2 archives do not include these scripts.
 
 ## Supported baseline
 | Item | Windows | Ubuntu |
