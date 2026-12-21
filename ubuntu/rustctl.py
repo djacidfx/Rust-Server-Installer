@@ -37,6 +37,7 @@ import textwrap
 import threading
 import time
 import tty
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -6662,6 +6663,7 @@ UC_RECOVER_UNIT = 'rust-manager-recover.service'
 UC_RESTART_WINDOW = 3600  # How long after its approved minute a scheduled restart may still begin.
 UC_START_AGAIN_WINDOW = 3600  # How long servers stopped for an update are still owed a start.
 UC_INDEX_LIMIT = 1 << 20
+UC_SEQUENCE_LIMIT = (1 << 63) - 1  # Windows stores the highest signed sequence as Int64.
 UC_SIGNATURE_LIMIT = 4096
 UC_ENTRY_LIMIT = 5000
 UC_EXPANDED_LIMIT = 512 << 20
@@ -6750,7 +6752,7 @@ def uc_parse_index(data):
     require(isinstance(index, dict), wrong('not an object'))
     require(type(index.get('format')) is int and index['format'] == 1, wrong('unknown format'))
     require(index.get('product') == UC_PRODUCT, wrong('it is for another product'))
-    require(type(index.get('sequence')) is int and index['sequence'] >= 1, wrong('sequence'))
+    require(type(index.get('sequence')) is int and 1 <= index['sequence'] <= UC_SEQUENCE_LIMIT, wrong('sequence'))
     uc_time(index.get('published'))
     uc_time(index.get('expires'))
     require('next_source' in index and (index['next_source'] is None or uc_https(index['next_source'])),
@@ -6828,7 +6830,8 @@ def uc_sequence():
         return 0
     # A damaged record must not quietly allow an old index to be replayed.
     value = small_text(path).strip()
-    require(re.fullmatch(r'[0-9]{1,18}', value), f'{path} is damaged, so replayed indexes cannot be recognised.')
+    require(re.fullmatch(r'[0-9]{1,19}', value) and int(value) <= UC_SEQUENCE_LIMIT,
+            f'{path} is damaged, so replayed indexes cannot be recognised.')
     return int(value)
 
 
@@ -6983,15 +6986,24 @@ def uc_download(asset):
     print(f'Downloading {size_text(size)}. Servers keep running.' + (f' Resuming at {size_text(have)}.' if have else ''),
           flush=True)
     interrupted = 'The download was interrupted. What arrived is kept; run the same command again to resume.'
+
+    def request(headers):
+        try:
+            return uc_open(asset['url'], headers)
+        except urllib.error.HTTPError as error:
+            # HTTPError owns the failed response even when no body is consumed.
+            error.close()
+            raise
+
     try:
         try:
-            response = uc_open(asset['url'], {'Range': f'bytes={have}-'} if have else {})
+            response = request({'Range': f'bytes={have}-'} if have else {})
         except OSError as error:
             if not (have and getattr(error, 'code', None) == 416):
                 raise
             partial.unlink()
             have = 0
-            response = uc_open(asset['url'], {})
+            response = request({})
         with response:
             status = getattr(response, 'status', 200)
             if have and status == 206:

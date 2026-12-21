@@ -28,6 +28,18 @@ class PackageCommand(unittest.TestCase):
                 self.assertIn('usage:', (result.stdout + result.stderr).lower())
                 self.assertEqual(list(Path(folder).iterdir()), [])
 
+    def test_commit_cannot_be_an_option_after_the_separator(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder, 'unused')
+            for ref in ('--help', '--verify', '-n', ''):
+                with self.subTest(ref=ref):
+                    result = subprocess.run([sys.executable, package.__file__, str(output), '--', ref],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn('expected a commit', result.stderr)
+                    self.assertNotIn('Traceback', result.stderr)
+                    self.assertFalse(output.exists())
+
 
 class ReleaseArchives(unittest.TestCase):
     """Built from the last commit, so commit before relying on a result."""
@@ -60,6 +72,15 @@ class ReleaseArchives(unittest.TestCase):
     def test_windows_archive_has_only_the_current_setup_launcher(self):
         launchers = [name for name in self.files('windows') if '/' not in name and name.lower().endswith('.bat')]
         self.assertEqual(launchers, ['Start-Installer.bat'])
+
+    def test_preflight_guidance_and_platform_script_are_available_offline(self):
+        for platform, path in [('windows', 'windows/Test-Prerequisites.ps1'),
+                               ('ubuntu', 'ubuntu/check-prerequisites.sh')]:
+            with self.subTest(platform=platform):
+                files = self.files(platform)
+                self.assertIn('docs/SYSTEM_REQUIREMENTS.md', files)
+                self.assertIn(f']({path})', files['README.md'].decode())
+                self.assertEqual(files[path], subprocess.check_output(['git', 'show', f'HEAD:{path}'], cwd=ROOT))
 
     def test_each_platform_gets_its_own_complete_set(self):
         tracked = subprocess.check_output(['git', 'ls-files'], cwd=ROOT, text=True).split()

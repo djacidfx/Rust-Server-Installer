@@ -486,6 +486,25 @@ class IndexRules(Tree):
         self.refused('older than one already accepted')
         self.assert_unchanged()
 
+    def test_sequence_round_trip_at_windows_limit(self):
+        item, _ = self.offer()
+        self.publish([item], sequence=(1 << 63) - 1)
+        self.command('check')
+        self.assertEqual(r.uc_sequence(), (1 << 63) - 1)
+        self.command('check')
+        self.publish([item], sequence=10**18)
+        self.refused('older than one already accepted')
+
+    def test_unsupported_sequence_cannot_poison_replay_state(self):
+        item, _ = self.offer()
+        self.command('check')
+        self.publish([item], sequence=1 << 63)
+        self.refused('sequence')
+        self.assertEqual(r.uc_sequence(), 5)
+        (r.CONFIG / 'update/sequence').write_text(str(1 << 63))
+        self.publish([item], sequence=6)
+        self.refused('damaged')
+
     def test_same_sequence_is_accepted_again(self):
         self.offer()
         self.command('check')
@@ -674,13 +693,31 @@ class Downloads(Tree):
         self.served[url] = data[:500]
         self.refused('interrupted')
 
+        failed = Response(b'unsatisfiable')
+
         def answer(headers):
             if headers:
-                raise urllib.error.HTTPError(url, 416, 'range', {}, None)
+                raise urllib.error.HTTPError(url, 416, 'range', {}, failed)
+            self.assertTrue(failed.closed, 'close the error response before retrying')
             return Response(data)
         self.served[url] = answer
         self.command('install')
         self.assert_updated()
+
+    def test_http_error_on_full_retry_closes_both_responses(self):
+        item, data = self.offer()
+        url = item['assets']['ubuntu']['url']
+        self.served[url] = data[:500]
+        self.refused('interrupted')
+        errors = [Response(b'range'), Response(b'temporarily unavailable')]
+
+        def answer(headers):
+            code, body = (416, errors[0]) if headers else (503, errors[1])
+            raise urllib.error.HTTPError(url, code, 'unavailable', {}, body)
+        self.served[url] = answer
+        self.refused('interrupted')
+        self.assertTrue(all(response.closed for response in errors))
+        self.assert_unchanged()
 
     def test_low_disk_space(self):
         item, data = self.offer()
@@ -2189,6 +2226,8 @@ class SigningTool(unittest.TestCase):
         result = self.signs(changed(expires='2020-01-01T00:00:00Z'))
         self.assertIn('already expired', result.stderr)
         self.assertEqual(self.signs(INDEX).returncode, 0)
+        self.assertEqual(self.signs(changed(sequence=10**18 - 1)).returncode, 0)
+        self.assertNotEqual(self.signs(changed(sequence=10**18)).returncode, 0)
         r.uc_parse_index(json.dumps(INDEX).encode())
 
     @staticmethod

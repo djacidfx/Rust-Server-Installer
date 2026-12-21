@@ -4,6 +4,8 @@
 
 Free software, release candidate. Start on a test PC. The [qualification summary](../docs/PLATFORMS.md) separates the Windows 11 trial of 2.0.0-rc.3 from the remaining checks. 2.0.0-rc.1 was tested on Windows 11 Pro x64 with a real Rust server, using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
 
+I track [provisional trials and outstanding checks](../docs/RC3_QUALIFICATION_STATUS.md) separately for each build.
+
 ## Menu and screens
 
 The manager opens with a dashboard read from your server folder: state (Stopped, Starting or Ready), players, uptime, framework, installed build, last update check, world, ports, CPU and memory, free disk, last backup, next wipe and any warnings. Players come from the server's own query port, so no password is involved. Anything that cannot be read says `unknown` or `unavailable`.
@@ -51,9 +53,9 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 
 ## Players, announcements, history, updates and notices
 
-These commands are new and have not yet been qualified on a real system. The automated tests use stand-ins for the game, Steam, Task Scheduler and the webhook.
+I have checked some of these commands on a real server. The local regression suite also uses stand-ins for the game, Steam, Task Scheduler and the webhook.
 
-The only way into a running server is its own console window. The manager types one line into it and looks for a reply in `server.log`. Whether a real Rust server writes its replies there has not been confirmed. When nothing can be read back, the manager says `sent, not confirmed`. Do not type in the server window at the same moment. RCON stays off.
+The only way into a running server is its own console window. The manager types one line into it and looks for a reply in `server.log`. I confirmed replies to `serverinfo` and `playerlist` in a Windows 11 test with PowerShell 7.6.11. When nothing can be read back, the manager says `sent, not confirmed`. Do not type in the server window at the same moment. RCON stays off.
 
 Run these as `./Manage-RustServer.ps1 COMMAND`; all of them are also in the menu.
 

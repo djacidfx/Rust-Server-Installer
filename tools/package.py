@@ -18,7 +18,9 @@ VERSION = '2.0.0-rc.3'
 REPOSITORY = 'https://github.com/djacidfx/Rust-Server-Installer/blob/main/'
 COMMON = ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'THIRD_PARTY.md', 'SECURITY.md',
           'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/PLATFORMS.md', 'docs/MIGRATION.md',
-          'docs/OPERATIONS.md', 'docs/UPDATER.md', 'docs/EXTENSIONS.md']
+          'docs/OPERATIONS.md', 'docs/UPDATER.md', 'docs/EXTENSIONS.md',
+          'docs/SYSTEM_REQUIREMENTS.md', 'docs/RC3_QUALIFICATION_STATUS.md', 'docs/QUALIFICATION.md',
+          'config/prerequisites.json']
 PLATFORMS = {
     'windows': ['Start-Installer.bat', 'Install-RustServer.ps1', 'Manage-RustServer.ps1', 'windows/README.md',
                 'windows/Common.ps1', 'windows/Prerequisites.ps1', 'windows/Update.ps1', 'windows/Lifecycle.ps1',
@@ -27,8 +29,9 @@ PLATFORMS = {
                 'windows/Diagnostics.ps1', 'windows/Instances.ps1', 'windows/Doctor.ps1', 'windows/Config.ps1',
                 'windows/Console.ps1', 'windows/Players.ps1', 'windows/Monitor.ps1', 'windows/Notify.ps1',
                 'windows/AutoUpdate.ps1', 'windows/UpdateCenter.ps1', 'windows/UpdateRecover.ps1',
-                'windows/update-trust.json'],
+                'windows/update-trust.json', 'windows/Test-Prerequisites.ps1'],
     'ubuntu': ['ubuntu-install.sh', 'ubuntu/README.md', 'ubuntu/rustctl.py', 'ubuntu/update-trust.json',
+               'ubuntu/check-prerequisites.sh',
                *(f'ubuntu/{unit}' for unit in (
                    'rust-dedicated.service', 'rust-dedicated@.service', 'rust-offline-backup.service',
                    'rust-offline-backup.timer', 'rust-offline-backup@.service', 'rust-offline-backup@.timer',
@@ -119,7 +122,7 @@ def archive(output, commit, platform, stamp):
 
 
 def build(output, commit='HEAD'):
-    commit = git('rev-parse', '--verify', commit + '^{commit}').decode().strip()
+    commit = git('rev-parse', '--verify', '--end-of-options', commit + '^{commit}').decode().strip()
     # The commit time, so that rebuilding later gives the same bytes.
     stamp = time.gmtime(int(git('show', '-s', '--format=%ct', commit)))[:6]
     output.mkdir()
@@ -137,4 +140,6 @@ if __name__ == '__main__':
     parser.add_argument('output', type=Path, help='new output directory')
     parser.add_argument('commit', nargs='?', default='HEAD', help='source commit (default HEAD)')
     args = parser.parse_args()
+    if not args.commit or args.commit.startswith('-'):
+        parser.error('expected a commit, tag or branch name')
     build(args.output, args.commit)

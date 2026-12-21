@@ -1,8 +1,10 @@
 # Rust Server Installer
 
+![WildCat Studio — Engineering. Innovation. Imagination.](img/wildcat-studio-hero.webp)
+
 **[Product page](https://wildcatstudio.us/rust-server-installer/)** · **[Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/)** · **[Download 2.0.0-rc.2 (recommended)](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2)** · **[Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki)**
 
-[Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
+**[System requirements & preflight checks](docs/SYSTEM_REQUIREMENTS.md)** · [RC3 qualification status (development only)](docs/RC3_QUALIFICATION_STATUS.md) · [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
 > [!NOTE]
 > **This branch is the 2.0.0-rc.3 candidate, which adds the Update Center. It has not been published.** The recommended download is still 2.0.0-rc.2, described below.
@@ -10,7 +12,7 @@
 > [!IMPORTANT]
 > **Recommended download: 2.0.0-rc.2** — [Windows](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-windows.zip) · [Ubuntu](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-ubuntu.zip) · [checksums](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/SHA256SUMS) · [release page](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2)
 >
-> **This is a pre-release. It is not a production-certified stable release, and full real-system qualification is still outstanding:** it passes the automated tests but has not yet been run against a real Rust server. Try it on a disposable server first, keep verified backups and read the [platforms and limitations](docs/PLATFORMS.md).
+> **Full real-system qualification is still outstanding.** RC2 passed automated tests. I also used it on real Rust servers in isolated Windows and Ubuntu upgrade trials. Those results are provisional. RC2 remains a prerelease. Try it on a disposable server first, keep verified backups and read the [platforms and limitations](docs/PLATFORMS.md).
 >
 > 2.0.0-rc.2 is recommended over 2.0.0-rc.1 because it fixes known data-loss and security defects in rc.1.
 >
@@ -56,6 +58,10 @@ Real screens from version 2.0.0-rc.1 running real Rust servers in test virtual m
 | Risk | Updates, restores and wipes change world data. **Verify a backup first** |
 
 ## Get started
+
+> [!TIP]
+> **Before installing:** Review the [system requirements and read-only preflight checks](docs/SYSTEM_REQUIREMENTS.md). Optional [Windows PowerShell](windows/Test-Prerequisites.ps1) and [Ubuntu Bash](ubuntu/check-prerequisites.sh) diagnostic scripts are available in the repository. These checks do not install dependencies or change system settings and are **not included in the published RC2 archives**. The [machine-readable prerequisites inventory](config/prerequisites.json) is informational and is not yet integrated into the installer.
+
 
 Download the archive for your platform, check it against `SHA256SUMS`, and extract it before running anything. `READ-ME-FIRST.txt` gives the first steps. For the first run choose Quick Start and leave internet access to the game closed.
 
