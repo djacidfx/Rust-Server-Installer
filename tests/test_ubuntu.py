@@ -1002,7 +1002,6 @@ echo "Success! App '258550' fully installed."
             r.control('stop', self.configs['second'])
 
     def test_automatic_restarts_back_up_once_an_hour_and_keep_free_space(self):
-        self.order_manifests()
         self.keep('3')
         r.SETTINGS.with_name('backup-before-start').touch()
         r.record_launch()
