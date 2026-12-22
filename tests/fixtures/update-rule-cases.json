@@ -1,0 +1,28 @@
+{
+  "rule": "A release is offered only when its version is newer than the installed one and its revision is higher. Equal version and revision is current. A lower version or a lower revision is older. Any other mix is inconsistent and is never offered.",
+  "cases": [
+    {"installed": ["2.0.0", 13], "candidate": ["2.0.1", 14], "state": "newer"},
+    {"installed": ["2.0.0", 13], "candidate": ["2.1.0-alpha.1", 14], "state": "newer"},
+    {"installed": ["2.0.0", 13], "candidate": ["3.0.0", 99], "state": "newer"},
+    {"installed": ["2.0.0", 13], "candidate": ["2.0.1", 13], "state": "inconsistent"},
+    {"installed": ["2.0.0", 13], "candidate": ["2.0.0", 14], "state": "inconsistent"},
+    {"installed": ["2.0.0", 13], "candidate": ["2.0.0", 13], "state": "current"},
+    {"installed": ["2.0.0", 13], "candidate": ["1.9.0", 14], "state": "older"},
+    {"installed": ["2.0.0", 13], "candidate": ["1.9.0", 13], "state": "older"},
+    {"installed": ["2.0.0", 13], "candidate": ["1.9.0", 12], "state": "older"},
+    {"installed": ["2.0.0", 13], "candidate": ["2.0.1", 12], "state": "older"},
+    {"installed": ["2.0.0", 13], "candidate": ["2.0.0", 12], "state": "older"},
+    {"installed": ["2.0.0", 13], "candidate": ["2.0.0-rc.4", 14], "state": "older"},
+    {"installed": ["2.0.0", 13], "candidate": ["2.0.0-rc.3", 13], "state": "older"},
+    {"installed": ["2.0.0-rc.3", 11], "candidate": ["2.0.0", 12], "state": "newer"},
+    {"installed": ["2.0.0-rc.3", 11], "candidate": ["2.0.0-rc.4", 12], "state": "newer"},
+    {"installed": ["2.0.0-rc.3", 11], "candidate": ["2.0.0-rc.10", 12], "state": "newer"},
+    {"installed": ["2.0.0-rc.3", 11], "candidate": ["2.0.0-rc.4", 11], "state": "inconsistent"},
+    {"installed": ["2.0.0-rc.3", 11], "candidate": ["2.0.0-rc.3", 12], "state": "inconsistent"},
+    {"installed": ["2.0.0-rc.3", 11], "candidate": ["2.0.0-rc.2", 12], "state": "older"},
+    {"installed": ["2.0.0-rc.3", 11], "candidate": ["2.0.0-beta.1", 12], "state": "older"},
+    {"installed": ["2.0.1", 14], "candidate": ["2.0.10", 15], "state": "newer"},
+    {"installed": ["2.0.1", 14], "candidate": ["2.0.2", 15], "state": "newer"},
+    {"installed": ["2.0.1", 14], "candidate": ["2.1.0-alpha.1", 15], "state": "newer"}
+  ]
+}

@@ -6927,6 +6927,59 @@ def uc_servers():
             if unit_state(layout(name)['UNIT']) not in ('inactive', 'failed')]
 
 
+UC_SEMVER = re.compile(r'(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(?:-([0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*))?')
+
+
+def uc_version_order(left, right):
+    """1, 0 or -1 in Semantic Versioning order: a prerelease comes before its release. Anything else is refused."""
+    parts = []
+    for text in (left, right):
+        found = UC_SEMVER.fullmatch(text) if isinstance(text, str) else None
+        require(found, f'Not a version this manager can order: {printable(str(text))}. Nothing was changed.')
+        parts.append(found)
+    a, b = parts
+    for x, y in zip(a.groups()[:3], b.groups()[:3]):
+        if int(x) != int(y):
+            return 1 if int(x) > int(y) else -1
+    if a.group(4) is None or b.group(4) is None:
+        return (a.group(4) is None) - (b.group(4) is None)
+    x, y = a.group(4).split('.'), b.group(4).split('.')
+    for p, q in zip(x, y):
+        if p.isdigit() and q.isdigit():
+            if int(p) != int(q):
+                return 1 if int(p) > int(q) else -1
+        elif p.isdigit() or q.isdigit():
+            return -1 if p.isdigit() else 1
+        elif p != q:
+            return 1 if p > q else -1
+    return (len(x) > len(y)) - (len(x) < len(y))
+
+
+def uc_relation(installed, release):
+    """The one rule for offering an update, the same as on Windows. A release is offered only when its version is
+    newer than the installed one and its revision is higher: 'newer'. The same version and revision is 'current'.
+    A lower version or a lower revision is 'older' (a downgrade). Any other mix is 'inconsistent' and never offered."""
+    order = uc_version_order(release['version'], installed['version'])
+    revision = (release['revision'] > installed['revision']) - (release['revision'] < installed['revision'])
+    if order > 0 and revision > 0:
+        return 'newer'
+    if order == 0 and revision == 0:
+        return 'current'
+    if order < 0 or revision < 0:
+        return 'older'
+    return 'inconsistent'
+
+
+def uc_refusal(installed, release, state):
+    now = f'{installed["version"]} (revision {installed["revision"]})'
+    then = f'{release["version"]} (revision {release["revision"]})'
+    if state == 'older':
+        return (f'Version {then} is older than the installed {now}. Downgrades are refused. The previous '
+                'version is available only through update-center rollback.')
+    return (f'Version {then} is not newer than the installed {now} in both version and revision, so it is not offered. '
+            'Nothing was changed.')
+
+
 def uc_choose(index, version=None):
     """The release asked for, or None with the reason printed."""
     channel = uc_settings()['channel']
@@ -6938,12 +6991,10 @@ def uc_choose(index, version=None):
     require(release, f'Version {printable(str(wanted))} is not listed in the signed update index.')
     require('ubuntu' in release['assets'], f'Version {wanted} has no Ubuntu package.')
     installed = uc_installed()
-    if release['revision'] <= installed['revision']:
-        older = release['revision'] < installed['revision']
-        if version:
-            require(not older, f'Version {wanted} (revision {release["revision"]}) is older than the installed '
-                    f'{installed["version"]} (revision {installed["revision"]}). Downgrades are refused. The previous '
-                    'version is available only through update-center rollback.')
+    state = uc_relation(installed, release)
+    if state != 'newer':
+        if version and state in ('older', 'inconsistent'):
+            raise ValueError(uc_refusal(installed, release, state))
         print(f'Installed: {installed["version"]}. ' + (f'{wanted} from the {channel} channel' if not version else wanted)
               + ' is not newer. Nothing to do.')
         return None
@@ -7138,7 +7189,7 @@ def uc_preflight(top, release):
     require(keys, 'This release carries no update signing key, so the version it installs could never verify another '
             'update. Nothing was changed.')
     installed = uc_installed()
-    require(release['revision'] > installed['revision'], 'This update is not newer than the installed manager. Nothing was changed.')
+    require(uc_relation(installed, release) == 'newer', 'This update is not newer than the installed manager in both version and revision. Nothing was changed.')
     current = installed['settings_schema']
     require(release['config_schema'] >= current, f'This update understands settings schema {release["config_schema"]}, but the '
             f'settings here are schema {current}. Nothing was changed.')

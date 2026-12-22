@@ -881,12 +881,17 @@ function Get-UpdateVerdict([string]$Root,$Release) {
     catch { return [pscustomobject]@{State='refused'; Installed=$null; Detail='another program is holding its management scripts open. Close it and try again'} }
     if (-not $installed) { return [pscustomobject]@{State='refused'; Installed=$null; Detail='the version of its management scripts cannot be read'} }
     $order = Compare-UpdateVersion $Release.version $installed.Version
+    $revision = [Math]::Sign([int]$Release.revision - [int]$installed.Revision)
     $state = 'eligible'
     $detail = "$($installed.Version) to $($Release.version)"
-    if ($order -eq 0 -and $Release.revision -eq $installed.Revision) { $state = 'current'; $detail = "already on $($installed.Version)" }
-    elseif ($Release.revision -lt $installed.Revision -or $order -lt 0) {
+    # One rule on both platforms: offered only when the version is newer and the revision is higher.
+    if ($order -eq 0 -and $revision -eq 0) { $state = 'current'; $detail = "already on $($installed.Version)" }
+    elseif ($revision -lt 0 -or $order -lt 0) {
         $state = 'refused'
         $detail = "has $($installed.Version) (revision $($installed.Revision)), and $($Release.version) (revision $($Release.revision)) would be a downgrade. Only rollback returns to an earlier version"
+    } elseif ($order -le 0 -or $revision -le 0) {
+        $state = 'refused'
+        $detail = "has $($installed.Version) (revision $($installed.Revision)), and $($Release.version) (revision $($Release.revision)) is not newer in both version and revision, so it is not offered"
     } else {
         try {
             $schema = Get-UpdateSettingsSchema $Root
