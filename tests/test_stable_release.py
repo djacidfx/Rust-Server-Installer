@@ -20,7 +20,7 @@ class StableRelease(unittest.TestCase):
         windows, = re.findall(r'^\$ManagementRevision = (\d+)$', read('windows/Common.ps1'), re.M)
         ubuntu, = re.findall(r'^MANAGER_REVISION = (\d+)$', read('ubuntu/rustctl.py'), re.M)
         self.assertEqual(windows, ubuntu)
-        self.assertGreater(int(windows), 12, 'An RC3 install must be able to advance to stable')
+        self.assertGreater(int(windows), 12, 'A pre-release test install must be able to advance to stable')
 
     def test_player_limits_disclosed(self):
         for path in ('README.md', 'RELEASE_NOTES.md', 'windows/README.md', 'ubuntu/README.md',

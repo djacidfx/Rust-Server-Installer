@@ -1,6 +1,6 @@
 # System requirements and pre-installation checks
 
-> **Version 2.0.0.** See [platform qualification](PLATFORMS.md), [quick start](QUICK_START.md) and [download guidance](../README.md). The standalone preflight scripts report problems without installing or changing software. The RC2 archives do not include these scripts.
+> **Version 2.0.0.** See [platform qualification](PLATFORMS.md), [quick start](QUICK_START.md) and [download guidance](../README.md). The standalone preflight scripts report problems without installing or changing software. They are included in the 2.0.0 archives.
 
 ## Supported baseline
 | Item | Windows | Ubuntu |
@@ -18,9 +18,9 @@
 
 ## Before you start
 1. Read the [platform limitations](PLATFORMS.md), [migration guide](MIGRATION.md) and [backup instructions](OPERATIONS.md).
-2. Use a disposable server for the prerelease. Back up existing world, identity, player and plugin data before upgrades or framework changes.
+2. For a first run, use a disposable server. Back up existing world, identity, player and plugin data before upgrades or framework changes.
 3. Confirm adequate free space **beyond** the initial installation for updates, staging, backups and rollback.
-4. Check for port conflicts (game, query, RCON), internet connectivity, and permissions. Do not expose RCON to the public internet.
+4. Check for port conflicts (game, query and the reserved administration port, TCP 28016 by default), internet connectivity and permissions. Remote console (RCON) is not offered. Keep the administration port closed to the internet.
 5. Verify downloaded release archive checksums and review the Steam license terms when prompted.
 6. Install the appropriate release archive and follow its included `READ-ME-FIRST.txt`. Avoid mixing files from different releases.
 
@@ -35,7 +35,9 @@ powershell.exe -NoProfile -File .\windows\Test-Prerequisites.ps1
 ```bash
 bash ubuntu/check-prerequisites.sh
 ```
-Run from a source checkout containing these files. I checked both published RC2 archives. Neither includes these scripts. Reports contain machine information; review before sharing. Neither script verifies that a real Rust server can be joined.
+The Windows archive contains `windows/Test-Prerequisites.ps1` and the Ubuntu archive contains `ubuntu/check-prerequisites.sh`, so run them from the extracted folder. The repository holds both. Reports contain machine information; review before sharing. Neither script verifies that a real Rust server can be joined.
+
+If Windows refuses to run the script because no script setting has been chosen, see "Scripts are blocked" in `windows/README.md`. The Windows script checks free space on the system drive, not on the drive you will install to, and it does not check that the install drive is a fixed local NTFS disk. The installer itself requires that and refuses anything else, so check both yourself first.
 
 ## Results
 - **PASS**: a basic preflight check succeeded.
@@ -51,4 +53,4 @@ Only install dependencies actually required by the **distributed runtime**, not 
 Do not install system packages, modify services or alter firewall rules without administrator approval. Never downgrade a newer compatible dependency. Offline operation and restricted hosting environments must produce clear guidance rather than silent changes.
 
 ## Future integration
-The [machine-readable inventory](../config/prerequisites.json) is an informational schema for future automated preflight/repair. It is **not yet consumed by the published installer**. Future work should add tested runtime integration, idempotent repair, opt-in changes, verified sources, clear error messages, offline handling, and regression coverage on real Windows and Ubuntu systems.
+The [machine-readable inventory](../config/prerequisites.json) is an informational schema for future automated preflight/repair. It is **not used by the installer**. Future work should add tested runtime integration, idempotent repair, opt-in changes, verified sources, clear error messages, offline handling, and regression coverage on real Windows and Ubuntu systems.

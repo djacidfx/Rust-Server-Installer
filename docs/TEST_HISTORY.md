@@ -1,12 +1,12 @@
-# RC3 qualification status
+# Test history for 2.0.0
 
-These results describe the unpublished RC3 builds. I track the 2.0.0 release separately in [#66](https://github.com/djacidfx/Rust-Server-Installer/issues/66). I have not verified licensed gameplay, player connectivity over LAN or the internet, or player-visible behavior. I have deferred those checks and the first-time player walkthrough until after publication. A listening server or a successful local console query does not establish that a player can join.
+These results describe pre-release test builds of 2.0.0. They were never published, and no separate release candidate was released from them. I track the 2.0.0 release in [#66](https://github.com/djacidfx/Rust-Server-Installer/issues/66). The final 2.0.0 archives have their own checksums. I have not verified licensed gameplay, player connectivity over LAN or the internet, or player-visible behavior. I have deferred those checks and the first-time player walkthrough until after publication. A listening server or a successful local console query does not establish that a player can join.
 
 ## Live upgrades on 19–20 December 2026
 
-I tested a manual upgrade from the published RC2 archives (commit `f7982e96aae985e7738298a63ddb556acb8f7b38`) to [#150](https://github.com/djacidfx/Rust-Server-Installer/pull/150) at `1a56b4d4fa11ea8e0843d60c4f0e2b38130fdd01`. These results are **provisional pending independent review**. I used disposable guests running real Rust Dedicated Servers. Both Windows shells used the same Windows archives in separate guests.
+I tested a manual upgrade from the published RC2 archives (commit `f7982e96aae985e7738298a63ddb556acb8f7b38`) to [#150](https://github.com/djacidfx/Rust-Server-Installer/pull/150) at `1a56b4d4fa11ea8e0843d60c4f0e2b38130fdd01`. I used disposable guests running real Rust Dedicated Servers. Both Windows shells used the same Windows archives in separate guests.
 
-| Guest | RC2 archive SHA-256 | RC3 test archive SHA-256 | Result |
+| Guest | RC2 archive SHA-256 | Test archive SHA-256 | Result |
 |---|---|---|---|
 | Windows 11, standard account, Windows PowerShell 5.1 and PowerShell 7.6.11 | `f53c4f831ab5c32dae9ae60a167ab2dc82b095f14280502459a852ba671e2927` | `fe2a4db40c45791a828507f9a40eb393b3bdff1893e5146028b4f3d0c16e103a` | Passed |
 | Ubuntu 24.04 | `347e6d964b9c3d374ff8a8a6a866643a295fb186152f77878b3a889b189c02dd` | `e3e56cc916b9caa1ddc82a66cd6952ba413dee1cafedf0de33a668e8c2a04fce` | Passed |
@@ -17,7 +17,7 @@ The package trusts either public key, `wildcat-1` or `wildcat-2`. I used disposa
 
 ## Additional checks on the same #150 archives
 
-I verified the following results against the saved reports. Independent review is pending.
+I verified the following results against the saved reports.
 
 | Real-system check | Ubuntu 24.04 | Windows 11 PowerShell 5.1 | Windows 11 PowerShell 7.6.11 |
 |---|---|---|---|
@@ -55,9 +55,27 @@ The nine checks per environment cover clean installation, backup and restore wit
 
 For the separate Update Center check, I used a disposable signer and an isolated HTTPS service in each guest. I interrupted the transfer at 1 MiB. With automatic installation off, the scheduled check left the manager and partial download alone. With installation on, the native scheduler resumed at byte 1048576 and installed the unchanged revision 12 package. I verified trust, process continuity, listeners, settings, backups and a saved stop. This tests the revision 11 downloader. Production hosting, mirror recovery and an online upgrade starting from revision 12 remain unverified.
 
+## Feature checks on earlier test builds
+
+I tried the features below on real servers in disposable guests on two earlier test builds: `f36ff995b1003315b6ad169ae8bec413ad7da9e0` (Ubuntu 24.04 and Windows PowerShell 5.1) and `82bf205705dc0ab9b82641de48503f9a1d049a9b` (Windows PowerShell 5.1 and PowerShell 7.6.11). The code for these features is unchanged in 2.0.0. I did not repeat these checks on the final archives, which were checked for clean installation, saved stop, the Update Center, upgrade from RC2 and the revision 12 update client.
+
+| Feature | Ubuntu | Windows PowerShell 5.1 | Windows PowerShell 7 |
+|---|---|---|---|
+| Settings editor, presets, history, saved configurations and repair | Passed | Passed | Passed |
+| Server Doctor, network report and support report | Passed | Passed | Passed |
+| Two servers, including rename and uninstall of the second | Passed | Failed on the first build, passed on the second | Passed |
+| Clone and archive | Passed | Passed on the second build | Passed |
+| Interrupted uninstall | Passed | Passed on the second build | Passed |
+| Webhook notification to a receiver in the guest | Passed | Passed | Passed |
+| Crash restart with limit, and restart of a frozen server | Passed | Passed | Passed |
+| Player and FPS history | Passed | Passed | Passed |
+| Automatic game update | Passed | Passed | Passed |
+| Custom map link | Passed | Passed | Not recorded |
+| Disk-full handling while installing, updating and backing up, and a staging-branch server | Passed | Passed | Passed |
+
 ## Earlier evidence and corrections
 
-I keep the following results with [#139](https://github.com/djacidfx/Rust-Server-Installer/pull/139) at `82bf205705dc0ab9b82641de48503f9a1d049a9b`. Its review recorded acceptance with notes. That review does not cover #150 or approve a release.
+I keep the following results with [#139](https://github.com/djacidfx/Rust-Server-Installer/pull/139) at `82bf205705dc0ab9b82641de48503f9a1d049a9b`.
 
 - The first Ubuntu RC2 upgrade trial timed out at startup. The test created a root-owned plugin directory. I corrected the test to let the game initialize Oxide first and verified the retry. The later RC2 trials above used that correction.
 - On each platform I interrupted an update from manager revision 11 to 12 and a rollback from 12 to 11. Each direction covered a process interruption at the health check and three power cuts, at journal creation, at the health check and after commit. That gives eight update cases and eight rollback cases across both platforms. Before commit, recovery kept the starting revision. After commit, it kept the target revision. The world, settings and verified backup survived.
@@ -67,15 +85,17 @@ I keep the following results with [#139](https://github.com/djacidfx/Rust-Server
 
 On #150 at `1a56b4d4fa11ea8e0843d60c4f0e2b38130fdd01`, I verified game updates and rollback with Oxide 2.0.8159 and Carbon production_build on Ubuntu 24.04.5 and Windows 11 using Windows PowerShell 5.1 and PowerShell 7.6.11. I checked the world, settings, plugin source and data. The first Ubuntu Oxide run timed out. I corrected how the test account creates plugin directories and the focused retry passed. The Carbon release tag can change.
 
-I traced the observed Unity certificate failures to a network block page. Local server startup succeeded while those requests failed. I still need a licensed player to verify online behavior during final qualification. See [certificate troubleshooting](OPERATIONS.md#if-the-server-reports-a-certificate-error).
+I traced the observed Unity certificate failures to a network block page. Local server startup succeeded while those requests failed. A licensed player has not verified online behavior. See [certificate troubleshooting](OPERATIONS.md#if-the-server-reports-a-certificate-error).
 
-## Release checks
+## Not verified
 
-- [ ] Record the final integrated commit, archive hashes, environments, commands and redacted results for the [real-system procedure](QUALIFICATION.md). Repeat interruption, rollback and data preservation checks on those exact packages.
-- [ ] Complete the remaining platform matrix, including permissions, cancellation, disk pressure, connected updates and unattended scheduling. Verify plugin settings and data separately from plugin loading.
-- [ ] Check startup, UDP listeners and local console response separately. Player joins, rights and persistence are deferred until after publication. The latest clean installs recorded Unity TLS or certificate messages on both platforms. Keep validation enabled while investigating network filtering.
-- [ ] Verify update and wipe safeguards, finish the required local checks and obtain independent acceptance of the exact revisions. Require production signature verification before publication.
+- Licensed gameplay, player joins over LAN or the internet, in-game rights and persistence, and the first-time player walkthrough.
+- The Update Center against the real signed update feed, and whether a second update source is independent of the first. The trials used disposable signing keys and a disposable HTTPS service.
+- Windows Authenticode signing.
+- Permissions, cancellation, disk pressure, connected updates and unattended scheduling beyond the trials above.
+- Plugin settings and data after a restore, checked separately from plugin loading.
+- The clean installs recorded Unity TLS or certificate messages on both platforms. Keep validation enabled while investigating network filtering.
 
 ## Reading the guides
 
-The [offline handbook](../Rust_Server_Administrator_Handbook.html), [Windows guide](../windows/README.md) and [Ubuntu guide](../ubuntu/README.md) in this branch describe 2.0.0. For [RC2](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2), use the guides in its download. Read the [release notes](../RELEASE_NOTES.md) and [system requirements](SYSTEM_REQUIREMENTS.md) before installing.
+The [offline handbook](../Rust_Server_Administrator_Handbook.html), [Windows guide](../windows/README.md) and [Ubuntu guide](../ubuntu/README.md) describe 2.0.0. For [RC2](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2), use the guides in its download. Read the [release notes](../RELEASE_NOTES.md) and [system requirements](SYSTEM_REQUIREMENTS.md) before installing.

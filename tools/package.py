@@ -19,7 +19,7 @@ REPOSITORY = 'https://github.com/djacidfx/Rust-Server-Installer/blob/main/'
 COMMON = ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'THIRD_PARTY.md', 'SECURITY.md',
           'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/PLATFORMS.md', 'docs/MIGRATION.md',
           'docs/OPERATIONS.md', 'docs/UPDATER.md', 'docs/EXTENSIONS.md',
-          'docs/SYSTEM_REQUIREMENTS.md', 'docs/RC3_QUALIFICATION_STATUS.md', 'docs/QUALIFICATION.md',
+          'docs/SYSTEM_REQUIREMENTS.md', 'docs/TEST_HISTORY.md', 'docs/QUALIFICATION.md',
           'config/prerequisites.json']
 PLATFORMS = {
     'windows': ['Start-Installer.bat', 'Install-RustServer.ps1', 'Manage-RustServer.ps1', 'windows/README.md',

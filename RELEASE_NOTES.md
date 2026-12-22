@@ -6,12 +6,14 @@ I have not verified licensed gameplay, player connectivity over LAN or the inter
 
 ### Before upgrading
 
-Check the [release list](https://github.com/djacidfx/Rust-Server-Installer/releases) for a published stable v2.0.0. Compare the ZIP checksum with the release record before extracting into a new folder. Keep your previous installer and a verified backup off the server. Use the [Windows](windows/README.md) or [Ubuntu](ubuntu/README.md) instructions for your platform.
+2.0.0 is the current stable release. Compare the ZIP checksum with the release record on the [release list](https://github.com/djacidfx/Rust-Server-Installer/releases) before extracting into a new folder. Keep your previous installer and a verified backup off the server. Use the [Windows](windows/README.md) or [Ubuntu](ubuntu/README.md) instructions for your platform.
 
 ### Changes since RC2
 
+No release candidate was published between RC2 and 2.0.0. The Update Center and the other changes below are part of 2.0.0.
+
 - I added signed management updates and rollback, advanced both manager revisions to 13 and included read-only prerequisite checks.
-- I improved startup reporting, certificate diagnostics and recovery from interrupted updates. The [RC3 test history](docs/RC3_QUALIFICATION_STATUS.md) identifies the exact builds used for earlier tests.
+- I improved startup reporting, certificate diagnostics and recovery from interrupted updates. The [test history](docs/TEST_HISTORY.md) identifies the exact builds used for earlier tests.
 
 - Update Center on Windows and Ubuntu: check for a newer management version, read its notes, install it, schedule it, install offline, choose a channel and roll back.
 - Management updates leave running Rust servers running. A release that needs a restart says so and waits for approval or an approved maintenance time.
@@ -34,9 +36,15 @@ Check the [release list](https://github.com/djacidfx/Rust-Server-Installer/relea
 
 - The packages contain public verification keys. Installation through the Update Center requires a valid signed index and a matching archive.
 - On Windows with Windows PowerShell 5.1, Update Center installs need .NET Framework 4.7.2 or later (included from Windows 10 1803 and Windows Server 2019). On an older framework the Update Center says so and changes nothing.
-- I tested offline manager updates with disposable keys on real servers in virtual machines, including abrupt guest power loss during activation and rollback. I also tested unattended schedules against a disposable HTTPS feed. Those results do not cover a production feed or connected players.
+- I tested offline manager updates with disposable keys on real servers in virtual machines, including abrupt guest power loss during activation and rollback. I also tested unattended schedules against a disposable HTTPS feed. Those results do not cover the real signed update feed, a second independent update source or connected players.
+- **Until the first signed index is published.** `update-center check` reads the signed index at the address in the installed trust file. If no signed index has been published there yet, the check reports that no usable index could be downloaded (on Ubuntu, "No usable update index could be downloaded. Nothing was changed.") and changes nothing. Use `update-center from FILE.zip` with a downloaded archive and its `update-index.json` and `update-index.json.sig` files. Once a signed index is published at that address, this no longer applies.
+- Windows with Windows PowerShell 5.1: updating the manager with two running servers passed my strict comparison of both complete worlds only on a four-core retest. Four earlier runs on a slower profile failed that comparison because normal 60-second autosaves overlapped it. I saw no sign of corruption, but the slower profile still overlaps autosaves.
+- Windows: restarting the PC or signing out does not save the world, because the manager does not ask the game to save then. Play since the last automatic save (60 seconds apart as installed) can be lost, and an automatic update that is still starting the server may leave it stopped. Stop the server with the manager first.
+- Ubuntu: a reboot, shutdown or `systemctl stop` asks the game to save, but ends it without saving if no save is confirmed within 150 seconds. Run `sudo rustctl stop` first when you can.
+- Not verified: licensed gameplay and real client connections, the first-time player walkthrough, the real signed update feed, whether a second update source is independent of the first, and Windows Authenticode signing.
+- Remote console (RCON) is not offered. 2.0.1-beta.1 and 2.1.0-alpha.1 remain published as separate previews, and neither is part of 2.0.0.
 
-## 2.0.0-rc.2 (release candidate)
+## 2.0.0-rc.2 (superseded pre-release)
 
 > **PRE-RELEASE — ACTIVE DEVELOPMENT**
 >
@@ -46,7 +54,7 @@ Check the [release list](https://github.com/djacidfx/Rust-Server-Installer/relea
 >
 > Development is ongoing, and additional fixes, improvements and compatibility testing are planned.
 
-Everything here is new since 2.0.0-rc.1. It is covered by automated tests; **2.0.0-rc.2 has not yet been qualified on a real system.** Published archives are on the [releases page](https://github.com/djacidfx/Rust-Server-Installer/releases).
+The notes below are as published with RC2, which 2.0.0 supersedes. Everything here is new since 2.0.0-rc.1. RC2 itself was covered by automated tests only. Later trials on real systems are in the [test history](docs/TEST_HISTORY.md).
 
 ### New on both platforms
 
@@ -102,7 +110,7 @@ Stop every server. On Windows, run `upgrade` from the newer package once for eac
 
 Open an [issue](https://github.com/djacidfx/Rust-Server-Installer/issues/new) and tell me the version, your operating system (and PowerShell version on Windows), what you typed or chose, what you expected and what happened. `support-report` in the manager prepares a summary; read it before you post it. Never post passwords, tokens, webhook addresses, Steam IDs, IP addresses or raw logs. For a security problem, follow [SECURITY.md](SECURITY.md) and do not open a public issue.
 
-## 2.0.0-rc.1 (release candidate)
+## 2.0.0-rc.1 (superseded pre-release)
 
 A guided installer and server manager for Windows and Ubuntu. Read [platforms and known limitations](docs/PLATFORMS.md) before relying on it.
 
