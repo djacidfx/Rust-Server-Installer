@@ -6697,10 +6697,18 @@ def uc_https(url):
 
 
 UC_MIRRORS_LIMIT = 4
+# All the addresses of one archive together may take this long when there are fallback addresses. A single address
+# keeps its earlier behaviour, bounded only by the per-read timeout of open_url.
+UC_DOWNLOAD_SECONDS = 30 * 60
+uc_clock = time.monotonic
 
 
 def uc_mirrors_ok(asset):
     """An asset's optional fallback addresses: at most four https addresses, none repeated and none the main one."""
+    # A field named Mirrors or MIRRORS is refused, because Windows PowerShell reads property names without regard to
+    # capitals and the managers must not disagree about it.
+    if any(key.lower() == 'mirrors' and key != 'mirrors' for key in asset):
+        return False
     if 'mirrors' not in asset:
         return True
     found = asset['mirrors']
@@ -7060,18 +7068,23 @@ def uc_download(asset):
         target.unlink()
     addresses = uc_addresses(asset)
     failures = []
+    deadline = uc_clock() + UC_DOWNLOAD_SECONDS if len(addresses) > 1 else None
     for number, address in enumerate(addresses):
+        if deadline is not None and uc_clock() > deadline:
+            failures.append(f'{address}: not tried, the {UC_DOWNLOAD_SECONDS // 60} minutes allowed for this archive had run out.')
+            continue
         if number:
             # Whatever the earlier address left is never reused for another: the next one starts from zero.
             remove_path(partial)
             print(f'Trying the next address: {address}', flush=True)
         try:
-            uc_fetch(asset, address, folder, partial, resumable=len(addresses) == 1)
+            uc_fetch(asset, address, folder, partial, resumable=len(addresses) == 1, deadline=deadline)
         except ValueError as error:
             if len(addresses) == 1:
                 raise
-            failures.append(f'{address}: {error}')
-            uc_record('mirror', f'The download from {address} failed: {error}'[:600])
+            reason = printable(error)[:200]
+            failures.append(f'{address}: {reason}')
+            uc_record('mirror', f'The download from {address} failed: {reason}')
             continue
         os.replace(partial, target)
         UC_SUPPLIED[asset['sha256']] = address
@@ -7081,7 +7094,7 @@ def uc_download(asset):
                      + '\n'.join(failures))
 
 
-def uc_fetch(asset, address, folder, partial, resumable=True):
+def uc_fetch(asset, address, folder, partial, resumable=True, deadline=None):
     """One attempt at one address. Leaves a complete partial file whose size and SHA-256 match, or raises."""
     size = asset['size']
     have = partial.stat().st_size if partial.is_file() and not partial.is_symlink() else 0
@@ -7124,6 +7137,8 @@ def uc_fetch(asset, address, folder, partial, resumable=True):
                 total = have
                 while block := response.read(1 << 16):
                     total += len(block)
+                    if deadline is not None and uc_clock() > deadline:
+                        raise ValueError(f'The {UC_DOWNLOAD_SECONDS // 60} minutes allowed for this archive ran out.')
                     if total > size:
                         out.close()
                         partial.unlink()

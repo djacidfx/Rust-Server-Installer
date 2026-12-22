@@ -38,7 +38,10 @@ $script:failActivated = $false
 $script:beforeLocks = $null
 $script:dieOnStart = $false
 $script:failStart = $false
+$script:clockNow = 0.0
+$script:clockJump = 0.0
 
+function Get-UpdateClock { $script:clockNow }
 function Assert-Private($Path) {}
 # Off Windows there is no account identity to name the scheduled task after.
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
@@ -85,6 +88,7 @@ function Unregister-ScheduledTask { param($InputObject,[switch]$Confirm) $script
 
 function Open-UpdateHttp([string]$Url,[long]$Offset) {
     $script:requests.Add("$Url $Offset")
+    $script:clockNow += $script:clockJump
     if (-not $script:web.ContainsKey($Url)) { return [pscustomobject]@{Status=404; Location=$null; ContentRange=$null; Stream=[IO.MemoryStream]::new()} }
     $item = $script:web[$Url]
     if ($item -is [string]) { return [pscustomobject]@{Status=302; Location=$item; ContentRange=$null; Stream=[IO.MemoryStream]::new()} }
@@ -228,7 +232,7 @@ function Reset-World([string[]]$Names = @('Alpha')) {
     $script:requests.Clear(); $script:managerCalls.Clear(); $script:processCalls.Clear(); $script:notices.Clear()
     $script:running = @(); $script:cmdLines = @(); $script:free = 100GB; $script:now = [datetime]::UtcNow
     $script:answers = $null; $script:tasks = @(); $script:realHealth = $false; $script:failActivated = $false
-    $script:cutAfter = -1; $script:ignoreRange = $false; $script:beforeLocks = $null; $script:failStart = $false
+    $script:cutAfter = -1; $script:ignoreRange = $false; $script:beforeLocks = $null; $script:failStart = $false; $script:clockNow = 0.0; $script:clockJump = 0.0
     [IO.File]::WriteAllText($trustFile,$trustText)
     $port = 28015
     foreach ($name in $Names) {
@@ -675,16 +679,10 @@ try {
     Require ((Get-CodeState 'Alpha') -ceq $code) 'A mirror changed files with content of the signed size.'
     # A bad mirrors field makes the whole index unusable, so no archive is requested from any address.
     $tooLong = 'https://mirror.test/' + ('a' * 1990)
-    foreach ($bad in @(
-        @{Name='http'; Value=@('http://mirror.test/a.zip')},
-        @{Name='duplicates'; Value=@($mirrorOne,$mirrorOne)},
-        @{Name='the primary again'; Value=@($primaryUrl)},
-        @{Name='more than four'; Value=@('https://m.test/1','https://m.test/2','https://m.test/3','https://m.test/4','https://m.test/5')},
-        @{Name='too long'; Value=@($tooLong)},
-        @{Name='user information'; Value=@('https://user@mirror.test/a.zip')},
-        @{Name='a fragment'; Value=@('https://mirror.test/a.zip#x')},
-        @{Name='a number'; Value=@(5)},
-        @{Name='not a list'; Value='https://mirror.test/a.zip'})) {
+    $mirrorCases = (Get-Content -LiteralPath (Join-Path $repo 'tests\fixtures\update-mirror-cases.json') -Raw).Replace('@PRIMARY@',$primaryUrl) | ConvertFrom-Json
+    $invalid = @($mirrorCases.invalid.PSObject.Properties | ForEach-Object { @{Name=$_.Name; Value=$_.Value} })
+    Require ($invalid.Count -ge 15) 'The shared invalid mirror cases are missing.'
+    foreach ($bad in $invalid) {
         Reset-World
         $null = Publish-WithMirrors $bad.Value
         $script:web[$mirrorOne] = $plain
@@ -693,6 +691,37 @@ try {
         Require (-not @($script:requests | Where-Object { $_ -like '*.zip*' }).Count) "An archive was requested for an index with mirrors that are $($bad.Name)."
         Require ((Get-CodeState 'Alpha') -ceq $code) "An index with mirrors that are $($bad.Name) changed files."
     }
+    # Capitals in the field name are refused, as on Ubuntu and by the signing tool.
+    foreach ($spelling in @($mirrorCases.capitals)) {
+        Reset-World
+        $release = New-Release '2.0.0-rc.4' 12 $plain
+        $release.assets.windows[$spelling] = @($mirrorOne)
+        Publish-Index @($release) @{recommended='2.0.0-rc.4'}
+        try { $null = Run @('install'); throw "The field $spelling was accepted." } catch { Require ($_.Exception.Message.Contains('small letters')) "The field ${spelling}: $($_.Exception.Message)" }
+    }
+    # Valid lists of the shared cases are accepted.
+    foreach ($good in @($mirrorCases.valid)) {
+        Reset-World
+        $null = Publish-WithMirrors @($good)
+        Require ((Run @('install')).Contains('Alpha: updated.')) 'A valid mirrors list was refused.'
+    }
+    # All addresses together have a time limit; a single address has none.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne)
+    $script:web[$mirrorOne] = $plain
+    $script:clockJump = 2000.0
+    $caught = ''
+    try { $null = Run @('install') } catch { $caught = $_.Exception.Message }
+    Require ($caught.Contains('ran out') -and $caught.Contains("$mirrorOne : not tried")) "The time limit was not applied: $caught"
+    Require (-not @($script:requests | Where-Object { $_ -like "$mirrorOne *" }).Count) 'A mirror was asked after the time ran out.'
+    Require (-not @(Get-ChildItem -LiteralPath (Join-Path $state 'staging') -Force).Count) 'A timed-out download left files.'
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $script:clockJump = 1000000.0
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'A single address was held to an overall time limit.'
+    # Control characters from a server never reach the message or the history.
+    Require ((Get-UpdateSafeText ("down$([char]27)[31m$([char]7)red" + ('x' * 300))).Length -le 200) 'Server text was not shortened.'
+    Require (-not ((Get-UpdateSafeText "a$([char]27)[31mb$([char]7)c") -match '[\x00-\x1f]')) 'Control characters were not removed.'
     # An empty list, and no field at all, behave like an index without mirrors.
     Reset-World
     $null = Publish-WithMirrors @()

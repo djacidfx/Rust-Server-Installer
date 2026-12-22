@@ -85,6 +85,18 @@ function Test-UpdateUrl($Value) {
     return [Uri]::TryCreate($Value,[UriKind]::Absolute,[ref]$uri) -and $uri.Scheme -ceq 'https' -and $uri.Host -and -not $uri.UserInfo
 }
 
+# All the addresses of one archive together may take this long when there are fallback addresses. A single
+# address keeps its earlier behaviour, bounded only by the per-read timeouts of Open-UpdateHttp.
+$UpdateDownloadSeconds = 30 * 60
+function Get-UpdateClock { return [Diagnostics.Stopwatch]::GetTimestamp() / [double][Diagnostics.Stopwatch]::Frequency }
+
+# Text from a server that is safe to show: no control codes, at most 200 characters.
+function Get-UpdateSafeText([string]$Text) {
+    $clean = $Text -replace '\x1b\[[0-?]*[ -/]*[@-~]','' -replace '\p{C}',''
+    if ($clean.Length -gt 200) { $clean = $clean.Substring(0,200) }
+    return $clean
+}
+
 # An asset's optional fallback addresses: at most four https addresses, none repeated and none the main one.
 function Test-UpdateMirrors([string]$Url,$Mirrors) {
     if ($Mirrors -isnot [array] -or $Mirrors.Count -gt 4) { return $false }
@@ -392,6 +404,7 @@ function ConvertFrom-UpdateIndex([byte[]]$Data,[byte[]]$SignatureFile,$Trust) {
                 Require (Test-UpdateProperty $asset $name) "${bad}the $platform asset of $($release.version) has no $name."
             }
             Require (Test-UpdateUrl $asset.url) "${bad}the $platform download of $($release.version) is not an https address."
+            Require (-not @($asset.PSObject.Properties | Where-Object { $_.Name -ieq 'mirrors' -and $_.Name -cne 'mirrors' }).Count) "${bad}the $platform asset of $($release.version) names mirrors with capitals. Use small letters only."
             if (Test-UpdateProperty $asset 'mirrors') {
                 Require (Test-UpdateMirrors $asset.url $asset.mirrors) "${bad}the $platform mirrors of $($release.version) are not at most four different https addresses."
             }
@@ -543,18 +556,24 @@ function Save-UpdateDownload($Asset,[string]$Path) {
     if (Test-UpdateProperty $Asset 'mirrors') { $addresses += @($Asset.mirrors | ForEach-Object { [string]$_ }) }
     $partial = "$Path.partial"
     $failures = @()
+    $deadline = if ($addresses.Count -gt 1) { (Get-UpdateClock) + $UpdateDownloadSeconds } else { 0.0 }
     for ($number = 0; $number -lt $addresses.Count; $number++) {
+        if ($deadline -gt 0 -and (Get-UpdateClock) -gt $deadline) {
+            $failures += "$($addresses[$number]) : not tried, the $($UpdateDownloadSeconds / 60) minutes allowed for this archive had run out."
+            continue
+        }
         if ($number) {
             if ([IO.File]::Exists($partial)) { Remove-UpdateItem $partial }
             Write-Host "Trying the next address: $($addresses[$number])"
         }
         try {
-            $null = Save-UpdateFetch $Asset $addresses[$number] $Path ($addresses.Count -eq 1)
+            $null = Save-UpdateFetch $Asset $addresses[$number] $Path ($addresses.Count -eq 1) $deadline
             return $addresses[$number]
         } catch {
             if ($addresses.Count -eq 1) { throw }
-            $failures += "$($addresses[$number]) : $($_.Exception.Message)"
-            Add-UpdateHistory 'mirror' "The download from $($addresses[$number]) failed: $($_.Exception.Message)"
+            $reason = Get-UpdateSafeText $_.Exception.Message
+            $failures += "$($addresses[$number]) : $reason"
+            Add-UpdateHistory 'mirror' "The download from $($addresses[$number]) failed: $reason"
         }
     }
     if ([IO.File]::Exists($partial)) { Remove-UpdateItem $partial }
@@ -562,7 +581,7 @@ function Save-UpdateDownload($Asset,[string]$Path) {
 }
 
 # One attempt at one address. Gives the file its name only once its size and checksum match the signed index.
-function Save-UpdateFetch($Asset,[string]$Address,[string]$Path,[bool]$Resumable) {
+function Save-UpdateFetch($Asset,[string]$Address,[string]$Path,[bool]$Resumable,[double]$Deadline = 0.0) {
     $partial = "$Path.partial"
     $have = 0L
     if ([IO.File]::Exists($partial)) {
@@ -588,6 +607,7 @@ function Save-UpdateFetch($Asset,[string]$Address,[string]$Path,[bool]$Resumable
                     try { $read = $response.Stream.Read($buffer,0,$buffer.Length) }
                     catch { throw ('The download was interrupted.' + $(if ($Resumable) { ' Run the same command again to continue it.' } else { '' })) }
                     if ($read -le 0) { break }
+                    if ($Deadline -gt 0 -and (Get-UpdateClock) -gt $Deadline) { throw "The $($UpdateDownloadSeconds / 60) minutes allowed for this archive ran out." }
                     if ($have + $read -gt $Asset.size) { $tooLarge = $true; break }
                     $out.Write($buffer,0,$read)
                     $have += $read

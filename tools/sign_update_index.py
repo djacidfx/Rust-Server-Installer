@@ -174,6 +174,8 @@ def check_index(data):
         for name, asset in assets.items():
             where = f'{version} {name}'
             require(isinstance(asset, dict) and https(asset.get('url')), f'{where}: url must be an https address')
+            require(not any(key.lower() == 'mirrors' and key != 'mirrors' for key in asset),
+                    f'{where}: the field is named mirrors in small letters only (Windows reads names without regard to capitals)')
             if 'mirrors' in asset:
                 mirrors = asset['mirrors']
                 require(isinstance(mirrors, list) and len(mirrors) <= MIRRORS_LIMIT and all(https(m) for m in mirrors)

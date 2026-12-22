@@ -889,14 +889,14 @@ class Mirrors(Tree):
         self.assertIn('The archive came from a local file.', self.history())
 
     @staticmethod
-    def invalid_mirror_lists():
-        main = 'https://updates.example.test/u.zip'
-        return {'http': ['http://mirror.example.test/u.zip'], 'duplicates': ['https://m.example.test/a'] * 2,
-                'the primary again': [main], 'five': [f'https://m.example.test/{n}' for n in range(5)],
-                'too long': ['https://m.example.test/' + 'a' * 1980], 'user information': ['https://user@m.example.test/a'],
-                'fragment': ['https://m.example.test/a#x'], 'not a list': 'https://m.example.test/a', 'null': None,
-                'a number': [5], 'a list in a list': [['https://m.example.test/a']], 'empty entry': [''],
-                'no host': ['https:///a'], 'space': ['https://m.example.test/a b'], 'ftp': ['ftp://m.example.test/a']}
+    def mirror_cases():
+        """The cases the Windows tests read too, from one file."""
+        text = (ROOT / 'tests/fixtures/update-mirror-cases.json').read_text()
+        return json.loads(text.replace('@PRIMARY@', 'https://updates.example.test/u.zip'))
+
+    @classmethod
+    def invalid_mirror_lists(cls):
+        return cls.mirror_cases()['invalid']
 
     def indexed(self, mirrors):
         asset = dict(INDEX['releases'][0]['assets']['ubuntu'], mirrors=mirrors)
@@ -906,11 +906,57 @@ class Mirrors(Tree):
         for name, mirrors in self.invalid_mirror_lists().items():
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'asset mirrors'):
                 r.uc_parse_index(json.dumps(self.indexed(mirrors)).encode())
-        for mirrors in ([], ['https://m.example.test/a'], [f'https://m.example.test/{n}' for n in range(4)],
-                        ['https://m.example.test/' + 'a' * 1975]):
+        for mirrors in self.mirror_cases()['valid']:
             parsed = r.uc_parse_index(json.dumps(self.indexed(mirrors)).encode())
             self.assertEqual(parsed['releases'][0]['assets']['ubuntu']['mirrors'], mirrors)
         r.uc_parse_index(json.dumps(INDEX).encode())
+
+    def test_mirrors_spelled_with_capitals_are_refused_by_the_manager(self):
+        for key in self.mirror_cases()['capitals']:
+            asset = dict(INDEX['releases'][0]['assets']['ubuntu'], **{key: ['https://m.example.test/a']})
+            index = dict(INDEX, releases=[dict(INDEX['releases'][0], assets=dict(ubuntu=asset))])
+            with self.subTest(key), self.assertRaisesRegex(ValueError, 'asset mirrors'):
+                r.uc_parse_index(json.dumps(index).encode())
+
+    def test_the_time_for_all_addresses_together_is_bounded(self):
+        clock = [0.0]
+        self.assertEqual(r.UC_DOWNLOAD_SECONDS, 1800)
+
+        def slow(headers):
+            clock[0] += 2000
+            return Response(self.data_zip)
+        self.served[self.url] = slow
+        with patch.object(r, 'uc_clock', lambda: clock[0]):
+            message = self.refused('any of its signed addresses')
+        self.assertIn('ran out', message)
+        self.assertIn(f'{self.MIRROR_ONE}: not tried', message)
+        self.assertEqual(self.asked(), [self.url])
+        self.assert_unchanged()
+        self.staging_is_empty()
+
+    def test_a_single_address_has_no_overall_time_limit(self):
+        item = release(NEW, OLD_REVISION + 1, self.data_zip)
+        self.publish([item], sequence=6, archives=[self.data_zip])
+        clock = [0.0]
+
+        def slow(headers):
+            clock[0] += 10**6
+            return Response(self.data_zip)
+        self.served[item['assets']['ubuntu']['url']] = slow
+        with patch.object(r, 'uc_clock', lambda: clock[0]):
+            self.command('install')
+        self.assert_updated()
+
+    def test_control_characters_from_a_server_never_reach_the_message(self):
+        def failing(headers):
+            raise urllib.error.HTTPError(self.url, 503, 'down\x1b[31m\x07red' + 'x' * 300, {}, io.BytesIO(b''))
+        self.served[self.url] = failing
+        del self.served[self.MIRROR_ONE], self.served[self.MIRROR_TWO]
+        message = self.refused('any of its signed addresses')
+        self.assertNotIn('\x1b', message)
+        self.assertNotIn('\x07', message)
+        self.assertLess(len(message), 1500)
+        self.assertNotIn('\x1b', self.history())
 
     def test_an_unlisted_index_refusal_names_nothing_else(self):
         self.served[SOURCE] = json.dumps(self.indexed(['http://m.example.test/a'])).encode()
@@ -2507,9 +2553,15 @@ class SigningTool(unittest.TestCase):
                 result = self.signs(with_mirrors(mirrors))
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('Nothing was signed', result.stderr)
-        for mirrors in ([], ['https://m.example.test/a'], [f'https://m.example.test/{n}' for n in range(4)]):
+        for mirrors in Mirrors.mirror_cases()['valid']:
             with self.subTest(mirrors):
                 self.assertEqual(self.signs(with_mirrors(mirrors)).returncode, 0)
+        for key in Mirrors.mirror_cases()['capitals']:
+            with self.subTest(key):
+                asset = dict(INDEX['releases'][0]['assets']['ubuntu'], **{key: ['https://m.example.test/a']})
+                result = self.signs(dict(INDEX, releases=[dict(INDEX['releases'][0], assets=dict(ubuntu=asset))]))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('small letters', result.stderr)
         for text in ('https://m.example.test/a"b', 'https://m.example.test/<a>', 'https://m.example.test/a\\b'):
             with self.subTest(text):
                 self.assertNotEqual(self.signs(with_mirrors([text])).returncode, 0)
