@@ -315,7 +315,7 @@ try {
     # ---- Public verification keys, then the upgrade path from a keyless build
     $published = ConvertFrom-UpdateTrust ([IO.File]::ReadAllText((Join-Path $repo 'windows\update-trust.json')))
     Require (@($published.Keys).Count -eq 2) 'Expected the primary and spare verification keys.'
-    Require (@($published.Sources).Count -eq 1 -and $published.Sources[0] -ceq 'https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json') 'Unexpected update source.'
+    Require (@($published.Sources).Count -eq 2 -and $published.Sources[0] -ceq 'https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json' -and $published.Sources[1] -ceq 'https://wildcatstudio.us/rust-server-installer/update/v1/update-index.json') 'Unexpected update sources.'
     $fingerprints = @(
         '4e4b081f740c0b84b148796d3eafb747a0b24344065a96d1ececeb5b944f1c6a'
         'e1411fe6b9385fe5f422a60cc9cd8556d330c870f7922b79ee4bb02ccfe264bb'
@@ -926,6 +926,23 @@ try {
     $script:web.Remove('https://moved.test/index.json')
     Require ((Run @('install')).Contains('Alpha: updated.')) 'A missing next_source blocked the update.'
     Write-Host 'Source fallback tests passed.'
+
+    # ---- The two shipped addresses: a 404 on the first falls through to the second
+    $shipped = @((ConvertFrom-UpdateTrust ([IO.File]::ReadAllText((Join-Path $repo 'windows\update-trust.json')))).Sources)
+    $two = ConvertFrom-UpdateTrust ($trustText -replace '"sources":\[[^\]]*\]',('"sources":["' + ($shipped -join '","') + '"]'))
+    Require (@($two.Sources).Count -eq 2 -and $two.Sources[0] -ceq $shipped[0] -and $two.Sources[1] -ceq $shipped[1]) 'Test setup: two sources.'
+    Reset-World
+    $release = New-Release '2.0.0-rc.4' 12 $plain
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'} 4 '2999-01-01T00:00:00Z' $null $shipped[1]
+    $said = Get-UpdateIndex $two '' 3>&1 | Out-String -Width 4096
+    Require ($script:requests.Count -ge 2 -and $script:requests[0] -ceq "$($shipped[0]) 0" -and $script:requests -contains "$($shipped[1]) 0") 'The second address was not tried after the first.'
+    Require ($said.Contains('An update source was skipped') -and $said.Contains($shipped[0])) "The failure of the first address was not reported: $said"
+    Require ((Read-UpdateSettings).sequence -eq 4) 'The index of the second address was not recorded.'
+    $script:web.Remove($shipped[1]); $script:web.Remove("$($shipped[1]).sig")
+    $failed = ''
+    try { $null = Get-UpdateIndex $two '' } catch { $failed = $_.Exception.Message }
+    Require ($failed.Contains($shipped[0]) -and $failed.Contains($shipped[1])) "With no index at either address, both were not listed: $failed"
+    Write-Host 'Two-source tests passed.'
 
     # ---- Revision and schema are checked again once the locks are held
     Reset-World @('Alpha','Beta')

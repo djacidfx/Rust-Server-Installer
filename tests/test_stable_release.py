@@ -36,8 +36,30 @@ class ShippedTrust(unittest.TestCase):
     PATHS = ('ubuntu/update-trust.json', 'windows/update-trust.json')
 
     def test_files_are_identical(self):
-        first, second = ((ROOT / name).read_bytes() for name in self.PATHS)
-        self.assertEqual(first, second)
+        self.pin(*((ROOT / name).read_bytes() for name in self.PATHS))
+
+    @staticmethod
+    def pin(first, second):
+        """The pin: the two trust files must match to the byte."""
+        if first != second:
+            raise AssertionError('ubuntu/update-trust.json and windows/update-trust.json differ')
+
+    def test_two_byte_different_files_are_refused(self):
+        first = (ROOT / self.PATHS[0]).read_bytes()
+        for other in (first.replace(b'wildcatstudio.us', b'example.invalid'), first.replace(b'\n', b'\r\n'), first + b'\n'):
+            with self.subTest(other[-60:]):
+                self.assertNotEqual(first, other)
+                with self.assertRaisesRegex(AssertionError, 'differ'):
+                    self.pin(first, other)
+        self.pin(first, first)
+
+    def test_two_sources_in_order(self):
+        for name in self.PATHS:
+            with self.subTest(name):
+                data = json.loads((ROOT / name).read_text(encoding='utf-8'))
+                self.assertEqual(data['sources'], [
+                    'https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json',
+                    'https://wildcatstudio.us/rust-server-installer/update/v1/update-index.json'])
 
     def test_keys_are_public_and_expected(self):
         for name in self.PATHS:
