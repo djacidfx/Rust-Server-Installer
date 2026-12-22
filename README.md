@@ -4,7 +4,7 @@
 
 **[Product page](https://wildcatstudio.us/rust-server-installer/)** · **[Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/)** · **[Downloads](https://github.com/djacidfx/Rust-Server-Installer/releases)** · **[Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki)**
 
-**[System requirements & preflight checks](docs/SYSTEM_REQUIREMENTS.md)** · [Test history](docs/RC3_QUALIFICATION_STATUS.md) · [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
+**[System requirements & preflight checks](docs/SYSTEM_REQUIREMENTS.md)** · [Test history](docs/TEST_HISTORY.md) · [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
 
 ## Version 2.0.0
 
@@ -80,7 +80,7 @@ Facepunch [currently lists](https://wiki.facepunch.com/rust/Creating-a-server) 1
 
 ## Modding on Ubuntu and Linux
 
-Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. Installing and switching Oxide/uMod and Carbon, managing an Oxide plugin and game updates and rollback with either framework were tried on real Windows and Ubuntu servers in disposable virtual machines. See the [build-specific evidence](docs/RC3_QUALIFICATION_STATUS.md). Plugin behavior with real players, third-party plugins and custom maps were not verified. 2.0.0-rc.1 automated frameworks on Windows only. If you add a framework by hand to a server the manager controls, it refuses to update or roll back that server. See the [modding guide](https://wildcatstudio.us/rust-server-installer/#modding) and [first-plugin walkthrough](https://wildcatstudio.us/rust-server-installer/handbook/#mod-start).
+Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. Installing and switching Oxide/uMod and Carbon, managing an Oxide plugin and game updates and rollback with either framework were tried on real Windows and Ubuntu servers in disposable virtual machines. See the [build-specific evidence](docs/TEST_HISTORY.md). Plugin behavior with real players and third-party plugins were not verified. 2.0.0-rc.1 automated frameworks on Windows only. If you add a framework by hand to a server the manager controls, it refuses to update or roll back that server. See the [modding guide](https://wildcatstudio.us/rust-server-installer/#modding) and [first-plugin walkthrough](https://wildcatstudio.us/rust-server-installer/handbook/#mod-start).
 
 ## New since 2.0.0-rc.1
 
@@ -101,7 +101,7 @@ Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. Ins
 | Asks the game to save on shutdown and reboot (not guaranteed) | Not included | New |
 | Guided recovery of interrupted work | Wipe, update and rollback | Restore |
 
-The [platform notes](docs/PLATFORMS.md#new-in-200-rc2) say how each works. Some of these features were tried on real servers and the rest have automated tests only; the [test history](docs/RC3_QUALIFICATION_STATUS.md) says which. Remote console (RCON) is not offered; a safe design is planned for consideration in 2.1.0. Other deferred work is listed in the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65), and progress toward 2.0.0 in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66). No dates are promised.
+The [platform notes](docs/PLATFORMS.md#new-in-200-rc2) say how each works. Most of them were tried on real servers on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives; the [test history](docs/TEST_HISTORY.md) says which, and anything not listed there has automated tests only. Remote console (RCON) is not offered; a safe design is planned for consideration in 2.1.0. Other deferred work is listed in the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65), and progress toward 2.0.0 in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66). No dates are promised.
 
 ## Updating the installer
 
@@ -116,7 +116,7 @@ From 2.0.0 the manager has an **Update Center** for its own scripts. It is separ
 
 Running servers keep running unless a release says it needs a restart, and then you are asked first. Automatic installs and update notifications are off until you turn them on. An update is installed only if it is signed by a key this copy trusts. See [updating the management software](docs/OPERATIONS.md#updating-the-management-software).
 
-**What you will see the first time.** `update-center check` reads a signed index from the address in the installed trust file (`update-trust.json`). If no signed index has been published there yet, the check cannot continue. On Ubuntu it says "No usable update index could be downloaded. Nothing was changed." and lists the address and the error. On Windows it lists the address and the error. Nothing on your server is changed, and your installation is not at fault. `update-center from FILE.zip` still works with a downloaded archive and the `update-index.json` and `update-index.json.sig` files beside it.
+**What you see until the first signed index is published.** `update-center check` reads a signed index from the address in the installed trust file (`update-trust.json`). If no signed index has been published there yet, the check cannot continue. On Ubuntu it says "No usable update index could be downloaded. Nothing was changed." and lists the address and the error. On Windows it lists the address and the error. Nothing on your server is changed, and your installation is not at fault. `update-center from FILE.zip` still works with a downloaded archive and the `update-index.json` and `update-index.json.sig` files beside it. Once a signed index is published at that address, this no longer applies.
 
 ## Connect to your server
 
@@ -149,13 +149,13 @@ Use `ownerid` instead of `moderatorid` only for people you fully trust.
 
 - Run several separate servers on one computer, keep a chosen number of backups, and export copies to another disk.
 
-Keep copies on a separate private disk. A local snapshot shares the server's permissions and storage. Read [operations and recovery](docs/OPERATIONS.md) before altering an existing world and [security guidance](SECURITY.md) before sharing access. Framework installation, plugin management and game update and rollback with Oxide/uMod and Carbon were tried on real servers on both platforms. Custom maps were last tried on a real server with 2.0.0-rc.1 on Windows, and plugins with real players were not tried.
+Keep copies on a separate private disk. A local snapshot shares the server's permissions and storage. Read [operations and recovery](docs/OPERATIONS.md) before altering an existing world and [security guidance](SECURITY.md) before sharing access. Framework installation, plugin management and game update and rollback with Oxide/uMod and Carbon were tried on real servers on both platforms. A custom map link was tried on a real server on an earlier 2.0.0 test build. Plugins with real players were not tried.
 
 ## Known limits
 
 - **Ubuntu: saving on shutdown is not guaranteed.** A reboot, shutdown or `systemctl stop` asks the game to save, but if no save is confirmed within 150 seconds the game ends without saving. Run `sudo rustctl stop` first when you can.
 - **Windows: restarting the PC or signing out does not save the world.** The Windows manager does not ask the game to save on restart or sign-out, so the play since the last automatic save (the installer sets a 60-second interval) can be lost. Stop the server with the manager first. Restarting or signing out while an automatic update is still starting the server may also leave it stopped.
-- **Windows PowerShell 5.1 with two servers.** My strict comparison of both complete worlds during an Update Center install passed on a four-core test guest after four earlier runs on a slower profile failed it. Those runs failed because normal 60-second autosaves overlapped the comparison. I saw no sign of corruption, but I cannot show that every write was observed. The slower profile still overlaps autosaves. See the [test history](docs/RC3_QUALIFICATION_STATUS.md).
+- **Windows PowerShell 5.1 with two servers.** My strict comparison of both complete worlds during an Update Center install passed on a four-core test guest after four earlier runs on a slower profile failed it. Those runs failed because normal 60-second autosaves overlapped the comparison. I saw no sign of corruption, but I cannot show that every write was observed. The slower profile still overlaps autosaves. See the [test history](docs/TEST_HISTORY.md).
 - **Not verified:** licensed gameplay and real client connections, the first-time player walkthrough, a trial against the real signed update feed, whether a second update source is independent of the first, and Windows Authenticode signing. The Update Center was tried with disposable signing keys and a test feed.
 - **Remote console (RCON) is not offered.** 2.1.0-alpha.1 is an experimental remote administration preview. It is not part of 2.0.0 and is not supported for production.
 

@@ -39,13 +39,13 @@ On both platforms I verified offline installation, refusal of a different signer
 
 On each platform I also interrupted rollback from revision 12 four times after a newer world save. Recovery kept revision 12 until commit and restored 11 after commit. All eight rollback trials kept the newer data. The retired key and malformed signatures stayed rejected.
 
-I updated two running servers on each platform without changing their process identities, listeners, settings, backups or world hashes. No players were connected. On Ubuntu and PowerShell 7 this passed. With Windows PowerShell 5.1 it passed only on a four-core retest, where the update took about 17 seconds. Four earlier runs on a slower profile took from about 63 to 146 seconds and failed my strict comparison of both complete worlds, because normal 60-second autosaves overlapped it. I saw no sign of corruption, but I cannot show that every write was observed, and the slower profile still overlaps autosaves. The [test history](RC3_QUALIFICATION_STATUS.md) keeps those failures.
+I updated two running servers on each platform without changing their process identities, listeners, settings, backups or world hashes. No players were connected. On Ubuntu and PowerShell 7 this passed. With Windows PowerShell 5.1 it passed only on a four-core retest, where the update took about 17 seconds. Four earlier runs on a slower profile took from about 63 to 146 seconds and failed my strict comparison of both complete worlds, because normal 60-second autosaves overlapped it. I saw no sign of corruption, but I cannot show that every write was observed, and the slower profile still overlaps autosaves. The [test history](TEST_HISTORY.md) keeps those failures.
 
 Both platforms passed manual upgrades from the published rc.2 packages. I verified the retained Oxide plugin loaded, startup and backup schedules stayed enabled, settings and world files matched, and the rc.2 backup restored the original world. The first Ubuntu attempt failed after the test setup created an Oxide directory as root. I corrected the setup to let the game create its directories and repeated the test.
 
 These results cover the named test inputs. Documentation is included in the packages, so final archives will have different checksums and need their own verification. Client joining, in-game roles and accessibility were not verified. Scheduled HTTPS updates were tried against a disposable test feed only. I have not verified the real signed update feed, whether a second update source is independent of the first, unattended installs from the real feed or Windows Authenticode signing. See [release readiness](https://github.com/djacidfx/Rust-Server-Installer/issues/66) and [Update Center qualification](https://github.com/djacidfx/Rust-Server-Installer/issues/131). The following rc.1 tables are historical. “Tested” means I ran the feature with a real Rust server in a local virtual machine. Automated tests with stand-ins do not count. Results carry forward only after a retest.
 
-The [test history](RC3_QUALIFICATION_STATUS.md) lists the trials for each build.
+The [test history](TEST_HISTORY.md) lists the trials for each build.
 
 ## Platforms (2.0.0-rc.1 results)
 
@@ -85,10 +85,11 @@ The [test history](RC3_QUALIFICATION_STATUS.md) lists the trials for each build.
 
 ## Not tested on either platform
 
+This list is from the rc.1 tests. A staging-branch server and disk-full handling were later tried on real servers; see the [test history](TEST_HISTORY.md).
+
 - A player joining, locally, over a LAN or from the internet, and in-game owner or moderator rights.
 - Hosting on the internet, router setup and firewall behaviour under real traffic.
-- The staging branch, and an update that changes the game's network protocol.
-- Running out of disk space while installing or updating.
+- An update that changes the game's network protocol.
 - Third-party plugins, custom-built maps and RustEdit maps.
 
 Linux Rust servers, Ubuntu included, run Oxide/uMod and Carbon. "Not automated" means only that this version of the installer does not install or manage them there.
@@ -122,7 +123,7 @@ These apply to 2.0.0. All but the Update Center entries also apply to 2.0.0-rc.2
 
 ## New in 2.0.0-rc.2
 
-None of this is in 2.0.0-rc.1. All of it has automated tests with stand-in programs. Some of it was later tried on real servers in disposable virtual machines, and the [test history](RC3_QUALIFICATION_STATUS.md) says which. The rest has automated tests only.
+None of this is in 2.0.0-rc.1. All of it has automated tests with stand-in programs. Most of it was later tried on real servers in disposable virtual machines on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. The [test history](TEST_HISTORY.md) says which, and anything not listed there has automated tests only.
 
 | Feature | Windows | Ubuntu |
 |---|---|---|

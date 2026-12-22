@@ -6,7 +6,7 @@
 
 Free software. Start on a test PC. The [qualification summary](../docs/PLATFORMS.md) separates the Windows 11 trials of the 2.0.0 test builds from the remaining checks. I tried those builds on real servers in Windows 11 Pro x64 guests, in a standard (non-administrator) account, with Windows PowerShell 5.1 and with PowerShell 7.6.11. Windows 10, Windows Server, administrator accounts and player connections have not been qualified. The installer refuses an elevated PowerShell window. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
 
-The [test history](../docs/RC3_QUALIFICATION_STATUS.md) lists the trials and what was not verified.
+The [test history](../docs/TEST_HISTORY.md) lists the trials and what was not verified.
 
 ## Menu and screens
 
@@ -78,7 +78,7 @@ Run these as `./Manage-RustServer.ps1 COMMAND`; all of them are also in the menu
 
 `auto-update on` adds a Task Scheduler task that runs once a day at your start time, only while you are signed in, and waits no later than your end time. It does something only when the server is running, a newer game build or framework release exists, and nobody is connected (you can allow updates with players connected). A player count that cannot be read counts as connected. It then types a save and quit, makes the verified backup, installs the update and starts the server. If the new version does not open its game ports, the previous one is rolled back and started, and that release is not tried again. A stopped server is never started. A server the update itself stopped is started again, also after a failed download or a stop that was not confirmed, including a typed quit that takes effect up to an hour late. A server you close yourself stays closed: while it is being saved, while a typed quit is still pending, or while the new version is starting (which is then neither rolled back nor marked as failed). During startup only closing the window or signing out counts; a new version that ends in any other way is rolled back. Restarting the PC or signing out while an update is still starting the server can count in the same way, so it may be left stopped and is then not started at your next sign-in. Check after a restart and start it yourself if needed. If the start that should bring the server back also fails, the server stays stopped, you get a notice if notices are on, and it is not tried again. The rollback only renames folders, so free space cannot refuse it. If power is lost or the task is ended part way, the next run, including one at your next sign-in, finishes the job within 12 hours. It does not if the server has run and ended again since, unless the PC has restarted.
 
-Once you give the server a command that acts on it (such as `start`, `stop`, `confirm`, `wipe`, `config` or `say`), an unfinished update is left to you: nothing is started or rolled back. So is one that a scheduled wipe finds. It never runs while other maintenance holds the server. With a framework installed it waits for a framework release made after the new game build; plugins are not checked. Each update keeps the older game copy, so watch free space and use `cleanup`. The typed save and quit has not been qualified on a release candidate: if the save is not proven, nothing is updated and the server keeps running. Results are in `auto-update`.
+Once you give the server a command that acts on it (such as `start`, `stop`, `confirm`, `wipe`, `config` or `say`), an unfinished update is left to you: nothing is started or rolled back. So is one that a scheduled wipe finds. It never runs while other maintenance holds the server. With a framework installed it waits for a framework release made after the new game build; plugins are not checked. Each update keeps the older game copy, so watch free space and use `cleanup`. The typed save and quit passed a real scheduled run on earlier 2.0.0 test builds (Windows PowerShell 5.1 and PowerShell 7). If the save is not proven, nothing is updated and the server keeps running. Results are in `auto-update`.
 
 ### A server that freezes
 
@@ -86,7 +86,7 @@ When you turn on `crash-restart` you can also allow it to close and restart a fr
 
 ## Settings, presets and maps
 
-Of these features, only configuration repair was tried on a real server in the 2.0.0 trials. The rest have automated tests only. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. Stop the server to save one. A different map seed, size or link starts a new world: you type `NEW WORLD` and your save folder name, a verified backup is made first and earlier saves are kept.
+The settings editor, presets, history, saved configurations and repair were tried on real servers on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. Stop the server to save one. A different map seed, size or link starts a new world: you type `NEW WORLD` and your save folder name, a verified backup is made first and earlier saves are kept.
 
 `config` opens the editor: server name, description, website and header image links, player limit, game mode, PvE, map seed and size, who can join, ports, and backup settings. It explains each one and refuses values that are not allowed. `edit` and ConfigureServer.bat open the same editor. Ports used by another server are refused. The save folder name and stable or staging build cannot be changed. Game mode, PvE, website and header image are passed to the game only once you choose them; `-` returns them to the game's default. Whether the game accepts them has not been confirmed on a real server.
 
@@ -129,7 +129,7 @@ Stop the server and choose `framework`, then `oxide`, `carbon` or `none`. The do
 
 ## Plugins, their data and moving between frameworks
 
-Installing Oxide/uMod, managing an Oxide plugin, migrating to Carbon, returning to vanilla, and game updates and rollback with either framework were tried on real servers in the 2.0.0 trials. Custom maps, third-party plugins and plugins with real players were not. Try them on a copy first.
+Installing Oxide/uMod, managing an Oxide plugin, migrating to Carbon, returning to vanilla, and game updates and rollback with either framework were tried on real servers in the 2.0.0 trials. A direct custom map link was tried on Windows PowerShell 5.1 on an earlier test build. Third-party plugins and plugins with real players were not tried. Try them on a copy first.
 
 `plugins` lists the plugins. It can disable one (`-Disable Name`) or enable it again (`-Enable Name`) while the server is stopped, after a typed confirmation. Disabling moves the one `.cs` file into `disabled-plugins` beside the plugin folder. Nothing is deleted, and settings and data stay where they are.
 
@@ -143,7 +143,7 @@ Backups, `export`, `archive` and `clone` include these files, and each backup sa
 
 ## Other management commands
 
-Of these commands, clone and archive were tried once on a real server (Windows PowerShell 5.1) in the 2.0.0 trials. The rest, including rename, Server Doctor and support report, have automated tests only.
+Crash restart, rename, clone, archive, Server Doctor and support report were tried on real servers (Windows PowerShell 5.1 and PowerShell 7) on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives.
 
 | Command | What to expect |
 |---|---|
@@ -221,7 +221,7 @@ For a download that fails during first setup, check internet and free space, the
 
 ## Uninstall
 
-`uninstall` has automated tests only. I did not try it on a real server in the 2.0.0 trials. Stop the server first. It makes a verified backup, asks for a typed phrase, then removes this server's own scheduled tasks, program files and notification address. The world, backups, logs and plugin files stay, and the folder is shown. Deleting them is a separate step that asks for a folder outside LocalAppData for a last verified copy and then a second phrase. To bring a world back you need the same save folder name, the same seed and size (or custom map link) and the same framework; then `import` a backup and `restore` it. No other server is touched. Firewall rules added by an administrator stay. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
+`uninstall` was tried on real servers (Windows PowerShell 5.1 and PowerShell 7) on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. Stop the server first. It makes a verified backup, asks for a typed phrase, then removes this server's own scheduled tasks, program files and notification address. The world, backups, logs and plugin files stay, and the folder is shown. Deleting them is a separate step that asks for a folder outside LocalAppData for a last verified copy and then a second phrase. To bring a world back you need the same save folder name, the same seed and size (or custom map link) and the same framework; then `import` a backup and `restore` it. No other server is touched. Firewall rules added by an administrator stay. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
 
 [WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)
 

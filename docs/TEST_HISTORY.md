@@ -55,6 +55,24 @@ The nine checks per environment cover clean installation, backup and restore wit
 
 For the separate Update Center check, I used a disposable signer and an isolated HTTPS service in each guest. I interrupted the transfer at 1 MiB. With automatic installation off, the scheduled check left the manager and partial download alone. With installation on, the native scheduler resumed at byte 1048576 and installed the unchanged revision 12 package. I verified trust, process continuity, listeners, settings, backups and a saved stop. This tests the revision 11 downloader. Production hosting, mirror recovery and an online upgrade starting from revision 12 remain unverified.
 
+## Feature checks on earlier test builds
+
+I tried the features below on real servers in disposable guests on two earlier test builds: `f36ff995b1003315b6ad169ae8bec413ad7da9e0` (Ubuntu 24.04 and Windows PowerShell 5.1) and `82bf205705dc0ab9b82641de48503f9a1d049a9b` (Windows PowerShell 5.1 and PowerShell 7.6.11). The code for these features is unchanged in 2.0.0. I did not repeat these checks on the final archives, which were checked for clean installation, saved stop, the Update Center, upgrade from RC2 and the revision 12 update client.
+
+| Feature | Ubuntu | Windows PowerShell 5.1 | Windows PowerShell 7 |
+|---|---|---|---|
+| Settings editor, presets, history, saved configurations and repair | Passed | Passed | Passed |
+| Server Doctor, network report and support report | Passed | Passed | Passed |
+| Two servers, including rename and uninstall of the second | Passed | Failed on the first build, passed on the second | Passed |
+| Clone and archive | Passed | Passed on the second build | Passed |
+| Interrupted uninstall | Passed | Passed on the second build | Passed |
+| Webhook notification to a receiver in the guest | Passed | Passed | Passed |
+| Crash restart with limit, and restart of a frozen server | Passed | Passed | Passed |
+| Player and FPS history | Passed | Passed | Passed |
+| Automatic game update | Passed | Passed | Passed |
+| Custom map link | Passed | Passed | Not recorded |
+| Disk-full handling while installing, updating and backing up, and a staging-branch server | Passed | Passed | Passed |
+
 ## Earlier evidence and corrections
 
 I keep the following results with [#139](https://github.com/djacidfx/Rust-Server-Installer/pull/139) at `82bf205705dc0ab9b82641de48503f9a1d049a9b`.

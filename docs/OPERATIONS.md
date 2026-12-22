@@ -49,7 +49,7 @@ The Update Center replaces the installer's own management scripts. It does not u
 
 Open it with `update-center` in the Windows manager, or `sudo rustctl update-center` on Ubuntu.
 
-**The first time you run `check`.** It reads a signed index from the address in your copy's `update-trust.json`. If no signed index has been published at that address yet, no update can be found. On Ubuntu the manager says "No usable update index could be downloaded. Nothing was changed." and lists the address with the error it received. On Windows it lists the address and the error. Nothing is changed and your server is not at fault. You can still install from a downloaded archive with `from FILE.zip`. I have not verified the Update Center against the real signed feed, and I tried it with disposable signing keys and a test feed.
+**Until the first signed index is published.** `check` reads a signed index from the address in your copy's `update-trust.json`. If no signed index has been published at that address yet, no update can be found. On Ubuntu the manager says "No usable update index could be downloaded. Nothing was changed." and lists the address with the error it received. On Windows it lists the address and the error. Nothing is changed and your server is not at fault. You can still install from a downloaded archive with `from FILE.zip`. Once a signed index is published at that address, this no longer applies. I have not verified the Update Center against the real signed feed, and I tried it with disposable signing keys and a test feed.
 
 | Command | What it does |
 |---|---|

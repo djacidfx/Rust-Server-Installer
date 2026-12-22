@@ -1,6 +1,6 @@
 # Real-system qualification
 
-I record earlier build results in the [test history](RC3_QUALIFICATION_STATUS.md). For 2.0.0, licensed gameplay, LAN and internet player connectivity, player-visible behavior and the first-time player walkthrough remain unverified. I have deferred these checks until after publication. Keep the server-side parts of every scenario in scope, including listener, authorization, save, rollback, recovery and data integrity checks. Record any known critical defect as a release blocker regardless of when the test is scheduled.
+I record earlier build results in the [test history](TEST_HISTORY.md). For 2.0.0, licensed gameplay, LAN and internet player connectivity, player-visible behavior and the first-time player walkthrough remain unverified. I have deferred these checks until after publication. Keep the server-side parts of every scenario in scope, including listener, authorization, save, rollback, recovery and data integrity checks. Record any known critical defect as a release blocker regardless of when the test is scheduled.
 
 The automated tests use stand-in programs. **Nothing here counts as done until it has been run on a real Rust server from the release archive.** A mocked or simulated result is never recorded in this list. The same procedure serves every release candidate; results for one candidate do not carry over to the next.
 
