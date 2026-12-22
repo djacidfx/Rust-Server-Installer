@@ -23,6 +23,13 @@
     {"installed": ["2.0.0-rc.3", 11], "candidate": ["2.0.0-beta.1", 12], "state": "older"},
     {"installed": ["2.0.1", 14], "candidate": ["2.0.10", 15], "state": "newer"},
     {"installed": ["2.0.1", 14], "candidate": ["2.0.2", 15], "state": "newer"},
-    {"installed": ["2.0.1", 14], "candidate": ["2.1.0-alpha.1", 15], "state": "newer"}
+    {"installed": ["2.0.1", 14], "candidate": ["2.1.0-alpha.1", 15], "state": "newer"},
+    {"installed": ["2.0.0-rc.99999999999999999999999999999999998", 11], "candidate": ["2.0.0-rc.99999999999999999999999999999999999", 12], "state": "newer"},
+    {"installed": ["2.0.0-rc.99999999999999999999999999999999999", 11], "candidate": ["2.0.0-rc.99999999999999999999999999999999998", 12], "state": "older"},
+    {"installed": ["2.0.0-rc.99999999999999999999999999999999999", 11], "candidate": ["2.0.0-rc.99999999999999999999999999999999999", 11], "state": "current"},
+    {"installed": ["2.0.0-rc.099999999999999999999999999999999998", 11], "candidate": ["2.0.0-rc.99999999999999999999999999999999999", 12], "state": "newer"},
+    {"installed": ["2.0.0-rc.000", 11], "candidate": ["2.0.0-rc.1", 12], "state": "newer"},
+    {"installed": ["2.0.0", 13], "candidate": ["2.1.0-alpha.1", 10], "state": "older"},
+    {"installed": ["2.0.0", 13], "candidate": ["2.0.1", 10], "state": "older"}
   ]
 }

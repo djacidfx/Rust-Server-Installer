@@ -6974,6 +6974,10 @@ def uc_refusal(installed, release, state):
     now = f'{installed["version"]} (revision {installed["revision"]})'
     then = f'{release["version"]} (revision {release["revision"]})'
     if state == 'older':
+        if uc_version_order(release['version'], installed['version']) >= 0:
+            return (f'Version {then} is not newer than the installed {now}: its manager revision {release["revision"]} '
+                    f'is not above the installed {installed["revision"]}. Downgrades are refused. The previous '
+                    'version is available only through update-center rollback.')
         return (f'Version {then} is older than the installed {now}. Downgrades are refused. The previous '
                 'version is available only through update-center rollback.')
     return (f'Version {then} is not newer than the installed {now} in both version and revision, so it is not offered. '

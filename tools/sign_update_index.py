@@ -236,8 +236,10 @@ def sign(key, index, expected_spki=None, allow_unlisted=False):
         raise SystemExit(f'{index} is not an update index the Update Center accepts ({error}). Nothing was signed.')
     n, _, public = public_key(key)
     if not allow_unlisted and f'{n:x}' not in trusted_moduli():
-        raise SystemExit('This key is not in the shipped update-trust.json files, so no installed manager would accept '
-                         'what it signs. Nothing was signed.')
+        raise SystemExit('This key is not listed in both ubuntu/update-trust.json and windows/update-trust.json, the two trust '
+                         f'files checked beside this tool ({Path(__file__).resolve().parents[1]}), so no installed manager '
+                         'would accept what it signs. Run this tool from a checkout or package of the release being '
+                         'signed, whose trust files list the key. Nothing was signed.')
     if expected_spki is not None and hashlib.sha256(public).hexdigest() != expected_spki:
         raise SystemExit('The selected key does not match the approved public fingerprint. Nothing was signed.')
     signature = openssl('dgst', '-sha256', '-sign', key, data=data)

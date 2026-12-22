@@ -75,7 +75,7 @@ class ReleaseSigner(unittest.TestCase):
 
     def test_key_outside_the_shipped_trust_files_is_refused(self):
         with patch.object(signer, 'openssl', wraps=signer.openssl) as calls:
-            with self.assertRaisesRegex(SystemExit, 'not in the shipped'):
+            with self.assertRaisesRegex(SystemExit, 'not listed in both ubuntu/update-trust.json and windows/update-trust.json.*checkout or package of the release being signed'):
                 signer.sign(self.key, self.index)
         self.assertFalse(any('-sign' in call.args for call in calls.call_args_list))
         self.assertFalse(self.output.exists())

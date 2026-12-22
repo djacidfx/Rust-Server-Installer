@@ -33,7 +33,8 @@ function Compare-UpdateVersion([string]$Left,[string]$Right) {
     for ($i = 0; $i -lt [Math]::Min($x.Count,$y.Count); $i++) {
         $p = $x[$i]; $q = $y[$i]
         $pn = $p -cmatch '\A[0-9]+\z'; $qn = $q -cmatch '\A[0-9]+\z'
-        $order = if ($pn -and $qn) { [Math]::Sign(([decimal]$p).CompareTo([decimal]$q)) }
+        # Numeric identifiers of any length: no leading zeros, then the longer is larger, then ordinal. No numeric cast.
+        $order = if ($pn -and $qn) { $pt = $p.TrimStart('0'); $qt = $q.TrimStart('0'); if ($pt.Length -ne $qt.Length) { [Math]::Sign($pt.Length - $qt.Length) } else { [Math]::Sign([string]::CompareOrdinal($pt,$qt)) } }
             elseif ($pn) { -1 } elseif ($qn) { 1 } else { [Math]::Sign([string]::CompareOrdinal($p,$q)) }
         if ($order) { return $order }
     }
@@ -883,14 +884,18 @@ function Get-UpdateVerdict([string]$Root,$Release) {
     $order = Compare-UpdateVersion $Release.version $installed.Version
     $revision = [Math]::Sign([int]$Release.revision - [int]$installed.Revision)
     $state = 'eligible'
+    $relation = 'newer'
     $detail = "$($installed.Version) to $($Release.version)"
     # One rule on both platforms: offered only when the version is newer and the revision is higher.
-    if ($order -eq 0 -and $revision -eq 0) { $state = 'current'; $detail = "already on $($installed.Version)" }
-    elseif ($revision -lt 0 -or $order -lt 0) {
-        $state = 'refused'
+    if ($order -eq 0 -and $revision -eq 0) { $state = 'current'; $relation = 'current'; $detail = "already on $($installed.Version)" }
+    elseif ($order -lt 0) {
+        $state = 'refused'; $relation = 'older'
         $detail = "has $($installed.Version) (revision $($installed.Revision)), and $($Release.version) (revision $($Release.revision)) would be a downgrade. Only rollback returns to an earlier version"
+    } elseif ($revision -lt 0) {
+        $state = 'refused'; $relation = 'older'
+        $detail = "has $($installed.Version) (revision $($installed.Revision)), and $($Release.version) is not newer: its manager revision $($Release.revision) is not above the installed $($installed.Revision). Only rollback returns to an earlier release"
     } elseif ($order -le 0 -or $revision -le 0) {
-        $state = 'refused'
+        $state = 'refused'; $relation = 'inconsistent'
         $detail = "has $($installed.Version) (revision $($installed.Revision)), and $($Release.version) (revision $($Release.revision)) is not newer in both version and revision, so it is not offered"
     } else {
         try {
@@ -901,7 +906,7 @@ function Get-UpdateVerdict([string]$Root,$Release) {
             }
         } catch { $state = 'refused'; $detail = 'its settings cannot be read' }
     }
-    return [pscustomobject]@{State=$state; Installed=$installed; Detail=$detail}
+    return [pscustomobject]@{State=$state; Relation=$relation; Installed=$installed; Detail=$detail}
 }
 
 function New-UpdateResult([string]$Name,[string]$Outcome,[string]$Detail) {
