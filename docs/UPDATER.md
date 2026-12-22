@@ -99,7 +99,7 @@ There are two independent places to get the same signed release:
 Both sources serve the identical signed index bytes. Because the index is signed as a whole, the website address of each archive is part of the signed index: the release index lists the website archive address in `mirrors` for every archive, and the index published on both sources is the same file. The two mechanisms cover different failures:
 
 - **`mirrors` cover an archive host that is down while an index source is still reachable.** A manager that has read the index tries `url` (GitHub) first and falls back to the website copy of the archive.
-- **A second index source covers raw GitHub being down.** A manager finds the index at each address in `sources` of its trust file, in order (after a saved `next_source`). The shipped `update-trust.json` lists only the GitHub raw address until a release lists the website index address as a second source; until then, with raw GitHub down, a manager cannot read any index, and `mirrors` alone do not help. With both in place, neither source needs the other to be available.
+- **A second index source covers raw GitHub being down.** A manager finds the index at each address in `sources` of its trust file, in order (after a saved `next_source`). The shipped `update-trust.json` lists the GitHub raw address first and the website address second (see "Default sources"), so a manager that has this trust file can read the index from the website when raw GitHub is down. A manager whose trust file lists only GitHub cannot, and for it `mirrors` alone do not help. With both mechanisms in place, neither source needs the other to be available.
 
 How a manager uses the addresses, identically on Ubuntu and Windows:
 

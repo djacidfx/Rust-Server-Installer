@@ -8150,7 +8150,11 @@ def uc_diagnose():
     try:
         keys, sources = uc_trust()
         print('Trusted keys:', ', '.join(printable(key['id']) for key in keys))
-        print('Index address:', saved['source'] or (sources or [UC_SOURCE])[0])
+        listed = [saved['source']] if saved['source'] else []
+        listed += [url for url in (sources or [UC_SOURCE]) if url not in listed]
+        print('Index addresses, in the order they are tried:')
+        for number, url in enumerate(listed, 1):
+            print(f'  {number}. {printable(url)}')
     except (ValueError, OSError, KeyError, TypeError) as error:
         print('Trust:', error)
     print('Highest accepted index number:', known(uc_sequence))

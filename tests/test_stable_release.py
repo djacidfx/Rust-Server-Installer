@@ -46,7 +46,7 @@ class ShippedTrust(unittest.TestCase):
 
     def test_two_byte_different_files_are_refused(self):
         first = (ROOT / self.PATHS[0]).read_bytes()
-        for other in (first.replace(b'wildcatstudio.us', b'example.invalid'), first.replace(b'\n', b'\r\n'), first + b'\n'):
+        for other in (first[:-1] + b' ' + first[-1:], first.replace(b'\n', b'\r\n'), first + b'\n'):
             with self.subTest(other[-60:]):
                 self.assertNotEqual(first, other)
                 with self.assertRaisesRegex(AssertionError, 'differ'):

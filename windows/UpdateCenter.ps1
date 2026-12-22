@@ -1800,8 +1800,11 @@ function Show-UpdateDiagnosis {
     } catch { Write-Host "Trust file: $($_.Exception.Message)" }
     try {
         $settings = Read-UpdateSettings
-        $source = if ($settings.source) { $settings.source } else { @($trust.Sources)[0] }
-        Write-Host "Index source: $source"
+        $listed = @(if ($settings.source) { [string]$settings.source })
+        foreach ($url in @($trust.Sources)) { if ($url -cnotin $listed) { $listed += [string]$url } }
+        Write-Host 'Index sources, in the order they are tried:'
+        $number = 0
+        foreach ($url in $listed) { $number++; Write-Host "  $number. $url" }
         Write-Host "Highest index number seen: $($settings.sequence)"
     } catch { Write-Host $_.Exception.Message }
     if ([IO.Directory]::Exists($state)) { Write-Host "Free disk: $([Math]::Floor((Get-UpdateFreeBytes $state) / 1MB)) MiB" }

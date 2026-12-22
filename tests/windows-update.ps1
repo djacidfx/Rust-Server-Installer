@@ -722,6 +722,18 @@ try {
     # Control characters from a server never reach the message or the history.
     Require ((Get-UpdateSafeText ("down$([char]27)[31m$([char]7)red" + ('x' * 300))).Length -le 200) 'Server text was not shortened.'
     Require (-not ((Get-UpdateSafeText "a$([char]27)[31mb$([char]7)c") -match '[\x00-\x1f]')) 'Control characters were not removed.'
+    # The diagnosis lists every index source in order, a saved next_source first.
+    Reset-World
+    $secondIndex = 'https://second.test/v1/update-index.json'
+    $twoSources = $trustText.Replace('"sources":["https://updates.test/v1/update-index.json"]','"sources":["https://updates.test/v1/update-index.json","' + $secondIndex + '"]')
+    [IO.File]::WriteAllText($trustFile,$twoSources)
+    [IO.File]::WriteAllText((Join-Path $base 'Alpha\management\windows\update-trust.json'),$twoSources)
+    $said = Run @('diagnose')
+    Require ($said -match '1\. https://updates\.test/v1/update-index\.json\s+2\. https://second\.test/v1/update-index\.json') "The diagnosis does not list both sources: $said"
+    $null = Initialize-UpdateState
+    $settings = Read-UpdateSettings; $settings.source = 'https://moved.test/i.json'; Save-UpdateSettings $settings
+    $said = Run @('diagnose')
+    Require ($said -match '1\. https://moved\.test/i\.json\s+2\. https://updates\.test/v1/update-index\.json\s+3\. https://second\.test') "A saved source is not listed first: $said"
     # An empty list, and no field at all, behave like an index without mirrors.
     Reset-World
     $null = Publish-WithMirrors @()

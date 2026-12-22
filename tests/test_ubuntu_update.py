@@ -1920,6 +1920,17 @@ class SourceFallback(Tree):
         self.refused('No usable update index', 'check')
         self.assertEqual({url for url, _ in self.requests}, {self.MOVED, SOURCE})
 
+    def test_diagnose_lists_every_source_in_order_with_a_saved_one_first(self):
+        second = 'https://second.example.test/update-index.json'
+        (r.CONFIG / 'update-trust.json').write_text(json.dumps(dict(json.loads(TRUST), sources=[SOURCE, second])))
+        r.uc_save(source=None)
+        self.command('diagnose')
+        text = self.output.getvalue()
+        self.assertRegex(text, rf'1\. {re.escape(SOURCE)}\n\s+2\. {re.escape(second)}\n')
+        r.uc_save(source=self.MOVED)
+        self.command('diagnose')
+        self.assertRegex(self.output.getvalue(), rf'1\. {re.escape(self.MOVED)}\n\s+2\. {re.escape(SOURCE)}\n\s+3\. {re.escape(second)}\n')
+
     def test_each_source_is_still_held_to_the_sequence(self):
         (r.CONFIG / 'update/sequence').write_text('99\n')
         message = self.refused('No usable update index', 'check')
