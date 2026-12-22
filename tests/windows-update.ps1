@@ -286,7 +286,11 @@ function Test-NoJournal([string]$Name) { -not [IO.File]::Exists((Get-UpdateJourn
 try {
     # ---- Versions
     foreach ($case in @(@('2.0.0-rc.3','2.0.0-rc.2',1),@('2.0.0','2.0.0-rc.9',1),@('2.0.0-rc.10','2.0.0-rc.9',1),@('2.0.0-beta.1','2.0.0-rc.1',-1),
-        @('2.1.0-alpha.2','2.0.1',1),@('1.9.9','2.0.0-alpha.1',-1),@('2.0.0','2.0.0',0),@('2.0.0-rc','2.0.0-rc.1',-1),@('2.0.0-1','2.0.0-rc',-1))) {
+        @('2.1.0-alpha.2','2.0.1',1),@('1.9.9','2.0.0-alpha.1',-1),@('2.0.0','2.0.0',0),@('2.0.0-rc','2.0.0-rc.1',-1),@('2.0.0-1','2.0.0-rc',-1),
+        @('2.0.0-rc.99999999999999999999999999999999999','2.0.0-rc.99999999999999999999999999999999998',1),
+        @('2.0.0-rc.99999999999999999999999999999999998','2.0.0-rc.99999999999999999999999999999999999',-1),
+        @('2.0.0-rc.099999999999999999999999999999999999','2.0.0-rc.99999999999999999999999999999999999',0),
+        @('2.0.0-rc.000','2.0.0-rc.0',0))) {
         Require ((Compare-UpdateVersion $case[0] $case[1]) -eq $case[2]) "Wrong order for $($case[0]) and $($case[1])."
     }
     Reject { Compare-UpdateVersion '2.0' '2.0.0' }
@@ -302,11 +306,7 @@ try {
             $script:ruleInstalled = @($case.installed)
             $release = [pscustomobject]@{version=$case.candidate[0]; revision=[int]$case.candidate[1]; config_schema=1}
             $verdict = Get-UpdateVerdict 'rule-test-root' $release
-            $state = switch ($verdict.State) {
-                'eligible' { 'newer' }
-                'current' { 'current' }
-                default { if ($verdict.Detail.Contains('would be a downgrade')) { 'older' } else { 'inconsistent' } }
-            }
+            $state = $verdict.Relation
             Require ($state -ceq $case.state) "Installed $($case.installed -join ' r'), candidate $($case.candidate -join ' r'): expected $($case.state), got $state ($($verdict.Detail))."
         }
     }

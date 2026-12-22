@@ -2516,10 +2516,6 @@ class Installer(unittest.TestCase):
         self.assertTrue(self.trust.is_file())
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class NewerRule(Tree):
     """The one rule for offering an update, from the table that the Windows tests read too."""
     CASES = json.loads((ROOT / 'tests/fixtures/update-rule-cases.json').read_text())['cases']
@@ -2545,6 +2541,17 @@ class NewerRule(Tree):
                         r.uc_choose(index, version)
                 else:
                     self.assertEqual(r.uc_choose(index, version) is item, case['state'] == 'newer')
+
+    def test_a_higher_version_with_a_lower_revision_says_so(self):
+        message = r.uc_refusal(dict(version='2.0.0', revision=13), dict(version='2.1.0-alpha.1', revision=10), 'older')
+        self.assertIn('is not newer', message)
+        self.assertIn('manager revision 10 is not above the installed 13', message)
+        self.assertNotIn('is older than', message)
+
+    def test_numeric_identifiers_of_any_length_are_ordered(self):
+        big = '9' * 80
+        self.assertEqual(r.uc_version_order(f'2.0.0-rc.{big}', f'2.0.0-rc.{big[:-1]}8'), 1)
+        self.assertEqual(r.uc_version_order(f'2.0.0-rc.0{big}', f'2.0.0-rc.{big}'), 0)
 
     def test_unreadable_version_is_refused(self):
         with self.assertRaises(ValueError):
@@ -2579,3 +2586,7 @@ class NewerRule(Tree):
         (folder / 'update-index.json.sig').write_bytes(sign(index))
         self.refused('Downgrades are refused', 'from', str(folder / 'update.zip'))
         self.assert_unchanged()
+
+
+if __name__ == '__main__':
+    unittest.main()
