@@ -49,7 +49,7 @@ The Update Center replaces the installer's own management scripts. It does not u
 
 Open it with `update-center` in the Windows manager, or `sudo rustctl update-center` on Ubuntu.
 
-**Until the first signed index is published.** `check` reads a signed index from the address in your copy's `update-trust.json`. If no signed index has been published at that address yet, no update can be found. On Ubuntu the manager says "No usable update index could be downloaded. Nothing was changed." and lists the address with the error it received. On Windows it lists the address and the error. Nothing is changed and your server is not at fault. You can still install from a downloaded archive with `from FILE.zip`. Once a signed index is published at that address, this no longer applies. I have not verified the Update Center against the real signed feed, and I tried it with disposable signing keys and a test feed.
+**Until the first signed index is published.** `check` reads a signed index from the addresses in your copy's `update-trust.json`, the first and then, if that one fails, the second. If no signed index has been published at either address yet, no update can be found. On Ubuntu the manager says "No usable update index could be downloaded. Nothing was changed." and lists both addresses with the error each gave. On Windows it lists both addresses and their errors. Nothing is changed and your server is not at fault. You can still install from a downloaded archive with `from FILE.zip`. Once a signed index is published at either address, this no longer applies. I have not verified the Update Center against the real signed feed, and I tried it with disposable signing keys and a test feed.
 
 | Command | What it does |
 |---|---|
@@ -93,7 +93,7 @@ If the upgrade stops with a message, read it and keep the folders it names; do n
 
 | Message or symptom | What to do |
 |---|---|
-| "No usable update index could be downloaded" (Ubuntu), or the address and an error (Windows) | No signed index is reachable at the address in `update-trust.json`, or the internet is unavailable. Nothing was changed. Check the connection and try again later, or use `from FILE.zip` |
+| "No usable update index could be downloaded" (Ubuntu), or the addresses and an error for each (Windows) | No signed index is reachable at either address in `update-trust.json`, or the internet is unavailable. Nothing was changed. Check the connection and try again later, or use `from FILE.zip` |
 | A message that there is no update signing key | Nothing is wrong with your server. This copy cannot verify releases yet; use the manual upgrade from a package you downloaded and checked |
 | The signature or checksum does not match | Stop. Do not extract or run the file. Download again from the releases page; if it repeats, report it |
 | Not enough disk space | Free space and run `install` again. Nothing was changed |

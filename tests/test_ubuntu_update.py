@@ -444,7 +444,7 @@ class FailClosed(Tree):
         for key in config['keys']:
             self.assertEqual(set(key), {'id', 'n', 'e'})
         keys, sources = r.uc_trust_data(data)
-        self.assertEqual(sources, [r.UC_SOURCE])
+        self.assertEqual(sources, [r.UC_SOURCE, 'https://wildcatstudio.us/rust-server-installer/update/v1/update-index.json'])
         self.assertEqual([key['id'] for key in keys], ['wildcat-1', 'wildcat-2'])
         self.assertEqual([hashlib.sha256(key['n'].to_bytes(384, 'big')).hexdigest() for key in keys], [
             '4e4b081f740c0b84b148796d3eafb747a0b24344065a96d1ececeb5b944f1c6a',
@@ -1926,6 +1926,50 @@ class SourceFallback(Tree):
         self.assertIn('older than one already accepted', message)
 
 
+class ShippedSources(Tree):
+    """The two addresses of the shipped trust file, with the test signer standing in for the real keys."""
+    FIRST, SECOND = json.loads((ROOT / 'ubuntu/update-trust.json').read_text())['sources']
+
+    def setUp(self):
+        super().setUp()
+        self.item, _ = self.offer()
+        (r.CONFIG / 'update-trust.json').write_text(json.dumps(dict(json.loads(TRUST), sources=[self.FIRST, self.SECOND])))
+        for suffix in ('', '.sig'):
+            self.served[self.SECOND + suffix] = self.served.pop(SOURCE + suffix)
+
+    def missing(self, url):
+        raise urllib.error.HTTPError(url, 404, 'Not Found', {}, None)
+
+    def test_a_404_on_the_first_address_falls_through_to_the_second(self):
+        self.served[self.FIRST] = lambda headers: self.missing(self.FIRST)
+        self.command('check')
+        self.assertIn(NEW, self.output.getvalue())
+        self.assertEqual([url for url, _ in self.requests][:3], [self.FIRST, self.SECOND, self.SECOND + '.sig'])
+
+    def test_a_good_first_address_is_not_followed_by_the_second(self):
+        for suffix in ('', '.sig'):
+            self.served[self.FIRST + suffix] = self.served[self.SECOND + suffix]
+        self.command('check')
+        self.assertNotIn(self.SECOND, {url for url, _ in self.requests})
+
+    def test_the_second_address_is_held_to_the_sequence(self):
+        (r.CONFIG / 'update').mkdir(exist_ok=True)
+        (r.CONFIG / 'update/sequence').write_text('99\n')
+        message = self.refused('No usable update index', 'check')
+        self.assertIn('older than one already accepted', message)
+        self.assertIn(self.FIRST, message)
+        self.assertIn(self.SECOND, message)
+
+    def test_no_index_at_either_address_lists_both_and_changes_nothing(self):
+        for suffix in ('', '.sig'):
+            self.served.pop(self.SECOND + suffix)
+        self.managed_before = self.managed()
+        message = self.refused('No usable update index', 'check')
+        self.assertIn(self.FIRST, message)
+        self.assertIn(self.SECOND, message)
+        self.assert_unchanged()
+
+
 class Recheck(Tree):
     def test_preflight_runs_again_with_the_locks_held(self):
         self.offer()
@@ -2644,7 +2688,7 @@ foreach ($path in $Paths) {
             subprocess.run([*tool, 'sign', str(key), str(index), '--allow-unlisted-key'], check=True, capture_output=True)
             printed = subprocess.run([*tool, 'public', str(key), 'maintainer'], check=True, capture_output=True).stdout
             keys, sources = r.uc_trust_data(printed)
-            self.assertEqual((keys[0]['id'], sources), ('maintainer', [r.UC_SOURCE]))
+            self.assertEqual((keys[0]['id'], sources), ('maintainer', json.loads((ROOT / 'ubuntu/update-trust.json').read_text())['sources']))
             signature = base64.b64decode((index.parent / 'update-index.json.sig').read_bytes().strip(), validate=True)
             self.assertTrue(r.uc_signed_by(index.read_bytes(), signature, keys[0]))
             spare = Path(tmp) / 'spare.pem'

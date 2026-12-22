@@ -13,6 +13,7 @@
     }
   ],
   "sources": [
-    "https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json"
+    "https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json",
+    "https://wildcatstudio.us/rust-server-installer/update/v1/update-index.json"
   ]
 }

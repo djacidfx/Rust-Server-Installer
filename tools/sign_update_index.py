@@ -23,7 +23,8 @@ import sys
 import tempfile
 import urllib.parse
 
-SOURCE = 'https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json'
+SOURCES = ['https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json',
+           'https://wildcatstudio.us/rust-server-installer/update/v1/update-index.json']
 # The stricter of the two managers' rules for every field (ubuntu/rustctl.py uc_parse_index and
 # windows/UpdateCenter.ps1 ConvertFrom-UpdateIndex), so that both accept every index signed here. A manager
 # refuses the whole index when one field is wrong, so an index only one of them accepts strands the other.
@@ -289,7 +290,7 @@ def main(argv):
             keys.append(dict(id=name, n=f'{n:x}', e=e))
         if len({key['id'] for key in keys}) != len(keys) or len({key['n'] for key in keys}) != len(keys):
             raise SystemExit('Each key needs its own name and its own key file.')
-        print(json.dumps(dict(format=1, keys=keys, sources=[SOURCE]), indent=2))
+        print(json.dumps(dict(format=1, keys=keys, sources=SOURCES), indent=2))
     else:
         raise SystemExit(__doc__)
 

@@ -12,7 +12,7 @@ A download is trusted only through a **signed update index**. HTTPS and checksum
 
 - The publisher signs the exact bytes of `update-index.json` with an RSA key of at least 3072 bits (RSASSA-PKCS1-v1_5, SHA-256). The base64 signature is `update-index.json.sig`.
 - The index names every release archive by URL, size and SHA-256. A verified index plus a matching archive hash authenticates the archive.
-- Public keys and the initial index URL come from `update-trust.json`, installed with the manager: `{"format":1,"keys":[{"id":"...","n":"<hex modulus>","e":65537}],"sources":["https://..."]}`.
+- Public keys and the index addresses come from `update-trust.json`, installed with the manager: `{"format":1,"keys":[{"id":"...","n":"<hex modulus>","e":65537}],"sources":["https://..."]}`.
 - **A build with no keys fails closed:** online and offline Update Center installs are refused with an explanation. The existing manual upgrade from a package the administrator extracted is unaffected.
 - The private key belongs to the maintainer and is kept offline. It is never in this repository, in CI or on a server. The production keys, `wildcat-1` and `wildcat-2` (RSA-3072, SHA-256), have been created and their public halves ship in the packages. The owner's remaining actions are signing the release index offline, publishing it at the update address and restoring and verifying the encrypted backups of the private keys.
 - Key rotation: a release may carry a new `update-trust.json`; it is accepted only as part of an archive authenticated by a currently trusted key. A signed release whose trust file holds no keys is refused.
@@ -63,7 +63,10 @@ Rules, identical on both platforms:
 - Channels: `stable`, `recommended` (recommended prerelease), `beta`, `alpha`, plus manual choice of any version listed in the index.
 - The default channel is `recommended`. The channel changes only when the administrator changes it. A channel whose version is `null` or not newer reports that and does nothing.
 - GitHub's "latest release" endpoint is never used.
-- Default source: `https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json` (signature beside it, same URL plus `.sig`).
+- Default sources, tried in this order, each with its signature beside it at the same URL plus `.sig`:
+  1. `https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json`
+  2. `https://wildcatstudio.us/rust-server-installer/update/v1/update-index.json`
+- A saved `next_source` is tried first. If an address is down, answers 404, times out or serves an index that fails the signature, sequence or expiry check, the failure is reported and the next address is tried. An index from either address is verified the same way: the same keys, the same replay rule and the same expiry. Only the signature is trusted, never the address. If every address fails, `check` changes nothing and lists each address with its error.
 
 ## Transaction
 
@@ -191,7 +194,7 @@ For each release:
 
 An installation looks for the index first at a saved `next_source`, then at each address in its trust file's `sources`, in order. The address is not trusted; only the signature is. That allows a move without reinstalling, in this order:
 
-1. **Before the first signed release**, decide the addresses. Put at least two in `sources`, and make at least one an address that does not depend on this repository keeping its name or staying public, such as a path on a domain you control. This is the only protection for an installation that never checks for updates during the move.
+1. **Before the first signed release**, decide the addresses. The shipped trust files already list two in `sources`, the second on a domain the owner controls and independent of this repository keeping its name or staying public. Keep at least two, with at least one of that kind. This is the only protection for an installation that never checks for updates during the move.
 2. Publish the same signed index and `.sig` at the new address and confirm both download without signing in.
 3. Sign a new index with a higher `sequence` and `next_source` set to the new address. Publish it at the new address first, then at the old one: an installation that has seen this `sequence` refuses a lower one, so both addresses must serve it, and every later index goes to both. Installations that check while it is valid save the new address. An expired index moves nobody, so keep re-signing it.
 4. Publish a release whose trust files list the new address first and the old one second.
