@@ -2,9 +2,9 @@
 
 > I have not verified licensed gameplay, player connectivity over LAN or the internet, or player-visible behavior. I have deferred those checks and the first-time player walkthrough until after publication. A listening server or a successful local console query does not establish that a player can join.
 
-> This guide describes 2.0.0, which adds the Update Center. See the [qualification summary](../docs/PLATFORMS.md) for remaining tests. For the published 2.0.0-rc.2 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/ubuntu/README.md), and for 2.0.0-rc.1 [its guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+> This guide describes 2.0.0, which adds the Update Center. See the [qualification summary](../docs/PLATFORMS.md) for what was tested. For the published 2.0.0-rc.2 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/ubuntu/README.md), and for 2.0.0-rc.1 [its guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
 
-I track [provisional trials and outstanding checks](../docs/RC3_QUALIFICATION_STATUS.md) separately for each build.
+The [test history](../docs/RC3_QUALIFICATION_STATUS.md) lists the trials and what was not verified. I tried the 2.0.0 test builds on real servers in disposable Ubuntu 24.04.5 guests.
 
 Free software for Rust servers, vanilla by default. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. With 2.0.0-rc.1 a small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
 
@@ -63,7 +63,7 @@ These three only read. Add `--instance NAME` for an added server.
 
 ## Settings, presets and maps
 
-These are new and have not yet been qualified on a real system. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. A different map seed, size or link starts a new world: you type `NEW WORLD IDENTITY`, a checked backup is made first and earlier saves are kept.
+Of these features, only configuration repair was tried on a real server in the 2.0.0 trials. The rest have automated tests only. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. A different map seed, size or link starts a new world: you type `NEW WORLD IDENTITY`, a checked backup is made first and earlier saves are kept.
 
 `sudo rustctl config` opens the editor: server name, description, website and header image links, player limit, game mode, PvE, map seed and size, who can join, and ports. It explains each one and refuses values that are not allowed. Ports used by another server are refused. The save folder name and stable or staging build cannot be changed. Game mode, PvE, website and header image are passed to the game only once you choose them; `-` returns them to the game's default. Whether the game accepts them has not been confirmed on a real server.
 
@@ -96,7 +96,7 @@ Saving a map link records its SHA-256. Before a rotation wipe removes anything, 
 
 ## Manage whole servers
 
-The commands in this section and in **Uninstall** are new and have not yet been qualified on a real system. Make your own copy of anything you cannot afford to lose.
+Rename, clone, archive and the commands in **Uninstall** have automated tests only. I did not try them on a real server in the 2.0.0 trials. Make your own copy of anything you cannot afford to lose.
 
 Each asks you to type a confirmation and makes a checked backup before changing a world. With more than one server, say which one with `--instance NAME`; the first server is named `default`. If one is interrupted, run the same command again to finish it. Until then other changes to that server are refused, while status and stop keep working.
 
@@ -108,7 +108,7 @@ Each asks you to type a confirmation and makes a checked backup before changing 
 
 ## Plugin frameworks, plugins and custom maps
 
-These are new and have not yet been qualified on a real system. Stop the server first. Each change makes a checked backup and asks you to type a confirmation.
+Installing Oxide/uMod, managing an Oxide plugin, migrating to Carbon, returning to vanilla, and game updates and rollback with either framework were tried on real servers in the 2.0.0 trials. Custom maps, third-party plugins and plugins with real players were not. Stop the server first. Each change makes a checked backup and asks you to type a confirmation.
 
 **Plugins are programs.** They run with full access to everything the server account can reach: the world, player data, the admin list and backups. Install only plugins you trust.
 
@@ -142,7 +142,7 @@ Backups, export, archive and copies include the oxide and carbon plugins, settin
 
 ## History, automatic updates and notifications
 
-These are new and **have not yet been qualified on a real system** with a release candidate. Treat the timers, the service hooks, the health check, the automatic update and rollback, and delivery to a webhook as unproven. All of them are off until you turn them on. All are in the menu. Add `--instance NAME` for an added server.
+Of these, the automatic game update was tried on a real server in the 2.0.0 trials, by lowering the recorded build number to simulate a newer build. Treat the history timers, the service hooks, the health check, the restart of a frozen server and delivery to a webhook as unproven: they have automated tests only. All of them are off until you turn them on. All are in the menu. Add `--instance NAME` for an added server.
 
 ### Player and FPS history
 

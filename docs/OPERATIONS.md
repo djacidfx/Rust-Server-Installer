@@ -21,7 +21,7 @@ UDP and TCP are different transport protocols. Selecting TCP for a UDP game rule
 
 Use your account's own Steam64 number from Steam account details. Owners have full power. Give helpers moderator access only if necessary. Stop, list authorized roles, add or remove the exact ID and check the resulting list before starting again. Keep untrusted users away from the service account. There is no RCON password to rotate, because RCON is not offered. Never paste a secret into launch options. If a previous installation leaked credentials, disable remote access and retire them.
 
-Before maintenance, disconnect players and use the manager's stop procedure. The Ubuntu manager waits for a new save record. On Ubuntu a reboot, shutdown or `systemctl stop` asks a running game to save, but can still end it without a save if none is confirmed within 150 seconds, so run `sudo rustctl stop` first when you can. (2.0.0-rc.1 does not save in these cases at all.) Windows requires server.save and quit in the game console. If save completion is uncertain, do not continue. A scheduled offline backup never kicks players or stops the game.
+Before maintenance, disconnect players and use the manager's stop procedure. The Ubuntu manager waits for a new save record. On Ubuntu a reboot, shutdown or `systemctl stop` asks a running game to save, but can still end it without a save if none is confirmed within 150 seconds, so run `sudo rustctl stop` first when you can. (2.0.0-rc.1 does not save in these cases at all.) Windows requires server.save and quit in the game console, and a Windows restart or sign-out does not save for you, so play since the last automatic save can be lost. If save completion is uncertain, do not continue. A scheduled offline backup never kicks players or stops the game.
 
 - **Backup** takes a private copy of one identity. Verify the timestamp you intend to use. Also copy the complete installation, global settings and verified snapshots to a separate private device. Restore a copy in isolation to prove recovery. A hash verifies consistency, not who created a backup.
 - **Update** downloads and validates a replacement server. On Windows it reinstalls the framework you chose and carries its plugin folder; Ubuntu does the same. (With 2.0.0-rc.1, read its [known issues](PLATFORMS.md#known-issues-in-200-rc1) before changing framework.) Keep room for the previous version, safety snapshot and new server. Check compatibility before changing builds. A Rust protocol change may make existing saves unusable. Cancel if world preservation is uncertain.
@@ -48,6 +48,8 @@ For upstream behavior see the [Facepunch server guide](https://wiki.facepunch.co
 The Update Center replaces the installer's own management scripts. It does not update the Rust game, SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, backups or schedules. Settings stay as they are unless a release needs to convert them to a newer format; a copy is kept, and rolling back such a release can discard settings you changed since, so it asks you first.
 
 Open it with `update-center` in the Windows manager, or `sudo rustctl update-center` on Ubuntu.
+
+**The first time you run `check`.** It reads a signed index from the address in your copy's `update-trust.json`. If no signed index has been published at that address yet, no update can be found. On Ubuntu the manager says "No usable update index could be downloaded. Nothing was changed." and lists the address with the error it received. On Windows it lists the address and the error. Nothing is changed and your server is not at fault. You can still install from a downloaded archive with `from FILE.zip`. I have not verified the Update Center against the real signed feed, and I tried it with disposable signing keys and a test feed.
 
 | Command | What it does |
 |---|---|
@@ -91,6 +93,7 @@ If the upgrade stops with a message, read it and keep the folders it names; do n
 
 | Message or symptom | What to do |
 |---|---|
+| "No usable update index could be downloaded" (Ubuntu), or the address and an error (Windows) | No signed index is reachable at the address in `update-trust.json`, or the internet is unavailable. Nothing was changed. Check the connection and try again later, or use `from FILE.zip` |
 | A message that there is no update signing key | Nothing is wrong with your server. This copy cannot verify releases yet; use the manual upgrade from a package you downloaded and checked |
 | The signature or checksum does not match | Stop. Do not extract or run the file. Download again from the releases page; if it repeats, report it |
 | Not enough disk space | Free space and run `install` again. Nothing was changed |
@@ -103,12 +106,12 @@ If the upgrade stops with a message, read it and keep the folders it names; do n
 
 First check where the message appeared.
 
-- **Installer, SteamCMD or Update Center** — Stop if a download fails certificate verification. Do not run the downloaded file. Keep the original error private and retry only after resolving the cause.
+- **Installer, SteamCMD or Update Center** — Stop if a download fails certificate verification. Do not run the downloaded file. Do not post the original error publicly, and retry only after resolving the cause.
 - **Rust game log after launch** — `Curl error 60` with `UnityTls error code: 7` means the game rejected a certificate. The server may still start, answer local queries and save. Those checks cannot tell you whether the affected online feature works. A separate `Curl error 7` means a connection failed.
 
 ### Check the connection safely
 
 1. Record the time, game build, operation and whether the message repeats. Check the date, time zone and synchronization on the server and its host. On Windows open **Settings → Time & language → Date & time**. On Ubuntu run `timedatectl status`.
 2. Check for operating system updates to trusted certificates. If your network filters DNS or inspects HTTPS, ask its administrator to compare the error time with the filtering logs.
-3. In my Windows and Ubuntu tests, filtering affected `config.uca.cloud.unity3d.com` and `cdp.cloud.unity3d.com`. The error alone cannot identify a host on your network. Use these names as clues only. Never disable verification, install an unknown certificate or bypass the network policy.
+3. In my Windows and Ubuntu tests, a network filter returned a block-page certificate for two Unity services. The game messages did not identify an address, so I cannot attribute every warning to that filter. The error alone cannot identify a host on your network. Never disable verification, install an unknown certificate or bypass the network policy.
 4. Repeat the affected operation on a clean, supported system on an approved network. Confirm the feature works before relying on it. If you need help, share only the sanitized error, time and affected hostname if known. Keep raw logs, console passwords and URLs containing credentials private.

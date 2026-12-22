@@ -4,9 +4,9 @@
 
 > This guide describes 2.0.0, which adds the Update Center. For the published 2.0.0-rc.2 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/windows/README.md), and for 2.0.0-rc.1 [its guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
 
-Free software. Start on a test PC. The [qualification summary](../docs/PLATFORMS.md) separates the Windows 11 trials of RC3 from the remaining checks. 2.0.0-rc.1 was tested on Windows 11 Pro x64 with a real Rust server, using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. I also tested earlier builds on real servers in Windows 11 guests with PowerShell 5.1 and 7. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
+Free software. Start on a test PC. The [qualification summary](../docs/PLATFORMS.md) separates the Windows 11 trials of the 2.0.0 test builds from the remaining checks. I tried those builds on real servers in Windows 11 Pro x64 guests, in a standard (non-administrator) account, with Windows PowerShell 5.1 and with PowerShell 7.6.11. Windows 10, Windows Server, administrator accounts and player connections have not been qualified. The installer refuses an elevated PowerShell window. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
 
-I track [provisional trials and outstanding checks](../docs/RC3_QUALIFICATION_STATUS.md) separately for each build.
+The [test history](../docs/RC3_QUALIFICATION_STATUS.md) lists the trials and what was not verified.
 
 ## Menu and screens
 
@@ -86,7 +86,7 @@ When you turn on `crash-restart` you can also allow it to close and restart a fr
 
 ## Settings, presets and maps
 
-These are new and have not yet been qualified on a real system. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. Stop the server to save one. A different map seed, size or link starts a new world: you type `NEW WORLD` and your save folder name, a verified backup is made first and earlier saves are kept.
+Of these features, only configuration repair was tried on a real server in the 2.0.0 trials. The rest have automated tests only. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. Stop the server to save one. A different map seed, size or link starts a new world: you type `NEW WORLD` and your save folder name, a verified backup is made first and earlier saves are kept.
 
 `config` opens the editor: server name, description, website and header image links, player limit, game mode, PvE, map seed and size, who can join, ports, and backup settings. It explains each one and refuses values that are not allowed. `edit` and ConfigureServer.bat open the same editor. Ports used by another server are refused. The save folder name and stable or staging build cannot be changed. Game mode, PvE, website and header image are passed to the game only once you choose them; `-` returns them to the game's default. Whether the game accepts them has not been confirmed on a real server.
 
@@ -129,7 +129,7 @@ Stop the server and choose `framework`, then `oxide`, `carbon` or `none`. The do
 
 ## Plugins, their data and moving between frameworks
 
-These features are new and have not yet been qualified on a real system. Try them on a copy first.
+Installing Oxide/uMod, managing an Oxide plugin, migrating to Carbon, returning to vanilla, and game updates and rollback with either framework were tried on real servers in the 2.0.0 trials. Custom maps, third-party plugins and plugins with real players were not. Try them on a copy first.
 
 `plugins` lists the plugins. It can disable one (`-Disable Name`) or enable it again (`-Enable Name`) while the server is stopped, after a typed confirmation. Disabling moves the one `.cs` file into `disabled-plugins` beside the plugin folder. Nothing is deleted, and settings and data stay where they are.
 
@@ -143,7 +143,7 @@ Backups, `export`, `archive` and `clone` include these files, and each backup sa
 
 ## Other management commands
 
-These commands are new and have not yet been qualified on a real system.
+Of these commands, clone and archive were tried once on a real server (Windows PowerShell 5.1) in the 2.0.0 trials. The rest, including rename, Server Doctor and support report, have automated tests only.
 
 | Command | What to expect |
 |---|---|
@@ -221,7 +221,7 @@ For a download that fails during first setup, check internet and free space, the
 
 ## Uninstall
 
-`uninstall` is new and has not yet been qualified on a real system. Stop the server first. It makes a verified backup, asks for a typed phrase, then removes this server's own scheduled tasks, program files and notification address. The world, backups, logs and plugin files stay, and the folder is shown. Deleting them is a separate step that asks for a folder outside LocalAppData for a last verified copy and then a second phrase. To bring a world back you need the same save folder name, the same seed and size (or custom map link) and the same framework; then `import` a backup and `restore` it. No other server is touched. Firewall rules added by an administrator stay. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
+`uninstall` has automated tests only. I did not try it on a real server in the 2.0.0 trials. Stop the server first. It makes a verified backup, asks for a typed phrase, then removes this server's own scheduled tasks, program files and notification address. The world, backups, logs and plugin files stay, and the folder is shown. Deleting them is a separate step that asks for a folder outside LocalAppData for a last verified copy and then a second phrase. To bring a world back you need the same save folder name, the same seed and size (or custom map link) and the same framework; then `import` a backup and `restore` it. No other server is touched. Firewall rules added by an administrator stay. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
 
 [WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)
 

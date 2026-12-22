@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "status": "informational-not-integrated",
-  "published_release": "2.0.0-rc.2",
+  "published_release": "2.0.0",
   "checks": [
     {
       "id": "architecture",
