@@ -5,20 +5,22 @@
 Usage: python3 tools/package.py OUTPUT_DIRECTORY [COMMIT]
 The same commit always produces byte-identical archives.
 """
+import argparse
 import hashlib
 import posixpath
 from pathlib import Path
 import re
 import subprocess
-import sys
 import time
 import zipfile
 
-VERSION = '2.0.0-rc.2'
+VERSION = '2.0.0'
 REPOSITORY = 'https://github.com/djacidfx/Rust-Server-Installer/blob/main/'
 COMMON = ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'THIRD_PARTY.md', 'SECURITY.md',
           'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/PLATFORMS.md', 'docs/MIGRATION.md',
-          'docs/OPERATIONS.md', 'docs/EXTENSIONS.md']
+          'docs/OPERATIONS.md', 'docs/UPDATER.md', 'docs/EXTENSIONS.md',
+          'docs/SYSTEM_REQUIREMENTS.md', 'docs/TEST_HISTORY.md', 'docs/QUALIFICATION.md',
+          'config/prerequisites.json']
 PLATFORMS = {
     'windows': ['Start-Installer.bat', 'Install-RustServer.ps1', 'Manage-RustServer.ps1', 'windows/README.md',
                 'windows/Common.ps1', 'windows/Prerequisites.ps1', 'windows/Update.ps1', 'windows/Lifecycle.ps1',
@@ -26,15 +28,19 @@ PLATFORMS = {
                 'windows/ServerLaunch.ps1', 'windows/Theme.ps1', 'windows/Frameworks.ps1', 'windows/Plugins.ps1',
                 'windows/Diagnostics.ps1', 'windows/Instances.ps1', 'windows/Doctor.ps1', 'windows/Config.ps1',
                 'windows/Console.ps1', 'windows/Players.ps1', 'windows/Monitor.ps1', 'windows/Notify.ps1',
-                'windows/AutoUpdate.ps1'],
-    'ubuntu': ['ubuntu-install.sh', 'ubuntu/README.md', 'ubuntu/rustctl.py',
+                'windows/AutoUpdate.ps1', 'windows/UpdateCenter.ps1', 'windows/UpdateRecover.ps1',
+                'windows/update-trust.json', 'windows/Test-Prerequisites.ps1'],
+    'ubuntu': ['ubuntu-install.sh', 'ubuntu/README.md', 'ubuntu/rustctl.py', 'ubuntu/update-trust.json',
+               'ubuntu/check-prerequisites.sh',
                *(f'ubuntu/{unit}' for unit in (
                    'rust-dedicated.service', 'rust-dedicated@.service', 'rust-offline-backup.service',
                    'rust-offline-backup.timer', 'rust-offline-backup@.service', 'rust-offline-backup@.timer',
                    'rust-wipe.service', 'rust-wipe.timer', 'rust-wipe@.service', 'rust-wipe@.timer',
                    'rust-history.service', 'rust-history.timer', 'rust-history@.service', 'rust-history@.timer',
                    'rust-auto-update.service', 'rust-auto-update.timer', 'rust-auto-update@.service',
-                   'rust-auto-update@.timer', 'rust-alert.service', 'rust-alert@.service'))],
+                   'rust-auto-update@.timer', 'rust-alert.service', 'rust-alert@.service',
+                   'rust-manager-update.service', 'rust-manager-update.timer', 'rust-manager-recover.service',
+                   'rust-manager-restart.service', 'rust-manager-restart.timer'))],
 }
 
 
@@ -115,8 +121,31 @@ def archive(output, commit, platform, stamp):
     return package
 
 
+def verify_identity(commit):
+    """An explicit commit must describe the same release as this packager."""
+    def field(path, pattern):
+        values = re.findall(pattern, content(commit, path).decode('utf-8-sig').replace('\r\n', '\n'), re.M)
+        if len(values) != 1:
+            raise ValueError('Missing or ambiguous release identifier in ' + path)
+        return values[0]
+
+    versions = [
+        field('tools/package.py', r"^VERSION = '([^']+)'$"),
+        field('ubuntu/rustctl.py', r"^PRODUCT = 'WildCat Studio [|] Rust Server Installer [|] ([^']+)'$"),
+        field('windows/Interface.ps1', r"^[$]Product = 'WildCat Studio [|] Rust Server Installer [|] ([^']+)'$"),
+        field('Start-Installer.bat', r"^echo WildCat Studio - Rust Server Installer (\S+)$"),
+    ]
+    if any(version != VERSION for version in versions):
+        raise ValueError('Release version mismatch. Use the packaging tool from the selected commit.')
+    ubuntu = field('ubuntu/rustctl.py', r'^MANAGER_REVISION = ([1-9][0-9]{0,8})$')
+    windows = field('windows/Common.ps1', r'^[$]ManagementRevision = ([1-9][0-9]{0,8})$')
+    if ubuntu != windows:
+        raise ValueError('Manager revision mismatch between Ubuntu and Windows.')
+
+
 def build(output, commit='HEAD'):
-    commit = git('rev-parse', '--verify', commit + '^{commit}').decode().strip()
+    commit = git('rev-parse', '--verify', '--end-of-options', commit + '^{commit}').decode().strip()
+    verify_identity(commit)
     # The commit time, so that rebuilding later gives the same bytes.
     stamp = time.gmtime(int(git('show', '-s', '--format=%ct', commit)))[:6]
     output.mkdir()
@@ -130,4 +159,13 @@ def build(output, commit='HEAD'):
 
 
 if __name__ == '__main__':
-    build(Path(sys.argv[1]), *sys.argv[2:])
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('output', type=Path, help='new output directory')
+    parser.add_argument('commit', nargs='?', default='HEAD', help='source commit (default HEAD)')
+    args = parser.parse_args()
+    if not args.commit or args.commit.startswith('-'):
+        parser.error('expected a commit, tag or branch name')
+    try:
+        build(args.output, args.commit)
+    except ValueError as error:
+        parser.error(str(error))

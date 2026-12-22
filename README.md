@@ -2,26 +2,23 @@
 
 ![WildCat Studio — Engineering. Innovation. Imagination.](img/wildcat-studio-hero.webp)
 
-**[Product page](https://wildcatstudio.us/rust-server-installer/)** · **[Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/)** · **[Download 2.0.0-rc.2 (recommended)](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2)** · **[Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki)**
+**[Product page](https://wildcatstudio.us/rust-server-installer/)** · **[Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/)** · **[Downloads](https://github.com/djacidfx/Rust-Server-Installer/releases)** · **[Administrator Wiki](https://github.com/djacidfx/Rust-Server-Installer/wiki)**
 
-**[System requirements & preflight checks](docs/SYSTEM_REQUIREMENTS.md)** · [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
+**[System requirements & preflight checks](docs/SYSTEM_REQUIREMENTS.md)** · [Test history](docs/TEST_HISTORY.md) · [Quick start](docs/QUICK_START.md) · [Troubleshooting](docs/OPERATIONS.md) · [Offline handbook](Rust_Server_Administrator_Handbook.html) (included in each download) · [Issues](https://github.com/djacidfx/Rust-Server-Installer/issues) · [WildCat Studio](https://wildcatstudio.us/) · [Support WildCat Studio](https://wildcatstudio.us/support/)
+
+## Version 2.0.0
+
+**2.0.0 is the current stable release.** Download it from the [release list](https://github.com/djacidfx/Rust-Server-Installer/releases). RC2 and RC1 are superseded pre-releases, and RC1 has known security and data-loss defects, so do not use it. 2.0.1-beta.1 (a development preview) and 2.1.0-alpha.1 (an experimental remote administration preview) remain published as separate previews. They are not part of 2.0.0 and I do not recommend them for a server you care about. Remote administration in the alpha is experimental.
 
 > [!IMPORTANT]
-> **Recommended download: 2.0.0-rc.2** — [Windows](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-windows.zip) · [Ubuntu](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/WildCat-Rust-Server-Installer-2.0.0-rc.2-ubuntu.zip) · [checksums](https://github.com/djacidfx/Rust-Server-Installer/releases/download/v2.0.0-rc.2/SHA256SUMS) · [release page](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2)
+> I have not verified licensed gameplay, player connectivity over LAN or the internet, or player-visible behavior. I have deferred those checks and the first-time player walkthrough until after publication. A listening server or a successful local console query does not establish that a player can join.
 >
-> **This is a pre-release. It is not a production-certified stable release, and full real-system qualification is still outstanding:** it passes the automated tests but has not yet been run against a real Rust server. Try it on a disposable server first, keep verified backups and read the [platforms and limitations](docs/PLATFORMS.md).
->
-> 2.0.0-rc.2 is recommended over 2.0.0-rc.1 because it fixes known data-loss and security defects in rc.1.
->
-> | Version | Status |
-> |---|---|
-> | [2.0.0-rc.2](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2) | Recommended prerelease |
-> | [2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1) | Superseded, with known defects |
-> | [2.0.1-beta.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.1-beta.1) | Development preview |
-> | [2.1.0-alpha.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.1.0-alpha.1) | Experimental remote administration preview |
+> I also have not verified the Update Center against the real signed update feed, whether a second update source is independent of the first, or Windows Authenticode signing. See [known limits](#known-limits).
+
+Keep a verified backup before upgrading. See the [release notes and change history](RELEASE_NOTES.md) for manual upgrades from RC1 and RC2.
 
 [![License GPL v3](https://img.shields.io/badge/license-GPL_v3-blue)](LICENSE)
-[![Release candidate](https://img.shields.io/badge/status-release_candidate-orange)](RELEASE_NOTES.md)
+[![Version](https://img.shields.io/badge/version-2.0.0-blue)](RELEASE_NOTES.md)
 [![Windows](https://img.shields.io/badge/Windows-11_x64-0078D4)](windows/README.md)
 [![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04_LTS-E95420)](ubuntu/README.md)
 [![Issues](https://img.shields.io/github/issues/djacidfx/Rust-Server-Installer)](https://github.com/djacidfx/Rust-Server-Installer/issues)
@@ -30,7 +27,7 @@
 
 Set up a dedicated server for the multiplayer survival game Rust. The guided installer downloads the server through SteamCMD, helps you choose a world and gives you a menu for day-to-day administration.
 
-**Free to use.** Download the Windows or Ubuntu archive from the [recommended 2.0.0-rc.2 pre-release](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2) and read the guide inside it. PowerShell is the supported installer on Windows and Bash on Ubuntu. `Start-Installer.bat` in the Windows package only checks the folder and starts the PowerShell installer. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
+**Free to use.** Download the Windows or Ubuntu archive from the [release list](https://github.com/djacidfx/Rust-Server-Installer/releases) and read the guide inside it. PowerShell is the supported installer on Windows and Bash on Ubuntu. `Start-Installer.bat` in the Windows package only checks the folder and starts the PowerShell installer. Keep existing servers separate and read the [migration guide](docs/MIGRATION.md).
 
 ## Screenshots
 
@@ -57,7 +54,7 @@ Real screens from version 2.0.0-rc.1 running real Rust servers in test virtual m
 ## Get started
 
 > [!TIP]
-> **Before installing:** Review the [system requirements and read-only preflight checks](docs/SYSTEM_REQUIREMENTS.md). Optional [Windows PowerShell](windows/Test-Prerequisites.ps1) and [Ubuntu Bash](ubuntu/check-prerequisites.sh) diagnostic scripts are available in the repository. These checks do not install dependencies or change system settings and are **not included in the published rc.2 archives** unless separately verified. The [machine-readable prerequisites inventory](config/prerequisites.json) is informational and is not yet integrated into the installer.
+> **Before installing:** Review the [system requirements and read-only preflight checks](docs/SYSTEM_REQUIREMENTS.md). The optional diagnostic scripts are included in the 2.0.0 downloads: `windows/Test-Prerequisites.ps1` in the Windows archive and `ubuntu/check-prerequisites.sh` in the Ubuntu archive ([Windows PowerShell](windows/Test-Prerequisites.ps1) and [Ubuntu Bash](ubuntu/check-prerequisites.sh) in the repository). They do not install dependencies or change system settings. The [machine-readable prerequisites inventory](config/prerequisites.json) is informational and is not used by the installer.
 
 
 Download the archive for your platform, check it against `SHA256SUMS`, and extract it before running anything. `READ-ME-FIRST.txt` gives the first steps. For the first run choose Quick Start and leave internet access to the game closed.
@@ -67,7 +64,7 @@ Download the archive for your platform, check it against `SHA256SUMS`, and extra
 | [Ubuntu](ubuntu/README.md) | 24.04 LTS x86-64, Python 3, sudo, systemd | Open Terminal here and run `sudo bash ubuntu-install.sh` | `sudo rustctl` |
 | [Windows](windows/README.md) | Windows 11 x64, local NTFS, ordinary account, 64-bit PowerShell | Double-click the included Start-Installer.bat | OpenServerManager.bat in the server folder |
 
-The manager shows a dashboard and a grouped menu. `appearance` chooses enhanced, classic or plain screens. What has and has not been tested is listed in [platforms and known limitations](docs/PLATFORMS.md). The platform guides linked above describe 2.0.0-rc.2; for the earlier candidate use the [Windows 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md) or [Ubuntu 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md) guide.
+The manager shows a dashboard and a grouped menu. `appearance` chooses enhanced, classic or plain screens. What has and has not been tested is listed in [platforms and known limitations](docs/PLATFORMS.md). The platform guides linked above describe 2.0.0. For 2.0.0-rc.2 use the [Windows 2.0.0-rc.2](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/windows/README.md) or [Ubuntu 2.0.0-rc.2](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/ubuntu/README.md) guide, and for the earlier candidate the [Windows 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md) or [Ubuntu 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md) guide.
 
 Allow at least 20 GiB free before installing and additional space for each retained backup, update and rollback. Start with a small world and light player load. With 2.0.0-rc.1 a 14 GiB VM was used for Ubuntu testing. Actual memory needs vary. Both platforms require internet access, Steam terms review and a substantial download. The setup uses anonymous Steam access. Do not enter personal Steam passwords.
 
@@ -77,23 +74,19 @@ New to hosting? Work through the [first-server walkthrough](https://github.com/d
 
 Facepunch [currently lists](https://wiki.facepunch.com/rust/Creating-a-server) 12 GB of free RAM and 15 GB of free disk for a dedicated server, with an SSD strongly preferred. Larger maps, more players and plugins need more.
 
-## Known issues in 2.0.0-rc.1
+## Coming from RC1
 
-- **Ubuntu: a reboot, shutdown or `systemctl stop` does not save the world.** You can lose the play since the last automatic save, up to about a minute. Run `sudo rustctl stop` first.
-- **Windows: switching or removing a framework leaves plugins behind.** `framework` does not carry plugins, settings or data to the new installation, and its confirmation does not say so. The old copy stays in `previous` only until a later update or switch sets it aside, and `cleanup` then deletes it. Copy `game\oxide` or `game\carbon` (and `game\HarmonyMods` and `game\HarmonyConfig`, if you use them) somewhere safe first. `HarmonyMods` and `HarmonyConfig` are not carried by `update` either.
-- **Windows: Carbon updates itself.** Carbon's own updater is left switched on, so a server start can replace Carbon's files with downloads that no checksum has checked.
-
-All three are addressed in 2.0.0-rc.2. The [release notes](RELEASE_NOTES.md) give the limits.
+2.0.0-rc.1 has known defects: on Ubuntu a reboot or shutdown did not save the world, on Windows `framework` did not carry plugins, settings or data, and Carbon's own updater stayed switched on. They are fixed in 2.0.0, as they were in RC2. If you still run RC1, copy `game\oxide` or `game\carbon` somewhere safe before using `framework`, keep a verified backup and do one manual upgrade from the 2.0.0 package. The [release notes](RELEASE_NOTES.md) and [platform notes](docs/PLATFORMS.md#known-issues-in-200-rc1) give the details.
 
 ## Modding on Ubuntu and Linux
 
-Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. 2.0.0-rc.2 installs and manages them on Ubuntu as well as on Windows; this has not yet been qualified on a real system. 2.0.0-rc.1 automates them on Windows only, and if you add a framework by hand to a server it manages, it then refuses to update or roll back that server. See the [modding guide](https://wildcatstudio.us/rust-server-installer/#modding) and [first-plugin walkthrough](https://wildcatstudio.us/rust-server-installer/handbook/#mod-start).
+Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. Installing and switching Oxide/uMod and Carbon, managing an Oxide plugin and game updates and rollback with either framework were tried on real Windows and Ubuntu servers in disposable virtual machines. See the [build-specific evidence](docs/TEST_HISTORY.md). Plugin behavior with real players and third-party plugins were not verified. 2.0.0-rc.1 automated frameworks on Windows only. If you add a framework by hand to a server the manager controls, it refuses to update or roll back that server. See the [modding guide](https://wildcatstudio.us/rust-server-installer/#modding) and [first-plugin walkthrough](https://wildcatstudio.us/rust-server-installer/handbook/#mod-start).
 
-## New in 2.0.0-rc.2
+## New since 2.0.0-rc.1
 
 **Also in 2.0.0-rc.1:** guided install, the manager, verified backups and restore, updates and rollback, wipes and schedules, several servers, and on Windows Oxide/uMod, Carbon, custom map links and a network report.
 
-**New since 2.0.0-rc.1, not yet qualified on a real system:**
+**Added after 2.0.0-rc.1:**
 
 | Area | Windows | Ubuntu |
 |---|---|---|
@@ -108,7 +101,22 @@ Rust dedicated servers on Linux, Ubuntu included, run Oxide/uMod and Carbon. 2.0
 | Asks the game to save on shutdown and reboot (not guaranteed) | Not included | New |
 | Guided recovery of interrupted work | Wipe, update and rollback | Restore |
 
-The [platform notes](docs/PLATFORMS.md#new-in-200-rc2) say how each works. Remote console (RCON) is not offered; a safe design is planned for consideration in 2.1.0. Other deferred work is listed in the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65), and progress toward 2.0.0 in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66). No dates are promised.
+The [platform notes](docs/PLATFORMS.md#new-in-200-rc2) say how each works. Most of them were tried on real servers on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives; the [test history](docs/TEST_HISTORY.md) says which, and anything not listed there has automated tests only. Remote console (RCON) is not offered; a safe design is planned for consideration in 2.1.0. Other deferred work is listed in the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65), and progress toward 2.0.0 in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66). No dates are promised.
+
+## Updating the installer
+
+From 2.0.0 the manager has an **Update Center** for its own scripts. It is separate from `update`, which updates the Rust game.
+
+| You want to | Windows manager | Ubuntu |
+|---|---|---|
+| See whether a newer version exists | `update-center check` | `sudo rustctl update-center check` |
+| Install it | `update-center install` | `sudo rustctl update-center install` |
+| Install without internet access | `update-center from FILE.zip` | `sudo rustctl update-center from FILE.zip` |
+| Go back to the previous manager | `update-center rollback` | `sudo rustctl update-center rollback` |
+
+Running servers keep running unless a release says it needs a restart, and then you are asked first. Automatic installs and update notifications are off until you turn them on. An update is installed only if it is signed by a key this copy trusts. See [updating the management software](docs/OPERATIONS.md#updating-the-management-software).
+
+**What you see until the first signed index is published.** `update-center check` reads a signed index from the addresses in the installed trust file (`update-trust.json`): the first one, then the second if the first has none or fails. If no signed index has been published at either, the check cannot continue. On Ubuntu it says "No usable update index could be downloaded. Nothing was changed." and lists both addresses with the error for each. On Windows it lists both addresses with their errors. Nothing on your server is changed, and your installation is not at fault. `update-center from FILE.zip` still works with a downloaded archive and the `update-index.json` and `update-index.json.sig` files beside it. Once a signed index is published at either address, this no longer applies.
 
 ## Connect to your server
 
@@ -141,7 +149,15 @@ Use `ownerid` instead of `moderatorid` only for people you fully trust.
 
 - Run several separate servers on one computer, keep a chosen number of backups, and export copies to another disk.
 
-Keep copies on a separate private disk. A local snapshot shares the server's permissions and storage. Read [operations and recovery](docs/OPERATIONS.md) before altering an existing world and [security guidance](SECURITY.md) before sharing access. Mod frameworks and custom maps have had only limited testing on a real server, in 2.0.0-rc.1 on Windows.
+Keep copies on a separate private disk. A local snapshot shares the server's permissions and storage. Read [operations and recovery](docs/OPERATIONS.md) before altering an existing world and [security guidance](SECURITY.md) before sharing access. Framework installation, plugin management and game update and rollback with Oxide/uMod and Carbon were tried on real servers on both platforms. A custom map link was tried on a real server on an earlier 2.0.0 test build. Plugins with real players were not tried.
+
+## Known limits
+
+- **Ubuntu: saving on shutdown is not guaranteed.** A reboot, shutdown or `systemctl stop` asks the game to save, but if no save is confirmed within 150 seconds the game ends without saving. Run `sudo rustctl stop` first when you can.
+- **Windows: restarting the PC or signing out does not save the world.** The Windows manager does not ask the game to save on restart or sign-out, so the play since the last automatic save (the installer sets a 60-second interval) can be lost. Stop the server with the manager first. Restarting or signing out while an automatic update is still starting the server may also leave it stopped.
+- **Windows PowerShell 5.1 with two servers.** My strict comparison of both complete worlds during an Update Center install passed on a four-core test guest after four earlier runs on a slower profile failed it. Those runs failed because normal 60-second autosaves overlapped the comparison. I saw no sign of corruption, but I cannot show that every write was observed. The slower profile still overlaps autosaves. See the [test history](docs/TEST_HISTORY.md).
+- **Not verified:** licensed gameplay and real client connections, the first-time player walkthrough, a trial against the real signed update feed, whether a second update source is independent of the first, and Windows Authenticode signing. The Update Center was tried with disposable signing keys and a test feed.
+- **Remote console (RCON) is not offered.** 2.1.0-alpha.1 is an experimental remote administration preview. It is not part of 2.0.0 and is not supported for production.
 
 ## Documentation
 
@@ -154,7 +170,7 @@ Keep copies on a separate private disk. A local snapshot shares the server's per
 | [Operations](docs/OPERATIONS.md) | Backups, updates, restores and networking |
 | [Platforms and limitations](docs/PLATFORMS.md) | What is tested, what is not |
 | [Frameworks and custom maps](docs/EXTENSIONS.md) | Oxide/uMod, Carbon and `.map` files |
-| [Offline handbook](Rust_Server_Administrator_Handbook.html) | The copy in each download; also as [one file](https://wildcatstudio.us/rust-server-installer/handbook/Rust_Server_Administrator_Handbook_2.0.0-rc.1.htm) (2.0.0-rc.1) |
+| [Offline handbook](Rust_Server_Administrator_Handbook.html) | The copy in each download; also as [one file](https://wildcatstudio.us/rust-server-installer/handbook/Rust_Server_Administrator_Handbook_2.0.0-rc.1.htm) (the 2.0.0-rc.1 edition) |
 | [Wiki home](https://github.com/djacidfx/Rust-Server-Installer/wiki) | All Wiki chapters, with [release status and known issues](https://github.com/djacidfx/Rust-Server-Installer/wiki/Release-Status) |
 | [Configuration](https://github.com/djacidfx/Rust-Server-Installer/wiki/Server-Configuration) | Identity, world, ports and player limits |
 | [Administrators and security](https://github.com/djacidfx/Rust-Server-Installer/wiki/Security-and-Administrators) | SteamID64, permissions and credentials |

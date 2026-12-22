@@ -211,6 +211,32 @@ echo "Success! App '258550' fully installed."
         with self.assertRaises(ValueError):
             r.listening(self.c, '42', sockets.replace('127.0.0.1', '*'))
 
+    def test_readiness_distinguishes_console_from_game_and_network(self):
+        for reply, message in [({'Framerate': 30}, 'local server console answered'),
+                               (r.NoConsole('private detail'), 'not confirmed yet'),
+                               (TimeoutError('private detail'), 'not confirmed yet')]:
+            with patch.object(r, 'run', return_value=SimpleNamespace(stdout='42')), \
+                    patch.object(r, 'listening', return_value=True), \
+                    patch.object(r, 'journal_match', return_value=True), \
+                    patch.object(r, 'console_json', side_effect=[reply]) as probe, \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                r.ready(self.c, tries=1)
+                probe.assert_called_once_with('serverinfo', timeout=4)
+                text = output.getvalue()
+                self.assertIn('Game and query UDP bound.', text)
+                self.assertIn(message, text)
+                self.assertNotIn('RCON', text)
+                self.assertNotIn('private detail', text)
+
+    def test_missing_startup_record_cannot_be_replaced_by_console_reply(self):
+        with patch.object(r, 'run', return_value=SimpleNamespace(stdout='42')), \
+                patch.object(r, 'listening', return_value=True), \
+                patch.object(r, 'journal_match', return_value=False), \
+                patch.object(r, 'console_json') as probe, patch.object(r.time, 'sleep'):
+            with self.assertRaisesRegex(ValueError, 'Startup timed out'):
+                r.ready(self.c, tries=1)
+            probe.assert_not_called()
+
     def test_support(self):
         with patch.object(sys.stdin, 'isatty', return_value=True), patch.object(
                 sys.stdout, 'isatty', return_value=True), patch.object(r, 'visit') as visit:
@@ -640,11 +666,27 @@ echo "Success! App '258550' fully installed."
             self.assertEqual(busy.exception.code, 75)
         self.assertEqual(before, self.state('default'))
 
+    def order_manifests(self):
+        """Give the ordered fixture names distinct write times, even on coarse guest clocks."""
+        for index, name in enumerate(self.snapshots()):
+            os.utime(r.BACKUPS / name / 'manifest.json', (946684800 + index,) * 2)
+
+    def test_retention_keeps_tied_manifests_when_name_order_alone_would_prune(self):
+        names = self.crashed_history()
+        # The last three manifests are tied. Only the first two are certainly older.
+        for name in names[-3:]:
+            os.utime(r.BACKUPS / name / 'manifest.json', (946685000,) * 2)
+        newest = r.backup('second', prune=True)
+        self.assertEqual(self.snapshots(), [*names[-3:], newest])
+        for name in self.snapshots():
+            r.verify('second', name)
+
     def test_scheduled_and_manual_backups_apply_retention(self):
         r.select('second')
         self.keep('3')
         with self.as_account():
             for action in ('backup', 'scheduled', 'backup', 'scheduled'):
+                self.order_manifests()
                 r.main('--instance', 'second', action)
         self.assertEqual(len(self.snapshots()), 3)
 
@@ -666,6 +708,7 @@ echo "Success! App '258550' fully installed."
         r.select('second')
         for _ in range(6):
             r.backup('second')
+        self.order_manifests()
         names = self.snapshots()
         damaged, extra, linked, foreign = names[:4]
         (r.BACKUPS / damaged / 'second/cfg/server.cfg').write_text('changed')
@@ -937,6 +980,7 @@ echo "Success! App '258550' fully installed."
         r.select('second')
         for _ in range(4):
             r.backup('second')
+        self.order_manifests()
         self.keep('3')
         r.SETTINGS.with_name('backup-before-start').touch()
         return self.snapshots()
@@ -1046,6 +1090,7 @@ echo "Success! App '258550' fully installed."
         self.assertEqual(len(self.snapshots()), 4)
         self.stop()
         self.assertTrue(r.ended_cleanly())
+        self.order_manifests()
         self.launch()
         self.assertEqual(len(self.snapshots()), 3)
 
@@ -2539,7 +2584,7 @@ class Servers(ServerTree):
         for secret in (self.password('second', 'second'), self.OWNER, 'Private Name', 'Real Person', 'realperson',
                        str(self.base), '/home/', '/opt/', '203.0.113.9', 'Welcome to our', 'rcon.password'):
             self.assertNotIn(secret, text)
-        for words in ('2.0.0-rc.2', 'Map seed: 1337', 'Game port: 28025', 'Owner configured: yes',
+        for words in ('2.0.0', 'Map seed: 1337', 'Game port: 28025', 'Owner configured: yes',
                       'PASS Settings', 'Backups: 1'):
             self.assertIn(words, text)
         self.assertNotRegex(text, r'7656\d{13}')
@@ -3893,7 +3938,9 @@ flock() { :; }
         for name in r.FIRST_UNITS[1:]:
             self.assertEqual((units / name).read_text(), (ROOT / 'ubuntu' / name).read_text(), name)
         self.assertFalse((units / 'rust-history@.service').exists())
-        self.assertNotIn('enable', calls)
+        # Only the boot-time recovery of an interrupted update is enabled. It does nothing without one.
+        self.assertEqual([line for line in calls.splitlines() if 'enable' in line],
+                         ['systemctl enable rust-manager-recover.service'])
         # With a second server, the templates it needs are added too.
         shutil.copy(ROOT / 'ubuntu/rust-dedicated@.service', units)
         code, out, _ = self.upgrade('UPGRADE\n')

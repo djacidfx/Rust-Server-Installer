@@ -39,8 +39,8 @@ This lesson is general: it does not teach plugin code. It applies to both Oxide 
 
 - **Oxide and Carbon cannot be installed on the same server.** Carbon's documentation says so, because Oxide ships modified copies of Facepunch's game files while Carbon patches them in memory. Pick one framework for each development server. If you want to try your plugin on both, build two development servers or switch frameworks with the installer's own command.
 - **Plugin folder names differ.** Oxide uses `oxide/plugins`, Carbon uses `carbon/plugins`. Oxide's settings folder is `oxide/config`; Carbon's is `carbon/configs`. Data is `oxide/data` and `carbon/data`.
-- **Which version to download.** I recommend [2.0.0-rc.2](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2), the recommended pre-release. Its automated tests have passed, but it has not yet been run against a real Rust server and it is not a production-certified stable release. I recommend it over [2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1), which is kept for history and has known defects, including backup cleanup that can delete a newer backup. The 2.0.1 beta and 2.1.0 alpha are development previews and are not the version to learn on.
-- **How well tested is the installer?** The installer's own file `docs/EXTENSIONS.md` states that in version 2.0.0-rc.1 the framework installation was only limitedly tested: it ran on Windows only, with one small test plugin and a direct link to a copy of a procedural map. Version 2.0.0-rc.2, which the current guides describe, has not yet been qualified on a real system, and that includes the Ubuntu framework installation. Treat your first framework installation as an experiment, keep a verified backup, and read the "known limitations" in the installer's guide.
+- **Which version to download.** I recommend [2.0.0](https://github.com/djacidfx/Rust-Server-Installer/releases), the current stable release. Its earlier test builds were tried on real Rust servers in isolated Windows and Ubuntu virtual machines, but I have not verified licensed gameplay or player connections. [2.0.0-rc.2](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.2) and [2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/releases/tag/v2.0.0-rc.1) are superseded pre-releases kept for history, and rc.1 has known defects, including backup cleanup that can delete a newer backup. The 2.0.1 beta and 2.1.0 alpha are development previews and are not the version to learn on.
+- **How well tested is the installer?** The installer's own file `docs/EXTENSIONS.md` says that in version 2.0.0-rc.1 the framework installation was only limitedly tested: it ran on Windows only, with one small test plugin and a direct link to a copy of a procedural map. For 2.0.0, installing and switching Oxide and Carbon, managing an Oxide plugin and game updates and rollback with either framework were tried on real Windows and Ubuntu servers in test virtual machines. Plugins with real players and third-party plugins were not verified. Treat your first framework installation as an experiment, keep a verified backup, and read the "known limitations" in the installer's guide.
 
 > **Unverified:** Everything about the installer in this lesson comes from its repository documentation (README.md, docs/QUICK_START.md, docs/EXTENSIONS.md, docs/OPERATIONS.md and the Windows and Ubuntu guides) as read for the Academy. The Academy did not run the installer, so screens, wording and menu numbers on your computer may differ.
 
@@ -70,7 +70,7 @@ Read the whole list first. The order follows the installer's documentation, with
 
 3. **Extract into a new folder you control.** The installer's Windows guide asks you to right-click the ZIP, choose Properties and tick **Unblock** if the box is shown, then extract the whole package. Do not run the setup wizard as administrator.
 
-4. **Windows: run Start-Installer.bat.** The guide says to double-click the Start-Installer.bat that is inside the package. In the 2.0.0-rc.1 download the same launcher is named Setup.bat; double-click whichever of the two your package contains. Choose Install. Pressing Enter accepts the default installation folder, `WildCatRustServer`, inside your private LocalAppData folder. Typing a different name creates a separate installation, which is how you would keep a second development server. Never share one folder or one set of ports between two servers.
+4. **Windows: run Start-Installer.bat.** The guide says to double-click the Start-Installer.bat that is inside the package. Choose Install. Pressing Enter accepts the default installation folder, `WildCatRustServer`, inside your private LocalAppData folder. Typing a different name creates a separate installation, which is how you would keep a second development server. Never share one folder or one set of ports between two servers.
 
 5. **Ubuntu: run the installer script.** The Ubuntu guide asks you to open a terminal in the extracted folder and run:
 
@@ -281,7 +281,7 @@ Carbon's documentation states that Oxide and Carbon cannot coexist, because Oxid
 
 **Answer:** It had limited testing, on Windows only, with a small test plugin
 
-docs/EXTENSIONS.md describes limited rc.1 testing and says rc.2 has not been qualified on a real system.
+docs/EXTENSIONS.md describes limited rc.1 testing. Later 2.0.0 test builds were tried on real servers, but not with real players.
 
 </details>
 

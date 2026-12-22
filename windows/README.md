@@ -1,8 +1,12 @@
 # WildCat Studio · Windows setup
 
-> This guide describes 2.0.0-rc.2. For 2.0.0-rc.1 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+> I have not verified licensed gameplay, player connectivity over LAN or the internet, or player-visible behavior. I have deferred those checks and the first-time player walkthrough until after publication. A listening server or a successful local console query does not establish that a player can join.
 
-Free software, release candidate. Start on a test PC. 2.0.0-rc.2 has not yet been run against a real server. 2.0.0-rc.1 was tested on Windows 11 Pro x64 with a real Rust server, using built-in Windows PowerShell 5.1 and default script settings, from an administrator account, with the server reachable only from the same computer. PowerShell 7 has not been run against a real server. Windows 10, Windows Server, standard (non-administrator) accounts and player connections have not been qualified. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
+> This guide describes 2.0.0, which adds the Update Center. For the published 2.0.0-rc.2 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/windows/README.md), and for 2.0.0-rc.1 [its guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+
+Free software. Start on a test PC. The [qualification summary](../docs/PLATFORMS.md) separates the Windows 11 trials of the 2.0.0 test builds from the remaining checks. I tried those builds on real servers in Windows 11 Pro x64 guests, in a standard (non-administrator) account, with Windows PowerShell 5.1 and with PowerShell 7.6.11. Windows 10, Windows Server, administrator accounts and player connections have not been qualified. The installer refuses an elevated PowerShell window. Use a local NTFS disk, at least 20 GiB free plus space for backups, internet and 64-bit PowerShell. Prefer PowerShell 7. The setup checks RAM and warns below 12 GiB.
+
+The [test history](../docs/TEST_HISTORY.md) lists the trials and what was not verified.
 
 ## Menu and screens
 
@@ -23,7 +27,7 @@ Redirected output and `WILDCAT_PLAIN=1` are always plain. `NO_COLOR=1` removes c
 
 ## Set up a local server
 
-1. Before extracting, right-click the downloaded ZIP, choose Properties, tick **Unblock** if it is shown and select OK. Extract the whole Windows ZIP into a folder only you control. Double-click the **included** Start-Installer.bat. Never run the wizard as administrator. A new Windows PC refuses scripts until a policy is chosen. When nobody has chosen one, Start-Installer.bat and the management launchers allow these local scripts for their own window only (`RemoteSigned`); no setting is saved. A policy set by you or your administrator is left in charge. If it blocks scripts, ask your administrator. Do not disable protections.
+1. Before extracting, right-click the downloaded ZIP, choose Properties, tick **Unblock** if it is shown and select OK. Extract the whole Windows ZIP into a short, private path. Some Academy examples have deep folders. If extraction fails, keep the original ZIP and try a fresh folder closer to the drive root. Never run a partially extracted installer. Double-click the **included** Start-Installer.bat. Never run the wizard as administrator. A new Windows PC refuses scripts until a policy is chosen. When nobody has chosen one, Start-Installer.bat and the management launchers allow these local scripts for their own window only (`RemoteSigned`); no setting is saved. A policy set by you or your administrator is left in charge. If it blocks scripts, ask your administrator. Do not disable protections.
    Scheduled tasks record the same choice when you create them. If you later choose a policy of your own, remove and create the tasks again. A task refuses to run if you have since chosen Restricted or AllSigned.
 2. Choose Install and press Enter to use WildCatRustServer under your private LocalAppData folder. A different name creates a separate installation. Never share a folder or set of ports. Existing managed folders open management. Keep partial or legacy directories intact.
 3. Press Enter for Quick Start. World size and player limit are suggested from your memory: 3000 and 25 below 12 GiB, otherwise 3500 and 50. They are a starting point, not a guarantee. Give your server a short name and description. Leave owner blank or supply your own Steam64 ID. An owner has full control. For LAN play choose Advanced, select network play only on a protected network, and leave the stable build selected. Staging is experimental. World size and player limits increase memory use.
@@ -51,9 +55,9 @@ Open `./Manage-RustServer.ps1` for the menu. For a non-default folder, reopen se
 
 ## Players, announcements, history, updates and notices
 
-These commands are new and have not yet been qualified on a real system. The automated tests use stand-ins for the game, Steam, Task Scheduler and the webhook.
+I have checked some of these commands on a real server. The local regression suite also uses stand-ins for the game, Steam, Task Scheduler and the webhook.
 
-The only way into a running server is its own console window. The manager types one line into it and looks for a reply in `server.log`. Whether a real Rust server writes its replies there has not been confirmed. When nothing can be read back, the manager says `sent, not confirmed`. Do not type in the server window at the same moment. RCON stays off.
+The only way into a running server is its own console window. The manager types one line into it and looks for a reply in `server.log`. I confirmed replies to `serverinfo` and `playerlist` in a Windows 11 test with PowerShell 7.6.11. When nothing can be read back, the manager says `sent, not confirmed`. Do not type in the server window at the same moment. RCON stays off.
 
 Run these as `./Manage-RustServer.ps1 COMMAND`; all of them are also in the menu.
 
@@ -74,7 +78,7 @@ Run these as `./Manage-RustServer.ps1 COMMAND`; all of them are also in the menu
 
 `auto-update on` adds a Task Scheduler task that runs once a day at your start time, only while you are signed in, and waits no later than your end time. It does something only when the server is running, a newer game build or framework release exists, and nobody is connected (you can allow updates with players connected). A player count that cannot be read counts as connected. It then types a save and quit, makes the verified backup, installs the update and starts the server. If the new version does not open its game ports, the previous one is rolled back and started, and that release is not tried again. A stopped server is never started. A server the update itself stopped is started again, also after a failed download or a stop that was not confirmed, including a typed quit that takes effect up to an hour late. A server you close yourself stays closed: while it is being saved, while a typed quit is still pending, or while the new version is starting (which is then neither rolled back nor marked as failed). During startup only closing the window or signing out counts; a new version that ends in any other way is rolled back. Restarting the PC or signing out while an update is still starting the server can count in the same way, so it may be left stopped and is then not started at your next sign-in. Check after a restart and start it yourself if needed. If the start that should bring the server back also fails, the server stays stopped, you get a notice if notices are on, and it is not tried again. The rollback only renames folders, so free space cannot refuse it. If power is lost or the task is ended part way, the next run, including one at your next sign-in, finishes the job within 12 hours. It does not if the server has run and ended again since, unless the PC has restarted.
 
-Once you give the server a command that acts on it (such as `start`, `stop`, `confirm`, `wipe`, `config` or `say`), an unfinished update is left to you: nothing is started or rolled back. So is one that a scheduled wipe finds. It never runs while other maintenance holds the server. With a framework installed it waits for a framework release made after the new game build; plugins are not checked. Each update keeps the older game copy, so watch free space and use `cleanup`. The typed save and quit has not been qualified on a release candidate: if the save is not proven, nothing is updated and the server keeps running. Results are in `auto-update`.
+Once you give the server a command that acts on it (such as `start`, `stop`, `confirm`, `wipe`, `config` or `say`), an unfinished update is left to you: nothing is started or rolled back. So is one that a scheduled wipe finds. It never runs while other maintenance holds the server. With a framework installed it waits for a framework release made after the new game build; plugins are not checked. Each update keeps the older game copy, so watch free space and use `cleanup`. The typed save and quit passed a real scheduled run on earlier 2.0.0 test builds (Windows PowerShell 5.1 and PowerShell 7). If the save is not proven, nothing is updated and the server keeps running. Results are in `auto-update`.
 
 ### A server that freezes
 
@@ -82,7 +86,7 @@ When you turn on `crash-restart` you can also allow it to close and restart a fr
 
 ## Settings, presets and maps
 
-These are new and have not yet been qualified on a real system. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. Stop the server to save one. A different map seed, size or link starts a new world: you type `NEW WORLD` and your save folder name, a verified backup is made first and earlier saves are kept.
+The settings editor, presets, history, saved configurations and repair were tried on real servers on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. Stop the server to save one. A different map seed, size or link starts a new world: you type `NEW WORLD` and your save folder name, a verified backup is made first and earlier saves are kept.
 
 `config` opens the editor: server name, description, website and header image links, player limit, game mode, PvE, map seed and size, who can join, ports, and backup settings. It explains each one and refuses values that are not allowed. `edit` and ConfigureServer.bat open the same editor. Ports used by another server are refused. The save folder name and stable or staging build cannot be changed. Game mode, PvE, website and header image are passed to the game only once you choose them; `-` returns them to the game's default. Whether the game accepts them has not been confirmed on a real server.
 
@@ -125,7 +129,7 @@ Stop the server and choose `framework`, then `oxide`, `carbon` or `none`. The do
 
 ## Plugins, their data and moving between frameworks
 
-These features are new and have not yet been qualified on a real system. Try them on a copy first.
+Installing Oxide/uMod, managing an Oxide plugin, migrating to Carbon, returning to vanilla, and game updates and rollback with either framework were tried on real servers in the 2.0.0 trials. A direct custom map link was tried on Windows PowerShell 5.1 on an earlier test build. Third-party plugins and plugins with real players were not tried. Try them on a copy first.
 
 `plugins` lists the plugins. It can disable one (`-Disable Name`) or enable it again (`-Enable Name`) while the server is stopped, after a typed confirmation. Disabling moves the one `.cs` file into `disabled-plugins` beside the plugin folder. Nothing is deleted, and settings and data stay where they are.
 
@@ -139,7 +143,7 @@ Backups, `export`, `archive` and `clone` include these files, and each backup sa
 
 ## Other management commands
 
-These commands are new and have not yet been qualified on a real system.
+Crash restart, rename, clone, archive, Server Doctor and support report were tried on real servers (Windows PowerShell 5.1 and PowerShell 7) on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives.
 
 | Command | What to expect |
 |---|---|
@@ -167,6 +171,40 @@ Choose `config` to keep the newest 3 to 999 backups, or 0 to keep all (the defau
 
 Launchers and scheduled tasks run the copy kept in the server folder. After downloading a newer package, open it, choose Manage and run `upgrade` with the server stopped. It updates only the server folder it runs on, so run it once for each server. Until then the newer package refuses to start or change that server. The old scripts are kept beside the new ones.
 
+From 2.0.0 the Update Center, below, can do the same for every server at once from a signed release. A manual `upgrade` is still needed to move up from 2.0.0-rc.1 or rc.2, which have no Update Center, and whenever the Update Center reports that it has no signing key. Step-by-step instructions are in [updating the management software](../docs/OPERATIONS.md#updating-the-management-software).
+
+## Update Center: updating the installer itself
+
+I tested the Update Center on earlier builds with disposable signing keys. It replaces this installer's own management scripts and launchers. It does not update the Rust game (that is `update`), SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, player data, backups or schedules. A release may convert the settings file to a newer format; a copy is kept for rollback.
+
+Open it with `./Manage-RustServer.ps1 update-center`, or choose `update-center` in the MAINTENANCE group of the menu. Use an ordinary PowerShell window, not one run as administrator. One update covers every server of your Windows account. A server that cannot be changed safely at that moment, for example while a wipe, restore or game update of it is unfinished, is left unchanged and listed with the reason.
+
+| Command | What happens |
+|---|---|
+| `update-center check`, `notes [VERSION]` | Looks for a newer version on your channel and shows what changed. Nothing is installed. |
+| `update-center install [VERSION]` | Downloads the newest version on your channel, or the one you name, checks it and lists the servers it will change. Type `UPDATE VERSION` to go ahead. Game servers keep running unless the release needs a restart. |
+| `update-center from FILE.zip` | The same from an archive you already have, for a PC without internet access. `update-index.json` and `update-index.json.sig` must be in the same folder. |
+| `update-center status` | The version of each server's scripts, whether a rollback is available, and your choices. |
+| `update-center channel [NAME]` | `stable`, `recommended` (the default), `beta` or `alpha`. It changes only when you change it. |
+| `update-center schedule HH:MM`, `auto on`, `notifications on` | Daily checks and automatic installs. All off until you turn them on; see below. |
+| `update-center schedule-restart VERSION HH:MM` | Approves a release that needs a restart for one time you choose; see below. |
+| `update-center rollback` | Returns to the scripts from before the last update. Type `ROLLBACK`. |
+| `update-center history`, `diagnose` | What the Update Center did, and details to include when asking for help. |
+
+**Only signed releases are installed.** A download is trusted only through an update index signed with the publisher's key, and only if the file matches the size and SHA-256 listed in that index. A copy of the installer that holds no signing key says so and installs nothing, online or from a file; upgrade it from a package you downloaded and checked yourself, as described above.
+
+In Windows PowerShell 5.1 the Update Center needs .NET Framework 4.7.2 or later, which Windows 10 version 1803 and later and Windows 11 include. On an older framework it says so before downloading anything. PowerShell 7 always works.
+
+**Automatic installs.** `update-center schedule HH:MM` adds a daily Task Scheduler task that runs only while you are signed in. On its own it contacts nothing. With `notifications on` it sends a notice through each server's `notify` webhook when a newer version appears. With `auto on` it downloads, checks and installs that version without asking. An automatic install never stops a game server, skips a server whose scheduled wipe is due within the hour, and does not install again a version you rolled back. `schedule off`, `auto off` and `notifications off` turn them off.
+
+**Releases that need a restart.** A release can be marked as needing the game servers to restart, with the reason shown. When you install it while a server runs, type `RESTART` to have each running server saved, stopped with the usual save check, updated and started again, or press Enter to update only the servers that are stopped. An automatic install leaves a running server for later. To approve the restart for a quiet time instead, run `update-center schedule-restart VERSION HH:MM` and type the phrase shown. Once, at that time and while you are signed in, the running servers are saved, stopped, updated and started again. A server whose save cannot be confirmed is left running. If the time is missed by more than an hour, nothing happens. `update-center schedule-restart off` cancels the approval, and so does a rollback.
+
+**Rollback.** `update-center rollback` puts back the management scripts and launchers from before the last update, for every server whose scripts have not been changed since. Game servers keep running. If that update converted the settings and you have changed them since, it asks before replacing them. Worlds and player data are never rolled back with it.
+
+**Interrupted updates.** If the PC loses power or the window is closed during an update, the next manager command, and every Update Center command, first finishes or undoes it, so a server is not left with a mix of two versions. `update-center status` shows the result and `update-center history` records it.
+
+The trust model, file formats and maintainer procedures are in [Update Center design](../docs/UPDATER.md).
+
 ## Windows firewall question
 
 The first time the server runs, Windows may ask whether to let rustdedicated through the firewall. For play on this PC only, choose Cancel. Choose Allow only if you have set up network play and reviewed the firewall rules. Cancel may leave a block rule. Before setting up network play, remove the inbound rules named rustdedicated that show Block.
@@ -183,7 +221,7 @@ For a download that fails during first setup, check internet and free space, the
 
 ## Uninstall
 
-`uninstall` is new and has not yet been qualified on a real system. Stop the server first. It makes a verified backup, asks for a typed phrase, then removes this server's own scheduled tasks, program files and notification address. The world, backups, logs and plugin files stay, and the folder is shown. Deleting them is a separate step that asks for a folder outside LocalAppData for a last verified copy and then a second phrase. To bring a world back you need the same save folder name, the same seed and size (or custom map link) and the same framework; then `import` a backup and `restore` it. No other server is touched. Firewall rules added by an administrator stay. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
+`uninstall` was tried on real servers (Windows PowerShell 5.1 and PowerShell 7) on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. Stop the server first. It makes a verified backup, asks for a typed phrase, then removes this server's own scheduled tasks, program files and notification address. The world, backups, logs and plugin files stay, and the folder is shown. Deleting them is a separate step that asks for a folder outside LocalAppData for a last verified copy and then a second phrase. To bring a world back you need the same save folder name, the same seed and size (or custom map link) and the same framework; then `import` a backup and `restore` it. No other server is touched. Firewall rules added by an administrator stay. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
 
 [WildCat Studio](https://wildcatstudio.us/) · [Voluntary support](https://wildcatstudio.us/support/)
 
