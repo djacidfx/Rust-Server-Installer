@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Keep both managers, launcher and download metadata on one release line."""
+import json
 from pathlib import Path
 import re
 import unittest
@@ -28,3 +29,34 @@ class StableRelease(unittest.TestCase):
             for phrase in ('not verified licensed gameplay', 'player connectivity', 'player-visible behavior',
                            'first-time player walkthrough'):
                 self.assertIn(phrase, text, path)
+
+
+class ShippedTrust(unittest.TestCase):
+    """The public verification keys that both managers ship."""
+    PATHS = ('ubuntu/update-trust.json', 'windows/update-trust.json')
+
+    def test_files_are_identical(self):
+        first, second = ((ROOT / name).read_bytes() for name in self.PATHS)
+        self.assertEqual(first, second)
+
+    def test_keys_are_public_and_expected(self):
+        for name in self.PATHS:
+            with self.subTest(name):
+                data = json.loads((ROOT / name).read_text(encoding='utf-8'))
+                self.assertEqual(sorted(data), ['format', 'keys', 'sources'])
+                self.assertEqual([key['id'] for key in data['keys']], ['wildcat-1', 'wildcat-2'])
+                for key in data['keys']:
+                    self.assertEqual(sorted(key), ['e', 'id', 'n'])
+                    self.assertEqual(key['e'], 65537)
+                    self.assertRegex(key['n'], r'\A[0-9a-f]+\Z')
+                    self.assertEqual(int(key['n'], 16).bit_length(), 3072)
+                self.assertEqual(len({key['n'] for key in data['keys']}), 2)
+
+    def test_no_private_material_and_no_test_key(self):
+        test_key = json.loads((ROOT / 'tests/fixtures/update-test-key.json').read_text())
+        for name in self.PATHS:
+            with self.subTest(name):
+                text = (ROOT / name).read_text(encoding='utf-8')
+                for marker in ('PRIVATE KEY', 'BEGIN ', '"d"', '"p"', '"q"', '"dp"', '"dq"', '"qi"'):
+                    self.assertNotIn(marker, text)
+                self.assertNotIn(test_key['n'].lower(), text.lower())

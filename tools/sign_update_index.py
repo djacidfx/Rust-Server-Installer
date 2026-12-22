@@ -2,9 +2,11 @@
 # Copyright (C) 2026 WildCat Studio
 """Sign an Update Center index with the maintainer's offline key. Needs openssl on PATH. Never creates a key.
 
-Usage: python3 tools/sign_update_index.py sign PRIVATE_KEY.pem update-index.json [--expected-spki HEX]
+Usage: python3 tools/sign_update_index.py sign PRIVATE_KEY.pem update-index.json [--expected-spki HEX] [--allow-unlisted-key]
            Checks that the index is one the Update Center accepts, then creates a new update-index.json.sig beside it.
            For release use, pin the independently reviewed SHA-256 of the public DER SubjectPublicKeyInfo.
+           The key must be one of those in ubuntu/update-trust.json and windows/update-trust.json beside this tool, or
+           every installed manager would refuse the index. --allow-unlisted-key skips that check and is for tests only.
        python3 tools/sign_update_index.py public PRIVATE_KEY.pem KEY_ID [SPARE_KEY.pem SPARE_ID ...]
            Prints the public keys as an update-trust.json file. Ship a spare beside the signing key.
 """
@@ -208,7 +210,20 @@ def public_key(key):
     return n, e, public
 
 
-def sign(key, index, expected_spki=None):
+def trusted_moduli():
+    """The key moduli that both shipped trust files list, as hex text."""
+    found = []
+    for name in ('ubuntu', 'windows'):
+        try:
+            data = json.loads((Path(__file__).resolve().parents[1] / name / 'update-trust.json').read_text(encoding='utf-8'))
+            found.append({key['n'].lower() for key in data['keys']})
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            raise SystemExit(f'The shipped {name}/update-trust.json cannot be read, so the key cannot be checked against it. '
+                             'Nothing was signed.') from None
+    return found[0] & found[1]
+
+
+def sign(key, index, expected_spki=None, allow_unlisted=False):
     index = Path(index)
     target = index.with_name(index.name + '.sig')
     if index.is_symlink() or not index.is_file() or os.path.lexists(target):
@@ -219,7 +234,10 @@ def sign(key, index, expected_spki=None):
         check_index(data)
     except (ValueError, UnicodeDecodeError, RecursionError) as error:
         raise SystemExit(f'{index} is not an update index the Update Center accepts ({error}). Nothing was signed.')
-    _, _, public = public_key(key)
+    n, _, public = public_key(key)
+    if not allow_unlisted and f'{n:x}' not in trusted_moduli():
+        raise SystemExit('This key is not in the shipped update-trust.json files, so no installed manager would accept '
+                         'what it signs. Nothing was signed.')
     if expected_spki is not None and hashlib.sha256(public).hexdigest() != expected_spki:
         raise SystemExit('The selected key does not match the approved public fingerprint. Nothing was signed.')
     signature = openssl('dgst', '-sha256', '-sign', key, data=data)
@@ -243,12 +261,15 @@ def sign(key, index, expected_spki=None):
 
 
 def main(argv):
+    allow = '--allow-unlisted-key' in argv
+    if allow:
+        argv = [word for word in argv if word != '--allow-unlisted-key']
     if len(argv) == 3 and argv[0] == 'sign':
-        sign(argv[1], argv[2])
+        sign(argv[1], argv[2], None, allow)
     elif len(argv) == 5 and argv[0] == 'sign' and argv[3] == '--expected-spki':
         if not re.fullmatch('[0-9a-f]{64}', argv[4]):
             raise SystemExit('Expected a lowercase SHA-256 public fingerprint.')
-        sign(argv[1], argv[2], argv[4])
+        sign(argv[1], argv[2], argv[4], allow)
     elif len(argv) >= 3 and len(argv) % 2 == 1 and argv[0] == 'public':
         keys = []
         for path, name in zip(argv[1::2], argv[2::2]):
