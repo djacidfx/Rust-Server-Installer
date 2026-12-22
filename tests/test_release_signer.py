@@ -34,7 +34,7 @@ class ReleaseSigner(unittest.TestCase):
     def test_only_public_parameters_and_approved_fingerprint(self):
         public = subprocess.check_output(['openssl', 'pkey', '-in', self.key, '-pubout', '-outform', 'DER'])
         with patch.object(signer, 'openssl', wraps=signer.openssl) as calls:
-            signer.main(['sign', str(self.key), str(self.index), '--expected-spki', hashlib.sha256(public).hexdigest()])
+            signer.main(['sign', str(self.key), str(self.index), '--expected-spki', hashlib.sha256(public).hexdigest(), '--allow-unlisted-key'])
         for call in calls.call_args_list:
             if '-text' in call.args:
                 self.assertIn('-pubin', call.args)
@@ -44,7 +44,7 @@ class ReleaseSigner(unittest.TestCase):
     def test_unapproved_key_never_reaches_signing(self):
         with patch.object(signer, 'openssl', wraps=signer.openssl) as calls:
             with self.assertRaisesRegex(SystemExit, 'fingerprint'):
-                signer.sign(self.key, self.index, '0'*64)
+                signer.sign(self.key, self.index, '0'*64, allow_unlisted=True)
         self.assertFalse(any('-sign' in call.args for call in calls.call_args_list))
         self.assertFalse(self.output.exists())
 
@@ -58,7 +58,7 @@ class ReleaseSigner(unittest.TestCase):
             return original(*args, **kwargs)
 
         with patch.object(signer, 'openssl', changed), self.assertRaisesRegex(SystemExit, 'OpenSSL'):
-            signer.sign(self.key, self.index)
+            signer.sign(self.key, self.index, allow_unlisted=True)
         self.assertFalse(self.output.exists())
 
     def test_changed_index_withholds_signature(self):
@@ -70,17 +70,33 @@ class ReleaseSigner(unittest.TestCase):
             return original(*args, **kwargs)
 
         with patch.object(signer, 'openssl', changed), self.assertRaisesRegex(SystemExit, 'index changed'):
-            signer.sign(self.key, self.index)
+            signer.sign(self.key, self.index, allow_unlisted=True)
         self.assertFalse(self.output.exists())
+
+    def test_key_outside_the_shipped_trust_files_is_refused(self):
+        with patch.object(signer, 'openssl', wraps=signer.openssl) as calls:
+            with self.assertRaisesRegex(SystemExit, 'not in the shipped'):
+                signer.sign(self.key, self.index)
+        self.assertFalse(any('-sign' in call.args for call in calls.call_args_list))
+        self.assertFalse(self.output.exists())
+
+    def test_key_listed_in_both_trust_files_signs(self):
+        n, _, _ = signer.public_key(self.key)
+        with patch.object(signer, 'trusted_moduli', return_value={f'{n:x}'}):
+            signer.sign(self.key, self.index)
+        self.assertTrue(self.output.exists())
+
+    def test_shipped_trust_files_list_both_release_keys(self):
+        self.assertEqual(len(signer.trusted_moduli()), 2)
 
     def test_existing_signature_or_link_is_never_replaced(self):
         self.output.write_bytes(b'keep')
         with self.assertRaises(SystemExit):
-            signer.sign(self.key, self.index)
+            signer.sign(self.key, self.index, allow_unlisted=True)
         self.assertEqual(self.output.read_bytes(), b'keep')
         self.output.unlink()
         self.output.symlink_to(self.folder / 'missing')
         with self.assertRaises(SystemExit):
-            signer.sign(self.key, self.index)
+            signer.sign(self.key, self.index, allow_unlisted=True)
         self.assertTrue(self.output.is_symlink())
         self.assertFalse(self.output.exists())

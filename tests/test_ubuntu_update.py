@@ -2200,7 +2200,7 @@ class SigningTool(unittest.TestCase):
         path = self.folder / 'update-index.json'
         path.write_bytes(index if isinstance(index, bytes) else json.dumps(index).encode())
         (self.folder / 'update-index.json.sig').unlink(missing_ok=True)
-        result = subprocess.run([*self.tool, 'sign', str(key or self.key), str(path)], capture_output=True, text=True)
+        result = subprocess.run([*self.tool, 'sign', str(key or self.key), str(path), '--allow-unlisted-key'], capture_output=True, text=True)
         self.assertEqual(result.returncode == 0, (self.folder / 'update-index.json.sig').exists())
         return result
 
@@ -2340,7 +2340,7 @@ foreach ($path in $Paths) {
             subprocess.run(['openssl', 'genrsa', '-out', str(key), '3072'], check=True, capture_output=True)
             index.write_text(json.dumps(INDEX))
             tool = [sys.executable, '-B', str(ROOT / 'tools/sign_update_index.py')]
-            subprocess.run([*tool, 'sign', str(key), str(index)], check=True, capture_output=True)
+            subprocess.run([*tool, 'sign', str(key), str(index), '--allow-unlisted-key'], check=True, capture_output=True)
             printed = subprocess.run([*tool, 'public', str(key), 'maintainer'], check=True, capture_output=True).stdout
             keys, sources = r.uc_trust_data(printed)
             self.assertEqual((keys[0]['id'], sources), ('maintainer', [r.UC_SOURCE]))
@@ -2518,3 +2518,64 @@ class Installer(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class NewerRule(Tree):
+    """The one rule for offering an update, from the table that the Windows tests read too."""
+    CASES = json.loads((ROOT / 'tests/fixtures/update-rule-cases.json').read_text())['cases']
+
+    def test_table(self):
+        for case in self.CASES:
+            installed = dict(version=case['installed'][0], revision=case['installed'][1])
+            candidate = dict(version=case['candidate'][0], revision=case['candidate'][1])
+            with self.subTest(installed=case['installed'], candidate=case['candidate']):
+                self.assertEqual(r.uc_relation(installed, candidate), case['state'])
+
+    def test_choose_follows_the_table(self):
+        for case in self.CASES:
+            installed = dict(version=case['installed'][0], revision=case['installed'][1], settings_schema=1)
+            version, revision = case['candidate']
+            item = dict(version=version, revision=revision, assets={'ubuntu': {}})
+            index = dict(releases=[item], channels={'recommended': version})
+            with self.subTest(installed=case['installed'], candidate=case['candidate']), \
+                    patch.object(r, 'uc_installed', return_value=installed):
+                self.assertEqual(r.uc_choose(index) is item, case['state'] == 'newer')
+                if case['state'] in ('older', 'inconsistent'):
+                    with self.assertRaises(ValueError):
+                        r.uc_choose(index, version)
+                else:
+                    self.assertEqual(r.uc_choose(index, version) is item, case['state'] == 'newer')
+
+    def test_unreadable_version_is_refused(self):
+        with self.assertRaises(ValueError):
+            r.uc_version_order('2.0', '2.0.0')
+
+    def test_a_signed_older_version_with_a_higher_revision_is_refused(self):
+        data = build_zip(package_files())
+        self.publish([release('1.9.0', OLD_REVISION + 1, data)], archives=[data])
+        self.refused('Downgrades are refused', 'install', '1.9.0')
+        self.assert_unchanged()
+
+    def test_a_higher_version_with_the_same_revision_is_not_offered(self):
+        data = build_zip(package_files())
+        self.publish([release(NEW, OLD_REVISION, data)], archives=[data])
+        self.refused('not offered', 'install', NEW)
+        self.command('check')
+        self.assertIn('not newer', self.output.getvalue())
+        self.assert_unchanged()
+
+    def test_the_same_version_with_a_higher_revision_is_not_offered(self):
+        data = build_zip(package_files())
+        self.publish([release(OLD_VERSION, OLD_REVISION + 1, data)], archives=[data])
+        self.refused('not offered', 'install', OLD_VERSION)
+        self.assert_unchanged()
+
+    def test_an_offline_file_follows_the_same_rule(self):
+        data = build_zip(package_files())
+        index = self.publish([release('1.9.0', OLD_REVISION + 1, data)])
+        folder = self.base / 'usb'
+        (folder / 'update.zip').write_bytes(data)
+        (folder / 'update-index.json').write_bytes(index)
+        (folder / 'update-index.json.sig').write_bytes(sign(index))
+        self.refused('Downgrades are refused', 'from', str(folder / 'update.zip'))
+        self.assert_unchanged()

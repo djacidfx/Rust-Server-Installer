@@ -292,6 +292,26 @@ try {
     Reject { Compare-UpdateVersion '2.0' '2.0.0' }
     Write-Host 'Version order tests passed.'
 
+    # ---- One rule for offering an update, from the table the Ubuntu tests read too
+    $ruleCases = @((Get-Content -LiteralPath (Join-Path $repo 'tests\fixtures\update-rule-cases.json') -Raw | ConvertFrom-Json).cases)
+    Require ($ruleCases.Count -ge 20) 'The update rule table is missing cases.'
+    & {
+        function Get-UpdateCodeInfo([string]$Folder) { return [pscustomobject]@{Version=$script:ruleInstalled[0]; Revision=[int]$script:ruleInstalled[1]} }
+        function Get-UpdateSettingsSchema([string]$Root) { return 1 }
+        foreach ($case in $ruleCases) {
+            $script:ruleInstalled = @($case.installed)
+            $release = [pscustomobject]@{version=$case.candidate[0]; revision=[int]$case.candidate[1]; config_schema=1}
+            $verdict = Get-UpdateVerdict 'rule-test-root' $release
+            $state = switch ($verdict.State) {
+                'eligible' { 'newer' }
+                'current' { 'current' }
+                default { if ($verdict.Detail.Contains('would be a downgrade')) { 'older' } else { 'inconsistent' } }
+            }
+            Require ($state -ceq $case.state) "Installed $($case.installed -join ' r'), candidate $($case.candidate -join ' r'): expected $($case.state), got $state ($($verdict.Detail))."
+        }
+    }
+    Write-Host 'Update rule table passed.'
+
     # ---- Public verification keys, then the upgrade path from a keyless build
     $published = ConvertFrom-UpdateTrust ([IO.File]::ReadAllText((Join-Path $repo 'windows\update-trust.json')))
     Require (@($published.Keys).Count -eq 2) 'Expected the primary and spare verification keys.'
