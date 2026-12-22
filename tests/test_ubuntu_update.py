@@ -6,6 +6,7 @@ import contextlib
 import fcntl
 import hashlib
 import http.client
+import http.server
 import io
 import json
 import os
@@ -16,10 +17,13 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from types import SimpleNamespace
 import unittest
 import urllib.error
+import urllib.parse
+import urllib.request
 import zipfile
 from unittest.mock import patch
 
@@ -731,6 +735,281 @@ class Downloads(Tree):
         with patch.object(r.shutil, 'disk_usage', side_effect=[SimpleNamespace(free=1 << 40), SimpleNamespace(free=0)]):
             self.refused('Not enough free disk space')
         self.assert_unchanged()
+
+
+class Mirrors(Tree):
+    """An asset may list fallback download addresses. The signed size and SHA-256 are the only authority."""
+    MIRROR_ONE = 'https://mirror.example.test/one/update.zip'
+    MIRROR_TWO = 'https://mirror.example.test/two/update.zip'
+
+    def setUp(self):
+        super().setUp()
+        self.data_zip = build_zip(package_files())
+        self.item = release(NEW, OLD_REVISION + 1, self.data_zip)
+        self.url = self.item['assets']['ubuntu']['url']
+        self.item['assets']['ubuntu']['mirrors'] = [self.MIRROR_ONE, self.MIRROR_TWO]
+        self.publish([self.item], archives=[self.data_zip])
+        self.served[self.MIRROR_ONE] = self.served[self.MIRROR_TWO] = self.data_zip
+
+    def history(self):
+        return (r.uc_folder() / 'history.jsonl').read_text()
+
+    def asked(self):
+        return [url for url, _ in self.requests if url.endswith('.zip')]
+
+    def staging_is_empty(self):
+        self.assertEqual(list(r.uc_staging().iterdir()), [])
+
+    def test_the_primary_is_used_first_and_recorded(self):
+        self.command('install')
+        self.assert_updated()
+        self.assertEqual(self.asked(), [self.url])
+        self.assertIn(f'The archive came from {self.url}.', self.history())
+
+    def test_a_mirror_delivers_when_the_primary_fails(self):
+        del self.served[self.url]
+        self.command('install')
+        self.assert_updated()
+        self.assertEqual(self.asked(), [self.url, self.MIRROR_ONE])
+        self.assertIn(f'The archive came from {self.MIRROR_ONE}.', self.history())
+        self.assertIn(f'The download from {self.url} failed', self.history())
+        self.staging_is_empty()
+
+    def test_a_primary_error_status_falls_back(self):
+        def failing(headers):
+            raise urllib.error.HTTPError(self.url, 503, 'unavailable', {}, io.BytesIO(b'down'))
+        self.served[self.url] = failing
+        self.command('install')
+        self.assert_updated()
+        self.assertEqual(self.asked(), [self.url, self.MIRROR_ONE])
+
+    def test_wrong_bytes_at_each_address_in_turn(self):
+        self.served[self.url] = self.data_zip[:-1] + bytes([self.data_zip[-1] ^ 1])
+        self.served[self.MIRROR_ONE] = self.data_zip + b'more'
+        self.served[self.MIRROR_TWO] = self.data_zip[:500]
+        message = self.refused('any of its signed addresses')
+        for text in (self.url, self.MIRROR_ONE, self.MIRROR_TWO, 'does not match the SHA-256', 'larger than the signed size',
+                     'interrupted'):
+            self.assertIn(text, message)
+        self.assertEqual(self.asked(), [self.url, self.MIRROR_ONE, self.MIRROR_TWO])
+        self.assert_unchanged()
+        self.staging_is_empty()
+        self.served[self.MIRROR_TWO] = self.data_zip
+        self.command('install')
+        self.assert_updated()
+        self.assertIn(f'The archive came from {self.MIRROR_TWO}.', self.history())
+
+    def test_wrong_bytes_then_a_good_mirror(self):
+        self.served[self.url] = self.data_zip[:-1] + bytes([self.data_zip[-1] ^ 1])
+        self.command('install')
+        self.assert_updated()
+        self.assertIn(f'The archive came from {self.MIRROR_ONE}.', self.history())
+
+    def test_a_mirror_starts_from_zero_after_a_broken_download(self):
+        self.served[self.url] = lambda headers: Response(self.data_zip, breaks_after=1000)
+        self.command('install')
+        self.assert_updated()
+        mirror = [headers for url, headers in self.requests if url == self.MIRROR_ONE]
+        self.assertEqual(mirror, [{}])
+
+    def test_what_one_address_left_is_not_continued_from_another(self):
+        self.served[self.url] = lambda headers: Response(self.data_zip, breaks_after=1000)
+        self.served[self.MIRROR_ONE] = lambda headers: Response(self.data_zip, breaks_after=700)
+        self.served[self.MIRROR_TWO] = lambda headers: Response(self.data_zip, breaks_after=300)
+        self.refused('any of its signed addresses')
+        self.assertEqual([headers for url, headers in self.requests if url != SOURCE and url.endswith('.zip')], [{}, {}, {}])
+        self.staging_is_empty()
+
+    def test_all_fail_reports_each_address_and_leaves_nothing(self):
+        for url in (self.url, self.MIRROR_ONE):
+            del self.served[url]
+        self.served[self.MIRROR_TWO] = b''
+        message = self.refused('Nothing was changed')
+        for text in (self.url, self.MIRROR_ONE, self.MIRROR_TWO, 'not served'):
+            self.assertIn(text, message)
+        self.assert_unchanged()
+        self.staging_is_empty()
+        self.assertIn('failed', self.history())
+        self.assertNotIn('The archive came from', self.history())
+
+    def test_a_mirror_cannot_override_the_signed_size_or_hash(self):
+        del self.served[self.url]
+        other = build_zip(package_files(version='9.9.9'), version='9.9.9')
+        for blob in (other, bytes(len(self.data_zip)), self.data_zip[:-1] + b'x'):
+            self.served[self.MIRROR_ONE] = self.served[self.MIRROR_TWO] = blob
+            self.refused('any of its signed addresses')
+            self.assert_unchanged()
+            self.staging_is_empty()
+
+    def test_a_good_archive_with_the_wrong_version_is_refused_whichever_address_gave_it(self):
+        wrong = build_zip(package_files(version='2.0.1-rc.91'), version='2.0.1-rc.91')
+        item = release(NEW, OLD_REVISION + 1, wrong)
+        item['assets']['ubuntu']['mirrors'] = [self.MIRROR_ONE]
+        self.publish([item], sequence=6)
+        del self.served[item['assets']['ubuntu']['url']]
+        self.served[self.MIRROR_ONE] = wrong
+        self.refused('SOURCE.txt')
+        self.assert_unchanged()
+
+    def test_a_bad_index_is_never_followed_to_a_mirror(self):
+        self.served[SOURCE + '.sig'] = sign(b'other')
+        self.refused('No usable update index')
+        self.assertEqual(self.asked(), [])
+
+    def test_a_kept_verified_copy_is_named_in_the_history(self):
+        self.served[self.url] = lambda headers: Response(self.data_zip, breaks_after=1000)
+        del self.served[self.MIRROR_ONE], self.served[self.MIRROR_TWO]
+        self.refused('any of its signed addresses')
+        target = r.uc_staging() / (self.item['assets']['ubuntu']['sha256'] + '.zip')
+        target.write_bytes(self.data_zip)
+        self.requests.clear()
+        self.command('install')
+        self.assert_updated()
+        self.assertEqual(self.asked(), [])
+        self.assertIn('a verified copy kept from an earlier download', self.history())
+
+    def test_an_index_without_mirrors_behaves_as_before(self):
+        item = release(NEW, OLD_REVISION + 1, self.data_zip)
+        self.publish([item], sequence=6, archives=[self.data_zip])
+        self.assertNotIn('mirrors', item['assets']['ubuntu'])
+        self.served[item['assets']['ubuntu']['url']] = self.data_zip[:500]
+        self.refused('run the same command again to resume')
+        self.assertEqual((r.uc_staging() / (item['assets']['ubuntu']['sha256'] + '.zip.partial')).stat().st_size, 500)
+
+    def test_an_offline_install_ignores_mirrors(self):
+        folder = self.base / 'usb'
+        (folder / 'update.zip').write_bytes(self.data_zip)
+        index = self.publish([self.item])
+        (folder / 'update-index.json').write_bytes(index)
+        (folder / 'update-index.json.sig').write_bytes(sign(index))
+        self.requests.clear()
+        self.command('from', str(folder / 'update.zip'))
+        self.assert_updated()
+        self.assertEqual(self.requests, [])
+        self.assertIn('The archive came from a local file.', self.history())
+
+    @staticmethod
+    def mirror_cases():
+        """The cases the Windows tests read too, from one file."""
+        text = (ROOT / 'tests/fixtures/update-mirror-cases.json').read_text()
+        return json.loads(text.replace('@PRIMARY@', 'https://updates.example.test/u.zip'))
+
+    @classmethod
+    def invalid_mirror_lists(cls):
+        return cls.mirror_cases()['invalid']
+
+    def indexed(self, mirrors):
+        asset = dict(INDEX['releases'][0]['assets']['ubuntu'], mirrors=mirrors)
+        return dict(INDEX, releases=[dict(INDEX['releases'][0], assets=dict(ubuntu=asset))])
+
+    def test_the_manager_refuses_invalid_mirror_fields(self):
+        for name, mirrors in self.invalid_mirror_lists().items():
+            with self.subTest(name), self.assertRaisesRegex(ValueError, 'asset mirrors'):
+                r.uc_parse_index(json.dumps(self.indexed(mirrors)).encode())
+        for mirrors in self.mirror_cases()['valid']:
+            parsed = r.uc_parse_index(json.dumps(self.indexed(mirrors)).encode())
+            self.assertEqual(parsed['releases'][0]['assets']['ubuntu']['mirrors'], mirrors)
+        r.uc_parse_index(json.dumps(INDEX).encode())
+
+    def test_mirrors_spelled_with_capitals_are_refused_by_the_manager(self):
+        for key in self.mirror_cases()['capitals']:
+            asset = dict(INDEX['releases'][0]['assets']['ubuntu'], **{key: ['https://m.example.test/a']})
+            index = dict(INDEX, releases=[dict(INDEX['releases'][0], assets=dict(ubuntu=asset))])
+            with self.subTest(key), self.assertRaisesRegex(ValueError, 'asset mirrors'):
+                r.uc_parse_index(json.dumps(index).encode())
+
+    def test_the_time_for_all_addresses_together_is_bounded(self):
+        clock = [0.0]
+        self.assertEqual(r.UC_DOWNLOAD_SECONDS, 1800)
+
+        def slow(headers):
+            clock[0] += 2000
+            return Response(self.data_zip)
+        self.served[self.url] = slow
+        with patch.object(r, 'uc_clock', lambda: clock[0]):
+            message = self.refused('any of its signed addresses')
+        self.assertIn('ran out', message)
+        self.assertIn(f'{self.MIRROR_ONE}: not tried', message)
+        self.assertEqual(self.asked(), [self.url])
+        self.assert_unchanged()
+        self.staging_is_empty()
+
+    def test_a_single_address_has_no_overall_time_limit(self):
+        item = release(NEW, OLD_REVISION + 1, self.data_zip)
+        self.publish([item], sequence=6, archives=[self.data_zip])
+        clock = [0.0]
+
+        def slow(headers):
+            clock[0] += 10**6
+            return Response(self.data_zip)
+        self.served[item['assets']['ubuntu']['url']] = slow
+        with patch.object(r, 'uc_clock', lambda: clock[0]):
+            self.command('install')
+        self.assert_updated()
+
+    def test_control_characters_from_a_server_never_reach_the_message(self):
+        def failing(headers):
+            raise urllib.error.HTTPError(self.url, 503, 'down\x1b[31m\x07red' + 'x' * 300, {}, io.BytesIO(b''))
+        self.served[self.url] = failing
+        del self.served[self.MIRROR_ONE], self.served[self.MIRROR_TWO]
+        message = self.refused('any of its signed addresses')
+        self.assertNotIn('\x1b', message)
+        self.assertNotIn('\x07', message)
+        self.assertLess(len(message), 1500)
+        self.assertNotIn('\x1b', self.history())
+
+    def test_an_unlisted_index_refusal_names_nothing_else(self):
+        self.served[SOURCE] = json.dumps(self.indexed(['http://m.example.test/a'])).encode()
+        self.served[SOURCE + '.sig'] = sign(self.served[SOURCE])
+        self.refused('No usable update index', 'check')
+
+    def test_end_to_end_over_local_sockets(self):
+        """Two real local servers behind the harness transport: the primary is down, the mirror serves with ranges."""
+        archive = self.data_zip
+        seen = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                seen.append((self.server.name, self.path))
+                if self.server.name == 'primary':
+                    self.send_error(503)
+                    return
+                body = archive
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        servers = {}
+        for name in ('primary', 'mirror'):
+            server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+            server.name = name
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            servers[name] = server.server_address[1]
+        item = release(NEW, OLD_REVISION + 1, archive)
+        item['assets']['ubuntu'].update(url='https://primary.example.test/u.zip', mirrors=['https://mirror.example.test/u.zip'])
+        self.publish([item])
+        index_requests = []
+
+        def local_open(url, headers):
+            parts = urllib.parse.urlsplit(url)
+            if parts.hostname in ('primary.example.test', 'mirror.example.test'):
+                port = servers[parts.hostname.split('.')[0]]
+                request = urllib.request.Request(f'http://127.0.0.1:{port}{parts.path}', headers=headers)
+                return urllib.request.urlopen(request, timeout=10)
+            index_requests.append(url)
+            return self.fake_open(url, headers)
+        with patch.object(r, 'uc_open', local_open):
+            self.command('install')
+        self.assert_updated()
+        self.assertEqual(seen, [('primary', '/u.zip'), ('mirror', '/u.zip')])
+        self.assertIn('The archive came from https://mirror.example.test/u.zip.', self.history())
+        self.staging_is_empty()
 
 
 class Archives(Tree):
@@ -1641,6 +1920,17 @@ class SourceFallback(Tree):
         self.refused('No usable update index', 'check')
         self.assertEqual({url for url, _ in self.requests}, {self.MOVED, SOURCE})
 
+    def test_diagnose_lists_every_source_in_order_with_a_saved_one_first(self):
+        second = 'https://second.example.test/update-index.json'
+        (r.CONFIG / 'update-trust.json').write_text(json.dumps(dict(json.loads(TRUST), sources=[SOURCE, second])))
+        r.uc_save(source=None)
+        self.command('diagnose')
+        text = self.output.getvalue()
+        self.assertRegex(text, rf'1\. {re.escape(SOURCE)}\n\s+2\. {re.escape(second)}\n')
+        r.uc_save(source=self.MOVED)
+        self.command('diagnose')
+        self.assertRegex(self.output.getvalue(), rf'1\. {re.escape(self.MOVED)}\n\s+2\. {re.escape(SOURCE)}\n\s+3\. {re.escape(second)}\n')
+
     def test_each_source_is_still_held_to_the_sequence(self):
         (r.CONFIG / 'update/sequence').write_text('99\n')
         message = self.refused('No usable update index', 'check')
@@ -2309,6 +2599,28 @@ class SigningTool(unittest.TestCase):
                 self.assertIn('Nothing was signed', result.stderr)
         self.assertEqual(self.signs(INDEX).returncode, 0)
 
+    def test_mirrors_are_signed_only_when_both_managers_accept_them(self):
+        def with_mirrors(mirrors):
+            asset = dict(INDEX['releases'][0]['assets']['ubuntu'], mirrors=mirrors)
+            return dict(INDEX, releases=[dict(INDEX['releases'][0], assets=dict(ubuntu=asset))])
+        for name, mirrors in Mirrors.invalid_mirror_lists().items():
+            with self.subTest(name):
+                result = self.signs(with_mirrors(mirrors))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Nothing was signed', result.stderr)
+        for mirrors in Mirrors.mirror_cases()['valid']:
+            with self.subTest(mirrors):
+                self.assertEqual(self.signs(with_mirrors(mirrors)).returncode, 0)
+        for key in Mirrors.mirror_cases()['capitals']:
+            with self.subTest(key):
+                asset = dict(INDEX['releases'][0]['assets']['ubuntu'], **{key: ['https://m.example.test/a']})
+                result = self.signs(dict(INDEX, releases=[dict(INDEX['releases'][0], assets=dict(ubuntu=asset))]))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('small letters', result.stderr)
+        for text in ('https://m.example.test/a"b', 'https://m.example.test/<a>', 'https://m.example.test/a\\b'):
+            with self.subTest(text):
+                self.assertNotEqual(self.signs(with_mirrors([text])).returncode, 0)
+
     def test_numbers_nesting_and_dates_powershell_misreads_are_not_signed(self):
         release = INDEX['releases'][0]
         text = json.dumps(INDEX)
@@ -2321,8 +2633,8 @@ class SigningTool(unittest.TestCase):
 
         def asset(**fields):
             return released(assets=dict(ubuntu=dict(release['assets']['ubuntu'], **fields)))
-        bad = [extra('NaN'), extra('Infinity'), extra('-Infinity'), extra('1e999'), extra('[[[[[1]]]]]'),
-               extra('{"a": {"b": {"c": {"d": {"e": 1}}}}}'), b'[' * 100000 + b']' * 100000,
+        bad = [extra('NaN'), extra('Infinity'), extra('-Infinity'), extra('1e999'), extra('[[[[[[1]]]]]]'),
+               extra('{"a": {"b": {"c": {"d": {"e": {"f": 1}}}}}}'), b'[' * 100000 + b']' * 100000,
                released(notes='2026-12-17T10:00:00Z'), released(notes='2026-12-17T10:00:00.1234567+01:00'),
                released(notes='/Date(0)/'), asset(restart_reason='2026-12-17T10:00:00+0100')]
         for index in bad:

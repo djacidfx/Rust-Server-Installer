@@ -41,8 +41,8 @@ A download is trusted only through a **signed update index**. HTTPS and checksum
     "notes": "Plain text, at most 4000 characters.",
     "notes_url": "https://...",
     "assets": {
-      "windows": {"url": "https://...", "size": 123, "sha256": "<64 hex>", "restart_required": false, "restart_reason": ""},
-      "ubuntu": {"url": "https://...", "size": 123, "sha256": "<64 hex>", "restart_required": false, "restart_reason": ""}
+      "windows": {"url": "https://...", "mirrors": ["https://..."], "size": 123, "sha256": "<64 hex>", "restart_required": false, "restart_reason": ""},
+      "ubuntu": {"url": "https://...", "mirrors": ["https://..."], "size": 123, "sha256": "<64 hex>", "restart_required": false, "restart_reason": ""}
     }
   }]
 }
@@ -56,6 +56,7 @@ Rules, identical on both platforms:
 4. `next_source` is `null` or an `https://` index URL. From a verified index it becomes the source for later checks and is recorded in the update history. This is how distribution can move to another repository without reinstalling.
 5. `revision` is a monotonic integer (the manager's `ManagementRevision` / `MANAGER_REVISION`). One rule decides whether a release is offered, and both managers apply it identically, for the channel, for a version chosen by hand and for an offline `from` / `-File` install: a release is offered only if its `version` is newer than the installed one in Semantic Versioning order (a prerelease comes before its release, and `2.0.0-rc.10` is after `2.0.0-rc.9`) **and** its `revision` is higher than the installed revision. The same version and revision is "current". A lower version or a lower revision is a downgrade and is refused. Every other combination (a newer version with the same revision, or the same version with a higher revision) is not offered and is refused when asked for by name; fix the numbering and publish again. Returning to the previous version is done only through rollback. A version that is not in Semantic Versioning form is refused. The cases are in `tests/fixtures/update-rule-cases.json`, which both test suites run.
 6. `config_schema` higher than the running manager understands is allowed only if the new release ships the migration; lower than the installed settings' schema is refused.
+7. `mirrors` is optional on an asset (format 1 is unchanged). It lists fallback download addresses for the same archive: a list of at most 4 `https://` addresses, each at most 2000 characters, written under the same character rules as `url` and without a user name or a `#` fragment, none repeated and none equal to `url`. An empty list is the same as no field. Anything else in `mirrors` makes the whole index unusable, on both platforms and in the signing tool, exactly as a bad `url` does. A mirror is not trusted: the signed `size` and `sha256` decide whether the bytes it supplies are accepted (see "Download addresses").
 
 ## Channels and discovery
 
@@ -71,8 +72,8 @@ Rules, identical on both platforms:
 
 1. **Lock.** One update at a time per machine (Ubuntu) or per user (Windows); a second attempt is refused.
 2. **Recover.** If a journal from an interrupted update exists, finish or undo it first. Every Update Center command does this.
-3. **Download** to private staging, HTTPS only including redirects, to `*.partial` with range resume, capped at the signed size. Check free disk space first. Servers keep running.
-4. **Verify** size and SHA-256 against the index.
+3. **Download** to private staging, HTTPS only including redirects, to `*.partial` with range resume, capped at the signed size. Check free disk space first. Servers keep running. The asset's `url` is tried first, then each of its `mirrors` in order (see "Download addresses").
+4. **Verify** size and SHA-256 against the index, whichever address supplied the bytes.
 5. **Extract** into a new private directory, refusing absolute paths, drive letters, `..`, backslashes, symlinks, duplicate or case-colliding names, more than 5,000 entries or 512 MiB expanded. Require exactly one top folder, and every file to match `MANIFEST.sha256` with no extras. `SOURCE.txt` must name the indexed version.
 6. **Preflight** version, platform, revision, schema, and `restart_required`.
 7. **Journal** the intended changes and copies of everything that will be replaced, flushed to disk.
@@ -85,6 +86,32 @@ A crash or power loss before commit is undone by step 2; after commit nothing is
 A problem after the commit, for example while keeping the previous copy for rollback, does not undo anything: the update is reported as installed with a follow-up warning, is not recorded as failed, and the next Update Center command finishes the bookkeeping. Servers stopped for the update are started again as usual.
 
 On Ubuntu the success message says whether the settings files were converted by a migration; otherwise it says that no setting was changed.
+
+## Download addresses (primary and mirrors)
+
+There are two independent places to get the same signed release:
+
+| Source | Serves | Role |
+| --- | --- | --- |
+| GitHub (the `update-index` branch and the Releases page) | `update-index.json`, `update-index.json.sig` and the archives | Primary. Each asset's `url` points at the GitHub release asset. |
+| The website, `https://wildcatstudio.us/rust-server-installer/update/v1/` | The same `update-index.json` and `.sig` bytes, and a copy of each archive | Secondary. Each asset lists its copy of the archive in `mirrors`. It needs only static file hosting. |
+
+Both sources serve the identical signed index bytes. Because the index is signed as a whole, the website address of each archive is part of the signed index: the release index lists the website archive address in `mirrors` for every archive, and the index published on both sources is the same file. The two mechanisms cover different failures:
+
+- **`mirrors` cover an archive host that is down while an index source is still reachable.** A manager that has read the index tries `url` (GitHub) first and falls back to the website copy of the archive.
+- **A second index source covers raw GitHub being down.** A manager finds the index at each address in `sources` of its trust file, in order (after a saved `next_source`). The shipped `update-trust.json` lists the GitHub raw address first and the website address second (see "Default sources"), so a manager that has this trust file can read the index from the website when raw GitHub is down. A manager whose trust file lists only GitHub cannot, and for it `mirrors` alone do not help. With both mechanisms in place, neither source needs the other to be available.
+
+How a manager uses the addresses, identically on Ubuntu and Windows:
+
+- It tries `url`, then each mirror in the order listed. It moves to the next address when one cannot be reached, answers with an error, sends fewer or more bytes than the signed `size`, or sends bytes whose SHA-256 differs from the signed one.
+- Every other check is the same whichever address supplied the bytes: the archive manifest, `SOURCE.txt` naming the indexed version, the version and revision rule, the sequence and expiry of the index. A mirror therefore needs no trust, and cannot supply anything the signature does not cover.
+- It never moves to a mirror after the index itself failed verification: a bad signature, a replayed or expired index or an invalid index stops everything before any archive address is used.
+- A download is never continued from one address to another while the manager runs: the partial file is deleted before the next address is tried, and the next address starts from the first byte. A run that fails at every address deletes its partial file, so nothing is left half-way and nothing is changed; the failure message names each address with the reason it failed, shortened to 200 characters with control characters removed. (With no mirrors, the partial file is kept for resuming, as before.) After a crash or a power loss in the middle of a download from a fallback address, a leftover partial file may remain; the next run resumes it from the first address, and only the final size and SHA-256 decide whether the result is accepted. A mismatch deletes it and the next address starts from zero.
+- Every failed address is recorded in the update history, and so is the address that supplied the archive that was installed (`The archive came from ...` on Ubuntu, `archive came from ...` on Windows). An offline install (`from FILE.zip`) uses no address and ignores `mirrors`.
+- Redirects keep the HTTPS-only rule for every address.
+- When an asset has fallback addresses, all addresses of one archive together may take 30 minutes (`UC_DOWNLOAD_SECONDS` on Ubuntu, `$UpdateDownloadSeconds` on Windows, changeable only in the code). When it runs out, the current address fails and the remaining ones are reported as not tried. With a single address nothing changes: that download is bounded only by the per-read timeouts (60 seconds on Ubuntu, 30 seconds to connect and 60 seconds per read on Windows).
+
+A manager from before this field existed reads only the fields it knows. It ignores `mirrors` on both platforms (an Ubuntu manager of the previous revision was checked against an index with `mirrors`, including invalid ones) and downloads from `url` only, with its previous behaviour; the same holds for an older copy of the signing tool, which would sign such an index without checking the field. Such managers never shipped publicly.
 
 ## Running servers
 
@@ -132,8 +159,8 @@ The production keys already exist and their public halves ship in the 2.0.0 pack
 For each release:
 
 1. Build the archives with `tools/package.py` and note their sizes and SHA-256 values.
-2. Write `update-index.json` with a higher `sequence`, an `expires` date and the new release entry.
-3. On the offline signing workstation, compare the index digest, both archive hashes, manifest, sizes, versions and channel selection against the reviewed build. Use `python3 tools/sign_update_index.py sign release-signing.pem update-index.json --expected-spki APPROVED_SHA256` with the independently approved public fingerprint. The tool signs only an index that both managers accept and that has not expired. For every field it applies the stricter of the two managers' rules, because a manager refuses the whole index over one field it cannot read: versions in Semantic Versioning form such as `2.0.0` or `2.0.1-beta.2` (numbers of at most six digits, at most 64 characters), `revision` and `config_schema` at most 999999999, `restart_reason` at most 1000 characters and notes at most 4000 (characters outside the Basic Multilingual Plane count twice), addresses of at most 2000 characters with an ordinary host name and no quotes, angle brackets or backslashes, no field name that is empty or repeated with other capitals, no `NaN`, `Infinity` or number too large to read, no nesting deeper than the format's five levels, and no `notes` or `restart_reason` that is only a date and time such as `2026-12-17T10:00:00Z` (PowerShell 7.0 to 7.4 reads that as a date, not text). It also refuses the public test key from `tests/fixtures`, for `sign` and for `public`. `sign` further refuses a key whose public half is not in both shipped `update-trust.json` files, because no installed manager would accept what it signs; run it from a checkout or package of the release being signed. `--allow-unlisted-key` skips that check and exists only for the automated tests.
+2. Write `update-index.json` with a higher `sequence`, an `expires` date and the new release entry. Each archive's `url` is its GitHub release address, and its `mirrors` lists the website address of the same archive (under the website address above). Upload the archives to the website before publishing the index.
+3. On the offline signing workstation, compare the index digest, both archive hashes, manifest, sizes, versions and channel selection against the reviewed build. Use `python3 tools/sign_update_index.py sign release-signing.pem update-index.json --expected-spki APPROVED_SHA256` with the independently approved public fingerprint. The tool signs only an index that both managers accept and that has not expired. For every field it applies the stricter of the two managers' rules, because a manager refuses the whole index over one field it cannot read: versions in Semantic Versioning form such as `2.0.0` or `2.0.1-beta.2` (numbers of at most six digits, at most 64 characters), `revision` and `config_schema` at most 999999999, `restart_reason` at most 1000 characters and notes at most 4000 (characters outside the Basic Multilingual Plane count twice), addresses of at most 2000 characters with an ordinary host name and no quotes, angle brackets or backslashes, no field name that is empty or repeated with other capitals, no `NaN`, `Infinity` or number too large to read, no nesting deeper than six levels (index, releases, a release, its assets, an asset, its mirrors list), no `mirrors` field spelled with capitals (the managers refuse that too), and no `notes` or `restart_reason` that is only a date and time such as `2026-12-17T10:00:00Z` (PowerShell 7.0 to 7.4 reads that as a date, not text). It also refuses the public test key from `tests/fixtures`, for `sign` and for `public`. `sign` further refuses a key whose public half is not in both shipped `update-trust.json` files, because no installed manager would accept what it signs; run it from a checkout or package of the release being signed. `--allow-unlisted-key` skips that check and exists only for the automated tests. The six levels are a signing-time rule of the tool: neither manager enforces a fixed depth, and each refuses only an index that its own JSON parser cannot read.
 4. Independently verify the detached signature against the approved public key and the exact index bytes. Recheck the sequence, expiry and both ZIP hashes. After the release gates pass, publish the archives, verify downloads, then publish matching index and signature pairs on the primary and independent recovery sources. Verify both sources with certificate checks enabled.
 
 ## Signing keys: backup, rotation, revocation and recovery (maintainer)

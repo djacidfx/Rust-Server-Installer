@@ -43,8 +43,10 @@ SEQUENCE_LIMIT = 10**18 - 1
 NOTES_LIMIT = 4000
 REASON_LIMIT = 1000
 URL_LIMIT = 2000
-# The deepest nesting the format has: index, releases, a release, its assets, an asset.
-DEPTH_LIMIT = 5
+# The deepest nesting the format has: index, releases, a release, its assets, an asset, its mirrors.
+DEPTH_LIMIT = 6
+# An asset may list up to this many fallback download addresses, besides its url.
+MIRRORS_LIMIT = 4
 # PowerShell 7.0 to 7.4 turns a string that is exactly a date and time (ISO 8601, or /Date(...)/) into a DateTime,
 # and then refuses notes and restart_reason that are not text.
 DATE_TEXT = (r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}(:?[0-9]{2})?)?'
@@ -173,6 +175,14 @@ def check_index(data):
         for name, asset in assets.items():
             where = f'{version} {name}'
             require(isinstance(asset, dict) and https(asset.get('url')), f'{where}: url must be an https address')
+            require(not any(key.lower() == 'mirrors' and key != 'mirrors' for key in asset),
+                    f'{where}: the field is named mirrors in small letters only (Windows reads names without regard to capitals)')
+            if 'mirrors' in asset:
+                mirrors = asset['mirrors']
+                require(isinstance(mirrors, list) and len(mirrors) <= MIRRORS_LIMIT and all(https(m) for m in mirrors)
+                        and not any('#' in m for m in mirrors) and len({asset['url'], *mirrors}) == len(mirrors) + 1,
+                        f'{where}: mirrors must be a list of at most {MIRRORS_LIMIT} different https addresses, '
+                        'none of them the url and none with a fragment')
             require(whole(asset.get('size'), 1, EXPANDED_LIMIT), f'{where}: size')
             require(isinstance(asset.get('sha256'), str) and re.fullmatch(r'[0-9a-f]{64}', asset['sha256']),
                     f'{where}: sha256 must be 64 lowercase hex digits')

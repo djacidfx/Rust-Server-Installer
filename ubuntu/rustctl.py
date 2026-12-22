@@ -6696,6 +6696,27 @@ def uc_https(url):
     return bool(host) and '@' not in host
 
 
+UC_MIRRORS_LIMIT = 4
+# All the addresses of one archive together may take this long when there are fallback addresses. A single address
+# keeps its earlier behaviour, bounded only by the per-read timeout of open_url.
+UC_DOWNLOAD_SECONDS = 30 * 60
+uc_clock = time.monotonic
+
+
+def uc_mirrors_ok(asset):
+    """An asset's optional fallback addresses: at most four https addresses, none repeated and none the main one."""
+    # A field named Mirrors or MIRRORS is refused, because Windows PowerShell reads property names without regard to
+    # capitals and the managers must not disagree about it.
+    if any(key.lower() == 'mirrors' and key != 'mirrors' for key in asset):
+        return False
+    if 'mirrors' not in asset:
+        return True
+    found = asset['mirrors']
+    return (isinstance(found, list) and len(found) <= UC_MIRRORS_LIMIT
+            and all(uc_https(url) and len(url) <= 2000 and '#' not in url for url in found)
+            and len({asset['url'], *found}) == len(found) + 1)
+
+
 def uc_trust_data(data):
     """The keys and index addresses in the bytes of an update-trust.json."""
     trust = json.loads(data)
@@ -6775,6 +6796,7 @@ def uc_parse_index(data):
         require(isinstance(assets, dict) and assets, wrong('assets'))
         for asset in assets.values():
             require(isinstance(asset, dict) and uc_https(asset.get('url')), wrong('asset url'))
+            require(uc_mirrors_ok(asset), wrong('asset mirrors'))
             require(type(asset.get('size')) is int and 0 < asset['size'] <= UC_EXPANDED_LIMIT, wrong('asset size'))
             require(isinstance(asset.get('sha256'), str) and re.fullmatch(r'[0-9a-f]{64}', asset['sha256']), wrong('asset sha256'))
             require(type(asset.get('restart_required')) is bool and isinstance(asset.get('restart_reason'), str)
@@ -7019,7 +7041,18 @@ def uc_space(folder, needed):
             'are free. Nothing was changed.')
 
 
+# Which address supplied the archive of each asset (by SHA-256) during this run, for the update history.
+UC_SUPPLIED = {}
+
+
+def uc_addresses(asset):
+    """The main address first, then each fallback address in the order the signed index lists them."""
+    return [asset['url'], *asset.get('mirrors', [])]
+
+
 def uc_download(asset):
+    """The verified archive, from the main address or else from the first fallback address that delivers it. Only the
+    signed size and SHA-256 decide whether bytes are accepted, so no address needs to be trusted."""
     folder = uc_staging()
     public_directory(STATE, 0o700)
     public_directory(folder, 0o700)
@@ -7028,11 +7061,42 @@ def uc_download(asset):
     for stale in folder.iterdir():
         if stale not in (target, partial):
             remove_path(stale)
-    size = asset['size']
+    UC_SUPPLIED.pop(asset['sha256'], None)
     if target.is_file() and not target.is_symlink():
-        if target.stat().st_size == size and uc_hash(target) == asset['sha256']:
+        if target.stat().st_size == asset['size'] and uc_hash(target) == asset['sha256']:
             return target
         target.unlink()
+    addresses = uc_addresses(asset)
+    failures = []
+    deadline = uc_clock() + UC_DOWNLOAD_SECONDS if len(addresses) > 1 else None
+    for number, address in enumerate(addresses):
+        if deadline is not None and uc_clock() > deadline:
+            failures.append(f'{address}: not tried, the {UC_DOWNLOAD_SECONDS // 60} minutes allowed for this archive had run out.')
+            continue
+        if number:
+            # Whatever the earlier address left is never reused for another: the next one starts from zero.
+            remove_path(partial)
+            print(f'Trying the next address: {address}', flush=True)
+        try:
+            uc_fetch(asset, address, folder, partial, resumable=len(addresses) == 1, deadline=deadline)
+        except ValueError as error:
+            if len(addresses) == 1:
+                raise
+            reason = printable(error)[:200]
+            failures.append(f'{address}: {reason}')
+            uc_record('mirror', f'The download from {address} failed: {reason}')
+            continue
+        os.replace(partial, target)
+        UC_SUPPLIED[asset['sha256']] = address
+        return target
+    remove_path(partial)
+    raise ValueError('The archive could not be downloaded from any of its signed addresses. Nothing was changed.\n'
+                     + '\n'.join(failures))
+
+
+def uc_fetch(asset, address, folder, partial, resumable=True, deadline=None):
+    """One attempt at one address. Leaves a complete partial file whose size and SHA-256 match, or raises."""
+    size = asset['size']
     have = partial.stat().st_size if partial.is_file() and not partial.is_symlink() else 0
     if os.path.lexists(partial) and not 0 < have < size:
         remove_path(partial)
@@ -7040,11 +7104,12 @@ def uc_download(asset):
     uc_space(folder, size - have + (64 << 20))
     print(f'Downloading {size_text(size)}. Servers keep running.' + (f' Resuming at {size_text(have)}.' if have else ''),
           flush=True)
-    interrupted = 'The download was interrupted. What arrived is kept; run the same command again to resume.'
+    interrupted = 'The download was interrupted.' + (' What arrived is kept; run the same command again to resume.'
+                                                    if resumable else '')
 
     def request(headers):
         try:
-            return uc_open(asset['url'], headers)
+            return uc_open(address, headers)
         except urllib.error.HTTPError as error:
             # HTTPError owns the failed response even when no body is consumed.
             error.close()
@@ -7072,6 +7137,8 @@ def uc_download(asset):
                 total = have
                 while block := response.read(1 << 16):
                     total += len(block)
+                    if deadline is not None and uc_clock() > deadline:
+                        raise ValueError(f'The {UC_DOWNLOAD_SECONDS // 60} minutes allowed for this archive ran out.')
                     if total > size:
                         out.close()
                         partial.unlink()
@@ -7087,8 +7154,6 @@ def uc_download(asset):
     if uc_hash(partial) != asset['sha256']:
         partial.unlink()
         raise ValueError('The download does not match the SHA-256 in the signed index. It was deleted. Nothing was changed.')
-    os.replace(partial, target)
-    return target
 
 
 def uc_extract(archive, version):
@@ -7616,6 +7681,8 @@ def uc_apply(index, release, archive=None, unattended=False, approved=False):
     if unattended and not approved and asset['restart_required'] and uc_servers():
         raise UpdateWaiting(f'{release["version"]} needs a server restart, so it waits until no server is running.')
     package = archive or uc_download(asset)
+    supplier = ('a local file' if archive else UC_SUPPLIED.pop(asset['sha256'], None)
+                or 'a verified copy kept from an earlier download')
     top = uc_extract(package, release['version'])
     migration = unfinished = None
     try:
@@ -7655,7 +7722,7 @@ def uc_apply(index, release, archive=None, unattended=False, approved=False):
         shutil.rmtree(top.parent, ignore_errors=True)
     uc_save(failed=None, held=[held for held in uc_settings()['held'] if held != key])
     remove_path(package)
-    uc_record('installed', f'Installed {release["version"]} (revision {release["revision"]}).')
+    uc_record('installed', f'Installed {release["version"]} (revision {release["revision"]}). The archive came from {supplier}.')
     uc_notify('manager-updated')
     print(f'The management software is now {release["version"]}.')
     if migration:
@@ -8083,7 +8150,11 @@ def uc_diagnose():
     try:
         keys, sources = uc_trust()
         print('Trusted keys:', ', '.join(printable(key['id']) for key in keys))
-        print('Index address:', saved['source'] or (sources or [UC_SOURCE])[0])
+        listed = [saved['source']] if saved['source'] else []
+        listed += [url for url in (sources or [UC_SOURCE]) if url not in listed]
+        print('Index addresses, in the order they are tried:')
+        for number, url in enumerate(listed, 1):
+            print(f'  {number}. {printable(url)}')
     except (ValueError, OSError, KeyError, TypeError) as error:
         print('Trust:', error)
     print('Highest accepted index number:', known(uc_sequence))

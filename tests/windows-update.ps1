@@ -38,7 +38,10 @@ $script:failActivated = $false
 $script:beforeLocks = $null
 $script:dieOnStart = $false
 $script:failStart = $false
+$script:clockNow = 0.0
+$script:clockJump = 0.0
 
+function Get-UpdateClock { $script:clockNow }
 function Assert-Private($Path) {}
 # Off Windows there is no account identity to name the scheduled task after.
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
@@ -85,6 +88,7 @@ function Unregister-ScheduledTask { param($InputObject,[switch]$Confirm) $script
 
 function Open-UpdateHttp([string]$Url,[long]$Offset) {
     $script:requests.Add("$Url $Offset")
+    $script:clockNow += $script:clockJump
     if (-not $script:web.ContainsKey($Url)) { return [pscustomobject]@{Status=404; Location=$null; ContentRange=$null; Stream=[IO.MemoryStream]::new()} }
     $item = $script:web[$Url]
     if ($item -is [string]) { return [pscustomobject]@{Status=302; Location=$item; ContentRange=$null; Stream=[IO.MemoryStream]::new()} }
@@ -228,7 +232,7 @@ function Reset-World([string[]]$Names = @('Alpha')) {
     $script:requests.Clear(); $script:managerCalls.Clear(); $script:processCalls.Clear(); $script:notices.Clear()
     $script:running = @(); $script:cmdLines = @(); $script:free = 100GB; $script:now = [datetime]::UtcNow
     $script:answers = $null; $script:tasks = @(); $script:realHealth = $false; $script:failActivated = $false
-    $script:cutAfter = -1; $script:ignoreRange = $false; $script:beforeLocks = $null; $script:failStart = $false
+    $script:cutAfter = -1; $script:ignoreRange = $false; $script:beforeLocks = $null; $script:failStart = $false; $script:clockNow = 0.0; $script:clockJump = 0.0
     [IO.File]::WriteAllText($trustFile,$trustText)
     $port = 28015
     foreach ($name in $Names) {
@@ -601,6 +605,140 @@ try {
     $script:web['https://cdn.test/a.zip'] = $plain
     Require ((Run @('install')).Contains('Alpha: updated.')) 'An https redirect was not followed.'
     Write-Host 'Download and resume tests passed.'
+
+    # ---- Fallback download addresses (mirrors): the signed size and checksum are the only authority
+    $primaryUrl = 'https://updates.test/assets/2.0.0-rc.4.zip'
+    $mirrorOne = 'https://mirror.test/one/2.0.0-rc.4.zip'
+    $mirrorTwo = 'https://mirror.test/two/2.0.0-rc.4.zip'
+    function Publish-WithMirrors($Mirrors) {
+        $release = New-Release '2.0.0-rc.4' 12 $plain
+        $release.assets.windows['mirrors'] = $Mirrors
+        Publish-Index @($release) @{recommended='2.0.0-rc.4'}
+        return $release
+    }
+    # The primary works: no mirror is asked, and the history names the address that supplied the archive.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne,$mirrorTwo)
+    $script:web[$mirrorOne] = $plain
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'An index with mirrors did not install from the primary.'
+    Require (-not @($script:requests | Where-Object { $_ -like 'https://mirror.test/*' }).Count) 'A mirror was asked although the primary worked.'
+    Require ((Run @('history')).Contains("archive came from $primaryUrl")) 'The history does not name the address that supplied the archive.'
+    # The primary fails to answer, then the mirror delivers.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne,$mirrorTwo)
+    $script:web.Remove($primaryUrl)
+    $script:web[$mirrorOne] = $plain
+    $said = Run @('install')
+    Require ($said.Contains('Alpha: updated.')) "The mirror did not deliver after the primary failed: $said"
+    Require (-not @($script:requests | Where-Object { $_ -like 'https://mirror.test/two/*' }).Count) 'A later mirror was asked although an earlier one worked.'
+    $history = Run @('history')
+    Require ($history.Contains("archive came from $mirrorOne") -and $history.Contains("The download from $primaryUrl failed")) "The history does not record the switch: $history"
+    # The primary delivers wrong bytes, then the first mirror delivers wrong size, the second is right.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne,$mirrorTwo)
+    $flipped = [byte[]]$plain.Clone(); $flipped[100] = $flipped[100] -bxor 255
+    $longer = New-Object byte[] ($plain.Length + 10); [Array]::Copy($plain,$longer,$plain.Length)
+    $script:web[$primaryUrl] = $flipped
+    $script:web[$mirrorOne] = $longer
+    $script:web[$mirrorTwo] = $plain
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'Wrong bytes from earlier addresses stopped the install.'
+    Require ((Run @('history')).Contains("archive came from $mirrorTwo")) 'The history does not name the second mirror.'
+    # A download that breaks off at the primary is never continued from a mirror.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne)
+    $script:web[$mirrorOne] = $plain
+    $script:cutAfter = 4000
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'A broken-off primary did not fall back to the mirror.'
+    Require ("$mirrorOne 0" -in $script:requests -and -not @($script:requests | Where-Object { $_ -like "$mirrorOne *" -and $_ -ne "$mirrorOne 0" }).Count) 'A mirror was asked to continue what another address had started.'
+    Require (-not @(Get-ChildItem -LiteralPath (Join-Path $state 'staging') -Force).Count) 'Staging was not left empty.'
+    # Every address fails: each one is reported, nothing is installed, and nothing is left half-way.
+    Reset-World
+    $release = Publish-WithMirrors @($mirrorOne,$mirrorTwo)
+    $script:web[$primaryUrl] = $flipped
+    $script:web[$mirrorOne] = $longer
+    $code = Get-CodeState 'Alpha'; $dataBefore = Get-DataState 'Alpha'
+    $script:cutAfter = -1
+    $caught = ''
+    try { $null = Run @('install') } catch { $caught = $_.Exception.Message }
+    foreach ($address in @($primaryUrl,$mirrorOne,$mirrorTwo)) { Require ($caught.Contains($address)) "The failure does not name $address : $caught" }
+    Require ($caught.Contains('does not match the signed checksum') -and $caught.Contains('larger than the signed size') -and $caught.Contains('404')) "The failure does not say what went wrong at each address: $caught"
+    Require ((Get-CodeState 'Alpha') -ceq $code -and (Get-DataState 'Alpha') -ceq $dataBefore -and (Test-NoJournal 'Alpha')) 'A failed download changed files.'
+    Require (-not @(Get-ChildItem -LiteralPath (Join-Path $state 'staging') -Force).Count) 'A failed download left files in staging.'
+    # A mirror cannot override the signed size or checksum: a validly shaped archive that is not the signed one is refused.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne)
+    $script:web.Remove($primaryUrl)
+    $script:web[$mirrorOne] = New-ReleaseZip '2.0.0-rc.4' 12 { param($f) $f['README.md'] = $utf8.GetBytes('another archive') }
+    $code = Get-CodeState 'Alpha'
+    Reject { Run @('install') } 'any of its signed addresses'
+    Require ((Get-CodeState 'Alpha') -ceq $code) 'A mirror changed files with an unsigned archive.'
+    # The same size with other content is caught by the checksum.
+    $sameSize = [byte[]]$plain.Clone(); $sameSize[200] = $sameSize[200] -bxor 1
+    $script:web[$mirrorOne] = $sameSize
+    Reject { Run @('install') } 'does not match the signed checksum'
+    Require ((Get-CodeState 'Alpha') -ceq $code) 'A mirror changed files with content of the signed size.'
+    # A bad mirrors field makes the whole index unusable, so no archive is requested from any address.
+    $tooLong = 'https://mirror.test/' + ('a' * 1990)
+    $mirrorCases = (Get-Content -LiteralPath (Join-Path $repo 'tests\fixtures\update-mirror-cases.json') -Raw).Replace('@PRIMARY@',$primaryUrl) | ConvertFrom-Json
+    $invalid = @($mirrorCases.invalid.PSObject.Properties | ForEach-Object { @{Name=$_.Name; Value=$_.Value} })
+    Require ($invalid.Count -ge 15) 'The shared invalid mirror cases are missing.'
+    foreach ($bad in $invalid) {
+        Reset-World
+        $null = Publish-WithMirrors $bad.Value
+        $script:web[$mirrorOne] = $plain
+        $code = Get-CodeState 'Alpha'
+        try { $null = Run @('install'); throw "Mirrors that are $($bad.Name) were accepted." } catch { Require ($_.Exception.Message.Contains('mirrors')) "Mirrors that are $($bad.Name): $($_.Exception.Message)" }
+        Require (-not @($script:requests | Where-Object { $_ -like '*.zip*' }).Count) "An archive was requested for an index with mirrors that are $($bad.Name)."
+        Require ((Get-CodeState 'Alpha') -ceq $code) "An index with mirrors that are $($bad.Name) changed files."
+    }
+    # Capitals in the field name are refused, as on Ubuntu and by the signing tool.
+    foreach ($spelling in @($mirrorCases.capitals)) {
+        Reset-World
+        $release = New-Release '2.0.0-rc.4' 12 $plain
+        $release.assets.windows[$spelling] = @($mirrorOne)
+        Publish-Index @($release) @{recommended='2.0.0-rc.4'}
+        try { $null = Run @('install'); throw "The field $spelling was accepted." } catch { Require ($_.Exception.Message.Contains('small letters')) "The field ${spelling}: $($_.Exception.Message)" }
+    }
+    # Valid lists of the shared cases are accepted.
+    foreach ($good in @($mirrorCases.valid)) {
+        Reset-World
+        $null = Publish-WithMirrors @($good)
+        Require ((Run @('install')).Contains('Alpha: updated.')) 'A valid mirrors list was refused.'
+    }
+    # All addresses together have a time limit; a single address has none.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne)
+    $script:web[$mirrorOne] = $plain
+    $script:clockJump = 2000.0
+    $caught = ''
+    try { $null = Run @('install') } catch { $caught = $_.Exception.Message }
+    Require ($caught.Contains('ran out') -and $caught.Contains("$mirrorOne : not tried")) "The time limit was not applied: $caught"
+    Require (-not @($script:requests | Where-Object { $_ -like "$mirrorOne *" }).Count) 'A mirror was asked after the time ran out.'
+    Require (-not @(Get-ChildItem -LiteralPath (Join-Path $state 'staging') -Force).Count) 'A timed-out download left files.'
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $script:clockJump = 1000000.0
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'A single address was held to an overall time limit.'
+    # Control characters from a server never reach the message or the history.
+    Require ((Get-UpdateSafeText ("down$([char]27)[31m$([char]7)red" + ('x' * 300))).Length -le 200) 'Server text was not shortened.'
+    Require (-not ((Get-UpdateSafeText "a$([char]27)[31mb$([char]7)c") -match '[\x00-\x1f]')) 'Control characters were not removed.'
+    # The diagnosis lists every index source in order, a saved next_source first.
+    Reset-World
+    $secondIndex = 'https://second.test/v1/update-index.json'
+    $twoSources = $trustText.Replace('"sources":["https://updates.test/v1/update-index.json"]','"sources":["https://updates.test/v1/update-index.json","' + $secondIndex + '"]')
+    [IO.File]::WriteAllText($trustFile,$twoSources)
+    [IO.File]::WriteAllText((Join-Path $base 'Alpha\management\windows\update-trust.json'),$twoSources)
+    $said = Run @('diagnose')
+    Require ($said -match '1\. https://updates\.test/v1/update-index\.json\s+2\. https://second\.test/v1/update-index\.json') "The diagnosis does not list both sources: $said"
+    $null = Initialize-UpdateState
+    $settings = Read-UpdateSettings; $settings.source = 'https://moved.test/i.json'; Save-UpdateSettings $settings
+    $said = Run @('diagnose')
+    Require ($said -match '1\. https://moved\.test/i\.json\s+2\. https://updates\.test/v1/update-index\.json\s+3\. https://second\.test') "A saved source is not listed first: $said"
+    # An empty list, and no field at all, behave like an index without mirrors.
+    Reset-World
+    $null = Publish-WithMirrors @()
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'An empty mirrors list was refused.'
+    Write-Host 'Mirror tests passed.'
 
     # ---- Low disk space and a concurrent attempt
     Reset-World
