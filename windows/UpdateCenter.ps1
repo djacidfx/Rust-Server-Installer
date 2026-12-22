@@ -85,6 +85,17 @@ function Test-UpdateUrl($Value) {
     return [Uri]::TryCreate($Value,[UriKind]::Absolute,[ref]$uri) -and $uri.Scheme -ceq 'https' -and $uri.Host -and -not $uri.UserInfo
 }
 
+# An asset's optional fallback addresses: at most four https addresses, none repeated and none the main one.
+function Test-UpdateMirrors([string]$Url,$Mirrors) {
+    if ($Mirrors -isnot [array] -or $Mirrors.Count -gt 4) { return $false }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $null = $seen.Add($Url)
+    foreach ($mirror in $Mirrors) {
+        if (-not (Test-UpdateUrl $mirror) -or $mirror.Contains('#') -or -not $seen.Add($mirror)) { return $false }
+    }
+    return $true
+}
+
 function ConvertFrom-UpdateTrust([string]$Text) {
     try { $trust = $Text | ConvertFrom-Json } catch { throw 'update-trust.json cannot be read.' }
     Require ((Test-UpdateProperty $trust 'format') -and (Test-UpdateWhole $trust.format 1 1) -and
@@ -381,6 +392,9 @@ function ConvertFrom-UpdateIndex([byte[]]$Data,[byte[]]$SignatureFile,$Trust) {
                 Require (Test-UpdateProperty $asset $name) "${bad}the $platform asset of $($release.version) has no $name."
             }
             Require (Test-UpdateUrl $asset.url) "${bad}the $platform download of $($release.version) is not an https address."
+            if (Test-UpdateProperty $asset 'mirrors') {
+                Require (Test-UpdateMirrors $asset.url $asset.mirrors) "${bad}the $platform mirrors of $($release.version) are not at most four different https addresses."
+            }
             Require (Test-UpdateWhole $asset.size 1 512MB) "${bad}the $platform size of $($release.version)."
             Require ($asset.sha256 -is [string] -and $asset.sha256 -cmatch '\A[0-9a-f]{64}\z') "${bad}the $platform checksum of $($release.version)."
             Require ($asset.restart_required -is [bool] -and $asset.restart_reason -is [string] -and $asset.restart_reason.Length -le 1000) "${bad}the $platform restart fields of $($release.version)."
@@ -517,13 +531,38 @@ function Get-UpdateBytes([string]$Url,[int]$Limit) {
     } finally { Close-UpdateResponse $response }
 }
 
-# Downloads to <path>.partial, continues an interrupted download, and gives the file its name only
-# once its size and checksum match the signed index.
+# Downloads the archive from the main address or else from the first fallback address that delivers it, and
+# returns that address. Only the signed size and checksum decide whether bytes are accepted, so no address needs
+# to be trusted. Each fallback address starts from zero: what an earlier address left is never reused.
 function Save-UpdateDownload($Asset,[string]$Path) {
     if ([IO.File]::Exists($Path)) {
-        if ([IO.FileInfo]::new($Path).Length -eq $Asset.size -and (Get-UpdateFileHash $Path) -ceq $Asset.sha256) { return }
+        if ([IO.FileInfo]::new($Path).Length -eq $Asset.size -and (Get-UpdateFileHash $Path) -ceq $Asset.sha256) { return 'a verified copy kept from an earlier download' }
         Remove-UpdateItem $Path
     }
+    $addresses = @([string]$Asset.url)
+    if (Test-UpdateProperty $Asset 'mirrors') { $addresses += @($Asset.mirrors | ForEach-Object { [string]$_ }) }
+    $partial = "$Path.partial"
+    $failures = @()
+    for ($number = 0; $number -lt $addresses.Count; $number++) {
+        if ($number) {
+            if ([IO.File]::Exists($partial)) { Remove-UpdateItem $partial }
+            Write-Host "Trying the next address: $($addresses[$number])"
+        }
+        try {
+            $null = Save-UpdateFetch $Asset $addresses[$number] $Path ($addresses.Count -eq 1)
+            return $addresses[$number]
+        } catch {
+            if ($addresses.Count -eq 1) { throw }
+            $failures += "$($addresses[$number]) : $($_.Exception.Message)"
+            Add-UpdateHistory 'mirror' "The download from $($addresses[$number]) failed: $($_.Exception.Message)"
+        }
+    }
+    if ([IO.File]::Exists($partial)) { Remove-UpdateItem $partial }
+    throw ('The archive could not be downloaded from any of its signed addresses. Nothing was changed.' + [Environment]::NewLine + ($failures -join [Environment]::NewLine))
+}
+
+# One attempt at one address. Gives the file its name only once its size and checksum match the signed index.
+function Save-UpdateFetch($Asset,[string]$Address,[string]$Path,[bool]$Resumable) {
     $partial = "$Path.partial"
     $have = 0L
     if ([IO.File]::Exists($partial)) {
@@ -531,12 +570,12 @@ function Save-UpdateDownload($Asset,[string]$Path) {
         if ($have -gt $Asset.size) { Remove-UpdateItem $partial; $have = 0L }
     }
     if ($have -lt $Asset.size) {
-        $response = Get-UpdateResponse $Asset.url $have
+        $response = Get-UpdateResponse $Address $have
         if ($have -gt 0 -and ($response.Status -eq 416 -or ($response.Status -eq 206 -and "$($response.ContentRange)" -cnotmatch "\Abytes $have-"))) {
             Close-UpdateResponse $response
             Remove-UpdateItem $partial
             $have = 0L
-            $response = Get-UpdateResponse $Asset.url 0
+            $response = Get-UpdateResponse $Address 0
         }
         try {
             if ($response.Status -eq 200) { $have = 0L }
@@ -547,7 +586,7 @@ function Save-UpdateDownload($Asset,[string]$Path) {
                 $buffer = New-Object byte[] 65536
                 while ($true) {
                     try { $read = $response.Stream.Read($buffer,0,$buffer.Length) }
-                    catch { throw 'The download was interrupted. Run the same command again to continue it.' }
+                    catch { throw ('The download was interrupted.' + $(if ($Resumable) { ' Run the same command again to continue it.' } else { '' })) }
                     if ($read -le 0) { break }
                     if ($have + $read -gt $Asset.size) { $tooLarge = $true; break }
                     $out.Write($buffer,0,$read)
@@ -560,7 +599,7 @@ function Save-UpdateDownload($Asset,[string]$Path) {
                 throw 'The download is larger than the signed size. It was discarded.'
             }
         } finally { Close-UpdateResponse $response }
-        Require ($have -eq $Asset.size) 'The download is incomplete. Run the same command again to continue it.'
+        Require ($have -eq $Asset.size) ('The download is incomplete.' + $(if ($Resumable) { ' Run the same command again to continue it.' } else { '' }))
     }
     if ((Get-UpdateFileHash $partial) -cne $Asset.sha256) {
         Remove-UpdateItem $partial
@@ -1214,10 +1253,12 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
             if ((Get-UpdateFileHash "$archive.partial") -cne $asset.sha256) { Remove-UpdateItem "$archive.partial"; throw 'The file changed while it was being copied. Nothing was changed.' }
             if ([IO.File]::Exists($archive)) { Remove-UpdateItem $archive }
             [IO.File]::Move("$archive.partial",$archive)
+            $supplier = 'a local file'
         } else {
             Write-Host "Downloading $version ($([Math]::Ceiling($asset.size / 1MB)) MiB)..."
-            Save-UpdateDownload $asset $archive
+            $supplier = [string](Save-UpdateDownload $asset $archive)
         }
+        Add-UpdateHistory 'download' "$version archive came from $supplier"
         $tree = Join-Path $staging ('x-' + [guid]::NewGuid().ToString('N').Substring(0,8))
         New-PrivateRoot $tree
         try {

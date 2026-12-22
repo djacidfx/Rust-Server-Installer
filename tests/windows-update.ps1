@@ -602,6 +602,103 @@ try {
     Require ((Run @('install')).Contains('Alpha: updated.')) 'An https redirect was not followed.'
     Write-Host 'Download and resume tests passed.'
 
+    # ---- Fallback download addresses (mirrors): the signed size and checksum are the only authority
+    $primaryUrl = 'https://updates.test/assets/2.0.0-rc.4.zip'
+    $mirrorOne = 'https://mirror.test/one/2.0.0-rc.4.zip'
+    $mirrorTwo = 'https://mirror.test/two/2.0.0-rc.4.zip'
+    function Publish-WithMirrors($Mirrors) {
+        $release = New-Release '2.0.0-rc.4' 12 $plain
+        $release.assets.windows['mirrors'] = $Mirrors
+        Publish-Index @($release) @{recommended='2.0.0-rc.4'}
+        return $release
+    }
+    # The primary works: no mirror is asked, and the history names the address that supplied the archive.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne,$mirrorTwo)
+    $script:web[$mirrorOne] = $plain
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'An index with mirrors did not install from the primary.'
+    Require (-not @($script:requests | Where-Object { $_ -like 'https://mirror.test/*' }).Count) 'A mirror was asked although the primary worked.'
+    Require ((Run @('history')).Contains("archive came from $primaryUrl")) 'The history does not name the address that supplied the archive.'
+    # The primary fails to answer, then the mirror delivers.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne,$mirrorTwo)
+    $script:web.Remove($primaryUrl)
+    $script:web[$mirrorOne] = $plain
+    $said = Run @('install')
+    Require ($said.Contains('Alpha: updated.')) "The mirror did not deliver after the primary failed: $said"
+    Require (-not @($script:requests | Where-Object { $_ -like 'https://mirror.test/two/*' }).Count) 'A later mirror was asked although an earlier one worked.'
+    $history = Run @('history')
+    Require ($history.Contains("archive came from $mirrorOne") -and $history.Contains("The download from $primaryUrl failed")) "The history does not record the switch: $history"
+    # The primary delivers wrong bytes, then the first mirror delivers wrong size, the second is right.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne,$mirrorTwo)
+    $flipped = [byte[]]$plain.Clone(); $flipped[100] = $flipped[100] -bxor 255
+    $longer = New-Object byte[] ($plain.Length + 10); [Array]::Copy($plain,$longer,$plain.Length)
+    $script:web[$primaryUrl] = $flipped
+    $script:web[$mirrorOne] = $longer
+    $script:web[$mirrorTwo] = $plain
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'Wrong bytes from earlier addresses stopped the install.'
+    Require ((Run @('history')).Contains("archive came from $mirrorTwo")) 'The history does not name the second mirror.'
+    # A download that breaks off at the primary is never continued from a mirror.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne)
+    $script:web[$mirrorOne] = $plain
+    $script:cutAfter = 4000
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'A broken-off primary did not fall back to the mirror.'
+    Require ("$mirrorOne 0" -in $script:requests -and -not @($script:requests | Where-Object { $_ -like "$mirrorOne *" -and $_ -ne "$mirrorOne 0" }).Count) 'A mirror was asked to continue what another address had started.'
+    Require (-not @(Get-ChildItem -LiteralPath (Join-Path $state 'staging') -Force).Count) 'Staging was not left empty.'
+    # Every address fails: each one is reported, nothing is installed, and nothing is left half-way.
+    Reset-World
+    $release = Publish-WithMirrors @($mirrorOne,$mirrorTwo)
+    $script:web[$primaryUrl] = $flipped
+    $script:web[$mirrorOne] = $longer
+    $code = Get-CodeState 'Alpha'; $dataBefore = Get-DataState 'Alpha'
+    $script:cutAfter = -1
+    $caught = ''
+    try { $null = Run @('install') } catch { $caught = $_.Exception.Message }
+    foreach ($address in @($primaryUrl,$mirrorOne,$mirrorTwo)) { Require ($caught.Contains($address)) "The failure does not name $address : $caught" }
+    Require ($caught.Contains('does not match the signed checksum') -and $caught.Contains('larger than the signed size') -and $caught.Contains('404')) "The failure does not say what went wrong at each address: $caught"
+    Require ((Get-CodeState 'Alpha') -ceq $code -and (Get-DataState 'Alpha') -ceq $dataBefore -and (Test-NoJournal 'Alpha')) 'A failed download changed files.'
+    Require (-not @(Get-ChildItem -LiteralPath (Join-Path $state 'staging') -Force).Count) 'A failed download left files in staging.'
+    # A mirror cannot override the signed size or checksum: a validly shaped archive that is not the signed one is refused.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne)
+    $script:web.Remove($primaryUrl)
+    $script:web[$mirrorOne] = New-ReleaseZip '2.0.0-rc.4' 12 { param($f) $f['README.md'] = $utf8.GetBytes('another archive') }
+    $code = Get-CodeState 'Alpha'
+    Reject { Run @('install') } 'any of its signed addresses'
+    Require ((Get-CodeState 'Alpha') -ceq $code) 'A mirror changed files with an unsigned archive.'
+    # The same size with other content is caught by the checksum.
+    $sameSize = [byte[]]$plain.Clone(); $sameSize[200] = $sameSize[200] -bxor 1
+    $script:web[$mirrorOne] = $sameSize
+    Reject { Run @('install') } 'does not match the signed checksum'
+    Require ((Get-CodeState 'Alpha') -ceq $code) 'A mirror changed files with content of the signed size.'
+    # A bad mirrors field makes the whole index unusable, so no archive is requested from any address.
+    $tooLong = 'https://mirror.test/' + ('a' * 1990)
+    foreach ($bad in @(
+        @{Name='http'; Value=@('http://mirror.test/a.zip')},
+        @{Name='duplicates'; Value=@($mirrorOne,$mirrorOne)},
+        @{Name='the primary again'; Value=@($primaryUrl)},
+        @{Name='more than four'; Value=@('https://m.test/1','https://m.test/2','https://m.test/3','https://m.test/4','https://m.test/5')},
+        @{Name='too long'; Value=@($tooLong)},
+        @{Name='user information'; Value=@('https://user@mirror.test/a.zip')},
+        @{Name='a fragment'; Value=@('https://mirror.test/a.zip#x')},
+        @{Name='a number'; Value=@(5)},
+        @{Name='not a list'; Value='https://mirror.test/a.zip'})) {
+        Reset-World
+        $null = Publish-WithMirrors $bad.Value
+        $script:web[$mirrorOne] = $plain
+        $code = Get-CodeState 'Alpha'
+        try { $null = Run @('install'); throw "Mirrors that are $($bad.Name) were accepted." } catch { Require ($_.Exception.Message.Contains('mirrors')) "Mirrors that are $($bad.Name): $($_.Exception.Message)" }
+        Require (-not @($script:requests | Where-Object { $_ -like '*.zip*' }).Count) "An archive was requested for an index with mirrors that are $($bad.Name)."
+        Require ((Get-CodeState 'Alpha') -ceq $code) "An index with mirrors that are $($bad.Name) changed files."
+    }
+    # An empty list, and no field at all, behave like an index without mirrors.
+    Reset-World
+    $null = Publish-WithMirrors @()
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'An empty mirrors list was refused.'
+    Write-Host 'Mirror tests passed.'
+
     # ---- Low disk space and a concurrent attempt
     Reset-World
     Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
