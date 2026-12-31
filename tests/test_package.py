@@ -44,9 +44,9 @@ class PackageCommand(unittest.TestCase):
     def test_source_mismatch_is_refused_before_output(self):
         original = package.content
         for path, old, new, reason in (
-            ('ubuntu/rustctl.py', b"| 2.0.0'", b"| 2.0.0-rc.3'", 'version mismatch'),
-            ('Start-Installer.bat', b'Installer 2.0.0', b'Installer 2.0.0-rc.3', 'version mismatch'),
-            ('windows/Common.ps1', b'ManagementRevision = 13', b'ManagementRevision = 12', 'revision mismatch'),
+            ('ubuntu/rustctl.py', f"| {package.VERSION}'".encode(), b"| 0.0.1'", 'version mismatch'),
+            ('Start-Installer.bat', f'Installer {package.VERSION}'.encode(), b'Installer 0.0.1', 'version mismatch'),
+            ('windows/Common.ps1', b'ManagementRevision = ', b'ManagementRevision = 9', 'revision mismatch'),
         ):
             def changed(commit, name):
                 data = original(commit, name)

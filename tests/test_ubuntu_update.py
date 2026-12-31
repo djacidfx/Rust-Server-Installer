@@ -588,7 +588,7 @@ class Channels(Tree):
     def setUp(self):
         super().setUp()
         self.data_new = build_zip(package_files())
-        beta_version = '2.0.1-beta.2'
+        beta_version = '2.0.1-beta.90'
         self.beta = build_zip(package_files(version=beta_version, revision=OLD_REVISION + 2), version=beta_version)
         self.releases = [release(NEW, OLD_REVISION + 1, self.data_new), release(beta_version, OLD_REVISION + 2, self.beta),
                          release('1.0.0', OLD_REVISION - 1, b'old')]
@@ -602,7 +602,7 @@ class Channels(Tree):
     def test_chosen_channel(self):
         self.command('channel', 'beta')
         self.command('install')
-        self.assertEqual(r.uc_installed()['version'], '2.0.1-beta.2')
+        self.assertEqual(r.uc_installed()['version'], '2.0.1-beta.90')
         self.assertEqual(r.uc_settings()['channel'], 'beta')
 
     def test_empty_channel_does_nothing(self):
@@ -618,7 +618,7 @@ class Channels(Tree):
         self.assert_unchanged()
 
     def test_manual_choice(self):
-        self.command('install', '2.0.1-beta.2')
+        self.command('install', '2.0.1-beta.90')
         self.assertEqual(r.uc_installed()['revision'], OLD_REVISION + 2)
 
     def test_downgrade_is_refused(self):
@@ -634,8 +634,8 @@ class Channels(Tree):
     def test_notes(self):
         self.command('notes')
         self.assertIn(f'Notes of {NEW}', self.output.getvalue())
-        self.command('notes', '2.0.1-beta.2')
-        self.assertIn('Notes of 2.0.1-beta.2', self.output.getvalue())
+        self.command('notes', '2.0.1-beta.90')
+        self.assertIn('Notes of 2.0.1-beta.90', self.output.getvalue())
         self.assert_unchanged()
 
 
