@@ -18,7 +18,7 @@ VERSION = '2.1.0-alpha.2'
 REPOSITORY = 'https://github.com/djacidfx/Rust-Server-Installer/blob/main/'
 COMMON = ['README.md', 'Rust_Server_Administrator_Handbook.html', 'LICENSE', 'COPYRIGHT', 'ATTRIBUTION.md', 'THIRD_PARTY.md', 'SECURITY.md',
           'RELEASE_NOTES.md', 'docs/QUICK_START.md', 'docs/PLATFORMS.md', 'docs/MIGRATION.md',
-          'docs/OPERATIONS.md', 'docs/UPDATER.md', 'docs/EXTENSIONS.md', 'docs/REMOTE.md', 'docs/CONFIGURATION.md', 'docs/BACKUP_RECOVERY.md',
+          'docs/OPERATIONS.md', 'docs/UPDATER.md', 'docs/EXTENSIONS.md', 'docs/REMOTE.md', 'docs/REMOTE_THREAT_MODEL.md', 'docs/CONFIGURATION.md', 'docs/BACKUP_RECOVERY.md',
           'docs/TROUBLESHOOTING.md', 'remote/rustremote.py',
           'docs/SYSTEM_REQUIREMENTS.md', 'docs/TEST_HISTORY.md', 'docs/QUALIFICATION.md',
           'config/prerequisites.json']
