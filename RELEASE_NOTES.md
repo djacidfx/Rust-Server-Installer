@@ -12,6 +12,11 @@
 
 ### Remote maintenance
 
+- `capabilities` reads what a profile can actually do on its host or panel and says what is unavailable or unknown, and why. It changes nothing.
+- A change whose outcome is not known is noted; `recheck` reads what can be read about it, and the same is shown before the next change.
+- A panel upload stops when the safety copy is not the size the panel lists; control sequences from a panel, and over SSH on Linux and macOS, no longer reach your terminal (SSH output on Windows is not filtered); SSH and SFTP forward no key agent or X11.
+- The PowerShell client now stops the `ssh` program started by a transfer it stops, as well as `sftp`.
+- All of this has been tried with stand-ins only, not on a real host or panel.
 - `upload LOCAL-FILE /remote/path` sends one file to a host that offers only SFTP, or through a Pterodactyl panel, after saving a copy of the file it replaces. Tried with stand-ins only, not on a real host or panel.
 - On Ubuntu, `bash ubuntu-install.sh --remote` opens the remote menu.
 
