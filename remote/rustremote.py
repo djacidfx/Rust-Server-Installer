@@ -1168,8 +1168,8 @@ def run(name, action, words=(), ask=input, ssh=None, secret=None):
             command = ssh_command(profile, (action, *words))
             earlier = pending().get(name)
             # These forms may only have looked, so they never replace or drop an earlier note.
-            looking = (action in ('plugins', 'framework') and not words or action == 'config' and tuple(words[:1]) in ((), ('show',), ('history',), ('saved',))
-                       or action == 'map' and tuple(words[:1]) in ((), ('list',)))
+            looking = (action == 'plugins' and not words or action == 'config' and tuple(words[:1]) in (('show',), ('history',), ('saved',))
+                       or action == 'map' and tuple(words[:1]) == ('list',))
             noting = action in changes and not (looking and earlier)
             if noting:
                 set_pending(name, dict(action=action, time=int(time.time())))

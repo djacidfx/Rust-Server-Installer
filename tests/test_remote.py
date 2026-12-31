@@ -787,6 +787,13 @@ class Remote(unittest.TestCase):
             with contextlib.suppress(ValueError):
                 self.said(lambda: m.run('vps', action, words, ssh=fake, ask=lambda prompt: 'RETRY vps'))
             self.assertEqual(m.pending()['vps']['action'], 'update')
+        # Bare config, map and framework open editors that can change the server, so a dropped one is noted.
+        for action in ('config', 'map', 'framework'):
+            m.set_pending('vps', dict(action='update', time=1))
+            codes[:] = [0, 255]
+            with contextlib.suppress(ValueError):
+                self.said(lambda: m.run('vps', action, ssh=fake, ask=lambda prompt: 'RETRY vps'))
+            self.assertEqual(m.pending()['vps']['action'], action)
 
     def test_a_panel_copy_of_the_wrong_size_or_an_odd_listing_stops_the_upload(self):
         profile = self.panel_profile()

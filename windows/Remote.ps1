@@ -1178,7 +1178,7 @@ function Invoke-RemoteAction([string]$Name,[string]$Action,[string[]]$Words) {
             $earlier = Get-RemotePending $Name
             # These forms may only have looked, so they never replace or drop an earlier note.
             $first = [string](@($Words) | Select-Object -First 1)
-            $looking = ($Action -cin @('plugins','framework') -and -not $first) -or ($Action -ceq 'config' -and $first -cin @('','show','history','saved')) -or ($Action -ceq 'map' -and $first -cin @('','list'))
+            $looking = ($Action -ceq 'plugins' -and -not $first) -or ($Action -ceq 'config' -and $first -cin @('show','history','saved')) -or ($Action -ceq 'map' -and $first -ceq 'list')
             $noting = $Action -cin $changes -and -not ($looking -and $earlier)
             if ($noting) { Set-RemotePending $Name ([ordered]@{action=$Action; time=(Get-Now)}) }
             try { $code = Invoke-Ssh $arguments }
