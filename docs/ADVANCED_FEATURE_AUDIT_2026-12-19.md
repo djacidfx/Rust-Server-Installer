@@ -37,7 +37,7 @@ The status column is my reading of the unpublished 2.0.0 source and guides on 20
 | RSI-ADV-010 | P1 | Multi-server resource orchestration | Existing #28 | 2.1.0+ | Partly: port and folder separation between servers; no resource budgets |
 | RSI-ADV-011 | P1 | Reproducible server templates | #19, #28 | 2.1.0+ | Partly: presets, saved configurations and clone; no versioned templates |
 | RSI-ADV-012 | P1 | Guided server migration | #28, #65 | 2.1.0+ | Partly: export, import, archive and clone; no guided migration between systems |
-| RSI-ADV-013 | P1 | Secret lifecycle management | #21, #65 | Security review | Partly: webhook address stored privately and left out of reports; no full lifecycle |
+| RSI-ADV-013 | P1 | Secret lifecycle management | #21, #65 | 2.1.0+ (security review) | Partly: webhook address stored privately and left out of reports; no full lifecycle |
 | RSI-ADV-014 | P1 | Delegated administrator permissions | #65 | 2.1.0+ | Not implemented: in-game owner and moderator roles are not delegated administration |
 | RSI-ADV-015 | P1 | Structured administrative audit log | #21, #65 | 2.1.0+ | Partly: settings and update history; no actor-based audit log |
 | RSI-ADV-016 | P1 | Change-impact preview | #20, #131 | 2.0.1 proposal | Partly: previews and confirmation phrases for some actions |
@@ -50,9 +50,9 @@ The status column is my reading of the unpublished 2.0.0 source and guides on 20
 | RSI-ADV-023 | P2 | Server listing assistant | #17 | 2.0.1 proposal or 2.1.0+ | Partly: port and network reports; no listing assistant |
 | RSI-ADV-024 | P2 | Notification templates and routing | #50 | 2.1.0+ | Not implemented: one webhook with fixed messages |
 | RSI-ADV-025 | P2 | Headless automation interface | #19 | 2.1.0+ | Partly: command-line commands; no dry-run or machine-readable interface |
-| RSI-ADV-026 | P2 | Accessibility and localization | #19, #66 | Incremental | Partly: plain display mode and keyboard use; English only, screen reader use unverified |
+| RSI-ADV-026 | P2 | Accessibility and localization | #19, #66 | 2.1.0+ (incremental) | Partly: plain display mode and keyboard use; English only, screen reader use unverified |
 | RSI-ADV-027 | P2 | Maintenance history dashboard | #131 | 2.1.0+ | Partly: update and settings history; no dashboard |
-| RSI-ADV-028 | P2 | Privacy-reviewed support bundle | #19, #21 | 2.0.1 proposal or later | Implemented: support report of selected facts; nothing is sent |
+| RSI-ADV-028 | P2 | Privacy-reviewed support bundle | #19, #21 | 2.0.1 proposal or later | Partly: support report of selected facts, nothing is sent; no logs and no consent-based export |
 
 ## Investigation and acceptance guidance
 
