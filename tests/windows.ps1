@@ -1556,6 +1556,113 @@ Write-Host 'Uninstall all checks passed.'
         $script:answer = $null
         $log = Get-Content -LiteralPath (Join-Path $env:RUST_REMOTE_HOME 'remote-audit.log') -Raw
         Require ($log.Contains('"action":"restart"') -and -not $log.Contains($key) -and -not $log.Contains('hello')) 'Audit content.'
+        # Capabilities are found by reading only, and say what is missing and why.
+        $script:server = [pscustomobject]@{attributes=[pscustomobject]@{feature_limits=[pscustomobject]@{backups=0}}
+            meta=[pscustomobject]@{is_server_owner=$false; user_permissions=@('control.start','file.read','backup.read','backup.create')}}
+        function Invoke-PanelRequest($Profile,[string]$Name,[string]$Method,[string]$Path,$Body,[byte[]]$Raw) {
+            $script:panel += ,@($Method,$Path,$Body,$Raw)
+            if ($Path.Contains('oxide')) { throw 'The panel answered 404. Nothing was changed.' }
+            if ($Path -ceq '/servers/1a7ce997') { return $script:server }
+            return [pscustomobject]@{data=@()}
+        }
+        $count = $script:panel.Count
+        $shown = Invoke-RemoteAction 'panel' 'capabilities' @() 6>&1 | Out-String
+        Require (-not @($script:panel | Select-Object -Skip $count | Where-Object { $_[0] -cne 'GET' }).Count) 'Capabilities changed something.'
+        Require ($shown.Contains('Available: backups, files, start, status') -and $shown.Contains('the key lacks control.stop') -and $shown.Contains('the panel allows this server no backups') -and $shown.Contains('/oxide/plugins could not be listed')) "Panel capabilities: $shown"
+        $script:sshAnswer = [pscustomobject]@{Code=0; Err=''; Out="manager=present`nPRODUCT = 'WildCat Studio | Rust Server Installer | 2.1.0-alpha.2'`nMANAGER_REVISION = 15`nsudo=ok`n"}
+        function Invoke-SshRead([string[]]$Arguments) { $script:sshArguments = $Arguments; return $script:sshAnswer }
+        $shown = Get-SshCapabilities (Read-RemoteProfiles)['vps'] 'vps'
+        Require ($shown.Contains('version 2.1.0-alpha.2, revision 15') -and $shown.Contains('Available: backup') -and $script:sshArguments -ccontains 'BatchMode=yes' -and $script:sshArguments -ccontains 'ForwardAgent=no' -and $script:sshArguments -cnotcontains '-t') "Linux capabilities: $shown"
+        $script:sshAnswer = [pscustomobject]@{Code=0; Err=''; Out="manager=present`r`n`$Product = 'A | B | 2.0.0'`r`n`$ManagementRevision = 15`r`n"}
+        Require ((Get-SshCapabilities (Read-RemoteProfiles)['office'] 'office').Contains('version 2.0.0, revision 15')) 'Windows capabilities.'
+        $probe = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($script:sshArguments[-1].Split(' ')[-1]))
+        Require ($probe.Contains("`$m='C:\Users\a\AppData\Local\Rust Server\management'") -and $probe -cnotmatch 'Set-|Remove-|New-') 'Windows probe.'
+        $script:sshAnswer = [pscustomobject]@{Code=255; Out=''; Err="Permission denied (publickey).$([char]27)[2J"}
+        $shown = Get-SshCapabilities (Read-RemoteProfiles)['vps'] 'vps'
+        Require ($shown.Contains('Permission denied') -and $shown.Contains('Unknown: backup') -and -not $shown.Contains([string][char]27)) 'Refused sign-in.'
+        function Invoke-Sftp($Profile,[string[]]$Commands,[string]$Folder) {
+            if ($Commands[0].Contains('plugins')) { throw (New-Object IO.IOException('stat: No such file or directory.')) }
+            return ''
+        }
+        $shown = Get-SftpCapabilities (Read-RemoteProfiles)['files'] 'files'
+        Require ($shown.Contains('Available: download, files') -and $shown.Contains('there is no folder') -and $shown.Contains('Unknown: upload')) "Sftp capabilities: $shown"
+        # A transfer that stops part way is noted, and checked before anything is changed again.
+        $script:hostData = $null; $script:cut = $true
+        function Invoke-Sftp($Profile,[string[]]$Commands,[string]$Folder) {
+            $words = $Commands[0].Split('"')
+            if ($words[0] -ceq 'put ') {
+                $data = [IO.File]::ReadAllBytes((Join-Path $Folder $words[1]))
+                $script:hostData = if ($script:cut) { [byte[]]$data[0..1] } else { $data }
+                if ($script:cut) { throw (New-Object IO.IOException('The host did not finish in time. What happened there is not known.')) }
+                return ''
+            }
+            if ($words[0] -ceq 'get ') { [IO.File]::WriteAllBytes((Join-Path $Folder $words[3]),$script:hostData); return '' }
+            if ($null -eq $script:hostData) {
+                if ($words[1].EndsWith('users.cfg')) { throw "Can't ls: `"$($words[1])`" not found." }
+                return ''
+            }
+            return "-rw-r--r--    1 r r $($script:hostData.Length) Dec 15 08:00 $($words[1].TrimEnd('/') -replace '/users\.cfg$','')/users.cfg`n"
+        }
+        $script:answers.Clear(); $script:answers.Enqueue('CHANGE files')
+        Reject { Invoke-RemoteAction 'files' 'upload' @($cfg,'/cfg/users.cfg') }
+        Require ((Get-RemotePending 'files').path -ceq '/cfg/users.cfg') 'Partial transfer not noted.'
+        $shown = Invoke-RemoteAction 'files' 'recheck' @() 6>&1 | Out-String
+        Require ($shown.Contains('has 2 bytes, not the 3') -and (Get-RemotePending 'files')) "Recheck: $shown"
+        $script:answers.Clear(); $script:answers.Enqueue('no')
+        Reject { Invoke-RemoteAction 'files' 'upload' @($cfg,'/cfg/users.cfg') 6>$null }
+        Require ([bool](Get-RemotePending 'files')) 'Note lost on cancel.'
+        $script:hostData = [IO.File]::ReadAllBytes($cfg)
+        $shown = Invoke-RemoteAction 'files' 'recheck' @() 6>&1 | Out-String
+        Require ($shown.Contains('the change happened') -and -not (Get-RemotePending 'files')) "Recheck settled: $shown"
+        # An answer that never came is noted; a refusal is not.
+        function Invoke-PanelRequest($Profile,[string]$Name,[string]$Method,[string]$Path,$Body,[byte[]]$Raw) {
+            if ($Method -ceq 'GET') { throw 'The panel could not be reached.' }
+            throw $script:failure
+        }
+        $script:failure = New-Object IO.IOException('The panel could not be reached. The change may still have happened. Check status.')
+        $script:answers.Clear(); $script:answers.Enqueue('CHANGE panel')
+        Reject { Invoke-RemoteAction 'panel' 'stop' @() }
+        Require ((Get-RemotePending 'panel').action -ceq 'stop') 'Timeout not noted.'
+        $script:failure = 'The panel answered 403. Check the key and its rights.'
+        $script:answers.Clear(); $script:answers.Enqueue('CHANGE panel')
+        Reject { Invoke-RemoteAction 'panel' 'start' @() 6>$null }
+        Require ((Get-RemotePending 'panel').action -ceq 'stop') 'Earlier note lost.'
+        Set-RemotePending 'panel' $null
+        $script:answers.Clear(); $script:answers.Enqueue('CHANGE panel')
+        Reject { Invoke-RemoteAction 'panel' 'start' @() }
+        Require (-not (Get-RemotePending 'panel')) 'A refusal was noted.'
+        # A panel copy of another size than listed, and odd listings, stop the upload.
+        $script:entry = [pscustomobject]@{name='users.cfg'; is_file=$true; size=9}
+        $script:methods = @()
+        function Invoke-PanelRequest($Profile,[string]$Name,[string]$Method,[string]$Path,$Body,[byte[]]$Raw) {
+            $script:methods += $Method
+            if ($Path.Contains('/files/list')) { return [pscustomobject]@{data=@([pscustomobject]@{attributes=$script:entry})} }
+            return [pscustomobject]@{attributes=[pscustomobject]@{url='https://node.example.com/once'}}
+        }
+        $realReceive2 = ${function:Receive-SignedFile}
+        function Receive-SignedFile($Url,$Limit,$Folder,$FileName) { return [pscustomobject]@{Path='copy'; Size=3; Hash='x'; Checked=$false} }
+        $panelProfile = (Read-RemoteProfiles)['panel']
+        foreach ($size in 9,'9',$null,-1) {
+            $script:entry.size = $size
+            Reject { Invoke-PanelFiles $panelProfile 'panel' 'upload' @($cfg,'/cfg/users.cfg') }
+        }
+        Require ($script:methods -cnotcontains 'POST') 'Uploaded over an untrusted copy.'
+        Require ((Invoke-PanelFiles $panelProfile 'panel' 'download' @('/cfg/users.cfg')).Contains('could not be checked')) 'Unchecked download not said.'
+        ${function:Receive-SignedFile} = $realReceive2
+        # Text from the other side cannot drive the window.
+        $e = [string][char]27
+        $script:entry = [pscustomobject]@{uuid="a$e[2J"; name="b$e]0;t$([char]7)"; bytes=1; size=1; is_file=$true}
+        foreach ($action in 'files','backups') { Require ((Invoke-PanelAction $panelProfile 'panel' $action @()) -cnotmatch '[\x1b\x07]') "Escapes shown by $action." }
+        $state = @{Held=''}
+        Require ((Get-ScreenText "ok$e[3" $state) -ceq 'ok') 'Cut sequence.'
+        Require ((Get-ScreenText "1mred$e[0m`r`n`ttab$e[6n$e[2;5H$e]52;c;x" $state) -ceq "$e[31mred$e[0m`r`n`ttab$e[2;5H") 'Screen filter.'
+        Require ((Get-ScreenText "y$([char]7)z$([char]7)$([char]0x9b)q" $state) -ceq 'zq') 'Clipboard sequence.'
+        # A stopped transfer takes the program's own child with it, and nothing else.
+        $parent = Start-Process $env:ComSpec -ArgumentList '/c','ping -n 60 127.0.0.1 >nul' -PassThru -WindowStyle Hidden
+        $children = @()
+        for ($i = 0; $i -lt 50 -and -not $children.Count; $i++) { Start-Sleep -Milliseconds 100; $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($parent.Id) AND Name='PING.EXE'") }
+        Stop-OwnProcess $parent
+        Require ($children.Count -eq 1 -and $parent.HasExited -and -not (Get-Process -Id $children[0].ProcessId -ErrorAction SilentlyContinue)) 'A child process was left running.'
         # The real argument line and process start, with a command shell as the stand-in program.
         Require ((ConvertTo-ArgumentLine @('-p','22','a b','say "hi"')) -ceq '-p 22 "a b" "say \"hi\""') 'Argument line.'
         Require ((Invoke-Ssh @('/c','exit 3') $env:ComSpec) -eq 3) 'Real child exit code.'

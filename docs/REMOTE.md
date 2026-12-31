@@ -53,6 +53,25 @@ Accept an SSH host's key once by hand first (`ssh user@host`). The client runs `
 
 For a panel, create a client API key in the panel's account settings, then run `key NAME` and paste it at the hidden prompt. Every change through a panel asks you to type `CHANGE NAME` first. If a change request cannot be completed, or the panel answers with a server error, the message says it may still have happened.
 
+## What can be done here
+
+`NAME capabilities` checks what this one profile can do, changes nothing and lists each action as available, not available or unknown, with the reason. An action is unknown when only doing it would show the answer.
+
+| Profile | What is read | What stays unknown |
+|---|---|---|
+| `ssh-linux`, `ssh-windows` | whether the manager is there, its version and revision; on Linux, whether `sudo` runs it without a password | whether each command succeeds; whether a named server exists. An older manager may not have every command |
+| `pterodactyl` | the server's description (suspended, installing, backup limit), the permissions the panel lists for the key, the status, the top folder, the plugin folder and the backup list | whether an allowed action succeeds; everything permission-based when the panel lists no permissions |
+| `sftp` | whether the server folder and the plugin folder are there | whether the account may write |
+| `amp` | sign-in, status and the backup list (it asks for the password) | start, stop, restart, console and backup |
+
+Over SSH the check never asks for anything and never accepts a new host key (`BatchMode=yes`, `StrictHostKeyChecking=yes`), so it needs a key that signs in without typing. The panel permission names come from the public source of the Pterodactyl panel (`/api/client/servers/ID` and its `meta.user_permissions`); a fork or another version may answer differently, which shows as unknown.
+
+## When the outcome of a change is not known
+
+Before a change is sent, the client notes it in `remote-pending.json` (action, remote path, size, SHA-256, backup id and where the old copy was saved; never console lines or keys). The note is dropped when the change finishes or is definitely refused. After a time-out, a lost connection, a server error or an interruption it stays.
+
+`NAME recheck` reads what can be read about that change: for a file, whether it is there and, when the size matches, whether its SHA-256 is that of the file sent; for a delete, whether the file is gone; otherwise the status or the backup list. It says so when something cannot be read, such as a console line or a restore. The same check is shown automatically before the next change to that profile; on SSH profiles you then type `RETRY NAME`, and on the others the usual phrase. One note is kept per profile. A file that matches, or a deleted file that is gone, settles the note; otherwise it stays until a later change to that server finishes.
+
 ## The menu
 
 `menu` (`.\Remote-RustServer.ps1 menu` or `python3 remote/rustremote.py menu`) lists your saved servers by number, then lists what that kind of server can do in plain words, and asks for anything the choice needs. Actions that change something say so and still ask for the same typed phrase as the command line does, because every choice goes through the same code as `NAME ACTION`. On Windows it is also option 6 of the installer's first menu (`Start-Installer.bat`). `S` starts the guided setup; `Q` and an empty answer leave. A failed action is reported and the menu stays open.
@@ -75,6 +94,9 @@ An `sftp` profile has a host, an account, a port and a server folder (the top fo
 
 ## Safety rules the code keeps
 
+- SSH and SFTP are told not to forward your key agent or X11 (`ForwardAgent=no`, `ForwardX11=no`).
+- Text from a panel is printed without control characters, and a listing in an unexpected shape is refused. Output of an SSH session keeps newlines, tabs, colours, cursor movement and erasing; window titles, clipboard writes, terminal queries and other control sequences are removed.
+- A panel upload is not sent unless the safety copy has the size the panel lists. When a host does not say how long a download is, the client says that completeness could not be checked.
 - On `sftp` profiles the server folder limits the paths you can type. It is not a security boundary: the server follows its own symbolic links inside that folder, so what the account may reach is decided by the host.
 - Profile values are checked: host names, account names, ports, instance names, Windows folders (no quotes, no trailing backslash, no `..`) and the panel address (plain `https`, no user, path or query).
 - The remote command is built only from fixed pieces and words made of letters, digits, `.`, `_` and `-` (on Windows also `-Option` names). No word is passed through a shell as typed.

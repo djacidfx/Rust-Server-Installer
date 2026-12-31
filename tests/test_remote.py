@@ -245,7 +245,7 @@ class Remote(unittest.TestCase):
 
         def saved(url, limit, folder, filename):
             got.append((url, limit, folder, filename))
-            return folder / filename, 12, 'ab' * 32
+            return folder / filename, 12, 'ab' * 32, True
 
         with patch.object(m, 'panel_request', fake), patch.object(m, 'fetch_signed', saved):
             self.assertIn('cfg/ | 0 bytes', m.panel(m.load()['panel'], 'panel', 'files', ('/server/rust',)))
@@ -289,7 +289,8 @@ class Remote(unittest.TestCase):
             for bad in ('http://node.example.com/x', 'https://user:pw@node.example.com/x', 'ftp://node.example.com/x'):
                 with self.assertRaises(ValueError):
                     m.fetch_signed(bad, 100, folder, 'f')
-            target, size, digest = m.fetch_signed('https://node.example.com/x?token=t', 100, folder, 'f.bin')
+            target, size, digest, whole = m.fetch_signed('https://node.example.com/x?token=t', 100, folder, 'f.bin')
+            self.assertFalse(whole)
             self.assertEqual((size, target.read_bytes()), (20, b'a' * 10 + b'b' * 10))
             self.assertEqual(digest, hashlib.sha256(b'a' * 10 + b'b' * 10).hexdigest())
             self.assertIsNone(sent[-1].get_header('Authorization'))
@@ -440,7 +441,7 @@ class Remote(unittest.TestCase):
             return dict(attributes=dict(url='https://node.example.com/once'))
 
         saved = self.temp / 'copy'
-        with patch.object(m, 'panel_request', request), patch.object(m, 'fetch_signed', lambda *a: (saved, 3, 'x')):
+        with patch.object(m, 'panel_request', request), patch.object(m, 'fetch_signed', lambda *a: (saved, 3, 'x', True)):
             out = m.panel(m.load()['panel'], 'panel', 'upload', (str(local), '/server/cfg/users.cfg'))
             self.assertIn(str(saved), out)
             self.assertEqual([call[1] for call in calls], ['list', 'download', 'write'])
@@ -567,6 +568,273 @@ class Remote(unittest.TestCase):
             self.assertEqual(seen['method'], 'POST')
             m.amp_call(profile, 'Core/Login', {})
             self.assertEqual(seen['url'], 'https://amp.example.com:8080/API/Core/Login')
+
+    def panel_profile(self):
+        m.add('panel', 'pterodactyl', dict(url='https://panel.example.com', server='1a7ce997'))
+        m.store_key('panel', KEY)
+        return m.load()['panel']
+
+    def said(self, call):
+        with patch('sys.stdout', io.StringIO()) as out:
+            call()
+        return out.getvalue()
+
+    def test_panel_capabilities_only_read_and_say_what_is_missing_and_why(self):
+        self.panel_profile()
+        calls = []
+        server = {'attributes': {'feature_limits': {'backups': 0}},
+                  'meta': {'is_server_owner': False, 'user_permissions': ['control.start', 'file.read', 'backup.read', 'backup.create']}}
+
+        def fake(profile, name, method, path, body=None, raw=None):
+            calls.append((method, path))
+            if 'oxide' in path:
+                raise ValueError('The panel answered 404. Nothing was changed.')
+            return server if path == '/servers/1a7ce997' else {'data': []}
+
+        with patch.object(m, 'panel_request', fake):
+            out = self.said(lambda: m.run('panel', 'capabilities', ask=lambda prompt: self.fail('asked')))
+            self.assertEqual({method for method, path in calls}, {'GET'})
+            self.assertIn('Available: backups, files, start, status', out)
+            self.assertIn('the key lacks control.stop', out)
+            self.assertIn('backup - the panel allows this server no backups', out)
+            self.assertIn('plugins - /oxide/plugins could not be listed', out)
+            server['meta'] = {}
+            out = self.said(lambda: m.run('panel', 'capabilities'))
+            self.assertIn('the panel did not list permissions', out)
+            server.update(meta={'is_server_owner': True}, attributes={'is_suspended': True})
+            out = self.said(lambda: m.run('panel', 'capabilities'))
+            self.assertIn('the server is suspended', out)
+            self.assertIn('Available: status\n', out)
+        with patch.object(m, 'panel_request', lambda *args: ['odd']):
+            self.assertIn('the server could not be read', self.said(lambda: m.run('panel', 'capabilities')))
+        self.assertEqual(m.pending(), {})
+
+    def test_ssh_capabilities_read_the_manager_without_prompts(self):
+        self.ssh_profile()
+        m.add('win', 'ssh-windows', dict(host='h', user='a', root='C:\\Rust Server'))
+        seen = []
+
+        def answer(code, out, error=''):
+            def fake(command, **options):
+                seen.append((command, options))
+                return SimpleNamespace(returncode=code, stdout=out, stderr=error)
+            return fake
+
+        found = "manager=present\nPRODUCT = 'WildCat Studio | Rust Server Installer | 2.1.0-alpha.2'\nMANAGER_REVISION = 15\nsudo=ok\n"
+        out = self.said(lambda: m.run('vps', 'capabilities', ssh=answer(0, found)))
+        self.assertIn('version 2.1.0-alpha.2, revision 15', out)
+        self.assertIn('Available: backup', out)
+        command, options = seen[-1]
+        for option in ('BatchMode=yes', 'StrictHostKeyChecking=yes', 'ForwardAgent=no', 'ForwardX11=no'):
+            self.assertIn(option, command)
+        self.assertNotIn('-t', command)
+        self.assertEqual(options['timeout'], 60)
+        self.assertNotIn('"', command[-1])
+        self.assertIn('sudo may ask', self.said(lambda: m.run('vps', 'capabilities', ssh=answer(0, found.replace('sudo=ok', 'sudo=ask')))))
+        self.assertIn('Not available: backup', self.said(lambda: m.run('vps', 'capabilities', ssh=answer(0, 'manager=absent\nsudo=ask\n'))))
+        out = self.said(lambda: m.run('vps', 'capabilities', ssh=answer(255, '', 'Permission denied (publickey).\x1b[2J\n')))
+        self.assertIn('Permission denied', out)
+        self.assertNotIn('\x1b', out)
+        self.assertIn('Unknown: backup', out)
+
+        def slow(command, **options):
+            raise m.subprocess.TimeoutExpired(command, 60)
+
+        self.assertIn('did not answer in time', self.said(lambda: m.run('vps', 'capabilities', ssh=slow)))
+        out = self.said(lambda: m.run('win', 'capabilities', ssh=answer(0, "manager=present\r\n$Product = 'A | B | 2.0.0'\r\n$ManagementRevision = 15\r\n")))
+        self.assertIn('version 2.0.0, revision 15', out)
+        script = m.base64.b64decode(seen[-1][0][-1].split()[-1]).decode('utf-16-le')
+        self.assertIn("$m='C:\\Rust Server\\management'", script)
+        for word in ('Set-', 'Remove-', 'New-', '&', 'Manage-RustServer.ps1 '):
+            self.assertNotIn(word, script)
+
+    def test_sftp_and_amp_capabilities_report_unknown_for_what_only_doing_would_show(self):
+        m.add('files', 'sftp', dict(host='h.example.com', user='rust', root='/srv'))
+        sent = []
+
+        def fake(profile, commands, folder=None, runner=None):
+            sent.append(commands[0])
+            if 'oxide' in commands[0]:
+                raise ConnectionError('The file connection failed or was refused: stat "/srv/oxide/plugins": No such file or directory.')
+            return ''
+
+        with patch.object(m, 'sftp_run', fake):
+            out = self.said(lambda: m.run('files', 'capabilities'))
+        self.assertEqual(sent, ['cd "/srv"', 'cd "/srv/oxide/plugins"'])
+        self.assertIn('Available: download, files', out)
+        self.assertIn('there is no folder /srv/oxide/plugins', out)
+        self.assertIn('Unknown: upload', out)
+        m.add('amp1', 'amp', dict(url='https://amp.example.com', user='admin'))
+        calls = []
+
+        def amp_fake(profile, path, body):
+            calls.append(path)
+            if path == 'LocalFileBackupPlugin/GetBackups':
+                raise ValueError('AMP refused: Unauthorized Access')
+            return {'Core/Login': {'success': True, 'sessionID': 'abcd1234-5678'}, 'Core/GetStatus': {'State': 20}}.get(path, {})
+
+        with patch.object(m, 'amp_call', amp_fake):
+            out = self.said(lambda: m.run('amp1', 'capabilities', secret=lambda prompt: 'pw'))
+        self.assertEqual(calls, ['Core/Login', 'Core/GetStatus', 'LocalFileBackupPlugin/GetBackups', 'Core/Logout'])
+        self.assertIn('Available: status', out)
+        self.assertIn('backups - AMP refused', out)
+        self.assertIn('Unknown: backup, console, restart, start, stop', out)
+
+    def test_a_partial_sftp_transfer_is_noted_and_checked_before_a_retry(self):
+        m.add('files', 'sftp', dict(host='h.example.com', user='rust', root='/srv'))
+        local = self.temp / 'server.cfg'
+        local.write_bytes(b'new content')
+        host = {'data': None, 'cut': True}
+
+        def fake(profile, commands, folder=None, runner=None):
+            words = commands[0].split('"')
+            if words[0] == 'put ':
+                data = (folder / words[1]).read_bytes()
+                host['data'] = data[:4] if host['cut'] else data
+                if host['cut']:
+                    raise ConnectionError('The host did not finish in time. What happened there is not known.')
+                return ''
+            if words[0] == 'get ':
+                (folder / words[3]).write_bytes(host['data'])
+                return ''
+            if host['data'] is None:
+                if words[1] == '/srv/cfg':
+                    return ''
+                raise ConnectionError(f'Can\'t ls: "{words[1]}" not found')
+            return f'-rw-r--r--    1 r r {len(host["data"])} Dec 15 08:00 /srv/cfg/server.cfg\n'
+
+        words = (str(local), '/cfg/server.cfg')
+        with patch.object(m, 'sftp_run', fake):
+            with self.assertRaisesRegex(ValueError, 'not known'):
+                m.run('files', 'upload', words, ask=lambda prompt: 'CHANGE files')
+            self.assertEqual(m.pending()['files']['path'], '/cfg/server.cfg')
+            out = self.said(lambda: m.run('files', 'recheck', ask=lambda prompt: self.fail('asked')))
+            self.assertIn('has 4 bytes, not the 11', out)
+            self.assertIn('files', m.pending())
+            seen = []
+
+            def ask(prompt):
+                seen.append(sys.stdout.getvalue())
+                return 'no'
+
+            with self.assertRaisesRegex(ValueError, 'Cancelled'):
+                self.said(lambda: m.run('files', 'upload', words, ask=ask))
+            self.assertIn('not your file', seen[0])
+            self.assertIn('files', m.pending())
+            host['data'] = b'new content'
+            out = self.said(lambda: m.run('files', 'recheck'))
+            self.assertIn('the change happened', out)
+            self.assertEqual(m.pending(), {})
+            self.assertEqual(list((m.HOME / 'recheck').iterdir()), [])
+            self.assertIn('Nothing is waiting', self.said(lambda: m.run('files', 'recheck')))
+
+    def test_a_panel_timeout_is_noted_but_a_refusal_is_not(self):
+        profile = self.panel_profile()
+        failure = [TimeoutError('timed out')]
+
+        def opening(request, timeout):
+            raise failure[0]
+
+        with patch.object(m.urllib.request, 'build_opener', lambda *a: SimpleNamespace(open=opening)):
+            with self.assertRaisesRegex(ValueError, 'may still have happened'):
+                m.run('panel', 'stop', ask=lambda prompt: 'CHANGE panel')
+            self.assertEqual(m.pending()['panel']['action'], 'stop')
+            # A later refusal says nothing about the earlier change, which stays noted.
+            failure[0] = urllib.error.HTTPError('u', 403, 'no', {}, None)
+            out = io.StringIO()
+            with patch('sys.stdout', out), self.assertRaisesRegex(ValueError, '403'):
+                m.run('panel', 'start', ask=lambda prompt: 'CHANGE panel')
+            self.assertIn('The state could not be read', out.getvalue())
+            self.assertEqual(m.pending()['panel']['action'], 'stop')
+            m.set_pending('panel', None)
+            with self.assertRaisesRegex(ValueError, '403'):
+                m.run('panel', 'start', ask=lambda prompt: 'CHANGE panel')
+            self.assertEqual(m.pending(), {})
+            failure[0] = urllib.error.HTTPError('u', 502, 'bad', {}, None)
+            with self.assertRaises(ConnectionError):
+                m.panel(profile, 'panel', 'backup', ())
+            self.assertIn('panel', m.pending())
+        m.remove('panel')
+        self.assertEqual(m.pending(), {})
+
+    def test_a_dropped_ssh_change_asks_for_retry_after_showing_the_status(self):
+        self.ssh_profile()
+        codes, ran = [255], []
+
+        def fake(command, **options):
+            ran.append(command[-1])
+            return SimpleNamespace(returncode=codes.pop(0))
+
+        with self.assertRaisesRegex(ValueError, 'recheck'):
+            m.run('vps', 'update', ssh=fake)
+        codes[:] = [0]
+        with self.assertRaisesRegex(ValueError, 'Cancelled'):
+            self.said(lambda: m.run('vps', 'update', ssh=fake, ask=lambda prompt: 'no'))
+        self.assertEqual(ran[-1], 'sudo rustctl status')
+        codes[:] = [0, 0]
+        self.said(lambda: m.run('vps', 'update', ssh=fake, ask=lambda prompt: 'RETRY vps'))
+        self.assertEqual(ran[-2:], ['sudo rustctl status', 'sudo rustctl update'])
+        self.assertEqual(m.pending(), {})
+
+    def test_a_panel_copy_of_the_wrong_size_or_an_odd_listing_stops_the_upload(self):
+        profile = self.panel_profile()
+        local = self.temp / 'users.cfg'
+        local.write_bytes(b'new')
+        entry = dict(name='users.cfg', is_file=True, size=9)
+        methods = []
+
+        def request(profile, name, method, path, body=None, raw=None):
+            methods.append(method)
+            if '/files/list' in path:
+                return dict(data=[dict(attributes=entry)])
+            return dict(attributes=dict(url='https://node.example.com/once'))
+
+        with patch.object(m, 'panel_request', request), patch.object(m, 'fetch_signed', lambda *a: (self.temp / 'copy', 3, 'x', False)):
+            with self.assertRaisesRegex(ValueError, 'not the size'):
+                m.panel(profile, 'panel', 'upload', (str(local), '/cfg/users.cfg'))
+            for size in ('9', None, -1, True):
+                entry['size'] = size
+                with self.assertRaisesRegex(ValueError, 'not understood'):
+                    m.panel(profile, 'panel', 'upload', (str(local), '/cfg/users.cfg'))
+            del entry['size']
+            with self.assertRaisesRegex(ValueError, 'not understood'):
+                m.panel(profile, 'panel', 'upload', (str(local), '/cfg/users.cfg'))
+            self.assertNotIn('POST', methods)
+            self.assertIn('could not be checked', m.panel(profile, 'panel', 'download', ('/cfg/users.cfg',)))
+        for bad in ([], {'data': 'x'}, {'data': [1]}, {'data': [{'attributes': None}]}):
+            for action in ('files', 'plugins', 'backups'):
+                with patch.object(m, 'panel_request', lambda *a: bad), self.assertRaisesRegex(ValueError, 'not understood'):
+                    m.panel(profile, 'panel', action, ())
+
+    def test_text_from_the_panel_and_over_ssh_cannot_drive_the_terminal(self):
+        profile = self.panel_profile()
+        nasty = 'a\x1b]0;title\x07\x1b[2J\x9b\n'
+        row = dict(uuid=nasty, name=nasty, bytes=1, size=1, is_file=True)
+        with patch.object(m, 'panel_request', lambda *a: dict(data=[dict(attributes=row)])):
+            for action in ('files', 'backups'):
+                out = m.panel(profile, 'panel', action, ())
+                self.assertNotRegex(out, '[\x00-\x1f\x7f-\x9f]')
+        screen = m.Screen()
+        self.assertEqual(screen.clean('ok\x1b[3'), 'ok')
+        self.assertEqual(screen.clean('1mred\x1b[0m\r\n\ttab\x1b[6n\x1b[2;5H\x1b]52;c;x'), '\x1b[31mred\x1b[0m\r\n\ttab\x1b[2;5H')
+        self.assertEqual(screen.clean('y\x07z\x07\x9b\u202eq'), 'zq')
+        program = 'import sys; sys.stdout.buffer.write(b"\\x1b]0;t\\x07\\x1b[chi\\tthere\\x07\\n"); sys.exit(3)'
+        codes = []
+        out = self.said(lambda: codes.append(m.relayed_ssh([sys.executable, '-c', program]).returncode))
+        self.assertEqual((out, codes), ('hi\tthere\n', [3]))
+
+    def test_ssh_and_sftp_forward_nothing(self):
+        self.ssh_profile()
+        seen = []
+
+        def runner(arguments, **options):
+            seen.append(arguments)
+            return SimpleNamespace(returncode=0, stdout='', stderr='')
+
+        m.sftp_run(dict(host='h', user='u', port=22), ['ls'], None, runner)
+        for command in (seen[0], m.ssh_command(m.load()['vps'], ('status',))):
+            self.assertIn('ForwardAgent=no', command)
+            self.assertIn('ForwardX11=no', command)
 
     def test_the_menu_only_offers_what_a_profile_can_do_and_goes_through_run(self):
         m.add('files', 'sftp', dict(host='files.example.com', user='rust'))
