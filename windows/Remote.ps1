@@ -391,7 +391,7 @@ function Invoke-Sftp($Profile,[string[]]$Commands,[string]$Folder) {
 
 function Get-SftpEntries([string]$Text) {
     foreach ($line in ($Text -split "`r?`n")) {
-        if ($line -cmatch '\A([-dl])\S{9}[+.@]?\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\w{3}\s+\d+\s+[\d:]+\s+(.*)\z') { [pscustomobject]@{Kind=$Matches[1]; Size=[long]$Matches[2]; Name=$Matches[3]} }
+        if ($line -cmatch '\A([-dl])\S{9}[+.@]?\s+(?:\d+|\?)\s+\S+\s+\S+\s+(\d+)\s+\w{3}\s+\d+\s+[\d:]+\s+(.*)\z') { [pscustomobject]@{Kind=$Matches[1]; Size=[long]$Matches[2]; Name=$Matches[3]} }
     }
 }
 

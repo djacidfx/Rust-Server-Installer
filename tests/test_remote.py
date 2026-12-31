@@ -481,6 +481,14 @@ class Remote(unittest.TestCase):
             m.watched_run([sys.executable, '-c', grow], 'get "/a" "grows"\n', cwd=self.temp, timeout=20,
                           capture_output=True, text=True)
 
+    def test_listings_from_openssh_and_failed_writes(self):
+        # OpenSSH 10 prints ? for the link count of a single file.
+        line = '-rw-rw-r--    ? 1000     1000            4 Dec 31 02:29 /srv/cfg/f.cfg\n'
+        self.assertEqual(m.sftp_entries(line), [('-', 4, '/srv/cfg/f.cfg')])
+        with self.assertRaisesRegex(ValueError, 'saved as /tmp/copy'):
+            with m.keeping('/tmp/copy'):
+                m.json.loads('not json')
+
     def test_listings_with_access_marks_are_read_and_hyphen_names_refused(self):
         self.assertEqual(m.sftp_entries('-rw-r--r--+   1 rust rust     5 Dec 15 08:00 a.cfg\n'), [('-', 5, 'a.cfg')])
         self.assertFalse(m.PLUGIN.fullmatch('-r.cs'))

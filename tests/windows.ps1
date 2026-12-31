@@ -1479,6 +1479,7 @@ Write-Host 'Uninstall all checks passed.'
             return $script:listing
         }
         $row = "-rw-r--r--    1 rust rust     3 Dec 15 08:00 "
+        Require (@(Get-SftpEntries "-rw-rw-r--    ? 1000     1000     4 Dec 31 02:29 /srv/cfg/f.cfg")[0].Size -eq 4) 'OpenSSH listing with ? link count.'
         $script:listing = "$($row)users.cfg`n"; $script:missing = $false
         Remove-Item -LiteralPath (Join-Path $env:RUST_REMOTE_HOME 'downloads') -Recurse -Force -ErrorAction SilentlyContinue
         $count = $script:sent.Count

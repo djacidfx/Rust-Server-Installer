@@ -67,7 +67,7 @@ PLUGIN = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_-]{0,63}\.cs')
 PLUGIN_FOLDER = {'oxide': '/oxide/plugins', 'carbon': '/carbon/plugins'}
 PLUGIN_LIMIT = 1 << 20
 SFTPUSER = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}')
-LISTING = re.compile(r'([-dl])\S{9}[+.@]?\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\w{3}\s+\d+\s+[\d:]+\s+(.*)')
+LISTING = re.compile(r'([-dl])\S{9}[+.@]?\s+(?:\d+|\?)\s+\S+\s+\S+\s+(\d+)\s+\w{3}\s+\d+\s+[\d:]+\s+(.*)')
 UUID = re.compile(r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}')
 PART = re.compile(r'[A-Za-z0-9._-]{1,100}')
 FILE_LIMIT = 64 << 20
@@ -525,7 +525,9 @@ def keeping(saved):
     except (ValueError, ConnectionError) as error:
         if not saved:
             raise
-        raise type(error)(f'{error} The file that was there is saved as {saved}') from None
+        # Not type(error): some subclasses, such as the JSON one, cannot be rebuilt from a message.
+        kind = ConnectionError if isinstance(error, ConnectionError) else ValueError
+        raise kind(f'{error} The file that was there is saved as {saved}') from None
 
 
 def sftp_fetch(profile, path, folder, run_sftp):
