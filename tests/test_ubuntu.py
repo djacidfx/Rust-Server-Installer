@@ -2045,6 +2045,110 @@ class Servers(ServerTree):
             r.uninstall_all()
         self.assertEqual([call[1] for call in calls], ['third', 'default'])
 
+    def test_uninstall_all_keeps_the_shared_manager_while_a_server_without_settings_remains(self):
+        r.select('second')
+        r.SETTINGS.unlink()
+        r.select('default')
+        before = self.snapshot_of('default')
+        with self.answer('UNINSTALL default'), self.assertRaisesRegex(ValueError, 'Uninstall the others first: second'):
+            r.uninstall()
+        self.assertEqual(self.snapshot_of('default'), before)
+        calls = []
+
+        def ran(*words, **options):
+            calls.append(words[2])
+            raise subprocess.CalledProcessError(1, words)
+
+        with patch.object(r, 'run', ran), self.answer('UNINSTALL ALL'), \
+                self.assertRaisesRegex(ValueError, 'Still installed: second, default'):
+            r.uninstall_all()
+        self.assertEqual(calls, ['second'])
+        self.assertTrue(r.TOOL.exists() and (r.SYSTEMD / 'rust-dedicated.service').exists())
+        r.select('second')
+        with self.answer('UNINSTALL second', 'NO BACKUP second'):
+            r.uninstall()
+        r.select('default')
+        self.assertEqual(r.others(), [])
+
+    def test_uninstall_never_follows_links_in_or_to_a_server_and_takes_any_file_name(self):
+        outside = self.base / 'outside'
+        outside.mkdir()
+        (outside / 'precious').write_text('mine')
+        r.select('second')
+        world = r.GAME / 'server/second'
+        odd = os.fsdecode(b'odd \xff\n\x1b[2J -rf *')
+        for place in (r.HOME / odd, r.HOME / 'notes', r.GAME / 'oxide', r.GAME / 'program-link', world / 'link'):
+            place.symlink_to(outside)
+        (r.HOME / os.fsdecode(b'plain \xfe [x]')).write_text('odd')
+        (r.layout('default')['HOME'] / 'at-second').symlink_to(r.HOME)
+        raw = io.BytesIO()
+        # A real terminal refuses text that is not UTF-8, which a StringIO would accept.
+        out = io.TextIOWrapper(raw, encoding='utf-8', write_through=True)
+        # The link in the world is refused by the backup, so the data is only moved and never deleted.
+        with contextlib.redirect_stdout(out), self.answer('UNINSTALL second', 'NO BACKUP second'):
+            r.uninstall()
+        self.assertEqual((outside / 'precious').read_text(), 'mine')
+        self.assertEqual(sorted(p.name for p in outside.iterdir()), ['precious'])
+        self.assertFalse(r.HOME.exists())
+        kept = self.kept()
+        self.assertTrue((kept / 'world/second/link').is_symlink())
+        self.assertEqual((kept / 'other-files' / os.fsdecode(b'plain \xfe [x]')).read_text(), 'odd')
+        self.assertEqual(r.journals(), [])
+
+    def test_an_uninstall_stopped_at_any_step_finishes_when_run_again(self):
+        class PowerCut(BaseException):
+            pass
+
+        r.select('second')
+        (r.HOME / 'notes.txt').write_text('mine')
+        older = r.GAME / '.wipe-abcd1234/identity'
+        older.mkdir(parents=True)
+        (older / 'old.sav').write_text('earlier')
+        saved = self.base / 'saved'
+        shutil.copytree(self.base / 'opt', saved / 'opt', symlinks=True)
+        shutil.copytree(r.CONFIG, saved / 'etc', symlinks=True)
+        accounts = dict(self.accounts)
+        step = 0
+        while True:
+            step += 1
+            for path, name in ((self.base / 'opt', 'opt'), (r.CONFIG, 'etc')):
+                shutil.rmtree(path)
+                shutil.copytree(saved / name, path, symlinks=True)
+            shutil.rmtree(r.STATE, ignore_errors=True)
+            self.accounts = dict(accounts)
+            count = 0
+
+            def cut(real):
+                def work(*args, **kwargs):
+                    nonlocal count
+                    count += 1
+                    if count == step:
+                        if real is rmtree and args[0] == r.HOME:
+                            # Part of the program is already gone.
+                            real(r.GAME)
+                        raise PowerCut
+                    return real(*args, **kwargs)
+                return work
+
+            rmtree = shutil.rmtree
+            r.select('second')
+            try:
+                with patch.object(r.os, 'rename', cut(os.rename)), patch.object(r.shutil, 'rmtree', cut(rmtree)), \
+                        patch.object(r, 'run', cut(self.fake_run)), self.answer('UNINSTALL second', ''):
+                    r.uninstall()
+                break
+            except PowerCut:
+                pass
+            r.select('second')
+            with self.answer('UNINSTALL second', ''):
+                r.uninstall()
+            kept = self.kept()
+            self.assertEqual((kept / 'world/second/world.sav').read_text(), 'world of second', step)
+            self.assertEqual((kept / 'other-files/notes.txt').read_text(), 'mine', step)
+            self.assertEqual((kept / 'earlier-worlds/wipe-abcd1234/old.sav').read_text(), 'earlier', step)
+            self.assertEqual((r.journals(), r.HOME.exists(), 'rust-second' in self.accounts), ([], False, False), step)
+        self.assertGreater(step, 8)
+
     def test_uninstalling_the_only_server_removes_the_manager_and_keeps_the_data(self):
         r.select('second')
         with self.answer('UNINSTALL second', ''):

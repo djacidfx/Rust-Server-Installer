@@ -4355,7 +4355,8 @@ def set_aside(parts, name, destination):
         with folder(*parts) as source:
             if stat.S_ISLNK(os.stat(name, dir_fd=source, follow_symlinks=False).st_mode):
                 # A link holds no data of its own. Removing the folder removes the link, never its target.
-                print('Not following the link', HOME.joinpath(*parts, name))
+                # Quoted: a name that is not text, or holds terminal codes, must not stop or disguise the uninstall.
+                print('Not following the link', repr(str(HOME.joinpath(*parts, name))))
                 return
             destination.parent.mkdir(parents=True, exist_ok=True)
             require(not os.path.lexists(destination), f'{destination} already exists.')
@@ -4468,6 +4469,9 @@ def others():
     """Servers that share the manager with this one, including unfinished ones."""
     names = set(registered()) | {e['name'] for e in journals() if e['op'] != 'rename'}
     names |= {e[key] for e in journals() if e['op'] == 'rename' for key in ('name', 'new')}
+    # A setup that stopped part way, or a lost settings file, leaves a server folder that still needs the manager.
+    if os.path.isdir(INSTANCES):
+        names |= {name for name in os.listdir(INSTANCES) if instance_name(name) and os.path.isdir(INSTANCES / name)}
     return sorted(names - {NAME})
 
 

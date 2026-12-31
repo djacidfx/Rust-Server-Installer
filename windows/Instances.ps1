@@ -94,7 +94,9 @@ function Resolve-OutsideFolder([string]$Destination,[string]$Root) {
 # The command that runs this same package again for a folder, ready to paste into PowerShell.
 function Get-UninstallCommand([string]$Root) {
     $script = Join-Path (Split-Path $PSScriptRoot) 'Manage-RustServer.ps1'
-    $quoted = @((Get-Process -Id $PID).Path,$script,$Root | ForEach-Object { "'" + $_.Replace("'","''") + "'" })
+    # PowerShell also ends a single-quoted string at a typographic apostrophe, so its own escaping is used.
+    $quoted = @((Get-Process -Id $PID).Path,$script,$Root | ForEach-Object {
+        "'" + [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($_) + "'" })
     return "& $($quoted[0]) -NoProfile $(Get-PolicyArgument)-File $($quoted[1]) uninstall -InstallRoot $($quoted[2])"
 }
 
@@ -180,6 +182,8 @@ function Uninstall-Server($Config,[string]$Source,[string]$Destination,[scriptbl
         Stop-CrashWatch $root
         Stop-Observer $root
         Assert-ServerIdle $root
+        # Looked for again: a link may have been made while the question above was waiting.
+        Assert-NoLinks $root
         New-IdentityBackup $root $live
         foreach ($entry in $tasks) {
             Unregister-ScheduledTask -InputObject $entry.Task -Confirm:$false
@@ -493,6 +497,7 @@ function Remove-UnfinishedClone([string]$Root,[string]$Source) {
         $phrase = "DELETE UNFINISHED $([IO.Path]::GetFileName($Root))"
         Require ("$(Read-Host "Type $phrase")" -ceq $phrase) 'Cancelled.'
     } finally { if ($own) { $own.Dispose() } }
+    Assert-NoLinks $Root
     Remove-Item -LiteralPath $Root -Recurse -Force
     Write-Good "Deleted $Root"
 }
