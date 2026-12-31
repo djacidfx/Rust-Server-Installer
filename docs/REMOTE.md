@@ -79,7 +79,7 @@ An `sftp` profile has a host, an account, a port and a server folder (the top fo
 
 ## Not implemented
 
-Restoring a backup, files and downloads through AMP; other control panels (a panel is only added when its interface can be honestly checked); saved scheduling; an entry in the Ubuntu installer (on Ubuntu start the remote menu from the extracted folder, see below); and uploading anything through a panel except `.cs` plugin files in the one plugin folder of the chosen framework. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
+Restoring a backup, files and downloads through AMP; other control panels (a panel is only added when its interface can be honestly checked); saved scheduling; an entry in the Ubuntu installer (on Ubuntu start the remote menu from the extracted folder with `python3 remote/rustremote.py menu`); and uploading anything through a panel except `.cs` plugin files in the one plugin folder of the chosen framework. Windows and Linux remote hosts must already have the manager of this project; the client does not install it.
 
 ## Other panels (checked 15 December 2026)
 

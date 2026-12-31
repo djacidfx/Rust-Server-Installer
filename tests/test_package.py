@@ -78,6 +78,13 @@ class ReleaseArchives(unittest.TestCase):
             self.assertTrue(all(name.startswith(folder) for name in z.namelist()))
             return {name[len(folder):]: z.read(name) for name in z.namelist()}
 
+    def test_remote_maintenance_files_are_shipped(self):
+        for platform, names in (('windows', ('Remote-RustServer.ps1', 'windows/Remote.ps1', 'remote/rustremote.py', 'docs/REMOTE.md')),
+                                ('ubuntu', ('remote/rustremote.py', 'docs/REMOTE.md'))):
+            shipped = self.files(platform)
+            for name in names:
+                self.assertIn(name, shipped, platform)
+
     def test_archives_are_repeatable_and_match_their_checksums(self):
         sums = (self.base / 'first/SHA256SUMS').read_text()
         self.assertEqual(sums, (self.base / 'second/SHA256SUMS').read_text())

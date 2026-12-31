@@ -125,7 +125,7 @@ These apply to 2.0.0, to 2.0.1-beta.2, which is built on it, and to 2.1.0-alpha.
 
 ## New in 2.0.0-rc.2
 
-None of this is in 2.0.0-rc.1. All of it has automated tests with stand-in programs. Most of it was later tried on real servers in disposable virtual machines on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. The [test history](TEST_HISTORY.md) says which, and anything not listed there has automated tests only.
+None of this is in 2.0.0-rc.1. All of it has automated tests with stand-in programs. Most of it was later tried on real servers in disposable virtual machines on earlier 2.0.0 test builds, with an earlier form of this feature code, and not repeated on this version. The [test history](TEST_HISTORY.md) says which, and anything not listed there has automated tests only.
 
 | Feature | Windows | Ubuntu |
 |---|---|---|
