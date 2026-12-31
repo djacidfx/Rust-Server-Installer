@@ -69,7 +69,7 @@ class Remote(unittest.TestCase):
         profile = m.load()['vps']
         command = m.ssh_command(profile, ('status',))
         self.assertEqual(command[-3:], ['--', 'vps.example.com', 'sudo rustctl --instance second status'])
-        self.assertEqual(command[:2], ['ssh', '-t'])
+        self.assertEqual(command[:2], [m.program('ssh'), '-t'])
         self.assertLess(command.index('-l'), command.index('--'))
         for word in ('x; reboot', '$(id)', '`id`', 'a b', '-oProxyCommand=x', '--instance', ''):
             with self.assertRaises(ValueError, msg=word):
@@ -521,7 +521,7 @@ class Remote(unittest.TestCase):
             return SimpleNamespace(returncode=0, stdout='ok', stderr='')
 
         self.assertEqual(m.sftp_run(profile, ['ls -l "/x"'], None, runner), 'ok')
-        self.assertEqual(seen['arguments'][:3], ['sftp', '-b', '-'])
+        self.assertEqual(seen['arguments'][:3], [m.program('sftp'), '-b', '-'])
         self.assertIn('StrictHostKeyChecking=yes', seen['arguments'])
         self.assertEqual(seen['arguments'][-2:], ['--', 'rust.1a2b@files.example.com'])
         self.assertEqual(seen['options']['input'], 'ls -l "/x"\n')
