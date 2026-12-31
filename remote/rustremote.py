@@ -7,6 +7,7 @@ Profiles name a place and what it allows. Nothing here installs software on the 
 turns off any check that SSH or HTTPS make by themselves. See docs/REMOTE.md.
 """
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -60,11 +61,11 @@ WORD = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
 WINPATH = re.compile(r'[A-Za-z]:(\\[A-Za-z0-9_.-]([A-Za-z0-9 _.-]{0,100}[A-Za-z0-9_.-])?){1,10}')
 SERVER = re.compile(r'[a-z0-9]{8}')
 KEY = re.compile(r'ptlc_[A-Za-z0-9]{20,80}')
-PLUGIN = re.compile(r'[A-Za-z0-9_-]{1,64}\.cs')
+PLUGIN = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_-]{0,63}\.cs')
 PLUGIN_FOLDER = {'oxide': '/oxide/plugins', 'carbon': '/carbon/plugins'}
 PLUGIN_LIMIT = 1 << 20
 SFTPUSER = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}')
-LISTING = re.compile(r'([-dl])\S{9}\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\w{3}\s+\d+\s+[\d:]+\s+(.*)')
+LISTING = re.compile(r'([-dl])\S{9}[+.@]?\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\w{3}\s+\d+\s+[\d:]+\s+(.*)')
 UUID = re.compile(r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}')
 PART = re.compile(r'[A-Za-z0-9._-]{1,100}')
 FILE_LIMIT = 64 << 20
@@ -257,7 +258,7 @@ def panel_request(profile, name, method, path, body=None, raw=None):
         raise ValueError(f'The panel answered {error.code}. ' + ('Check the key and its rights.' if error.code in (401, 403) else
                                                                'Nothing was changed.' if error.code == 404 else
                                                                'The change may still have happened. Check status.' if error.code >= 500 and method != 'GET' else '')) from None
-    except (urllib.error.URLError, OSError) as error:
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
         raise ConnectionError(f'The panel could not be reached: {printable(getattr(error, "reason", error))}'
                               + ('' if method == 'GET' else ' The change may still have happened. Check status.')) from None
     return json.loads(data) if data else {}
@@ -287,8 +288,8 @@ def checked_upload(words, limit):
     require(len(words) == 2, 'Usage: upload LOCAL-FILE /remote/path/name')
     path = remote_path(words[1])
     last = path.rsplit('/', 1)[1]
-    require(last and not last.startswith('.') and not words[1].endswith('/'),
-            'Name the file to write. Names that start with a dot cannot be checked first, so they are not written.')
+    require(last and not last.startswith(('.', '-')) and not words[1].endswith('/'),
+            'Name the file to write. Names that start with a dot or a hyphen are not written.')
     local = Path(words[0])
     try:
         info = os.lstat(local)
@@ -366,10 +367,12 @@ def fetch_signed(url, limit, folder, filename):
                     stream.write(block)
                 stream.flush()
                 os.fsync(stream.fileno())
+                # A connection that drops early ends the reading without an error.
+                require(not declared or size == int(declared), 'The download stopped early. Nothing was kept.')
     except BaseException as error:
         if created:
             target.unlink(missing_ok=True)
-        if isinstance(error, (urllib.error.URLError, OSError)) and not isinstance(error, FileExistsError):
+        if isinstance(error, (urllib.error.URLError, OSError, http.client.HTTPException)) and not isinstance(error, FileExistsError):
             raise ConnectionError(f'The download failed: {printable(getattr(error, "reason", error))}. Nothing was kept.') from None
         raise
     return target, size, digest.hexdigest()
@@ -418,12 +421,37 @@ def panel_files(profile, name, action, words):
             'that are not in it. Watch the result with: status')
 
 
-def sftp_run(profile, commands, folder=None, runner=subprocess.run):
+def watched_run(arguments, input, cwd=None, timeout=300, **options):
+    """subprocess.run for sftp that stops a download as soon as it grows past the limit."""
+    got = re.fullmatch(r'get "[^"]*" "([^"]*)"\n', input)
+    if not got:
+        return subprocess.run(arguments, input=input, cwd=cwd, timeout=timeout, **options)
+    target = Path(cwd, got.group(1))
+    process = subprocess.Popen(arguments, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    deadline, pending = time.monotonic() + timeout, input
+    try:
+        while True:
+            try:
+                out, err = process.communicate(pending, timeout=0.2)
+                return subprocess.CompletedProcess(arguments, process.returncode, out, err)
+            except subprocess.TimeoutExpired:
+                pending = None
+                require(not target.exists() or target.stat().st_size <= FILE_LIMIT,
+                        'The file is larger than this client takes. Nothing was saved.')
+                if time.monotonic() > deadline:
+                    raise
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate()
+
+
+def sftp_run(profile, commands, folder=None, runner=None):
     """Run file commands over OpenSSH's sftp with a key, a known host key and a batch from this program only."""
     arguments = ['sftp', '-b', '-', '-P', str(profile['port']), '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=20',
                  '--', f'{profile["user"]}@{profile["host"]}']
     try:
-        done = runner(arguments, input=''.join(line + '\n' for line in commands), capture_output=True, text=True,
+        done = (runner or watched_run)(arguments, input=''.join(line + '\n' for line in commands), capture_output=True, text=True,
                       timeout=300, cwd=folder)
     except FileNotFoundError:
         raise ValueError('The OpenSSH client (sftp) is not installed.') from None
@@ -537,7 +565,7 @@ def amp_call(profile, path, body):
             data = response.read(4 << 20)
     except urllib.error.HTTPError as error:
         raise ValueError(f'AMP answered {error.code}. The change may still have happened. Check status.') from None
-    except (urllib.error.URLError, OSError) as error:
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
         raise ConnectionError(f'AMP could not be reached: {printable(getattr(error, "reason", error))} '
                               'The change may still have happened. Check status.') from None
     try:

@@ -207,7 +207,7 @@ function Invoke-PanelRequest($Profile,[string]$Name,[string]$Method,[string]$Pat
 function Get-CheckedPluginFile([string[]]$Words) {
     Assert-Remote ($Words.Count -eq 1) 'Usage: plugin-put FILE.cs'
     $file = $Words[0]
-    Assert-Remote ((Split-Path -Leaf $file) -cmatch '\A[A-Za-z0-9_-]{1,64}\.cs\z') 'A plugin file has a plain name ending in .cs, for example MyPlugin.cs'
+    Assert-Remote ((Split-Path -Leaf $file) -cmatch '\A[A-Za-z0-9_][A-Za-z0-9_-]{0,63}\.cs\z') 'A plugin file has a plain name ending in .cs, for example MyPlugin.cs'
     $item = Get-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
     Assert-Remote ($item -and -not $item.PSIsContainer -and -not $item.LinkType -and $item.Length -gt 0 -and $item.Length -le $PluginLimit) 'Give an ordinary file of up to 1 MiB.'
     $data = [IO.File]::ReadAllBytes($item.FullName)
@@ -225,7 +225,7 @@ function Invoke-PanelPlugins($Profile,[string]$Name,[string]$Action,[string[]]$W
     elseif ($Profile.PSObject.Properties['framework']) { $framework = $Profile.framework }
     $folder = $PluginFolders[[string]$framework]
     Assert-Remote ([bool]$folder) 'The framework is oxide or carbon.'
-    $plain = '\A[A-Za-z0-9_-]{1,64}\.cs\z'
+    $plain = '\A[A-Za-z0-9_][A-Za-z0-9_-]{0,63}\.cs\z'
     if ($Action -ceq 'plugins') {
         Assert-Remote ($Words.Count -eq 0) 'Usage: plugins'
         $value = Invoke-PanelRequest $Profile $Name 'GET' "$server/files/list?directory=$([Uri]::EscapeDataString($folder))" $null
@@ -276,6 +276,8 @@ function Receive-SignedFile([string]$Url,[long]$Limit,[string]$Folder,[string]$F
             $null = $sha.TransformBlock($buffer,0,$read,$null,0)
             $stream.Write($buffer,0,$read)
         }
+        # A connection that drops early can end the reading without an error.
+        Assert-Remote ($response.ContentLength -lt 0 -or $size -eq $response.ContentLength) 'The download stopped early. Nothing was kept.'
         $null = $sha.TransformFinalBlock([byte[]]::new(0),0,0)
         $stream.Flush($true)
         $done = $true
@@ -292,7 +294,7 @@ function Get-CheckedUpload([string[]]$Words,[long]$Limit) {
     Assert-Remote ($Words.Count -eq 2) 'Usage: upload LOCAL-FILE /remote/path/name'
     $path = Get-RemotePath $Words[1]
     $last = $path.Substring($path.LastIndexOf('/') + 1)
-    Assert-Remote ($last -ne '' -and -not $last.StartsWith('.') -and -not $Words[1].EndsWith('/')) 'Name the file to write. Names that start with a dot cannot be checked first, so they are not written.'
+    Assert-Remote ($last -ne '' -and -not $last.StartsWith('.') -and -not $last.StartsWith('-') -and -not $Words[1].EndsWith('/')) 'Name the file to write. Names that start with a dot or a hyphen are not written.'
     Assert-Remote (Test-Path -LiteralPath $Words[0] -PathType Leaf) 'That file cannot be read.'
     $item = Get-Item -LiteralPath $Words[0] -Force
     Assert-Remote (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $item.Length -gt 0 -and $item.Length -le $Limit) "Give an ordinary file, not empty, of up to $($Limit / 1MB) MiB."
@@ -366,7 +368,17 @@ function Invoke-Sftp($Profile,[string[]]$Commands,[string]$Folder) {
         $outTask = $process.StandardOutput.ReadToEndAsync(); $errTask = $process.StandardError.ReadToEndAsync()
         $writer = New-Object IO.StreamWriter($process.StandardInput.BaseStream, (New-Object Text.UTF8Encoding($false)))
         $writer.Write((($Commands | ForEach-Object { "$_`n" }) -join '')); $writer.Flush(); $writer.Close()
-        if (-not $process.WaitForExit(300000)) { try { $process.Kill() } catch { }; throw 'The host did not finish in time. What happened there is not known.' }
+        # A download is stopped as soon as it grows past the limit, not only checked afterwards.
+        $target = $null
+        if ($Commands.Count -eq 1 -and $Commands[0] -cmatch '\Aget "[^"]*" "([^"]*)"\z') { $target = Join-Path $Folder $Matches[1] }
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while (-not $process.WaitForExit(200)) {
+            if ($target -and (Test-Path -LiteralPath $target) -and (Get-Item -LiteralPath $target -Force).Length -gt $FileLimit) {
+                try { $process.Kill(); $null = $process.WaitForExit(10000) } catch { }
+                throw 'The file is larger than this client takes. Nothing was saved.'
+            }
+            if ($clock.Elapsed.TotalSeconds -gt 300) { try { $process.Kill() } catch { }; throw 'The host did not finish in time. What happened there is not known.' }
+        }
         $out = $outTask.Result; $err = $errTask.Result
         if ($process.ExitCode -ne 0) {
             $detail = (@("$err".Trim() -split "`n" | Where-Object { $_ }) | Select-Object -Last 1) -replace '[^\x20-\x7e]',''
@@ -378,7 +390,7 @@ function Invoke-Sftp($Profile,[string[]]$Commands,[string]$Folder) {
 
 function Get-SftpEntries([string]$Text) {
     foreach ($line in ($Text -split "`r?`n")) {
-        if ($line -cmatch '\A([-dl])\S{9}\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\w{3}\s+\d+\s+[\d:]+\s+(.*)\z') { [pscustomobject]@{Kind=$Matches[1]; Size=[long]$Matches[2]; Name=$Matches[3]} }
+        if ($line -cmatch '\A([-dl])\S{9}[+.@]?\s+\d+\s+\S+\s+\S+\s+(\d+)\s+\w{3}\s+\d+\s+[\d:]+\s+(.*)\z') { [pscustomobject]@{Kind=$Matches[1]; Size=[long]$Matches[2]; Name=$Matches[3]} }
     }
 }
 
@@ -455,12 +467,12 @@ function Invoke-PanelSftp($Profile,[string]$Name,[string]$Action,[string[]]$Word
     $plugins = & $join $pluginFolder
     if ($Action -ceq 'plugins') {
         Assert-Remote ($Words.Count -eq 0) 'Usage: plugins'
-        $rows = @(Get-SftpEntries (Invoke-Sftp $Profile @("ls -l $(& $quote $plugins)") $null) | Where-Object { $_.Kind -ceq '-' -and (& $short $_) -cmatch '\A[A-Za-z0-9_-]{1,64}\.cs\z' })
+        $rows = @(Get-SftpEntries (Invoke-Sftp $Profile @("ls -l $(& $quote $plugins)") $null) | Where-Object { $_.Kind -ceq '-' -and (& $short $_) -cmatch '\A[A-Za-z0-9_][A-Za-z0-9_-]{0,63}\.cs\z' })
         if (-not $rows.Count) { return "No plugin files in $pluginFolder." }
         return (@($rows | ForEach-Object { '{0} | {1} bytes' -f (& $short $_),$_.Size }) -join [Environment]::NewLine)
     }
     if ($Action -ceq 'plugin-delete') {
-        Assert-Remote ($Words.Count -eq 1 -and $Words[0] -cmatch '\A[A-Za-z0-9_-]{1,64}\.cs\z') 'Usage: plugin-delete NAME.cs'
+        Assert-Remote ($Words.Count -eq 1 -and $Words[0] -cmatch '\A[A-Za-z0-9_][A-Za-z0-9_-]{0,63}\.cs\z') 'Usage: plugin-delete NAME.cs'
         $null = Invoke-Sftp $Profile @("rm $(& $quote "$plugins/$($Words[0])")") $null
         return "Deleted $($Words[0]) from $pluginFolder. Check with: plugins"
     }

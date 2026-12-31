@@ -435,6 +435,40 @@ class Remote(unittest.TestCase):
                 m.panel(m.load()['panel'], 'panel', 'upload', (str(local), '/server/cfg/users.cfg'))
         self.assertNotIn('write', [call[1] for call in calls])
 
+    def test_a_download_that_stops_early_is_not_kept(self):
+        class Response(io.BytesIO):
+            headers = {'Content-Length': '10'}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        class Opener:
+            def open(self, request, timeout):
+                return Response(b'half')
+
+        folder = self.temp / 'downloads'
+        with patch.object(m.urllib.request, 'build_opener', lambda *a: Opener()):
+            with self.assertRaisesRegex(ValueError, 'stopped early'):
+                m.fetch_signed('https://node.example.com/once', m.FILE_LIMIT, folder, 'a.cfg')
+        self.assertEqual(list(folder.iterdir()), [])
+
+    def test_a_growing_download_is_stopped_at_the_limit(self):
+        grow = 'import time,sys\nwith open("grows","wb") as f:\n  while True:\n    f.write(b"x"*4096); f.flush(); time.sleep(0.05)'
+        with patch.object(m, 'FILE_LIMIT', 8192), self.assertRaisesRegex(ValueError, 'larger'):
+            m.watched_run([sys.executable, '-c', grow], 'get "/a" "grows"\n', cwd=self.temp, timeout=20,
+                          capture_output=True, text=True)
+
+    def test_listings_with_access_marks_are_read_and_hyphen_names_refused(self):
+        self.assertEqual(m.sftp_entries('-rw-r--r--+   1 rust rust     5 Dec 15 08:00 a.cfg\n'), [('-', 5, 'a.cfg')])
+        self.assertFalse(m.PLUGIN.fullmatch('-r.cs'))
+        local = self.temp / 'x'
+        local.write_text('x')
+        with self.assertRaisesRegex(ValueError, 'hyphen'):
+            m.checked_upload((str(local), '/cfg/-r'), 100)
+
     def test_the_sftp_command_uses_keys_known_hosts_and_a_batch_from_this_program_only(self):
         profile = dict(type='sftp', host='files.example.com', user='rust.1a2b', port=2022, root='/', framework='oxide')
         seen = {}
