@@ -88,7 +88,7 @@ When you turn on `crash-restart` you can also allow it to close and restart a fr
 
 ## Settings, presets and maps
 
-The settings editor, presets, history, saved configurations and repair were tried on real servers on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. Stop the server to save one. A different map seed, size or link starts a new world: you type `NEW WORLD` and your save folder name, a verified backup is made first and earlier saves are kept.
+The settings editor, presets, history, saved configurations and repair were tried on real servers on earlier 2.0.0 test builds, with an earlier form of this feature code, and not repeated on the final archives. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. Stop the server to save one. A different map seed, size or link starts a new world: you type `NEW WORLD` and your save folder name, a verified backup is made first and earlier saves are kept.
 
 `config` opens the editor: server name, description, website and header image links, player limit, game mode, PvE, map seed and size, who can join, ports, and backup settings. It explains each one and refuses values that are not allowed. `edit` and ConfigureServer.bat open the same editor. Ports used by another server are refused. The save folder name and stable or staging build cannot be changed. Game mode, PvE, website and header image are passed to the game only once you choose them; `-` returns them to the game's default. Whether the game accepts them has not been confirmed on a real server.
 
@@ -147,7 +147,7 @@ Backups, `export`, `archive` and `clone` include these files, and each backup sa
 
 ## Other management commands
 
-Crash restart, rename, clone, archive, Server Doctor and support report were tried on real servers (Windows PowerShell 5.1 and PowerShell 7) on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives.
+Crash restart, rename, clone, archive, Server Doctor and support report were tried on real servers (Windows PowerShell 5.1 and PowerShell 7) on earlier 2.0.0 test builds, with an earlier form of this feature code, and not repeated on the final archives.
 
 | Command | What to expect |
 |---|---|
@@ -225,7 +225,7 @@ For a download that fails during first setup, check internet and free space, the
 
 ## Uninstall
 
-`uninstall` was tried on real servers (Windows PowerShell 5.1 and PowerShell 7) on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. Stop the server first. It makes a verified backup, asks for a typed phrase, then removes this server's own scheduled tasks, program files and notification address. The world, backups, logs and plugin files stay, and the folder is shown. Deleting them is a separate step that asks for a folder outside LocalAppData for a last verified copy and then a second phrase. To bring a world back you need the same save folder name, the same seed and size (or custom map link) and the same framework; then `import` a backup and `restore` it. No other server is touched. Firewall rules added by an administrator stay. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
+`uninstall` was tried on real servers (Windows PowerShell 5.1 and PowerShell 7) on earlier 2.0.0 test builds, with an earlier form of this feature code, and not repeated on the final archives. Stop the server first. It makes a verified backup, asks for a typed phrase, then removes this server's own scheduled tasks, program files and notification address. The world, backups, logs and plugin files stay, and the folder is shown. Deleting them is a separate step that asks for a folder outside LocalAppData for a last verified copy and then a second phrase. To bring a world back you need the same save folder name, the same seed and size (or custom map link) and the same framework; then `import` a backup and `restore` it. No other server is touched. Firewall rules added by an administrator stay. The saved screen preference is `WildCatRustInterface.json` in LocalAppData.
 
 To remove every server, run `.\Manage-RustServer.ps1 uninstall all` from the installer folder. It goes through each server in turn, with the same questions, and stops at the first one that is not uninstalled.
 
