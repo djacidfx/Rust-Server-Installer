@@ -32,8 +32,8 @@ CAPABILITIES = {
     'ssh-windows': {'status', 'start', 'stop', 'restart', 'logs', 'backup', 'snapshots', 'verify', 'check', 'update',
                     'doctor', 'network', 'players', 'cleanup', 'wipe', 'restore', 'config', 'map', 'plugins', 'framework'},
     'pterodactyl': {'status', 'start', 'stop', 'restart', 'console', 'backups', 'backup', 'plugins', 'plugin-put', 'plugin-delete',
-                    'files', 'download', 'backup-download', 'backup-restore'},
-    'sftp': {'files', 'download', 'plugins', 'plugin-put', 'plugin-delete'},
+                    'files', 'download', 'upload', 'backup-download', 'backup-restore'},
+    'sftp': {'files', 'download', 'upload', 'plugins', 'plugin-put', 'plugin-delete'},
     'amp': {'status', 'start', 'stop', 'restart', 'console', 'backup', 'backups'},
 }
 HINT = {
@@ -69,6 +69,7 @@ UUID = re.compile(r'[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}')
 PART = re.compile(r'[A-Za-z0-9._-]{1,100}')
 FILE_LIMIT = 64 << 20
 BACKUP_LIMIT = 4 << 30
+PANEL_UPLOAD_LIMIT = 1 << 20
 
 
 def require(ok, message):
@@ -281,6 +282,32 @@ def checked_plugin_file(words):
     return data, hashlib.sha256(data).hexdigest(), path.name
 
 
+def checked_upload(words, limit):
+    """(bytes, SHA-256, remote path) for upload LOCAL-FILE /remote/path. The local file is read once."""
+    require(len(words) == 2, 'Usage: upload LOCAL-FILE /remote/path/name')
+    path = remote_path(words[1])
+    last = path.rsplit('/', 1)[1]
+    require(last and not last.startswith('.') and not words[1].endswith('/'),
+            'Name the file to write. Names that start with a dot cannot be checked first, so they are not written.')
+    local = Path(words[0])
+    try:
+        info = os.lstat(local)
+    except OSError:
+        raise ValueError('That file cannot be read.') from None
+    require(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= limit,
+            f'Give an ordinary file, not empty, of up to {limit >> 20} MiB.')
+    data = local.read_bytes()
+    require(len(data) == info.st_size, 'The file changed while it was read. Try again.')
+    return data, hashlib.sha256(data).hexdigest(), path
+
+
+def uploaded(data, digest, path, saved):
+    before = (f'The file that was there is saved as {saved}\nTo put it back: upload that file {path}' if saved
+              else 'There was no file of that name before.')
+    return (f'Sent {len(data)} bytes, SHA-256 {digest}, to {path}.\n{before}\n'
+            'A running server may not read the change until it restarts, and may write over it.')
+
+
 def panel_plugins(profile, name, action, words):
     """Plugin files in the one folder of the chosen framework. Only .cs files with plain names are ever touched."""
     server = f'/servers/{profile["server"]}'
@@ -349,7 +376,7 @@ def fetch_signed(url, limit, folder, filename):
 
 
 def panel_files(profile, name, action, words):
-    """Look at files and backups on the host and fetch them to this computer. Only restoring a backup changes the server."""
+    """Look at files and backups on the host, fetch them to this computer, send one file or restore a backup."""
     server = f'/servers/{profile["server"]}'
     folder = HOME / 'downloads' / name
     if action == 'files':
@@ -366,6 +393,20 @@ def panel_files(profile, name, action, words):
         link = panel_request(profile, name, 'GET', f'{server}/files/download?file=' + urllib.parse.quote(path, safe=''))
         target, size, digest = fetch_signed(link['attributes']['url'], FILE_LIMIT, folder, path.rsplit('/', 1)[1])
         return f'Saved {size} bytes to {target}\nSHA-256 {digest}'
+    if action == 'upload':
+        data, digest, path = checked_upload(words, PANEL_UPLOAD_LIMIT)
+        parent, last = path.rsplit('/', 1)
+        value = panel_request(profile, name, 'GET', f'{server}/files/list?directory=' + urllib.parse.quote(parent or '/', safe=''))
+        found = [item['attributes'] for item in value.get('data', []) if item['attributes'].get('name') == last]
+        saved = None
+        if found:
+            require(found[0].get('is_file') and not found[0].get('is_symlink'), 'That is not an ordinary file. Nothing was sent.')
+            require(found[0].get('size', FILE_LIMIT + 1) <= FILE_LIMIT,
+                    'The file there is too large to keep a copy of, so it is not replaced.')
+            link = panel_request(profile, name, 'GET', f'{server}/files/download?file=' + urllib.parse.quote(path, safe=''))
+            saved = fetch_signed(link['attributes']['url'], FILE_LIMIT, folder, last)[0]
+        panel_request(profile, name, 'POST', f'{server}/files/write?file=' + urllib.parse.quote(path, safe=''), raw=data)
+        return uploaded(data, digest, path, saved)
     require(len(words) == 1 and UUID.fullmatch(words[0]), f'Usage: {action} BACKUP-ID (the long id shown by: backups)')
     if action == 'backup-download':
         link = panel_request(profile, name, 'GET', f'{server}/backups/{words[0]}/download')
@@ -403,6 +444,34 @@ def sftp_entries(text):
     return [(m.group(1), int(m.group(2)), m.group(3)) for m in map(LISTING.fullmatch, text.splitlines()) if m]
 
 
+def sftp_fetch(profile, path, folder, run_sftp):
+    """Copy one checked remote file into folder, never over an existing one. Returns (local path, bytes)."""
+    private_folder(folder)
+    local = time.strftime('%Y%m%d-%H%M%S-') + path.rsplit('/', 1)[1]
+    target = folder / local
+    require(not target.exists(), 'A file with that name was just saved. Try again in a moment.')
+    try:
+        run_sftp(profile, [f'get "{sftp_join(profile, path)}" "{local}"'], folder)
+        info = os.lstat(target)
+        require(stat.S_ISREG(info.st_mode) and info.st_size <= FILE_LIMIT, 'The file is larger than this client takes. Nothing was saved.')
+        data = target.read_bytes()
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+    return target, data
+
+
+def sftp_send(profile, data, local, remote, run_sftp):
+    """Send bytes already read and checked, through a private staging file."""
+    stage = private_folder(HOME / 'sftp-stage')
+    staged = stage / local
+    write_private(staged, data)
+    try:
+        run_sftp(profile, [f'put "{local}" "{remote}"'], stage)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
 def panel_sftp(profile, name, action, words, runner=None):
     """Files on a host that offers only SFTP. Paths are under the profile's folder, in plain parts, and nothing else is run."""
     run_sftp = runner or sftp_run
@@ -422,19 +491,23 @@ def panel_sftp(profile, name, action, words, runner=None):
         rows = sftp_entries(run_sftp(profile, [f'ls -l {quote(sftp_join(profile, path))}']))
         require(len(rows) == 1 and rows[0][0] == '-', 'That is not an ordinary file.')
         require(rows[0][1] <= FILE_LIMIT, 'The file is larger than this client takes. Nothing was saved.')
-        private_folder(folder)
-        local = time.strftime('%Y%m%d-%H%M%S-') + path.rsplit('/', 1)[1]
-        target = folder / local
-        require(not target.exists(), 'A file with that name was just saved. Try again in a moment.')
-        try:
-            run_sftp(profile, [f'get {quote(sftp_join(profile, path))} {quote(local)}'], folder)
-            info = os.lstat(target)
-            require(stat.S_ISREG(info.st_mode) and info.st_size <= FILE_LIMIT, 'The file is larger than this client takes. Nothing was saved.')
-            data = target.read_bytes()
-        except BaseException:
-            target.unlink(missing_ok=True)
-            raise
+        target, data = sftp_fetch(profile, path, folder, run_sftp)
         return f'Saved {len(data)} bytes to {target}\nSHA-256 {hashlib.sha256(data).hexdigest()}'
+    if action == 'upload':
+        data, digest, path = checked_upload(words, FILE_LIMIT)
+        parent, last = path.rsplit('/', 1)
+        listing = run_sftp(profile, [f'ls -l {quote(sftp_join(profile, parent or "/"))}'])
+        found = [row for row in sftp_entries(listing) if row[2].rsplit('/', 1)[-1] == last]
+        # A line that names the file but cannot be read as an entry must not pass for "no such file".
+        named = [line for line in listing.splitlines() if line.endswith((' ' + last, '/' + last))]
+        require(len(found) >= len(named), 'The host lists that file in a form not understood. Nothing was sent.')
+        saved = None
+        if found:
+            require(found[0][0] == '-', 'That is not an ordinary file. Nothing was sent.')
+            require(found[0][1] <= FILE_LIMIT, 'The file there is too large to keep a copy of, so it is not replaced.')
+            saved = sftp_fetch(profile, path, folder, run_sftp)[0]
+        sftp_send(profile, data, last, sftp_join(profile, path), run_sftp)
+        return uploaded(data, digest, path, saved)
     plugins = sftp_join(profile, PLUGIN_FOLDER[profile['framework']])
     if action == 'plugins':
         require(not words, 'Usage: plugins')
@@ -446,13 +519,7 @@ def panel_sftp(profile, name, action, words, runner=None):
         run_sftp(profile, [f'rm {quote(plugins + "/" + words[0])}'])
         return f'Deleted {words[0]} from {PLUGIN_FOLDER[profile["framework"]]}. Check with: plugins'
     data, digest, plain = checked_plugin_file(words)
-    stage = private_folder(HOME / 'sftp-stage')
-    staged = stage / plain
-    write_private(staged, data)
-    try:
-        run_sftp(profile, [f'put {quote(plain)} {quote(plugins + "/" + plain)}'], stage)
-    finally:
-        staged.unlink(missing_ok=True)
+    sftp_send(profile, data, plain, plugins + '/' + plain, run_sftp)
     return (f'Sent {plain}, {len(data)} bytes, SHA-256 {digest}, to {PLUGIN_FOLDER[profile["framework"]]}. '
             'A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins')
 
@@ -547,7 +614,7 @@ def panel(profile, name, action, words):
         return 'Backup requested. It is made on the host; list it with: backups'
     if action in ('plugins', 'plugin-put', 'plugin-delete'):
         return panel_plugins(profile, name, action, words)
-    if action in ('files', 'download', 'backup-download', 'backup-restore'):
+    if action in ('files', 'download', 'upload', 'backup-download', 'backup-restore'):
         return panel_files(profile, name, action, words)
     value = panel_request(profile, name, 'GET', server + '/backups')
     rows = [item['attributes'] for item in value.get('data', [])]
@@ -558,7 +625,7 @@ def panel(profile, name, action, words):
 # Commands.
 
 CHANGES = {'start', 'stop', 'restart', 'backup', 'console', 'update', 'wipe', 'restore', 'cleanup', 'config', 'map', 'plugins',
-           'framework', 'plugin-put', 'plugin-delete', 'backup-restore'}
+           'framework', 'plugin-put', 'plugin-delete', 'backup-restore', 'upload'}
 
 
 def confirm(phrase, ask=input):
@@ -678,6 +745,7 @@ ACTION_TEXT = {
     'plugins': ('List plugin files', None), 'framework': ('Show or change the plugin framework', 'Words after framework, or leave empty'),
     'console': ('Send one console line', 'The line to send'), 'files': ('List a folder', 'Folder such as /server, or leave empty'),
     'download': ('Download one file', 'File such as /server/cfg/users.cfg'), 'plugin-put': ('Send a plugin file', 'Path of the .cs file here'),
+    'upload': ('Put a file on the server (keeps a copy of the old one)', 'File here, then the path there, such as server.cfg /server/cfg/server.cfg'),
     'plugin-delete': ('Delete a plugin file', 'Plugin file name such as MyPlugin.cs'),
     'backup-download': ('Download a backup', 'Backup id (shown by: list the backups)'),
     'backup-restore': ('Restore a backup', 'Backup id (shown by: list the backups)'),

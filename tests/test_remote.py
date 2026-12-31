@@ -361,6 +361,80 @@ class Remote(unittest.TestCase):
             self.assertEqual(m.panel_sftp(m.load()['jail'], 'jail', 'files', ('/server',)).count('cfg'), 1)
             self.assertEqual(sent[-1][1], ['ls -l "/server"'])
 
+    def test_upload_keeps_a_copy_of_the_file_it_replaces(self):
+        m.add('files', 'sftp', dict(host='h.example.com', user='rust', root='/srv'))
+        local = self.temp / 'server.cfg'
+        local.write_bytes(b'new')
+        sent = []
+        listing = ['-rw-r--r--    1 rust rust     3 Dec 15 08:00 /srv/cfg/server.cfg\n']
+
+        def fake(profile, commands, folder=None, runner=None):
+            sent.append(commands[0])
+            if commands[0].startswith('get '):
+                (folder / commands[0].split('"')[3]).write_bytes(b'old')
+            elif commands[0].startswith('put '):
+                self.assertEqual((folder / commands[0].split('"')[1]).read_bytes(), b'new')
+            return listing[0] if commands[0].startswith('ls ') else ''
+
+        with patch.object(m, 'sftp_run', fake):
+            with self.assertRaisesRegex(ValueError, 'Cancelled'):
+                m.run('files', 'upload', (str(local), '/cfg/server.cfg'), ask=lambda prompt: 'no')
+            self.assertEqual(sent, [])
+            out = m.panel_sftp(m.load()['files'], 'files', 'upload', (str(local), '/cfg/server.cfg'))
+            self.assertEqual([command.split()[0] for command in sent], ['ls', 'get', 'put'])
+            self.assertEqual(sent[-1], 'put "server.cfg" "/srv/cfg/server.cfg"')
+            copy = next((m.HOME / 'downloads' / 'files').iterdir())
+            self.assertEqual(copy.read_bytes(), b'old')
+            self.assertIn(str(copy), out)
+            self.assertFalse((m.HOME / 'sftp-stage' / 'server.cfg').exists())
+            # No file of that name: nothing to copy. A folder, a link or an unreadable line: nothing is sent.
+            listing[0] = ''
+            sent.clear()
+            self.assertIn('no file of that name', m.panel_sftp(m.load()['files'], 'files', 'upload', (str(local), '/cfg/server.cfg')))
+            self.assertEqual([command.split()[0] for command in sent], ['ls', 'put'])
+            for listing[0] in ('drwxr-xr-x    2 rust rust  4096 Dec 15 08:00 server.cfg\n',
+                               'lrwxrwxrwx    1 rust rust     9 Dec 15 08:00 server.cfg\n',
+                               '-rw-r--r--    1 rust rust     3 15 dec 08:00 server.cfg\n'):
+                sent.clear()
+                with self.assertRaisesRegex(ValueError, 'Nothing was sent', msg=listing[0]):
+                    m.panel_sftp(m.load()['files'], 'files', 'upload', (str(local), '/cfg/server.cfg'))
+                self.assertEqual(len(sent), 1)
+            for words in ((str(local),), (str(local), '/cfg/.env'), (str(local), '/cfg/'), (str(local), '/'),
+                          (str(local), '/a/../b'), (str(self.temp), '/cfg/x')):
+                sent.clear()
+                with self.assertRaises(ValueError, msg=words):
+                    m.panel_sftp(m.load()['files'], 'files', 'upload', words)
+                self.assertEqual(sent, [])
+
+    def test_panel_upload_copies_first_and_sends_nothing_if_it_cannot(self):
+        m.add('panel', 'pterodactyl', dict(url='https://panel.example.com', server='1a7ce997'))
+        local = self.temp / 'users.cfg'
+        local.write_bytes(b'new')
+        calls = []
+        entry = dict(name='users.cfg', is_file=True, is_symlink=False, size=3)
+
+        def request(profile, name, method, path, body=None, raw=None):
+            calls.append((method, path.split('?')[0].rsplit('/', 1)[1], raw))
+            if '/files/list' in path:
+                return dict(data=[dict(attributes=entry)])
+            return dict(attributes=dict(url='https://node.example.com/once'))
+
+        saved = self.temp / 'copy'
+        with patch.object(m, 'panel_request', request), patch.object(m, 'fetch_signed', lambda *a: (saved, 3, 'x')):
+            out = m.panel(m.load()['panel'], 'panel', 'upload', (str(local), '/server/cfg/users.cfg'))
+            self.assertIn(str(saved), out)
+            self.assertEqual([call[1] for call in calls], ['list', 'download', 'write'])
+            self.assertEqual(calls[-1][2], b'new')
+
+        def broken(*arguments):
+            raise ConnectionError('no')
+
+        calls.clear()
+        with patch.object(m, 'panel_request', request), patch.object(m, 'fetch_signed', broken):
+            with self.assertRaises(ConnectionError):
+                m.panel(m.load()['panel'], 'panel', 'upload', (str(local), '/server/cfg/users.cfg'))
+        self.assertNotIn('write', [call[1] for call in calls])
+
     def test_the_sftp_command_uses_keys_known_hosts_and_a_batch_from_this_program_only(self):
         profile = dict(type='sftp', host='files.example.com', user='rust.1a2b', port=2022, root='/', framework='oxide')
         seen = {}

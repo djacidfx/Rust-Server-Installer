@@ -1468,6 +1468,27 @@ Write-Host 'Uninstall all checks passed.'
             Reject { Invoke-RemoteAction 'files' $case[0] @($case | Select-Object -Skip 1) }
         }
         Require ($script:sent.Count -eq $count) 'A refused sftp action was sent.'
+        # Upload keeps a copy of the file it replaces, and sends nothing when it cannot tell what is there.
+        $cfg = Join-Path $env:RUST_REMOTE_HOME 'users.cfg'; [IO.File]::WriteAllText($cfg,'new')
+        function Invoke-Sftp($Profile,[string[]]$Commands,[string]$Folder) {
+            $script:sent += ,@($Commands,$Folder)
+            if ($Commands[0] -like 'ls *') { return $script:listing }
+            if ($Commands[0] -like 'get *') { [IO.File]::WriteAllBytes((Join-Path $Folder ($Commands[0].Split('"')[3])),[Text.Encoding]::ASCII.GetBytes('old')) }
+            return ''
+        }
+        $script:listing = "-rw-r--r--    1 rust rust     3 Dec 15 08:00 /home/rust/server/server/cfg/users.cfg`n"
+        $count = $script:sent.Count
+        $sentUp = Invoke-PanelSftp $sf 'files' 'upload' @($cfg,'/server/cfg/users.cfg')
+        $verbs = @($script:sent[$count..($script:sent.Count - 1)] | ForEach-Object { $_[0][0].Split(' ')[0] }) -join ' '
+        Require ($verbs -ceq 'ls get put' -and $sentUp.Contains('is saved as') -and -not (Test-Path (Join-Path $env:RUST_REMOTE_HOME 'sftp-stage\users.cfg'))) "Sftp upload: $verbs"
+        foreach ($script:listing in @("lrwxrwxrwx    1 rust rust     9 Dec 15 08:00 users.cfg`n","-rw-r--r--    1 rust rust     3 15 dec 08:00 users.cfg`n")) {
+            $count = $script:sent.Count
+            Reject { Invoke-PanelSftp $sf 'files' 'upload' @($cfg,'/server/cfg/users.cfg') }
+            Require ($script:sent.Count -eq $count + 1) 'Sftp upload sent a file it could not check.'
+        }
+        $count = $script:sent.Count
+        foreach ($path in '/server/.env','/server/','/','/a/../b') { Reject { Invoke-PanelSftp $sf 'files' 'upload' @($cfg,$path) } }
+        Require ($script:sent.Count -eq $count) 'A refused upload reached the host.'
         ${function:Invoke-Sftp} = $realSftp
         # AMP: signs in per command, never stores the password, logs out, asks the typed phrase before the password.
         foreach ($bad in @(@{url='http://amp.example.com'; user='admin'},@{url='https://amp.example.com/x'; user='admin'},@{url='https://amp.example.com'; user='a b'},@{url='https://amp.example.com'; user='admin'; instance='../x'})) { Reject { Get-RemoteProfile 'amp' $bad } }

@@ -10,18 +10,18 @@ $SshActions = @('status','start','stop','restart','logs','backup','snapshots','v
     'players','cleanup','wipe','restore','config','map','plugins','framework')
 $RemoteCapabilities = @{
     'ssh-linux' = $SshActions; 'ssh-windows' = $SshActions
-    'pterodactyl' = @('status','start','stop','restart','console','backups','backup','plugins','plugin-put','plugin-delete','files','download','backup-download','backup-restore')
-    'sftp' = @('files','download','plugins','plugin-put','plugin-delete')
+    'pterodactyl' = @('status','start','stop','restart','console','backups','backup','plugins','plugin-put','plugin-delete','files','download','upload','backup-download','backup-restore')
+    'sftp' = @('files','download','upload','plugins','plugin-put','plugin-delete')
     'amp' = @('status','start','stop','restart','console','backup','backups')
 }
 # AMP's state numbers, as published for its API. Any other number is shown as it is.
 $AmpStates = @{0='Stopped'; 5='Pre-start'; 7='Configuring'; 10='Starting'; 20='Ready'; 30='Restarting'; 40='Stopping'; 45='Preparing for sleep'; 50='Sleeping'; 60='Waiting'; 70='Installing'; 75='Updating'; 80='Awaiting input'; 100='Failed'; 200='Suspended'; 250='Maintenance'; 999='Indeterminate'}
 $PluginFolders = @{oxide='/oxide/plugins'; carbon='/carbon/plugins'}
 $PluginLimit = 1MB
-$FileLimit = 64MB
+$FileLimit = 64MB; $PanelUploadLimit = 1MB
 $BackupLimit = 4GB
 $BackupId = '\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z'
-$RemoteChanges = @('start','stop','restart','backup','console','update','wipe','restore','cleanup','config','map','plugins','framework','plugin-put','plugin-delete','backup-restore')
+$RemoteChanges = @('upload','start','stop','restart','backup','console','update','wipe','restore','cleanup','config','map','plugins','framework','plugin-put','plugin-delete','backup-restore')
 
 function Assert-Remote([bool]$Ok,[string]$Message) { if (-not $Ok) { throw $Message } }
 function Get-RemoteHome { if ($env:RUST_REMOTE_HOME) { $env:RUST_REMOTE_HOME } else { Join-Path $env:LOCALAPPDATA 'WildCatRustRemote' } }
@@ -287,7 +287,27 @@ function Receive-SignedFile([string]$Url,[long]$Limit,[string]$Folder,[string]$F
     return [pscustomobject]@{Path=$target; Size=$size; Hash=([BitConverter]::ToString($sha.Hash).Replace('-','').ToLowerInvariant())}
 }
 
-# Look at files and backups on the host and fetch them here. Only restoring a backup changes the server.
+# What upload LOCAL-FILE /remote/path sends. The local file is read once.
+function Get-CheckedUpload([string[]]$Words,[long]$Limit) {
+    Assert-Remote ($Words.Count -eq 2) 'Usage: upload LOCAL-FILE /remote/path/name'
+    $path = Get-RemotePath $Words[1]
+    $last = $path.Substring($path.LastIndexOf('/') + 1)
+    Assert-Remote ($last -ne '' -and -not $last.StartsWith('.') -and -not $Words[1].EndsWith('/')) 'Name the file to write. Names that start with a dot cannot be checked first, so they are not written.'
+    Assert-Remote (Test-Path -LiteralPath $Words[0] -PathType Leaf) 'That file cannot be read.'
+    $item = Get-Item -LiteralPath $Words[0] -Force
+    Assert-Remote (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $item.Length -gt 0 -and $item.Length -le $Limit) "Give an ordinary file, not empty, of up to $($Limit / 1MB) MiB."
+    $data = [IO.File]::ReadAllBytes($item.FullName)
+    Assert-Remote ($data.Length -eq $item.Length) 'The file changed while it was read. Try again.'
+    $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($data)).Replace('-','').ToLowerInvariant()
+    return [pscustomobject]@{Data=$data; Hash=$hash; Path=$path; Name=$last; Parent=$(if ($path.LastIndexOf('/') -eq 0) { '/' } else { $path.Substring(0,$path.LastIndexOf('/')) })}
+}
+
+function Get-UploadedMessage($Upload,[string]$Saved) {
+    $before = if ($Saved) { "The file that was there is saved as $Saved$([Environment]::NewLine)To put it back: upload that file $($Upload.Path)" } else { 'There was no file of that name before.' }
+    return (@("Sent $($Upload.Data.Length) bytes, SHA-256 $($Upload.Hash), to $($Upload.Path).", $before, 'A running server may not read the change until it restarts, and may write over it.') -join [Environment]::NewLine)
+}
+
+# Look at files and backups on the host, fetch them here, send one file or restore a backup.
 function Invoke-PanelFiles($Profile,[string]$Name,[string]$Action,[string[]]$Words) {
     $server = "/servers/$($Profile.server)"
     $folder = Join-Path (Join-Path (Get-RemoteHome) 'downloads') $Name
@@ -306,6 +326,20 @@ function Invoke-PanelFiles($Profile,[string]$Name,[string]$Action,[string[]]$Wor
         $link = Invoke-PanelRequest $Profile $Name 'GET' "$server/files/download?file=$([Uri]::EscapeDataString($path))" $null
         $saved = Receive-SignedFile $link.attributes.url $FileLimit $folder $path.Substring($path.LastIndexOf('/') + 1)
         return "Saved $($saved.Size) bytes to $($saved.Path)$([Environment]::NewLine)SHA-256 $($saved.Hash)"
+    }
+    if ($Action -ceq 'upload') {
+        $upload = Get-CheckedUpload $Words $PanelUploadLimit
+        $value = Invoke-PanelRequest $Profile $Name 'GET' "$server/files/list?directory=$([Uri]::EscapeDataString($upload.Parent))" $null
+        $found = @(if ($value.PSObject.Properties['data']) { $value.data | ForEach-Object { $_.attributes } | Where-Object { $_.name -ceq $upload.Name } })
+        $saved = ''
+        if ($found.Count) {
+            Assert-Remote ($found[0].is_file -and -not ($found[0].PSObject.Properties['is_symlink'] -and $found[0].is_symlink)) 'That is not an ordinary file. Nothing was sent.'
+            Assert-Remote ($found[0].PSObject.Properties['size'] -and $found[0].size -le $FileLimit) 'The file there is too large to keep a copy of, so it is not replaced.'
+            $link = Invoke-PanelRequest $Profile $Name 'GET' "$server/files/download?file=$([Uri]::EscapeDataString($upload.Path))" $null
+            $saved = (Receive-SignedFile $link.attributes.url $FileLimit $folder $upload.Name).Path
+        }
+        $null = Invoke-PanelRequest $Profile $Name 'POST' "$server/files/write?file=$([Uri]::EscapeDataString($upload.Path))" $null $upload.Data
+        return (Get-UploadedMessage $upload $saved)
     }
     Assert-Remote ($Words.Count -eq 1 -and $Words[0] -cmatch $BackupId) "Usage: $Action BACKUP-ID (the long id shown by: backups)"
     if ($Action -ceq 'backup-download') {
@@ -348,6 +382,36 @@ function Get-SftpEntries([string]$Text) {
     }
 }
 
+# Copies one checked remote file into the folder, never over an existing one.
+function Get-SftpCopy($Profile,[string]$Path,[string]$Folder) {
+    $null = New-Item -ItemType Directory -Path $Folder -Force
+    $local = (Get-Date).ToString('yyyyMMdd-HHmmss-',[Globalization.CultureInfo]::InvariantCulture) + $Path.Substring($Path.LastIndexOf('/') + 1)
+    $target = Join-Path $Folder $local
+    Assert-Remote (-not (Test-Path -LiteralPath $target)) 'A file with that name was just saved. Try again in a moment.'
+    $remote = $(if ($Profile.root -ceq '/') { '' } else { $Profile.root }) + $Path
+    $done = $false
+    try {
+        $null = Invoke-Sftp $Profile @("get `"$remote`" `"$local`"") $Folder
+        $item = Get-Item -LiteralPath $target -Force
+        Assert-Remote (-not $item.PSIsContainer -and $item.Length -le $FileLimit) 'The file is larger than this client takes. Nothing was saved.'
+        $data = [IO.File]::ReadAllBytes($target)
+        $done = $true
+    } finally { if (-not $done -and (Test-Path -LiteralPath $target)) { Remove-Item -LiteralPath $target -Force } }
+    $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($data)).Replace('-','').ToLowerInvariant()
+    return [pscustomobject]@{Path=$target; Size=$data.Length; Hash=$hash}
+}
+
+# Sends bytes already read and checked, through a staging file that is removed again.
+function Send-SftpFile($Profile,[byte[]]$Data,[string]$Local,[string]$Remote) {
+    $stage = Join-Path (Get-RemoteHome) 'sftp-stage'
+    $null = New-Item -ItemType Directory -Path $stage -Force
+    $staged = Join-Path $stage $Local
+    try {
+        [IO.File]::WriteAllBytes($staged,$Data)
+        $null = Invoke-Sftp $Profile @("put `"$Local`" `"$Remote`"") $stage
+    } finally { if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Force } }
+}
+
 # Files on a host that offers only SFTP. Paths are under the profile's folder, in plain parts, and nothing else is run.
 function Invoke-PanelSftp($Profile,[string]$Name,[string]$Action,[string[]]$Words) {
     $join = { param($Path) $(if ($Profile.root -ceq '/') { '' } else { $Profile.root }) + $Path }
@@ -368,20 +432,24 @@ function Invoke-PanelSftp($Profile,[string]$Name,[string]$Action,[string[]]$Word
         $rows = @(Get-SftpEntries (Invoke-Sftp $Profile @("ls -l $(& $quote (& $join $path))") $null))
         Assert-Remote ($rows.Count -eq 1 -and $rows[0].Kind -ceq '-') 'That is not an ordinary file.'
         Assert-Remote ($rows[0].Size -le $FileLimit) 'The file is larger than this client takes. Nothing was saved.'
-        $null = New-Item -ItemType Directory -Path $folder -Force
-        $local = (Get-Date).ToString('yyyyMMdd-HHmmss-',[Globalization.CultureInfo]::InvariantCulture) + $path.Substring($path.LastIndexOf('/') + 1)
-        $target = Join-Path $folder $local
-        Assert-Remote (-not (Test-Path -LiteralPath $target)) 'A file with that name was just saved. Try again in a moment.'
-        $done = $false
-        try {
-            $null = Invoke-Sftp $Profile @("get $(& $quote (& $join $path)) $(& $quote $local)") $folder
-            $item = Get-Item -LiteralPath $target -Force
-            Assert-Remote (-not $item.PSIsContainer -and $item.Length -le $FileLimit) 'The file is larger than this client takes. Nothing was saved.'
-            $data = [IO.File]::ReadAllBytes($target)
-            $done = $true
-        } finally { if (-not $done -and (Test-Path -LiteralPath $target)) { Remove-Item -LiteralPath $target -Force } }
-        $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($data)).Replace('-','').ToLowerInvariant()
-        return "Saved $($data.Length) bytes to $target$([Environment]::NewLine)SHA-256 $hash"
+        $saved = Get-SftpCopy $Profile $path $folder
+        return "Saved $($saved.Size) bytes to $($saved.Path)$([Environment]::NewLine)SHA-256 $($saved.Hash)"
+    }
+    if ($Action -ceq 'upload') {
+        $upload = Get-CheckedUpload $Words $FileLimit
+        $listing = Invoke-Sftp $Profile @("ls -l $(& $quote (& $join $upload.Parent))") $null
+        $found = @(Get-SftpEntries $listing | Where-Object { (& $short $_) -ceq $upload.Name })
+        # A line that names the file but cannot be read as an entry must not pass for "no such file".
+        $named = @($listing -split "`r?`n" | Where-Object { $_.EndsWith(" $($upload.Name)",[StringComparison]::Ordinal) -or $_.EndsWith("/$($upload.Name)",[StringComparison]::Ordinal) })
+        Assert-Remote ($found.Count -ge $named.Count) 'The host lists that file in a form not understood. Nothing was sent.'
+        $saved = ''
+        if ($found.Count) {
+            Assert-Remote ($found[0].Kind -ceq '-') 'That is not an ordinary file. Nothing was sent.'
+            Assert-Remote ($found[0].Size -le $FileLimit) 'The file there is too large to keep a copy of, so it is not replaced.'
+            $saved = (Get-SftpCopy $Profile $upload.Path $folder).Path
+        }
+        Send-SftpFile $Profile $upload.Data $upload.Name (& $join $upload.Path)
+        return (Get-UploadedMessage $upload $saved)
     }
     $pluginFolder = $PluginFolders[[string]$Profile.framework]
     $plugins = & $join $pluginFolder
@@ -397,13 +465,7 @@ function Invoke-PanelSftp($Profile,[string]$Name,[string]$Action,[string[]]$Word
         return "Deleted $($Words[0]) from $pluginFolder. Check with: plugins"
     }
     $plugin = Get-CheckedPluginFile $Words
-    $stage = Join-Path (Get-RemoteHome) 'sftp-stage'
-    $null = New-Item -ItemType Directory -Path $stage -Force
-    $staged = Join-Path $stage $plugin.Name
-    try {
-        [IO.File]::WriteAllBytes($staged,$plugin.Data)
-        $null = Invoke-Sftp $Profile @("put $(& $quote $plugin.Name) $(& $quote "$plugins/$($plugin.Name)")") $stage
-    } finally { if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Force } }
+    Send-SftpFile $Profile $plugin.Data $plugin.Name "$plugins/$($plugin.Name)"
     return "Sent $($plugin.Name), $($plugin.Data.Length) bytes, SHA-256 $($plugin.Hash), to $pluginFolder. A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins"
 }
 
@@ -500,7 +562,7 @@ function Invoke-PanelAction($Profile,[string]$Name,[string]$Action,[string[]]$Wo
             return 'Backup requested. It is made on the host; list it with: backups'
         }
         { $_ -in 'plugins','plugin-put','plugin-delete' } { return (Invoke-PanelPlugins $Profile $Name $Action $Words) }
-        { $_ -in 'files','download','backup-download','backup-restore' } { return (Invoke-PanelFiles $Profile $Name $Action $Words) }
+        { $_ -in 'files','download','upload','backup-download','backup-restore' } { return (Invoke-PanelFiles $Profile $Name $Action $Words) }
         default {
             $rows = @((Invoke-PanelRequest $Profile $Name 'GET' "$server/backups" $null).data | ForEach-Object { $_.attributes })
             if (-not $rows.Count) { return 'No backups.' }
@@ -574,6 +636,7 @@ $RemoteActionText = @{
     'wipe'=@('Wipe the map',''); 'restore'=@('Restore a snapshot',''); 'config'=@('Show or change settings','Words after config, for example: show'); 'map'=@('Show or change the map','Words after map, or leave empty')
     'plugins'=@('List plugin files',''); 'framework'=@('Show or change the plugin framework','Words after framework, or leave empty'); 'console'=@('Send one console line','The line to send')
     'files'=@('List a folder','Folder such as /server, or leave empty'); 'download'=@('Download one file','File such as /server/cfg/users.cfg'); 'plugin-put'=@('Send a plugin file','Path of the .cs file here')
+    'upload'=@('Put a file on the server (keeps a copy of the old one)','File here, then the path there, such as server.cfg /server/cfg/server.cfg')
     'plugin-delete'=@('Delete a plugin file','Plugin file name such as MyPlugin.cs'); 'backup-download'=@('Download a backup','Backup id (shown by: list the backups)'); 'backup-restore'=@('Restore a backup','Backup id (shown by: list the backups)')
 }
 
