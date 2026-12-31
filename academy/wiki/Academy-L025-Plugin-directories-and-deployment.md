@@ -54,7 +54,7 @@ This lesson targets both Oxide and Carbon. The routes are the same; the folder n
 - **Carbon sub-folders.** Besides `plugins`, Carbon's source defines `plugins/backups`, `plugins/debug` and `plugins/cszip_dev`. Do not put your own files in them.
 - **Commands.** `o.` commands do not exist in Carbon. Carbon commands start with `c.`.
 - **The installer.** Its Windows folders are `game\oxide\plugins` and `game\carbon\plugins` inside your installation folder. On Ubuntu they are `/opt/rustserver/game/oxide/plugins` and `/opt/rustserver/game/carbon/plugins`. The installer's `plugins` command lists, disables and enables plugins. On Windows a disabled plugin is moved to `disabled-plugins` beside the plugin folder; on Ubuntu it is moved to `plugins-disabled`.
-- **Honest status.** The installer's framework and plugin features were only limitedly tested in 2.0.0-rc.1 (Windows only, one small test plugin) and are not qualified in rc.2 (`docs/EXTENSIONS.md`). Expect rough edges and keep a verified backup.
+- **Honest status.** The installer's framework and plugin features were only limitedly tested in the superseded 2.0.0-rc.1 (Windows only, one small test plugin). For 2.0.0, framework installation and plugin management were tried on real servers, but not with real players or third-party plugins (`docs/EXTENSIONS.md`). Expect rough edges and keep a verified backup.
 
 > **Unverified:** This lesson could not confirm the on-disk name of Oxide's extension folder, or that every log line is written to `oxide/logs` (the documentation names it for errors). Carbon's folder names come from its source code, not from a documentation page. Look at your own server's folders to see what exists.
 

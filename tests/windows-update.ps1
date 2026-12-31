@@ -38,7 +38,10 @@ $script:failActivated = $false
 $script:beforeLocks = $null
 $script:dieOnStart = $false
 $script:failStart = $false
+$script:clockNow = 0.0
+$script:clockJump = 0.0
 
+function Get-UpdateClock { $script:clockNow }
 function Assert-Private($Path) {}
 # Off Windows there is no account identity to name the scheduled task after.
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
@@ -85,6 +88,7 @@ function Unregister-ScheduledTask { param($InputObject,[switch]$Confirm) $script
 
 function Open-UpdateHttp([string]$Url,[long]$Offset) {
     $script:requests.Add("$Url $Offset")
+    $script:clockNow += $script:clockJump
     if (-not $script:web.ContainsKey($Url)) { return [pscustomobject]@{Status=404; Location=$null; ContentRange=$null; Stream=[IO.MemoryStream]::new()} }
     $item = $script:web[$Url]
     if ($item -is [string]) { return [pscustomobject]@{Status=302; Location=$item; ContentRange=$null; Stream=[IO.MemoryStream]::new()} }
@@ -228,7 +232,7 @@ function Reset-World([string[]]$Names = @('Alpha')) {
     $script:requests.Clear(); $script:managerCalls.Clear(); $script:processCalls.Clear(); $script:notices.Clear()
     $script:running = @(); $script:cmdLines = @(); $script:free = 100GB; $script:now = [datetime]::UtcNow
     $script:answers = $null; $script:tasks = @(); $script:realHealth = $false; $script:failActivated = $false
-    $script:cutAfter = -1; $script:ignoreRange = $false; $script:beforeLocks = $null; $script:failStart = $false
+    $script:cutAfter = -1; $script:ignoreRange = $false; $script:beforeLocks = $null; $script:failStart = $false; $script:clockNow = 0.0; $script:clockJump = 0.0
     [IO.File]::WriteAllText($trustFile,$trustText)
     $port = 28015
     foreach ($name in $Names) {
@@ -286,17 +290,50 @@ function Test-NoJournal([string]$Name) { -not [IO.File]::Exists((Get-UpdateJourn
 try {
     # ---- Versions
     foreach ($case in @(@('2.0.0-rc.3','2.0.0-rc.2',1),@('2.0.0','2.0.0-rc.9',1),@('2.0.0-rc.10','2.0.0-rc.9',1),@('2.0.0-beta.1','2.0.0-rc.1',-1),
-        @('2.1.0-alpha.2','2.0.1',1),@('1.9.9','2.0.0-alpha.1',-1),@('2.0.0','2.0.0',0),@('2.0.0-rc','2.0.0-rc.1',-1),@('2.0.0-1','2.0.0-rc',-1))) {
+        @('2.1.0-alpha.2','2.0.1',1),@('1.9.9','2.0.0-alpha.1',-1),@('2.0.0','2.0.0',0),@('2.0.0-rc','2.0.0-rc.1',-1),@('2.0.0-1','2.0.0-rc',-1),
+        @('2.0.0-rc.99999999999999999999999999999999999','2.0.0-rc.99999999999999999999999999999999998',1),
+        @('2.0.0-rc.99999999999999999999999999999999998','2.0.0-rc.99999999999999999999999999999999999',-1),
+        @('2.0.0-rc.099999999999999999999999999999999999','2.0.0-rc.99999999999999999999999999999999999',0),
+        @('2.0.0-rc.000','2.0.0-rc.0',0))) {
         Require ((Compare-UpdateVersion $case[0] $case[1]) -eq $case[2]) "Wrong order for $($case[0]) and $($case[1])."
     }
     Reject { Compare-UpdateVersion '2.0' '2.0.0' }
     Write-Host 'Version order tests passed.'
 
-    # ---- The shipped trust file has no keys, and then nothing is fetched or installed
+    # ---- One rule for offering an update, from the table the Ubuntu tests read too
+    $ruleCases = @((Get-Content -LiteralPath (Join-Path $repo 'tests\fixtures\update-rule-cases.json') -Raw | ConvertFrom-Json).cases)
+    Require ($ruleCases.Count -ge 20) 'The update rule table is missing cases.'
+    & {
+        function Get-UpdateCodeInfo([string]$Folder) { return [pscustomobject]@{Version=$script:ruleInstalled[0]; Revision=[int]$script:ruleInstalled[1]} }
+        function Get-UpdateSettingsSchema([string]$Root) { return 1 }
+        foreach ($case in $ruleCases) {
+            $script:ruleInstalled = @($case.installed)
+            $release = [pscustomobject]@{version=$case.candidate[0]; revision=[int]$case.candidate[1]; config_schema=1}
+            $verdict = Get-UpdateVerdict 'rule-test-root' $release
+            $state = $verdict.Relation
+            Require ($state -ceq $case.state) "Installed $($case.installed -join ' r'), candidate $($case.candidate -join ' r'): expected $($case.state), got $state ($($verdict.Detail))."
+        }
+    }
+    Write-Host 'Update rule table passed.'
+
+    # ---- Public verification keys, then the upgrade path from a keyless build
+    $published = ConvertFrom-UpdateTrust ([IO.File]::ReadAllText((Join-Path $repo 'windows\update-trust.json')))
+    Require (@($published.Keys).Count -eq 2) 'Expected the primary and spare verification keys.'
+    Require (@($published.Sources).Count -eq 2 -and $published.Sources[0] -ceq 'https://raw.githubusercontent.com/djacidfx/Rust-Server-Installer/update-index/v1/update-index.json' -and $published.Sources[1] -ceq 'https://wildcatstudio.us/rust-server-installer/update/v1/update-index.json') 'Unexpected update sources.'
+    $fingerprints = @(
+        '4e4b081f740c0b84b148796d3eafb747a0b24344065a96d1ececeb5b944f1c6a'
+        'e1411fe6b9385fe5f422a60cc9cd8556d330c870f7922b79ee4bb02ccfe264bb'
+    )
+    for ($i = 0; $i -lt 2; $i++) {
+        $publicKey = $published.Keys[$i]
+        Require ($publicKey.id -ceq "wildcat-$($i+1)" -and $publicKey.e -eq 65537 -and
+            (Get-Sha (ConvertFrom-UpdateHex $publicKey.n)) -ceq $fingerprints[$i]) 'Unexpected verification key.'
+    }
     Reset-World
-    [IO.File]::Copy((Join-Path $repo 'windows\update-trust.json'),$trustFile,$true)
-    [IO.File]::Copy((Join-Path $repo 'windows\update-trust.json'),(Join-Path $base 'Alpha\management\windows\update-trust.json'),$true)
-    Require (@((Read-UpdateTrust).Keys).Count -eq 0) 'The shipped trust file is not empty.'
+    $emptyTrust = '{"format":1,"keys":[],"sources":["https://updates.test/v1/update-index.json"]}'
+    [IO.File]::WriteAllText($trustFile,$emptyTrust)
+    [IO.File]::WriteAllText((Join-Path $base 'Alpha\management\windows\update-trust.json'),$emptyTrust)
+    Require (@((Read-UpdateTrust).Keys).Count -eq 0) 'The keyless installation unexpectedly has keys.'
     foreach ($words in @(@('check'),@('install'),@('notes'),@('from',(Join-Path $work 'none.zip')),@('auto','on'),@('notifications','on'))) {
         Reject { Run $words } 'no update signing key'
     }
@@ -313,6 +350,7 @@ try {
     $plain = New-ReleaseZip '2.0.0-rc.4' 12
     $release = New-Release '2.0.0-rc.4' 12 $plain
     $data = $utf8.GetBytes((Get-IndexText @($release) @{recommended='2.0.0-rc.4'}))
+    Reject { ConvertFrom-UpdateIndex $data (Get-Signature $data) $published } 'not signed by a key'
     $verified = ConvertFrom-UpdateIndex $data (Get-Signature $data) $trust
     Require ($verified.Signer -ceq 'test' -and $verified.Sequence -eq 1) 'A valid index was not accepted.'
     $changed = [byte[]]$data.Clone(); $changed[$changed.Length - 3] = 32
@@ -514,7 +552,7 @@ try {
     Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -Extra @(@{Name='Release-2.0.0-rc.4/windows/Extra.ps1'; Bytes=$evil})) 'MANIFEST'
     Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 -SourceVersion '2.0.0-rc.5') 'SOURCE.txt does not name'
     Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files.Remove('windows/UpdateCenter.ps1') }) 'has no windows\UpdateCenter.ps1'
-    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files['windows/update-trust.json'] = [IO.File]::ReadAllBytes((Join-Path $repo 'windows\update-trust.json')) }) 'no update signing key'
+    Test-Archive (New-ReleaseZip '2.0.0-rc.4' 12 { param($files) $files['windows/update-trust.json'] = $utf8.GetBytes($emptyTrust) }) 'no update signing key'
     # One file altered after the manifest was made.
     $files = Get-CodeFiles '2.0.0-rc.4' 12
     $files['SOURCE.txt'] = $utf8.GetBytes("Version 2.0.0-rc.4`n")
@@ -567,6 +605,140 @@ try {
     $script:web['https://cdn.test/a.zip'] = $plain
     Require ((Run @('install')).Contains('Alpha: updated.')) 'An https redirect was not followed.'
     Write-Host 'Download and resume tests passed.'
+
+    # ---- Fallback download addresses (mirrors): the signed size and checksum are the only authority
+    $primaryUrl = 'https://updates.test/assets/2.0.0-rc.4.zip'
+    $mirrorOne = 'https://mirror.test/one/2.0.0-rc.4.zip'
+    $mirrorTwo = 'https://mirror.test/two/2.0.0-rc.4.zip'
+    function Publish-WithMirrors($Mirrors) {
+        $release = New-Release '2.0.0-rc.4' 12 $plain
+        $release.assets.windows['mirrors'] = $Mirrors
+        Publish-Index @($release) @{recommended='2.0.0-rc.4'}
+        return $release
+    }
+    # The primary works: no mirror is asked, and the history names the address that supplied the archive.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne,$mirrorTwo)
+    $script:web[$mirrorOne] = $plain
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'An index with mirrors did not install from the primary.'
+    Require (-not @($script:requests | Where-Object { $_ -like 'https://mirror.test/*' }).Count) 'A mirror was asked although the primary worked.'
+    Require ((Run @('history')).Contains("archive came from $primaryUrl")) 'The history does not name the address that supplied the archive.'
+    # The primary fails to answer, then the mirror delivers.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne,$mirrorTwo)
+    $script:web.Remove($primaryUrl)
+    $script:web[$mirrorOne] = $plain
+    $said = Run @('install')
+    Require ($said.Contains('Alpha: updated.')) "The mirror did not deliver after the primary failed: $said"
+    Require (-not @($script:requests | Where-Object { $_ -like 'https://mirror.test/two/*' }).Count) 'A later mirror was asked although an earlier one worked.'
+    $history = Run @('history')
+    Require ($history.Contains("archive came from $mirrorOne") -and $history.Contains("The download from $primaryUrl failed")) "The history does not record the switch: $history"
+    # The primary delivers wrong bytes, then the first mirror delivers wrong size, the second is right.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne,$mirrorTwo)
+    $flipped = [byte[]]$plain.Clone(); $flipped[100] = $flipped[100] -bxor 255
+    $longer = New-Object byte[] ($plain.Length + 10); [Array]::Copy($plain,$longer,$plain.Length)
+    $script:web[$primaryUrl] = $flipped
+    $script:web[$mirrorOne] = $longer
+    $script:web[$mirrorTwo] = $plain
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'Wrong bytes from earlier addresses stopped the install.'
+    Require ((Run @('history')).Contains("archive came from $mirrorTwo")) 'The history does not name the second mirror.'
+    # A download that breaks off at the primary is never continued from a mirror.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne)
+    $script:web[$mirrorOne] = $plain
+    $script:cutAfter = 4000
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'A broken-off primary did not fall back to the mirror.'
+    Require ("$mirrorOne 0" -in $script:requests -and -not @($script:requests | Where-Object { $_ -like "$mirrorOne *" -and $_ -ne "$mirrorOne 0" }).Count) 'A mirror was asked to continue what another address had started.'
+    Require (-not @(Get-ChildItem -LiteralPath (Join-Path $state 'staging') -Force).Count) 'Staging was not left empty.'
+    # Every address fails: each one is reported, nothing is installed, and nothing is left half-way.
+    Reset-World
+    $release = Publish-WithMirrors @($mirrorOne,$mirrorTwo)
+    $script:web[$primaryUrl] = $flipped
+    $script:web[$mirrorOne] = $longer
+    $code = Get-CodeState 'Alpha'; $dataBefore = Get-DataState 'Alpha'
+    $script:cutAfter = -1
+    $caught = ''
+    try { $null = Run @('install') } catch { $caught = $_.Exception.Message }
+    foreach ($address in @($primaryUrl,$mirrorOne,$mirrorTwo)) { Require ($caught.Contains($address)) "The failure does not name $address : $caught" }
+    Require ($caught.Contains('does not match the signed checksum') -and $caught.Contains('larger than the signed size') -and $caught.Contains('404')) "The failure does not say what went wrong at each address: $caught"
+    Require ((Get-CodeState 'Alpha') -ceq $code -and (Get-DataState 'Alpha') -ceq $dataBefore -and (Test-NoJournal 'Alpha')) 'A failed download changed files.'
+    Require (-not @(Get-ChildItem -LiteralPath (Join-Path $state 'staging') -Force).Count) 'A failed download left files in staging.'
+    # A mirror cannot override the signed size or checksum: a validly shaped archive that is not the signed one is refused.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne)
+    $script:web.Remove($primaryUrl)
+    $script:web[$mirrorOne] = New-ReleaseZip '2.0.0-rc.4' 12 { param($f) $f['README.md'] = $utf8.GetBytes('another archive') }
+    $code = Get-CodeState 'Alpha'
+    Reject { Run @('install') } 'any of its signed addresses'
+    Require ((Get-CodeState 'Alpha') -ceq $code) 'A mirror changed files with an unsigned archive.'
+    # The same size with other content is caught by the checksum.
+    $sameSize = [byte[]]$plain.Clone(); $sameSize[200] = $sameSize[200] -bxor 1
+    $script:web[$mirrorOne] = $sameSize
+    Reject { Run @('install') } 'does not match the signed checksum'
+    Require ((Get-CodeState 'Alpha') -ceq $code) 'A mirror changed files with content of the signed size.'
+    # A bad mirrors field makes the whole index unusable, so no archive is requested from any address.
+    $tooLong = 'https://mirror.test/' + ('a' * 1990)
+    $mirrorCases = (Get-Content -LiteralPath (Join-Path $repo 'tests\fixtures\update-mirror-cases.json') -Raw).Replace('@PRIMARY@',$primaryUrl) | ConvertFrom-Json
+    $invalid = @($mirrorCases.invalid.PSObject.Properties | ForEach-Object { @{Name=$_.Name; Value=$_.Value} })
+    Require ($invalid.Count -ge 15) 'The shared invalid mirror cases are missing.'
+    foreach ($bad in $invalid) {
+        Reset-World
+        $null = Publish-WithMirrors $bad.Value
+        $script:web[$mirrorOne] = $plain
+        $code = Get-CodeState 'Alpha'
+        try { $null = Run @('install'); throw "Mirrors that are $($bad.Name) were accepted." } catch { Require ($_.Exception.Message.Contains('mirrors')) "Mirrors that are $($bad.Name): $($_.Exception.Message)" }
+        Require (-not @($script:requests | Where-Object { $_ -like '*.zip*' }).Count) "An archive was requested for an index with mirrors that are $($bad.Name)."
+        Require ((Get-CodeState 'Alpha') -ceq $code) "An index with mirrors that are $($bad.Name) changed files."
+    }
+    # Capitals in the field name are refused, as on Ubuntu and by the signing tool.
+    foreach ($spelling in @($mirrorCases.capitals)) {
+        Reset-World
+        $release = New-Release '2.0.0-rc.4' 12 $plain
+        $release.assets.windows[$spelling] = @($mirrorOne)
+        Publish-Index @($release) @{recommended='2.0.0-rc.4'}
+        try { $null = Run @('install'); throw "The field $spelling was accepted." } catch { Require ($_.Exception.Message.Contains('small letters')) "The field ${spelling}: $($_.Exception.Message)" }
+    }
+    # Valid lists of the shared cases are accepted.
+    foreach ($good in @($mirrorCases.valid)) {
+        Reset-World
+        $null = Publish-WithMirrors @($good)
+        Require ((Run @('install')).Contains('Alpha: updated.')) 'A valid mirrors list was refused.'
+    }
+    # All addresses together have a time limit; a single address has none.
+    Reset-World
+    $null = Publish-WithMirrors @($mirrorOne)
+    $script:web[$mirrorOne] = $plain
+    $script:clockJump = 2000.0
+    $caught = ''
+    try { $null = Run @('install') } catch { $caught = $_.Exception.Message }
+    Require ($caught.Contains('ran out') -and $caught.Contains("$mirrorOne : not tried")) "The time limit was not applied: $caught"
+    Require (-not @($script:requests | Where-Object { $_ -like "$mirrorOne *" }).Count) 'A mirror was asked after the time ran out.'
+    Require (-not @(Get-ChildItem -LiteralPath (Join-Path $state 'staging') -Force).Count) 'A timed-out download left files.'
+    Reset-World
+    Publish-Index @(New-Release '2.0.0-rc.4' 12 $plain) @{recommended='2.0.0-rc.4'}
+    $script:clockJump = 1000000.0
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'A single address was held to an overall time limit.'
+    # Control characters from a server never reach the message or the history.
+    Require ((Get-UpdateSafeText ("down$([char]27)[31m$([char]7)red" + ('x' * 300))).Length -le 200) 'Server text was not shortened.'
+    Require (-not ((Get-UpdateSafeText "a$([char]27)[31mb$([char]7)c") -match '[\x00-\x1f]')) 'Control characters were not removed.'
+    # The diagnosis lists every index source in order, a saved next_source first.
+    Reset-World
+    $secondIndex = 'https://second.test/v1/update-index.json'
+    $twoSources = $trustText.Replace('"sources":["https://updates.test/v1/update-index.json"]','"sources":["https://updates.test/v1/update-index.json","' + $secondIndex + '"]')
+    [IO.File]::WriteAllText($trustFile,$twoSources)
+    [IO.File]::WriteAllText((Join-Path $base 'Alpha\management\windows\update-trust.json'),$twoSources)
+    $said = Run @('diagnose')
+    Require ($said -match '1\. https://updates\.test/v1/update-index\.json\s+2\. https://second\.test/v1/update-index\.json') "The diagnosis does not list both sources: $said"
+    $null = Initialize-UpdateState
+    $settings = Read-UpdateSettings; $settings.source = 'https://moved.test/i.json'; Save-UpdateSettings $settings
+    $said = Run @('diagnose')
+    Require ($said -match '1\. https://moved\.test/i\.json\s+2\. https://updates\.test/v1/update-index\.json\s+3\. https://second\.test') "A saved source is not listed first: $said"
+    # An empty list, and no field at all, behave like an index without mirrors.
+    Reset-World
+    $null = Publish-WithMirrors @()
+    Require ((Run @('install')).Contains('Alpha: updated.')) 'An empty mirrors list was refused.'
+    Write-Host 'Mirror tests passed.'
 
     # ---- Low disk space and a concurrent attempt
     Reset-World
@@ -892,6 +1064,23 @@ try {
     $script:web.Remove('https://moved.test/index.json')
     Require ((Run @('install')).Contains('Alpha: updated.')) 'A missing next_source blocked the update.'
     Write-Host 'Source fallback tests passed.'
+
+    # ---- The two shipped addresses: a 404 on the first falls through to the second
+    $shipped = @((ConvertFrom-UpdateTrust ([IO.File]::ReadAllText((Join-Path $repo 'windows\update-trust.json')))).Sources)
+    $two = ConvertFrom-UpdateTrust ($trustText -replace '"sources":\[[^\]]*\]',('"sources":["' + ($shipped -join '","') + '"]'))
+    Require (@($two.Sources).Count -eq 2 -and $two.Sources[0] -ceq $shipped[0] -and $two.Sources[1] -ceq $shipped[1]) 'Test setup: two sources.'
+    Reset-World
+    $release = New-Release '2.0.0-rc.4' 12 $plain
+    Publish-Index @($release) @{recommended='2.0.0-rc.4'} 4 '2999-01-01T00:00:00Z' $null $shipped[1]
+    $said = Get-UpdateIndex $two '' 3>&1 | Out-String -Width 4096
+    Require ($script:requests.Count -ge 2 -and $script:requests[0] -ceq "$($shipped[0]) 0" -and $script:requests -contains "$($shipped[1]) 0") 'The second address was not tried after the first.'
+    Require ($said.Contains('An update source was skipped') -and $said.Contains($shipped[0])) "The failure of the first address was not reported: $said"
+    Require ((Read-UpdateSettings).sequence -eq 4) 'The index of the second address was not recorded.'
+    $script:web.Remove($shipped[1]); $script:web.Remove("$($shipped[1]).sig")
+    $failed = ''
+    try { $null = Get-UpdateIndex $two '' } catch { $failed = $_.Exception.Message }
+    Require ($failed.Contains($shipped[0]) -and $failed.Contains($shipped[1])) "With no index at either address, both were not listed: $failed"
+    Write-Host 'Two-source tests passed.'
 
     # ---- Revision and schema are checked again once the locks are held
     Reset-World @('Alpha','Beta')
@@ -1655,6 +1844,46 @@ Invoke-UpdateCenterCommand @($Command) '__REPO__'
         Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096
     }
     Require (-not [IO.File]::Exists($marker)) "A server without keys held back the pending recording: $said"
+    # A copy that is there but cannot be read is not taken as one without keys: the marker stays.
+    [IO.File]::WriteAllText((Join-Path $bare 'management\windows\update-trust.json'),'{"format":1,"keys":[{"id":')
+    [IO.File]::WriteAllText($marker,'pending damaged')
+    $said = & {
+        function Get-UpdateServers { [pscustomobject]@{Name='bare'; Root=$bare} }
+        Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096
+    }
+    Require ([IO.File]::Exists($marker) -and $said.Contains('cannot be read')) "A damaged key file was taken as one without keys: $said"
+    # A concurrent repair must not hide a failed first read and clear the pending marker.
+    $said = & {
+        $script:attempts = 0
+        function Get-UpdateServers { [pscustomobject]@{Name='bare'; Root=$bare} }
+        function ConvertFrom-UpdateTrust([string]$Text) {
+            $script:attempts++
+            if ($script:attempts -eq 1) { throw 'temporary trust read failure' }
+            [pscustomobject]@{Keys=@('new')}
+        }
+        Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096
+    }
+    Require ($script:attempts -eq 1 -and [IO.File]::Exists($marker) -and $said.Contains('temporary trust read failure')) 'A second read hid an earlier trust error.'
+    # A second failure between the server scan and registration must also keep the marker.
+    $said = & {
+        function Get-UpdateServers { [pscustomobject]@{Name='alpha'; Root=$root} }
+        function Get-UpdateTreeFiles($Folder) { throw 'temporary tree read failure' }
+        Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096
+    }
+    Require ([IO.File]::Exists($marker) -and $said.Contains('temporary tree read failure')) 'An incomplete registration cleared the pending marker.'
+    # Never record different content under the checked revision.
+    $said = & {
+        function Get-UpdateServers { [pscustomobject]@{Name='alpha'; Root=$root} }
+        function Get-UpdateServerTrust([string]$Root,[switch]$Strict) {
+            [pscustomobject]@{Revision=12; Text='changed before recording'}
+        }
+        Sync-UpdateServerInstalls 3>&1 | Out-String -Width 4096
+    }
+    Require ([IO.File]::Exists($marker) -and $said.Contains('metadata changed')) 'A changed key file lost its pending marker.'
+    # A copy that is complete and simply has no keys still lets the marker go.
+    [IO.File]::WriteAllText((Join-Path $bare 'management\windows\update-trust.json'),'{"format":1,"keys":[],"sources":[]}')
+    & { function Get-UpdateServers { [pscustomobject]@{Name='bare'; Root=$bare} }; Sync-UpdateServerInstalls 3>$null }
+    Require (-not [IO.File]::Exists($marker)) 'A key file without keys held back the pending recording.'
     # A marker that cannot be read is kept rather than taken as unchanged.
     [IO.File]::WriteAllText($marker,'pending unreadable')
     & { function Get-UpdateRecordMark { $null }; Sync-UpdateServerInstalls 3>$null }
