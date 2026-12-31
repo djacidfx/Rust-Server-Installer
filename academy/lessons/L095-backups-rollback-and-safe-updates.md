@@ -56,7 +56,7 @@ All commands here are examples. Use a development server for your first run, and
 1. **Pick a quiet time and tell players.** Ask everyone to leave. The installer's operations guide says to disconnect players and use the manager's stop procedure before maintenance.
 2. **Stop the server cleanly and confirm the save.** On Ubuntu, run `sudo rustctl stop` first. According to the installer's documentation, a reboot or `systemctl stop` can end the game without a save if none is confirmed within 150 seconds, while a manual `rustctl stop` with no confirmed save leaves the server running. On Windows the documentation says to run `server.save` and then `quit` in the game console. If you are not sure the save finished, do not continue.
 3. **Take the installer's backup.** The installer's documentation lists these commands: on Windows `backup` (from the menu or its `.bat` file), on Ubuntu `sudo rustctl backup`. Note the snapshot name it prints. Then check it: Windows `verify`, Ubuntu `sudo rustctl verify ID` (stop first on Ubuntu), replacing `ID` with the snapshot name. The installer's handbook warns that backups contain a private password, the role list and player data, so keep them private.
-4. **Copy the plugin folders yourself.** The installer's documentation says that, in version 2.0.0-rc.1, plugin folders are not included in its backups and tells you to copy `oxide` or `carbon` by hand, and a table in its platform notes lists "plugin files in backups" as new in rc.2. Check your version's notes, and copy by hand if you are unsure. Windows (PowerShell):
+4. **Copy the plugin folders yourself.** The installer's documentation says that, in the superseded version 2.0.0-rc.1, plugin folders are not included in its backups and tells you to copy `oxide` or `carbon` by hand, and 2.0.0 includes plugin files in backups. Check your version's notes, and copy by hand if you are unsure. Windows (PowerShell):
 
 ```powershell
 $stamp = Get-Date -Format "yyyy-MM-dd_HHmm"
@@ -332,7 +332,7 @@ If the plugin loads you should see:
 ## Common mistakes
 
 - **Backing up while the server runs.** Files copied during a save can be inconsistent. Stop first, or use a game-compatible save procedure.
-- **Backing up only the world.** The plugin folders and permission data are part of the server. The installer's rc.1 backups do not include plugin folders, so copy them yourself.
+- **Backing up only the world.** The plugin folders and permission data are part of the server. The superseded rc.1 backups do not include plugin folders, so copy them yourself. Check that your version includes them.
 - **Keeping the backup on the same disk.** A failing disk takes both.
 - **Never testing a restore.** Restore a copy to a spare location and start a development server from it.
 - **Updating everything at once.** When something breaks, you cannot tell which update caused it. Change one thing, test, change the next.

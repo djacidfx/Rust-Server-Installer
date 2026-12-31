@@ -37,6 +37,7 @@ import textwrap
 import threading
 import time
 import tty
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -873,7 +874,7 @@ SUPPORT = SITE + 'support/'
 PRODUCT = 'WildCat Studio | Rust Server Installer | 2.1.0-alpha.2'
 # The Update Center reads these from the file, without running it. The revision only ever grows. A release that
 # changes what the settings files mean raises the schema and ships MIGRATIONS[new schema] = function(settings).
-MANAGER_REVISION = 13
+MANAGER_REVISION = 15
 CONFIG_SCHEMA = 1
 MIGRATIONS = {}
 
@@ -3714,7 +3715,13 @@ def ready(c, tries=180):
                   capture_output=True, text=True).stdout.strip()
         sockets = run('ss', '-Hlnutp', capture_output=True, text=True).stdout
         if pid != '0' and listening(c, pid, sockets) and journal_match('^Server startup complete$'):
-            print('Game and query UDP bound. RCON authentication unavailable. Verify joining in Rust.')
+            print('Game and query UDP bound. Verify joining in Rust.')
+            # This uses the local supervisor, never a remote RCON login. A slow
+            # console should not turn a healthy game into a failed update.
+            if known(lambda: console_json('serverinfo', timeout=4)) is not None:
+                print('The local server console answered.')
+            else:
+                print(f'Local console response not confirmed yet. Retry with {command_name("players")}.')
             return
         time.sleep(5)
     raise ValueError(f'Startup timed out. See {command()} logs.')
@@ -6853,6 +6860,7 @@ UC_RECOVER_UNIT = 'rust-manager-recover.service'
 UC_RESTART_WINDOW = 3600  # How long after its approved minute a scheduled restart may still begin.
 UC_START_AGAIN_WINDOW = 3600  # How long servers stopped for an update are still owed a start.
 UC_INDEX_LIMIT = 1 << 20
+UC_SEQUENCE_LIMIT = (1 << 63) - 1  # Windows stores the highest signed sequence as Int64.
 UC_SIGNATURE_LIMIT = 4096
 UC_ENTRY_LIMIT = 5000
 UC_EXPANDED_LIMIT = 512 << 20
@@ -6883,6 +6891,27 @@ def uc_https(url):
         return False
     host = known(lambda: urllib.parse.urlsplit(url).netloc)
     return bool(host) and '@' not in host
+
+
+UC_MIRRORS_LIMIT = 4
+# All the addresses of one archive together may take this long when there are fallback addresses. A single address
+# keeps its earlier behaviour, bounded only by the per-read timeout of open_url.
+UC_DOWNLOAD_SECONDS = 30 * 60
+uc_clock = time.monotonic
+
+
+def uc_mirrors_ok(asset):
+    """An asset's optional fallback addresses: at most four https addresses, none repeated and none the main one."""
+    # A field named Mirrors or MIRRORS is refused, because Windows PowerShell reads property names without regard to
+    # capitals and the managers must not disagree about it.
+    if any(key.lower() == 'mirrors' and key != 'mirrors' for key in asset):
+        return False
+    if 'mirrors' not in asset:
+        return True
+    found = asset['mirrors']
+    return (isinstance(found, list) and len(found) <= UC_MIRRORS_LIMIT
+            and all(uc_https(url) and len(url) <= 2000 and '#' not in url for url in found)
+            and len({asset['url'], *found}) == len(found) + 1)
 
 
 def uc_trust_data(data):
@@ -6941,7 +6970,7 @@ def uc_parse_index(data):
     require(isinstance(index, dict), wrong('not an object'))
     require(type(index.get('format')) is int and index['format'] == 1, wrong('unknown format'))
     require(index.get('product') == UC_PRODUCT, wrong('it is for another product'))
-    require(type(index.get('sequence')) is int and index['sequence'] >= 1, wrong('sequence'))
+    require(type(index.get('sequence')) is int and 1 <= index['sequence'] <= UC_SEQUENCE_LIMIT, wrong('sequence'))
     uc_time(index.get('published'))
     uc_time(index.get('expires'))
     require('next_source' in index and (index['next_source'] is None or uc_https(index['next_source'])),
@@ -6964,6 +6993,7 @@ def uc_parse_index(data):
         require(isinstance(assets, dict) and assets, wrong('assets'))
         for asset in assets.values():
             require(isinstance(asset, dict) and uc_https(asset.get('url')), wrong('asset url'))
+            require(uc_mirrors_ok(asset), wrong('asset mirrors'))
             require(type(asset.get('size')) is int and 0 < asset['size'] <= UC_EXPANDED_LIMIT, wrong('asset size'))
             require(isinstance(asset.get('sha256'), str) and re.fullmatch(r'[0-9a-f]{64}', asset['sha256']), wrong('asset sha256'))
             require(type(asset.get('restart_required')) is bool and isinstance(asset.get('restart_reason'), str)
@@ -7019,7 +7049,8 @@ def uc_sequence():
         return 0
     # A damaged record must not quietly allow an old index to be replayed.
     value = small_text(path).strip()
-    require(re.fullmatch(r'[0-9]{1,18}', value), f'{path} is damaged, so replayed indexes cannot be recognised.')
+    require(re.fullmatch(r'[0-9]{1,19}', value) and int(value) <= UC_SEQUENCE_LIMIT,
+            f'{path} is damaged, so replayed indexes cannot be recognised.')
     return int(value)
 
 
@@ -7115,6 +7146,63 @@ def uc_servers():
             if unit_state(layout(name)['UNIT']) not in ('inactive', 'failed')]
 
 
+UC_SEMVER = re.compile(r'(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})(?:-([0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*))?')
+
+
+def uc_version_order(left, right):
+    """1, 0 or -1 in Semantic Versioning order: a prerelease comes before its release. Anything else is refused."""
+    parts = []
+    for text in (left, right):
+        found = UC_SEMVER.fullmatch(text) if isinstance(text, str) else None
+        require(found, f'Not a version this manager can order: {printable(str(text))}. Nothing was changed.')
+        parts.append(found)
+    a, b = parts
+    for x, y in zip(a.groups()[:3], b.groups()[:3]):
+        if int(x) != int(y):
+            return 1 if int(x) > int(y) else -1
+    if a.group(4) is None or b.group(4) is None:
+        return (a.group(4) is None) - (b.group(4) is None)
+    x, y = a.group(4).split('.'), b.group(4).split('.')
+    for p, q in zip(x, y):
+        if p.isdigit() and q.isdigit():
+            if int(p) != int(q):
+                return 1 if int(p) > int(q) else -1
+        elif p.isdigit() or q.isdigit():
+            return -1 if p.isdigit() else 1
+        elif p != q:
+            return 1 if p > q else -1
+    return (len(x) > len(y)) - (len(x) < len(y))
+
+
+def uc_relation(installed, release):
+    """The one rule for offering an update, the same as on Windows. A release is offered only when its version is
+    newer than the installed one and its revision is higher: 'newer'. The same version and revision is 'current'.
+    A lower version or a lower revision is 'older' (a downgrade). Any other mix is 'inconsistent' and never offered."""
+    order = uc_version_order(release['version'], installed['version'])
+    revision = (release['revision'] > installed['revision']) - (release['revision'] < installed['revision'])
+    if order > 0 and revision > 0:
+        return 'newer'
+    if order == 0 and revision == 0:
+        return 'current'
+    if order < 0 or revision < 0:
+        return 'older'
+    return 'inconsistent'
+
+
+def uc_refusal(installed, release, state):
+    now = f'{installed["version"]} (revision {installed["revision"]})'
+    then = f'{release["version"]} (revision {release["revision"]})'
+    if state == 'older':
+        if uc_version_order(release['version'], installed['version']) >= 0:
+            return (f'Version {then} is not newer than the installed {now}: its manager revision {release["revision"]} '
+                    f'is not above the installed {installed["revision"]}. Downgrades are refused. The previous '
+                    'version is available only through update-center rollback.')
+        return (f'Version {then} is older than the installed {now}. Downgrades are refused. The previous '
+                'version is available only through update-center rollback.')
+    return (f'Version {then} is not newer than the installed {now} in both version and revision, so it is not offered. '
+            'Nothing was changed.')
+
+
 def uc_choose(index, version=None):
     """The release asked for, or None with the reason printed."""
     channel = uc_settings()['channel']
@@ -7126,12 +7214,10 @@ def uc_choose(index, version=None):
     require(release, f'Version {printable(str(wanted))} is not listed in the signed update index.')
     require('ubuntu' in release['assets'], f'Version {wanted} has no Ubuntu package.')
     installed = uc_installed()
-    if release['revision'] <= installed['revision']:
-        older = release['revision'] < installed['revision']
-        if version:
-            require(not older, f'Version {wanted} (revision {release["revision"]}) is older than the installed '
-                    f'{installed["version"]} (revision {installed["revision"]}). Downgrades are refused. The previous '
-                    'version is available only through update-center rollback.')
+    state = uc_relation(installed, release)
+    if state != 'newer':
+        if version and state in ('older', 'inconsistent'):
+            raise ValueError(uc_refusal(installed, release, state))
         print(f'Installed: {installed["version"]}. ' + (f'{wanted} from the {channel} channel' if not version else wanted)
               + ' is not newer. Nothing to do.')
         return None
@@ -7152,7 +7238,18 @@ def uc_space(folder, needed):
             'are free. Nothing was changed.')
 
 
+# Which address supplied the archive of each asset (by SHA-256) during this run, for the update history.
+UC_SUPPLIED = {}
+
+
+def uc_addresses(asset):
+    """The main address first, then each fallback address in the order the signed index lists them."""
+    return [asset['url'], *asset.get('mirrors', [])]
+
+
 def uc_download(asset):
+    """The verified archive, from the main address or else from the first fallback address that delivers it. Only the
+    signed size and SHA-256 decide whether bytes are accepted, so no address needs to be trusted."""
     folder = uc_staging()
     public_directory(STATE, 0o700)
     public_directory(folder, 0o700)
@@ -7161,11 +7258,42 @@ def uc_download(asset):
     for stale in folder.iterdir():
         if stale not in (target, partial):
             remove_path(stale)
-    size = asset['size']
+    UC_SUPPLIED.pop(asset['sha256'], None)
     if target.is_file() and not target.is_symlink():
-        if target.stat().st_size == size and uc_hash(target) == asset['sha256']:
+        if target.stat().st_size == asset['size'] and uc_hash(target) == asset['sha256']:
             return target
         target.unlink()
+    addresses = uc_addresses(asset)
+    failures = []
+    deadline = uc_clock() + UC_DOWNLOAD_SECONDS if len(addresses) > 1 else None
+    for number, address in enumerate(addresses):
+        if deadline is not None and uc_clock() > deadline:
+            failures.append(f'{address}: not tried, the {UC_DOWNLOAD_SECONDS // 60} minutes allowed for this archive had run out.')
+            continue
+        if number:
+            # Whatever the earlier address left is never reused for another: the next one starts from zero.
+            remove_path(partial)
+            print(f'Trying the next address: {address}', flush=True)
+        try:
+            uc_fetch(asset, address, folder, partial, resumable=len(addresses) == 1, deadline=deadline)
+        except ValueError as error:
+            if len(addresses) == 1:
+                raise
+            reason = printable(error)[:200]
+            failures.append(f'{address}: {reason}')
+            uc_record('mirror', f'The download from {address} failed: {reason}')
+            continue
+        os.replace(partial, target)
+        UC_SUPPLIED[asset['sha256']] = address
+        return target
+    remove_path(partial)
+    raise ValueError('The archive could not be downloaded from any of its signed addresses. Nothing was changed.\n'
+                     + '\n'.join(failures))
+
+
+def uc_fetch(asset, address, folder, partial, resumable=True, deadline=None):
+    """One attempt at one address. Leaves a complete partial file whose size and SHA-256 match, or raises."""
+    size = asset['size']
     have = partial.stat().st_size if partial.is_file() and not partial.is_symlink() else 0
     if os.path.lexists(partial) and not 0 < have < size:
         remove_path(partial)
@@ -7173,16 +7301,26 @@ def uc_download(asset):
     uc_space(folder, size - have + (64 << 20))
     print(f'Downloading {size_text(size)}. Servers keep running.' + (f' Resuming at {size_text(have)}.' if have else ''),
           flush=True)
-    interrupted = 'The download was interrupted. What arrived is kept; run the same command again to resume.'
+    interrupted = 'The download was interrupted.' + (' What arrived is kept; run the same command again to resume.'
+                                                    if resumable else '')
+
+    def request(headers):
+        try:
+            return uc_open(address, headers)
+        except urllib.error.HTTPError as error:
+            # HTTPError owns the failed response even when no body is consumed.
+            error.close()
+            raise
+
     try:
         try:
-            response = uc_open(asset['url'], {'Range': f'bytes={have}-'} if have else {})
+            response = request({'Range': f'bytes={have}-'} if have else {})
         except OSError as error:
             if not (have and getattr(error, 'code', None) == 416):
                 raise
             partial.unlink()
             have = 0
-            response = uc_open(asset['url'], {})
+            response = request({})
         with response:
             status = getattr(response, 'status', 200)
             if have and status == 206:
@@ -7196,6 +7334,8 @@ def uc_download(asset):
                 total = have
                 while block := response.read(1 << 16):
                     total += len(block)
+                    if deadline is not None and uc_clock() > deadline:
+                        raise ValueError(f'The {UC_DOWNLOAD_SECONDS // 60} minutes allowed for this archive ran out.')
                     if total > size:
                         out.close()
                         partial.unlink()
@@ -7211,8 +7351,6 @@ def uc_download(asset):
     if uc_hash(partial) != asset['sha256']:
         partial.unlink()
         raise ValueError('The download does not match the SHA-256 in the signed index. It was deleted. Nothing was changed.')
-    os.replace(partial, target)
-    return target
 
 
 def uc_extract(archive, version):
@@ -7317,7 +7455,7 @@ def uc_preflight(top, release):
     require(keys, 'This release carries no update signing key, so the version it installs could never verify another '
             'update. Nothing was changed.')
     installed = uc_installed()
-    require(release['revision'] > installed['revision'], 'This update is not newer than the installed manager. Nothing was changed.')
+    require(uc_relation(installed, release) == 'newer', 'This update is not newer than the installed manager in both version and revision. Nothing was changed.')
     current = installed['settings_schema']
     require(release['config_schema'] >= current, f'This update understands settings schema {release["config_schema"]}, but the '
             f'settings here are schema {current}. Nothing was changed.')
@@ -7740,6 +7878,8 @@ def uc_apply(index, release, archive=None, unattended=False, approved=False):
     if unattended and not approved and asset['restart_required'] and uc_servers():
         raise UpdateWaiting(f'{release["version"]} needs a server restart, so it waits until no server is running.')
     package = archive or uc_download(asset)
+    supplier = ('a local file' if archive else UC_SUPPLIED.pop(asset['sha256'], None)
+                or 'a verified copy kept from an earlier download')
     top = uc_extract(package, release['version'])
     migration = unfinished = None
     try:
@@ -7779,7 +7919,7 @@ def uc_apply(index, release, archive=None, unattended=False, approved=False):
         shutil.rmtree(top.parent, ignore_errors=True)
     uc_save(failed=None, held=[held for held in uc_settings()['held'] if held != key])
     remove_path(package)
-    uc_record('installed', f'Installed {release["version"]} (revision {release["revision"]}).')
+    uc_record('installed', f'Installed {release["version"]} (revision {release["revision"]}). The archive came from {supplier}.')
     uc_notify('manager-updated')
     print(f'The management software is now {release["version"]}.')
     if migration:
@@ -8207,7 +8347,11 @@ def uc_diagnose():
     try:
         keys, sources = uc_trust()
         print('Trusted keys:', ', '.join(printable(key['id']) for key in keys))
-        print('Index address:', saved['source'] or (sources or [UC_SOURCE])[0])
+        listed = [saved['source']] if saved['source'] else []
+        listed += [url for url in (sources or [UC_SOURCE]) if url not in listed]
+        print('Index addresses, in the order they are tried:')
+        for number, url in enumerate(listed, 1):
+            print(f'  {number}. {printable(url)}')
     except (ValueError, OSError, KeyError, TypeError) as error:
         print('Trust:', error)
     print('Highest accepted index number:', known(uc_sequence))

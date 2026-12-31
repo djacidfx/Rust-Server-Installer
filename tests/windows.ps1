@@ -427,6 +427,8 @@ Write-Host 'Support, menu and targeted wipe tests passed.'
         Set-Content -LiteralPath "$folder/steam.ps1" -Value "'first line'; 'last line'; exit 7"
         $code = Invoke-Steam "$folder/steam.ps1" @() "$folder/install.log"
         Require ($code -eq 7) 'Exit code lost.'
+        # The stub's exit 7 was expected. Clear it so it is not taken for the exit status of this script.
+        $global:LASTEXITCODE = 0
         $log = @(Get-Content -LiteralPath "$folder/install.log")
         Require ($log.Count -eq 2 -and $log[1] -ceq 'last line') 'Download log changed.'
     } finally { Remove-Item -LiteralPath $folder -Recurse -Force }
