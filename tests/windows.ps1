@@ -1299,6 +1299,57 @@ Write-Host 'Custom map check passed.'
 Write-Host 'Uninstall all checks passed.'
 
 & {
+    # A link made while a question waits is still found, and nothing behind it is deleted.
+    . "$PSScriptRoot/../windows/Instances.ps1"
+    $base = Join-Path ([IO.Path]::GetTempPath()) ('uninstall-' + [guid]::NewGuid())
+    $root = Join-Path $base 'server'
+    $outside = Join-Path $base 'outside'
+    $null = New-Item -ItemType Directory -Path (Join-Path $root 'game/server/id'),(Join-Path $root 'game/Bundles'),$outside
+    Set-Content -LiteralPath (Join-Path $outside 'precious') -Value 'mine'
+    $kind = if ($env:OS -eq 'Windows_NT') { 'Junction' } else { 'SymbolicLink' }
+    $link = Join-Path $root 'game/Bundles/link'
+    function Assert-FolderChangeAllowed($Root,$Source) {}
+    function Get-ServerTasks($Root) {}
+    function Show-Screen {}
+    function Write-Caution($Text) {}
+    function Get-SessionMarker($Root) { Join-Path $Root 'none' }
+    function Stop-CrashWatch($Root) {}
+    function Stop-Observer($Root) {}
+    function Assert-ServerIdle($Root) {}
+    function New-IdentityBackup { $script:went = $true }
+    function Get-AddedExtensions($Root) {}
+    function Get-ProgramItems($Root) { Join-Path $Root 'game/Bundles' }
+    function Read-Host { param($Prompt)
+        $null = New-Item -ItemType $kind -Path $link -Target $outside
+        return $typed }
+    try {
+        $script:went = $false
+        foreach ($removal in @(
+            { $typed = 'UNINSTALL id'; Uninstall-Server ([pscustomobject]@{InstallRoot=$root; Identity='id'; Hostname='h'}) $base '' $null },
+            { $typed = 'DELETE UNFINISHED server'; Remove-UnfinishedClone $root $base })) {
+            $said = ''
+            try { & $removal 6>$null } catch { $said = "$_" }
+            Require ($said.Contains('A link was found')) "A late link was not refused: $said"
+            Require ((Test-Path -LiteralPath $link) -and (Test-Path -LiteralPath (Join-Path $outside 'precious'))) 'Deleted through or past a late link.'
+            Require (-not $script:went) 'Went on past a late link.'
+            (Get-Item -LiteralPath $link -Force).Delete()
+        }
+    } finally {
+        if (Test-Path -LiteralPath $link) { (Get-Item -LiteralPath $link -Force).Delete() }
+        Remove-Item -LiteralPath $base -Recurse -Force
+    }
+    # The printed command survives every apostrophe PowerShell treats as one.
+    function Get-PolicyArgument {}
+    foreach ($odd in "a'b","a$([char]0x2019)b","a$([char]0x2018)b c[1]") {
+        $errors = $null
+        $tree = [Management.Automation.Language.Parser]::ParseInput((Get-UninstallCommand $odd),[ref]$null,[ref]$errors)
+        $words = $tree.FindAll({ $args[0] -is [Management.Automation.Language.CommandAst] },$true)[0].CommandElements
+        Require (-not $errors.Count -and $words[-1].Value -ceq $odd) "Broken command for $odd"
+    }
+}
+Write-Host 'Uninstall link and name checks passed.'
+
+& {
     . "$PSScriptRoot/../windows/Maintenance.ps1"
     function Assert-Private($Path) { Require (Test-Path -LiteralPath $Path) 'Missing path' }
     function Read-Host { param($Prompt) return 'WIPE map rustserver' }
