@@ -499,6 +499,19 @@ class Remote(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'hyphen'):
             m.checked_upload((str(local), '/cfg/-r'), 100)
 
+    def test_windows_takes_ssh_from_the_path_only(self):
+        (self.temp / 'bin').mkdir()
+        (self.temp / 'bin' / 'ssh.exe').write_text('')
+        (self.temp / 'ssh.exe').write_text('')
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(self.temp)
+        paths = os.pathsep.join(['', '.', 'bin', str(self.temp / 'bin')])
+        self.assertEqual(m.program('ssh', windows=True, paths=paths), os.path.join(str(self.temp / 'bin'), 'ssh.exe'))
+        with self.assertRaisesRegex(ValueError, 'not installed'):
+            m.program('ssh', windows=True, paths=os.pathsep.join(['', '.']))
+        self.assertEqual(m.program('ssh', windows=False), 'ssh')
+
     def test_the_sftp_command_uses_keys_known_hosts_and_a_batch_from_this_program_only(self):
         profile = dict(type='sftp', host='files.example.com', user='rust.1a2b', port=2022, root='/', framework='oxide')
         seen = {}

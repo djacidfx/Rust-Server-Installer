@@ -88,6 +88,17 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def program(name, windows=None, paths=None):
+    """What to start for ssh or sftp. Windows would take one from the current folder first, so it is found on PATH only."""
+    if not (os.name == 'nt' if windows is None else windows):
+        return name
+    for folder in (os.environ.get('PATH', '') if paths is None else paths).split(os.pathsep):
+        folder = folder.strip('"')
+        if os.path.isabs(folder) and os.path.isfile(os.path.join(folder, name + '.exe')):
+            return os.path.join(folder, name + '.exe')
+    raise ValueError(f'The OpenSSH client ({name}) is not installed, or its folder is not on PATH.')
+
+
 def printable(text):
     return ''.join(ch for ch in str(text) if ch.isprintable())
 
@@ -297,7 +308,7 @@ NO_FORWARDING = ('-o', 'ForwardAgent=no', '-o', 'ForwardX11=no')
 
 
 def ssh_command(profile, words):
-    return ['ssh', '-t', *NO_FORWARDING, '-o', 'ConnectTimeout=15', '-o', 'BatchMode=no', '-p', str(profile['port']),
+    return [program('ssh'), '-t', *NO_FORWARDING, '-o', 'ConnectTimeout=15', '-o', 'BatchMode=no', '-p', str(profile['port']),
             '-l', profile['user'], '--', profile['host'], remote_words(profile, words)]
 
 
@@ -583,7 +594,7 @@ def watched_run(arguments, input, cwd=None, timeout=300, **options):
 
 def sftp_run(profile, commands, folder=None, runner=None):
     """Run file commands over OpenSSH's sftp with a key, a known host key and a batch from this program only."""
-    arguments = ['sftp', '-b', '-', '-P', str(profile['port']), '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=20', *NO_FORWARDING,
+    arguments = [program('sftp'), '-b', '-', '-P', str(profile['port']), '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=20', *NO_FORWARDING,
                  '--', f'{profile["user"]}@{profile["host"]}']
     try:
         done = (runner or watched_run)(arguments, input=''.join(line + '\n' for line in commands), capture_output=True, text=True,
@@ -897,7 +908,7 @@ def windows_probe(root):
 
 def ssh_capabilities(profile, name, ssh):
     kind = profile['type']
-    command = ['ssh', *NO_FORWARDING, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=15',
+    command = [program('ssh'), *NO_FORWARDING, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=15',
                '-p', str(profile['port']), '-l', profile['user'], '--', profile['host'],
                LINUX_PROBE if kind == 'ssh-linux' else windows_probe(profile['root'])]
     try:

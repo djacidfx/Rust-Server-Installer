@@ -33,41 +33,41 @@ Out of scope: someone who already controls your account or computer, the securit
 
 | Threat | Mitigation |
 |---|---|
-| Read or change panel or AMP traffic | HTTPS only (py:194, ps:118) with certificate checks on (py:365, 471, 749; the ps client leaves the system's checks on). Stand-in: an untrusted certificate is refused before the key is sent. |
-| Redirect the key or password elsewhere | Redirects are refused (py:353, 365, 749; ps:328, 690). Stand-in: confirmed for a panel request in both clients. |
-| Read the key from a download link | Download requests carry no key and follow no redirect (py:463-471, ps:401-408). |
-| Pose as an SFTP host | `StrictHostKeyChecking=yes`: an unknown or changed key is refused (py:586, ps:522). |
-| Pose as an SSH host | **Partly.** `capabilities` refuses an unknown or changed key (py:900, ps:842). Commands do not set host key checking (py:300, ps:255), so your SSH settings decide. With the usual default, an unknown key is asked about and a changed one refused. Check the fingerprint the first time. |
+| Read or change panel or AMP traffic | HTTPS only (py:205, ps:118) with certificate checks on (py:376, 482, 760; the ps client leaves the system's checks on). Stand-in: an untrusted certificate is refused before the key is sent. |
+| Redirect the key or password elsewhere | Redirects are refused (py:364, 376, 760; ps:328, 690). Stand-in: confirmed for a panel request in both clients. |
+| Read the key from a download link | Download requests carry no key and follow no redirect (py:474-482, ps:401-408). |
+| Pose as an SFTP host | `StrictHostKeyChecking=yes`: an unknown or changed key is refused (py:597, ps:522). |
+| Pose as an SSH host | **Partly.** `capabilities` refuses an unknown or changed key (py:911, ps:842). Commands do not set host key checking (py:311, ps:255), so your SSH settings decide. With the usual default, an unknown key is asked about and a changed one refused. Check the fingerprint the first time. |
 
 ## Hostile or compromised host or panel
 
 | Threat | Mitigation |
 |---|---|
-| Send terminal control codes from a panel or SFTP host | Names and messages are filtered and counts must be numbers (py:91-108, 596, 846; ps:36-55, 543, 786). Stand-in: a size holding a control code is refused. |
-| Send terminal control codes over SSH | **On Linux and macOS, partly:** titles, clipboard writes and terminal questions are removed; colours, cursor movement and erasing stay, so the host can still redraw your screen (py:304-350, ps:267-307). Stand-in: confirmed in both clients. **On Windows not mitigated:** output is shown as it is, after a notice (py:334-336, ps:290-294). |
+| Send terminal control codes from a panel or SFTP host | Names and messages are filtered and counts must be numbers (py:102-119, 607, 857; ps:36-55, 543, 786). Stand-in: a size holding a control code is refused. |
+| Send terminal control codes over SSH | **On Linux and macOS, partly:** titles, clipboard writes and terminal questions are removed; colours, cursor movement and erasing stay, so the host can still redraw your screen (py:315-361, ps:267-307). Stand-in: confirmed in both clients. **On Windows not mitigated:** output is shown as it is, after a notice (py:345-347, ps:290-294). |
 | Ask for passwords or phrases over SSH | **Not mitigated.** The session is interactive. A false prompt from the host looks like a real one. |
-| Use your forwarded SSH agent or X11 | Both are turned off for `ssh` and `sftp` (py:296-300, 586; ps:21, 255, 522). Your other SSH settings still apply. |
-| Point a download at another address, including one on your network | Plain `https` only, no key, no redirect (py:466-471, ps:403-408). **The address itself is not restricted.** |
-| Fill your disk or memory | File and backup downloads are limited (py:488, 553-581; ps:422, 531-539). Python reads at most 4 MiB of a panel or AMP answer (py:368, 754). **Not mitigated:** the ps client's panel and AMP answers, very long SFTP listings, and the output of an SSH check. |
-| Write a download outside the download folder, or over a file | The name comes from your checked path or a checked backup id, gets a date, and an existing file is not replaced (py:454, 480, 663-664; ps:415-417, 562). |
-| Give a cut-off or wrong safety copy before an upload | The copy must have the listed size or nothing is sent (py:532-536, 716; ps:491-496, 655). Stand-in: confirmed for a panel in both clients. **Not mitigated:** content of the right size that is wrong. |
-| Cut off a download | A download shorter than its declared length is refused (py:494, ps:427). With no declared length, a panel download is only marked as unchecked (py:504, ps:459). |
-| Hide the file that an upload replaces | SFTP refuses when a listing cannot be read or names differ only in case (py:620-643, ps:599-620). **A dishonest host can still misreport.** A panel's listing is believed as sent. |
-| Answer in an unexpected form | The action stops with a message (py:104-108, 1187-1191; ps:44-55, 1191-1193). |
+| Use your forwarded SSH agent or X11 | Both are turned off for `ssh` and `sftp` (py:307-311, 597; ps:21, 255, 522). Your other SSH settings still apply. |
+| Point a download at another address, including one on your network | Plain `https` only, no key, no redirect (py:477-482, ps:403-408). **The address itself is not restricted.** |
+| Fill your disk or memory | File and backup downloads are limited (py:499, 564-592; ps:422, 531-539). Python reads at most 4 MiB of a panel or AMP answer (py:379, 765). **Not mitigated:** the ps client's panel and AMP answers, very long SFTP listings, and the output of an SSH check. |
+| Write a download outside the download folder, or over a file | The name comes from your checked path or a checked backup id, gets a date, and an existing file is not replaced (py:465, 491, 674-675; ps:415-417, 562). |
+| Give a cut-off or wrong safety copy before an upload | The copy must have the listed size or nothing is sent (py:543-547, 727; ps:491-496, 655). Stand-in: confirmed for a panel in both clients. **Not mitigated:** content of the right size that is wrong. |
+| Cut off a download | A download shorter than its declared length is refused (py:505, ps:427). With no declared length, a panel download is only marked as unchecked (py:515, ps:459). |
+| Hide the file that an upload replaces | SFTP refuses when a listing cannot be read or names differ only in case (py:631-654, ps:599-620). **A dishonest host can still misreport.** A panel's listing is believed as sent. |
+| Answer in an unexpected form | The action stops with a message (py:115-119, 1198-1202; ps:44-55, 1191-1193). |
 | Take the AMP password or panel key | **Not mitigated** once you connect: the panel you named receives it. |
 | Lie about status, results, rights or backups | **Not mitigated.** This includes what `capabilities` and `recheck` report. Check important results another way. |
 | Put harmful content in a download | The client does not run or unpack it. **You must treat it as untrusted.** |
-| Follow links out of the SFTP profile folder | **Not mitigated.** The folder limits what you can type (py:454, 602), not what the host does. |
+| Follow links out of the SFTP profile folder | **Not mitigated.** The folder limits what you can type (py:465, 613), not what the host does. |
 
 ## Other users of this computer
 
 | Threat | Mitigation |
 |---|---|
-| Read the key, profiles, notes, log or downloads (Linux) | The client folder is made yours only before an action is logged, and files the Python client writes are owner-only (py:113-133, 149-156, 178, 480). A key file others can read is refused (py:272). |
+| Read the key, profiles, notes, log or downloads (Linux) | The client folder is made yours only before an action is logged, and files the Python client writes are owner-only (py:124-144, 160-167, 189, 491). A key file others can read is refused (py:283). |
 | The same on Windows, ps client | The key is encrypted for your Windows account (ps:209, 222). Profiles, notes, log and downloads rely on the folder's Windows permissions; **the client sets none**, which matters if you move `RUST_REMOTE_HOME` to a shared folder. |
 | The same on Windows, py client | **Not mitigated.** The key is not encrypted and no permissions are set. |
-| See secrets on a command line | The key and AMP password are typed hidden and sent only in the request (py:362, 1141, 1206, 1346; ps:328-329, 704, 1033). |
-| Run their own `ssh` or `sftp` in place of yours | **Not mitigated.** The clients use the one found on your system's program path. |
+| See secrets on a command line | The key and AMP password are typed hidden and sent only in the request (py:373, 1152, 1217, 1357; ps:328-329, 704, 1033). |
+| Run their own `ssh` or `sftp` in place of yours | **Not mitigated.** The clients use the one found on your system's program path; on Windows the current folder is not searched. |
 
 Programs running as you can use everything you can, including the encrypted key. The audit log is an ordinary file that you, or such a program, can edit.
 
@@ -75,13 +75,13 @@ Programs running as you can use everything you can, including the encrypted key.
 
 | Threat | Mitigation |
 |---|---|
-| Change the wrong panel, SFTP or AMP server | Type `CHANGE NAME` first (py:1151-1152, ps:1158-1159). The phrase names the profile, **not the action or file**. A panel restore asks for the backup id (py:1149-1150, ps:1156-1157). |
+| Change the wrong panel, SFTP or AMP server | Type `CHANGE NAME` first (py:1162-1163, ps:1158-1159). The phrase names the profile, **not the action or file**. A panel restore asks for the backup id (py:1160-1161, ps:1156-1157). |
 | Stop or restart the wrong SSH server | **Not mitigated.** The client normally asks nothing for SSH profiles, and the manager's `stop` and `restart` ask for no phrase. Some other manager commands do. |
-| Run something the profile type cannot do | Refused before anything is sent (py:1129-1130, ps:1142). |
-| Inject a command or path through a typed word | Only checked words and plain paths are accepted (py:280-292, 454-460; ps:241-251, 393-398). Stand-in: confirmed for the Python client. |
+| Run something the profile type cannot do | Refused before anything is sent (py:1140-1141, ps:1142). |
+| Inject a command or path through a typed word | Only checked words and plain paths are accepted (py:291-303, 465-471; ps:241-251, 393-398). Stand-in: confirmed for the Python client. |
 | Lose a file by uploading over it | `upload` saves a copy first (see the limit above). The file can also change between the copy and the write: **not mitigated**. |
 | Lose a plugin with `plugin-put` or `plugin-delete` | **Not mitigated.** Neither keeps a copy. |
-| Restore the wrong backup | The restore does not delete files first (py:548, ps:512), but it does replace files with the backup's versions. |
-| Believe a failed change did nothing, or send it again blindly | An unfinished change is noted, and what can be read about it is shown before the next one (py:161-189, 1143-1148; ps:57-86, 1145-1154). SSH profiles then ask for `RETRY NAME`. **Only one note is kept per profile**, and it cannot settle everything. |
-| Change something while only checking | `capabilities` only reads (py:898-1034, ps:839-957). `recheck` over SSH runs the manager's `status`, which on Windows can first finish an interrupted update of the manager. |
-| Need to know later what was done | Attempts are logged with profile, action and outcome (py:149-156, 1153-1193; ps:233-238, 1161-1194). **Not logged:** which file or backup, profile and key changes, or cancelled confirmations. |
+| Restore the wrong backup | The restore does not delete files first (py:559, ps:512), but it does replace files with the backup's versions. |
+| Believe a failed change did nothing, or send it again blindly | An unfinished change is noted, and what can be read about it is shown before the next one (py:172-200, 1154-1159; ps:57-86, 1145-1154). SSH profiles then ask for `RETRY NAME`. **Only one note is kept per profile**, and it cannot settle everything. |
+| Change something while only checking | `capabilities` only reads (py:909-1045, ps:839-957). `recheck` over SSH runs the manager's `status`, which on Windows can first finish an interrupted update of the manager. |
+| Need to know later what was done | Attempts are logged with profile, action and outcome (py:160-167, 1164-1204; ps:233-238, 1161-1194). **Not logged:** which file or backup, profile and key changes, or cancelled confirmations. |
