@@ -1657,6 +1657,21 @@ Write-Host 'Uninstall all checks passed.'
         Require ((Get-ScreenText "ok$e[3" $state) -ceq 'ok') 'Cut sequence.'
         Require ((Get-ScreenText "1mred$e[0m`r`n`ttab$e[6n$e[2;5H$e]52;c;x" $state) -ceq "$e[31mred$e[0m`r`n`ttab$e[2;5H") 'Screen filter.'
         Require ((Get-ScreenText "y$([char]7)z$([char]7)$([char]0x9b)q" $state) -ceq 'zq') 'Clipboard sequence.'
+        foreach ($opener in ']','P','X','^','_') {
+            $state = @{Held=''}
+            $seen = (Get-ScreenText "a$e$($opener)junk" $state) + (Get-ScreenText " more`r`nPassword: " $state)
+            Require ($seen.EndsWith("`r`nPassword: ") -and -not $seen.Contains($e)) 'Output held back.'
+        }
+        # An SSH listing neither settles nor replaces a note; upload needs the right to read what it replaces.
+        $realSsh = ${function:Invoke-Ssh}
+        function Invoke-Ssh([string[]]$Arguments) { return 0 }
+        Set-RemotePending 'vps' ([ordered]@{action='update'; time=(Get-Now)})
+        $script:answers.Clear(); $script:answers.Enqueue('RETRY vps')
+        $null = Invoke-RemoteAction 'vps' 'plugins' @() 6>$null
+        Require ((Get-RemotePending 'vps').action -ceq 'update') 'A listing dropped the note.'
+        Set-RemotePending 'vps' $null
+        ${function:Invoke-Ssh} = $realSsh
+        Require ($PanelPermission['upload'] -ccontains 'file.read-content') 'Upload permissions.'
         # A stopped transfer takes the program's own child with it, and nothing else.
         $parent = Start-Process $env:ComSpec -ArgumentList '/c','ping -n 60 127.0.0.1 >nul' -PassThru -WindowStyle Hidden
         $children = @()

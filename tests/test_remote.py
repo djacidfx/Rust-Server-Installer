@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2023-2026 WildCat Studio
 """Tests with stand-in transports. They are not a qualification of any real host or panel."""
+import contextlib
 import hashlib
 import io
 import json
@@ -598,6 +599,8 @@ class Remote(unittest.TestCase):
             self.assertIn('the key lacks control.stop', out)
             self.assertIn('backup - the panel allows this server no backups', out)
             self.assertIn('plugins - /oxide/plugins could not be listed', out)
+            self.assertIn('upload - the key lacks file.read-content, file.create', out)
+            self.assertNotIn('Available: backups, files, start, status, upload', out)
             server['meta'] = {}
             out = self.said(lambda: m.run('panel', 'capabilities'))
             self.assertIn('the panel did not list permissions', out)
@@ -775,6 +778,15 @@ class Remote(unittest.TestCase):
         self.said(lambda: m.run('vps', 'update', ssh=fake, ask=lambda prompt: 'RETRY vps'))
         self.assertEqual(ran[-2:], ['sudo rustctl status', 'sudo rustctl update'])
         self.assertEqual(m.pending(), {})
+        codes[:] = [255]
+        with self.assertRaises(ValueError):
+            m.run('vps', 'update', ssh=fake)
+        # A listing, finished or dropped, neither settles nor replaces the note.
+        for action, words, code in (('plugins', (), 0), ('config', ('show',), 0), ('plugins', (), 255)):
+            codes[:] = [0, code]
+            with contextlib.suppress(ValueError):
+                self.said(lambda: m.run('vps', action, words, ssh=fake, ask=lambda prompt: 'RETRY vps'))
+            self.assertEqual(m.pending()['vps']['action'], 'update')
 
     def test_a_panel_copy_of_the_wrong_size_or_an_odd_listing_stops_the_upload(self):
         profile = self.panel_profile()
@@ -818,10 +830,27 @@ class Remote(unittest.TestCase):
         self.assertEqual(screen.clean('ok\x1b[3'), 'ok')
         self.assertEqual(screen.clean('1mred\x1b[0m\r\n\ttab\x1b[6n\x1b[2;5H\x1b]52;c;x'), '\x1b[31mred\x1b[0m\r\n\ttab\x1b[2;5H')
         self.assertEqual(screen.clean('y\x07z\x07\x9b\u202eq'), 'zq')
+        if os.name == 'nt':
+            return
         program = 'import sys; sys.stdout.buffer.write(b"\\x1b]0;t\\x07\\x1b[chi\\tthere\\x07\\n"); sys.exit(3)'
         codes = []
         out = self.said(lambda: codes.append(m.relayed_ssh([sys.executable, '-c', program]).returncode))
         self.assertEqual((out, codes), ('hi\tthere\n', [3]))
+
+    def test_an_unfinished_title_does_not_hide_later_output(self):
+        for opener in (']', 'P', 'X', '^', '_'):
+            screen = m.Screen()
+            shown = screen.clean('a\x1b' + opener + 'junk') + screen.clean(' more\r\nPassword: ')
+            self.assertTrue(shown.endswith('\r\nPassword: '), repr(shown))
+            self.assertNotIn('\x1b', shown)
+            self.assertIn('Password: ', m.Screen().clean('\x1b' + opener + 'x' * 300 + 'Password: '))
+
+    def test_on_windows_ssh_keeps_the_console_and_says_output_is_not_filtered(self):
+        ran = []
+        with patch.object(m.os, 'name', 'nt'), patch.object(m.subprocess, 'run', lambda command: ran.append(command) or SimpleNamespace(returncode=3)):
+            out = self.said(lambda: self.assertEqual(m.relayed_ssh(['ssh', 'x']).returncode, 3))
+        self.assertEqual(ran, [['ssh', 'x']])
+        self.assertIn('without filtering', out)
 
     def test_ssh_and_sftp_forward_nothing(self):
         self.ssh_profile()

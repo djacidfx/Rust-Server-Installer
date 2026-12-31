@@ -266,10 +266,11 @@ function ConvertTo-ArgumentLine([string[]]$Arguments) {
 # $State.Held keeps a sequence that was cut between two reads.
 function Get-ScreenText([string]$Text,[hashtable]$State) {
     $Text = [string]$State.Held + $Text; $State.Held = ''
-    $cut = [regex]::Match($Text,'\x1b(\[[0-?]*[ -/]*|[\]P^_X][^\x07\x1b]*\x1b?|[ -/]*)?\z')
-    if ($cut.Success) { $State.Held = $cut.Value.Substring(0,[Math]::Min(256,$cut.Length)); $Text = $Text.Substring(0,$cut.Index) }
+    $cut = [regex]::Match($Text,'\x1b(\[[0-?]*[ -/]*|[\]P^_X][^\x07\x1b\n]*\x1b?|[ -/]*)?\z')
+    # A title or other string that never ends must not hold back what follows: it ends at a newline, and a long one is not waited for.
+    if ($cut.Success -and $cut.Length -le 256) { $State.Held = $cut.Value; $Text = $Text.Substring(0,$cut.Index) }
     $safe = '\x1b\[(?:[0-9;]*[A-HJKXdfmsu]|\?25[hl])'
-    $Text = [regex]::Replace($Text,'\x1b(\[[0-?]*[ -/]*[@-~]|[\]P^_X][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]+[0-~]|[^\[\]P^_X])',
+    $Text = [regex]::Replace($Text,'\x1b(\[[0-?]*[ -/]*[@-~]|[\]P^_X][^\x07\x1b\n]*(?:\x07|\x1b\\)|[ -/]+[0-~]|[^\[\]P^_X\r\n])',
         [Text.RegularExpressions.MatchEvaluator]{ param($m) if ($m.Value -cmatch "\A$safe\z") { $m.Value } else { '' } })
     return [regex]::Replace($Text,'\x1b(?!' + $safe.Substring(4) + ')|[\x00-\x07\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]','')
 }
@@ -280,9 +281,17 @@ function Get-SshProgram([string]$Program) {
     return $command.Source
 }
 
-# The keyboard and error messages stay with this window, so prompts work. What the other side prints passes
-# through Get-ScreenText as it arrives, and PowerShell does not capture it.
+function Test-WindowsSystem { return [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT }
+
+# The keyboard and error messages stay with this window, so prompts work, and PowerShell does not capture the
+# output. Elsewhere than Windows what the other side prints passes through Get-ScreenText as it arrives. On
+# Windows ssh keeps the console itself: it takes the window size from its output, which a relay would hide.
 function Invoke-Ssh([string[]]$Arguments,[string]$Program = 'ssh.exe') {
+    if (Test-WindowsSystem) {
+        Write-Host 'Note: on Windows, what the other computer prints is shown as it is, without filtering.'
+        $process = Start-Process -FilePath (Get-SshProgram $Program) -ArgumentList (ConvertTo-ArgumentLine $Arguments) -NoNewWindow -Wait -PassThru
+        return [int]$process.ExitCode
+    }
     $info = New-Object Diagnostics.ProcessStartInfo
     $info.FileName = Get-SshProgram $Program
     $info.Arguments = ConvertTo-ArgumentLine $Arguments
@@ -858,7 +867,7 @@ function Get-SshCapabilities($Profile,[string]$Name) {
 # The permission the panel's own client API asks for, from the public Pterodactyl panel source.
 $PanelPermission = @{'status'=@(); 'start'=@('control.start'); 'stop'=@('control.stop'); 'restart'=@('control.restart'); 'console'=@('control.console')
     'backups'=@('backup.read'); 'backup'=@('backup.create'); 'backup-download'=@('backup.download'); 'backup-restore'=@('backup.restore'); 'files'=@('file.read')
-    'download'=@('file.read-content'); 'upload'=@('file.read','file.create'); 'plugins'=@('file.read'); 'plugin-put'=@('file.create'); 'plugin-delete'=@('file.delete')}
+    'download'=@('file.read-content'); 'upload'=@('file.read','file.read-content','file.create'); 'plugins'=@('file.read'); 'plugin-put'=@('file.create'); 'plugin-delete'=@('file.delete')}
 
 function Get-PanelCapabilities($Profile,[string]$Name) {
     $server = "/servers/$($Profile.server)"
@@ -1167,11 +1176,15 @@ function Invoke-RemoteAction([string]$Name,[string]$Action,[string[]]$Words) {
         else {
             $arguments = Get-SshArguments $profile (@($Action) + @($Words))
             $earlier = Get-RemotePending $Name
-            if ($Action -cin $changes) { Set-RemotePending $Name ([ordered]@{action=$Action; time=(Get-Now)}) }
+            # These forms may only have looked, so they never replace or drop an earlier note.
+            $first = [string](@($Words) | Select-Object -First 1)
+            $looking = ($Action -cin @('plugins','framework') -and -not $first) -or ($Action -ceq 'config' -and $first -cin @('','show','history','saved')) -or ($Action -ceq 'map' -and $first -cin @('','list'))
+            $noting = $Action -cin $changes -and -not ($looking -and $earlier)
+            if ($noting) { Set-RemotePending $Name ([ordered]@{action=$Action; time=(Get-Now)}) }
             try { $code = Invoke-Ssh $arguments }
-            catch { if ($Action -cin $changes) { Set-RemotePending $Name $earlier }; throw }
+            catch { if ($noting) { Set-RemotePending $Name $earlier }; throw }
             Assert-Remote ($code -ne 255) "The connection failed or broke off. What happened on the server is not known: look at it with: $Name status$(if ($Action -cin $changes) { ", or: $Name recheck" })"
-            if ($Action -cin $changes) { Set-RemotePending $Name $null }
+            if ($noting) { Set-RemotePending $Name $null }
         }
         $outcome = if ($code -eq 0) { 'finished' } else { "exit $code" }
         return $code

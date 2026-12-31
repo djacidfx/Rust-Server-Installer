@@ -306,8 +306,9 @@ class Screen:
     carriage returns, backspaces, colours, cursor movement and erasing stay (a Windows host draws with them);
     titles, clipboard writes, questions the terminal would answer and other control characters go."""
     SAFE = r'\x1b\[(?:[0-9;]*[A-HJKXdfmsu]|\?25[hl])'
-    SEQUENCE = re.compile(r'\x1b(\[[0-?]*[ -/]*[@-~]|[\]P^_X][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]+[0-~]|[^\[\]P^_X])')
-    PARTIAL = re.compile(r'\x1b(\[[0-?]*[ -/]*|[\]P^_X][^\x07\x1b]*\x1b?|[ -/]*)?\Z')
+    SEQUENCE = re.compile(r'\x1b(\[[0-?]*[ -/]*[@-~]|[\]P^_X][^\x07\x1b\n]*(?:\x07|\x1b\\)|[ -/]+[0-~]|[^\[\]P^_X\r\n])')
+    # A title or other string that never ends must not hold back what follows: it ends at a newline.
+    PARTIAL = re.compile(r'\x1b(\[[0-?]*[ -/]*|[\]P^_X][^\x07\x1b\n]*\x1b?|[ -/]*)?\Z')
     CONTROL = re.compile(r'\x1b(?!' + SAFE[4:] + r')|[\x00-\x07\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]')
 
     def __init__(self):
@@ -316,15 +317,23 @@ class Screen:
     def clean(self, text):
         text, self.held = self.held + text, ''
         partial = self.PARTIAL.search(text)
-        if partial:
-            # A sequence may be cut between two reads. One that never ends is dropped.
-            text, self.held = text[:partial.start()], partial[0][:256]
+        if partial and len(partial[0]) <= 256:
+            # A sequence may be cut between two reads. A longer one is not waited for.
+            text, self.held = text[:partial.start()], partial[0]
         text = self.SEQUENCE.sub(lambda m: m[0] if re.fullmatch(self.SAFE, m[0]) else '', text)
         return self.CONTROL.sub('', text)
 
 
+UNFILTERED = 'Note: on Windows, what the other computer prints is shown as it is, without filtering.'
+
+
 def relayed_ssh(command):
-    """Run ssh with the keyboard as it is and its output passed through Screen as it arrives."""
+    """Run ssh with the keyboard as it is and its output passed through Screen as it arrives.
+
+    On Windows ssh keeps the console itself: it takes the window size from its output, which a relay would hide."""
+    if os.name == 'nt':
+        print(UNFILTERED, flush=True)
+        return subprocess.run(command)
     screen, decoder = Screen(), codecs.getincrementaldecoder('utf-8')('replace')
     sys.stdout.flush()
     with subprocess.Popen(command, stdout=subprocess.PIPE) as process:
@@ -927,7 +936,8 @@ def ssh_capabilities(profile, name, ssh):
 PANEL_PERMISSION = {'status': (), 'start': ('control.start',), 'stop': ('control.stop',), 'restart': ('control.restart',),
                     'console': ('control.console',), 'backups': ('backup.read',), 'backup': ('backup.create',),
                     'backup-download': ('backup.download',), 'backup-restore': ('backup.restore',), 'files': ('file.read',),
-                    'download': ('file.read-content',), 'upload': ('file.read', 'file.create'), 'plugins': ('file.read',),
+                    'download': ('file.read-content',), 'upload': ('file.read', 'file.read-content', 'file.create'),
+                    'plugins': ('file.read',),
                     'plugin-put': ('file.create',), 'plugin-delete': ('file.delete',)}
 
 
@@ -1157,7 +1167,11 @@ def run(name, action, words=(), ask=input, ssh=None, secret=None):
         else:
             command = ssh_command(profile, (action, *words))
             earlier = pending().get(name)
-            if action in changes:
+            # These forms may only have looked, so they never replace or drop an earlier note.
+            looking = (action in ('plugins', 'framework') and not words or action == 'config' and tuple(words[:1]) in ((), ('show',), ('history',), ('saved',))
+                       or action == 'map' and tuple(words[:1]) in ((), ('list',)))
+            noting = action in changes and not (looking and earlier)
+            if noting:
                 set_pending(name, dict(action=action, time=int(time.time())))
             try:
                 code = (ssh or relayed_ssh)(command).returncode
@@ -1167,7 +1181,7 @@ def run(name, action, words=(), ask=input, ssh=None, secret=None):
             # 255 is ssh's own failure, so nothing is known about what the other side did.
             require(code != 255, 'The connection failed or broke off. What happened on the server is not known: '
                     f'look at it with: remote {name} status' + (f', or: remote {name} recheck' if action in changes else ''))
-            if action in changes:
+            if noting:
                 set_pending(name, None)
         outcome = 'finished' if code == 0 else f'exit {code}'
     except (ValueError, ConnectionError, OSError, KeyError, TypeError, AttributeError) as error:
