@@ -6,7 +6,9 @@
 >
 > Automated checks have been performed. Full real-system qualification is not yet complete.
 
-2.1.0-alpha.1 with the Update Center from 2.0.0-rc.3 and everything in 2.0.1-beta.2 added. The known limitations of all three apply to this version too.
+2.1.0-alpha.1 together with everything in 2.0.1-beta.2 and in 2.0.0: the Update Center with two update sources and fallback download addresses, one shared rule for which version is newer, and the read-only prerequisite check. Its manager revision is 15. The known limitations of all of them apply to this version too.
+
+2.1.0-alpha.1 has no Update Center, so it needs one manual upgrade from this version's package.
 
 ### Remote maintenance
 
@@ -72,7 +74,7 @@ Open an [issue](https://github.com/djacidfx/Rust-Server-Installer/issues/new) wi
 >
 > Automated checks have been performed. Full real-system qualification is not yet complete.
 
-2.0.1-beta.1 with the Update Center from 2.0.0-rc.3 added. Everything listed for both, including their known limitations, applies to this version too.
+2.0.1-beta.1 together with everything in 2.0.0, including the Update Center. Its manager revision is 14. Everything listed for both, including their known limitations, applies to this version too.
 
 ### Update Center fixes from 2.0.0-rc.3
 

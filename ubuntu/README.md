@@ -65,7 +65,7 @@ These three only read. Add `--instance NAME` for an added server.
 
 ## Settings, presets and maps
 
-The settings editor, presets, history, saved configurations and repair were tried on real servers on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. A different map seed, size or link starts a new world: you type `NEW WORLD IDENTITY`, a checked backup is made first and earlier saves are kept.
+The settings editor, presets, history, saved configurations and repair were tried on real servers on earlier 2.0.0 test builds, with an earlier form of this feature code, and not repeated on the final archives. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. A different map seed, size or link starts a new world: you type `NEW WORLD IDENTITY`, a checked backup is made first and earlier saves are kept.
 
 `sudo rustctl config` opens the editor: server name, description, website and header image links, player limit, game mode, PvE, map seed and size, who can join, and ports. It explains each one and refuses values that are not allowed. Ports used by another server are refused. The save folder name and stable or staging build cannot be changed. Game mode, PvE, website and header image are passed to the game only once you choose them; `-` returns them to the game's default. Whether the game accepts them has not been confirmed on a real server.
 
@@ -100,7 +100,7 @@ Switching to another custom map with `map use`, `config load` or `config restore
 
 ## Manage whole servers
 
-Rename, clone, archive and uninstall were tried on real servers on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. Make your own copy of anything you cannot afford to lose.
+Rename, clone, archive and uninstall were tried on real servers on earlier 2.0.0 test builds, with an earlier form of this feature code, and not repeated on the final archives. Make your own copy of anything you cannot afford to lose.
 
 Each asks you to type a confirmation and makes a checked backup before changing a world. With more than one server, say which one with `--instance NAME`; the first server is named `default`. If one is interrupted, run the same command again to finish it. Until then other changes to that server are refused, while status and stop keep working.
 
@@ -146,7 +146,7 @@ Backups, export, archive and copies include the oxide and carbon plugins, settin
 
 ## History, automatic updates and notifications
 
-Player and FPS history, the restart of a frozen server, delivery to a webhook and the automatic game update were tried on real servers on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. The update check lowered the recorded build number to simulate a newer build, and I did not observe two different Steam builds. All of them are off until you turn them on. All are in the menu. Add `--instance NAME` for an added server.
+Player and FPS history, the restart of a frozen server, delivery to a webhook and the automatic game update were tried on real servers on earlier 2.0.0 test builds, with an earlier form of this feature code, and not repeated on the final archives. The update check lowered the recorded build number to simulate a newer build, and I did not observe two different Steam builds. All of them are off until you turn them on. All are in the menu. Add `--instance NAME` for an added server.
 
 ### Player and FPS history
 

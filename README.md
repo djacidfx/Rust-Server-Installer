@@ -67,7 +67,7 @@ Download the archive for your platform, check it against `SHA256SUMS`, and extra
 | [Ubuntu](ubuntu/README.md) | 24.04 LTS x86-64, Python 3, sudo, systemd | Open Terminal here and run `sudo bash ubuntu-install.sh` | `sudo rustctl` |
 | [Windows](windows/README.md) | Windows 11 x64, local NTFS, ordinary account, 64-bit PowerShell | Double-click the included Start-Installer.bat | OpenServerManager.bat in the server folder |
 
-The manager shows a dashboard and a grouped menu. `appearance` chooses enhanced, classic or plain screens. What has and has not been tested is listed in [platforms and known limitations](docs/PLATFORMS.md). The platform guides linked above describe 2.0.0. For 2.0.0-rc.2 use the [Windows 2.0.0-rc.2](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/windows/README.md) or [Ubuntu 2.0.0-rc.2](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/ubuntu/README.md) guide, and for the earlier candidate the [Windows 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md) or [Ubuntu 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md) guide.
+The manager shows a dashboard and a grouped menu. `appearance` chooses enhanced, classic or plain screens. What has and has not been tested is listed in [platforms and known limitations](docs/PLATFORMS.md). The platform guides linked above are those of this development version. For 2.0.0-rc.2 use the [Windows 2.0.0-rc.2](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/windows/README.md) or [Ubuntu 2.0.0-rc.2](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/ubuntu/README.md) guide, and for the earlier candidate the [Windows 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/windows/README.md) or [Ubuntu 2.0.0-rc.1](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md) guide.
 
 Allow at least 20 GiB free before installing and additional space for each retained backup, update and rollback. Start with a small world and light player load. With 2.0.0-rc.1 a 14 GiB VM was used for Ubuntu testing. Actual memory needs vary. Both platforms require internet access, Steam terms review and a substantial download. The setup uses anonymous Steam access. Do not enter personal Steam passwords.
 
@@ -122,7 +122,7 @@ Not yet tried on a real system.
 | Asks the game to save on shutdown and reboot (not guaranteed) | Not included | New |
 | Guided recovery of interrupted work | Wipe, update and rollback | Restore |
 
-The [platform notes](docs/PLATFORMS.md#new-in-200-rc2) say how each works. Most of them were tried on real servers on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives; the [test history](docs/TEST_HISTORY.md) says which, and anything not listed there has automated tests only. Remote console (RCON) is not offered; a safe design is planned for consideration in 2.1.0. Other deferred work is listed in the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65), and progress toward 2.0.0 in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66). No dates are promised.
+The [platform notes](docs/PLATFORMS.md#new-in-200-rc2) say how each works. Most of them were tried on real servers on earlier 2.0.0 test builds, with an earlier form of this feature code, and not repeated on this version; the [test history](docs/TEST_HISTORY.md) says which, and anything not listed there has automated tests only. Remote console (RCON) is not offered; a safe design is planned for consideration in 2.1.0. Other deferred work is listed in the [roadmap issue](https://github.com/djacidfx/Rust-Server-Installer/issues/65), and progress toward 2.0.0 in the [readiness issue](https://github.com/djacidfx/Rust-Server-Installer/issues/66). No dates are promised.
 
 ## Updating the installer
 
@@ -192,7 +192,7 @@ Keep copies on a separate private disk. A local snapshot shares the server's per
 | [Configuration reference](docs/CONFIGURATION.md) | Every setting, its allowed values and the commands that change them |
 | [Backups and disaster recovery](docs/BACKUP_RECOVERY.md) | What a backup holds, how to move and restore one, and what to do after a crash |
 | [Troubleshooting guide](docs/TROUBLESHOOTING.md) | Start, connection, download and remote problems |
-| [Remote maintenance](docs/REMOTE.md) | Rented servers over SSH and Pterodactyl panels (2.1.0 development) |
+| [Remote maintenance](docs/REMOTE.md) | Rented servers over SSH, Pterodactyl and AMP panels, and SFTP-only hosts (2.1.0 development) |
 | [Platforms and limitations](docs/PLATFORMS.md) | What is tested, what is not |
 | [Frameworks and custom maps](docs/EXTENSIONS.md) | Oxide/uMod, Carbon and `.map` files |
 | [Offline handbook](Rust_Server_Administrator_Handbook.html) | The copy in each download; also as [one file](https://wildcatstudio.us/rust-server-installer/handbook/Rust_Server_Administrator_Handbook_2.0.0-rc.1.htm) (the 2.0.0-rc.1 edition) |
