@@ -33,7 +33,8 @@ function Compare-UpdateVersion([string]$Left,[string]$Right) {
     for ($i = 0; $i -lt [Math]::Min($x.Count,$y.Count); $i++) {
         $p = $x[$i]; $q = $y[$i]
         $pn = $p -cmatch '\A[0-9]+\z'; $qn = $q -cmatch '\A[0-9]+\z'
-        $order = if ($pn -and $qn) { [Math]::Sign(([decimal]$p).CompareTo([decimal]$q)) }
+        # Numeric identifiers of any length: no leading zeros, then the longer is larger, then ordinal. No numeric cast.
+        $order = if ($pn -and $qn) { $pt = $p.TrimStart('0'); $qt = $q.TrimStart('0'); if ($pt.Length -ne $qt.Length) { [Math]::Sign($pt.Length - $qt.Length) } else { [Math]::Sign([string]::CompareOrdinal($pt,$qt)) } }
             elseif ($pn) { -1 } elseif ($qn) { 1 } else { [Math]::Sign([string]::CompareOrdinal($p,$q)) }
         if ($order) { return $order }
     }
@@ -82,6 +83,29 @@ function Test-UpdateUrl($Value) {
     if ($Value -isnot [string] -or $Value.Length -gt 2000 -or $Value -cnotmatch '\Ahttps://[^\s"<>\\]+\z') { return $false }
     $uri = $null
     return [Uri]::TryCreate($Value,[UriKind]::Absolute,[ref]$uri) -and $uri.Scheme -ceq 'https' -and $uri.Host -and -not $uri.UserInfo
+}
+
+# All the addresses of one archive together may take this long when there are fallback addresses. A single
+# address keeps its earlier behaviour, bounded only by the per-read timeouts of Open-UpdateHttp.
+$UpdateDownloadSeconds = 30 * 60
+function Get-UpdateClock { return [Diagnostics.Stopwatch]::GetTimestamp() / [double][Diagnostics.Stopwatch]::Frequency }
+
+# Text from a server that is safe to show: no control codes, at most 200 characters.
+function Get-UpdateSafeText([string]$Text) {
+    $clean = $Text -replace '\x1b\[[0-?]*[ -/]*[@-~]','' -replace '\p{C}',''
+    if ($clean.Length -gt 200) { $clean = $clean.Substring(0,200) }
+    return $clean
+}
+
+# An asset's optional fallback addresses: at most four https addresses, none repeated and none the main one.
+function Test-UpdateMirrors([string]$Url,$Mirrors) {
+    if ($Mirrors -isnot [array] -or $Mirrors.Count -gt 4) { return $false }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $null = $seen.Add($Url)
+    foreach ($mirror in $Mirrors) {
+        if (-not (Test-UpdateUrl $mirror) -or $mirror.Contains('#') -or -not $seen.Add($mirror)) { return $false }
+    }
+    return $true
 }
 
 function ConvertFrom-UpdateTrust([string]$Text) {
@@ -178,12 +202,20 @@ function Get-UpdateServerTrust([string]$Root,[switch]$Strict) {
             return
         }
         # A server on a release without keys has nothing to record, and its files may not all exist.
-        if (-not (Test-UpdateTrustKeyed $copy)) { return }
+        # Parse a single snapshot. Strict callers must see the first read error
+        # even if a concurrent install completes the file immediately afterwards.
+        try { $text = [IO.File]::ReadAllText($copy) }
+        catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return }
+        $parsed = ConvertFrom-UpdateTrust $text
+        if (-not @($parsed.Keys).Count) { return }
         foreach ($path in @($Root,$tools,(Join-Path $tools 'windows'),$copy,(Join-Path $tools 'windows\Common.ps1'),(Join-Path $tools 'windows\Interface.ps1'))) { Assert-Private $path }
         if ([IO.File]::Exists($mark)) { Assert-Private $mark }
         $revision = Get-UpdateTrustRevision $tools
-        if ($null -eq $revision -or -not (Test-UpdateTrustKeyed $copy)) { return }
-        return [pscustomobject]@{Revision=$revision; Text=[IO.File]::ReadAllText($copy)}
+        if ($null -eq $revision) {
+            if ($Strict) { throw 'Cannot determine the management revision.' }
+            return
+        }
+        return [pscustomobject]@{Revision=$revision; Text=$text}
     } catch {
         if ($Strict) { throw }
         return
@@ -194,10 +226,11 @@ function Test-UpdateTrustKeyed([string]$File) {
     try { return [IO.File]::Exists($File) -and @((ConvertFrom-UpdateTrust ([IO.File]::ReadAllText($File))).Keys).Count -gt 0 } catch { return $false }
 }
 
-function Save-UpdateTrust([string]$Tree,[long]$Revision) {
+function Save-UpdateTrust([string]$Tree,[long]$Revision,[string]$VerifiedText) {
     $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
     if ([IO.File]::Exists($rotated) -and (Read-UpdateJson $rotated).revision -gt $Revision) { return }
-    Write-UpdateJson $rotated ([ordered]@{revision=$Revision; trust=[IO.File]::ReadAllText((Join-Path $Tree 'windows\update-trust.json'))})
+    if (-not $VerifiedText) { $VerifiedText = [IO.File]::ReadAllText((Join-Path $Tree 'windows\update-trust.json')) }
+    Write-UpdateJson $rotated ([ordered]@{revision=$Revision; trust=$VerifiedText})
 }
 
 # A manual upgrade, a new install and a clone put scripts and keys in place without the Update Center.
@@ -235,14 +268,20 @@ function Get-UpdateLockTries { return 10 }
 function Get-UpdateRecordFile { return Join-Path (Get-UpdateStateRoot) 'record-pending' }
 
 # Called with the update lock held.
-function Sync-UpdateInstall([string]$Folder) {
+function Sync-UpdateInstall([string]$Folder,$Verified) {
     $info = Get-UpdateCodeInfo $Folder
     $revision = Get-UpdateTrustRevision $Folder
-    if (-not $info -or $null -eq $revision -or -not (Test-UpdateTrustKeyed (Join-Path $Folder 'windows\update-trust.json'))) { return }
+    $copy = Join-Path $Folder 'windows\update-trust.json'
+    $text = $null
+    if ($Verified) {
+        Require ($info -and $null -ne $revision -and $revision -eq $Verified.Revision -and
+            [IO.File]::ReadAllText($copy) -ceq $Verified.Text) 'The installed signing metadata changed during recording.'
+        $text = $Verified.Text
+    } elseif (-not $info -or $null -eq $revision -or -not (Test-UpdateTrustKeyed $copy)) { return }
     $null = Initialize-UpdateState
     $rotated = Join-Path (Get-UpdateStateRoot) 'trust.json'
     if (-not [IO.File]::Exists($rotated) -or (Read-UpdateJson $rotated).revision -lt $revision) {
-        Save-UpdateTrust $Folder $revision
+        Save-UpdateTrust $Folder $revision $text
         Add-UpdateHistory 'keys' "recorded from $($info.Version) (keys of revision $revision), installed outside the Update Center"
     }
     $runner = Get-UpdateRunnerFolder
@@ -261,10 +300,11 @@ function Sync-UpdateServerInstalls {
     $complete = $true
     foreach ($server in @(Get-UpdateServers)) {
         try {
-            if (-not (Get-UpdateServerTrust $server.Root -Strict)) { continue }
+            $verified = Get-UpdateServerTrust $server.Root -Strict
+            if (-not $verified) { continue }
             $tools = Join-Path $server.Root 'management'
             foreach ($path in @(Get-UpdateTreeFiles $tools)) { Assert-Private (Join-Path $server.Root $path) }
-            Sync-UpdateInstall $tools
+            Sync-UpdateInstall $tools $verified
         } catch {
             $complete = $false
             Write-Warning "$($server.Name): the signing keys of its scripts could not be recorded, so the next Update Center command tries again: $($_.Exception.Message)"
@@ -364,6 +404,10 @@ function ConvertFrom-UpdateIndex([byte[]]$Data,[byte[]]$SignatureFile,$Trust) {
                 Require (Test-UpdateProperty $asset $name) "${bad}the $platform asset of $($release.version) has no $name."
             }
             Require (Test-UpdateUrl $asset.url) "${bad}the $platform download of $($release.version) is not an https address."
+            Require (-not @($asset.PSObject.Properties | Where-Object { $_.Name -ieq 'mirrors' -and $_.Name -cne 'mirrors' }).Count) "${bad}the $platform asset of $($release.version) names mirrors with capitals. Use small letters only."
+            if (Test-UpdateProperty $asset 'mirrors') {
+                Require (Test-UpdateMirrors $asset.url $asset.mirrors) "${bad}the $platform mirrors of $($release.version) are not at most four different https addresses."
+            }
             Require (Test-UpdateWhole $asset.size 1 512MB) "${bad}the $platform size of $($release.version)."
             Require ($asset.sha256 -is [string] -and $asset.sha256 -cmatch '\A[0-9a-f]{64}\z') "${bad}the $platform checksum of $($release.version)."
             Require ($asset.restart_required -is [bool] -and $asset.restart_reason -is [string] -and $asset.restart_reason.Length -le 1000) "${bad}the $platform restart fields of $($release.version)."
@@ -500,13 +544,44 @@ function Get-UpdateBytes([string]$Url,[int]$Limit) {
     } finally { Close-UpdateResponse $response }
 }
 
-# Downloads to <path>.partial, continues an interrupted download, and gives the file its name only
-# once its size and checksum match the signed index.
+# Downloads the archive from the main address or else from the first fallback address that delivers it, and
+# returns that address. Only the signed size and checksum decide whether bytes are accepted, so no address needs
+# to be trusted. Each fallback address starts from zero: what an earlier address left is never reused.
 function Save-UpdateDownload($Asset,[string]$Path) {
     if ([IO.File]::Exists($Path)) {
-        if ([IO.FileInfo]::new($Path).Length -eq $Asset.size -and (Get-UpdateFileHash $Path) -ceq $Asset.sha256) { return }
+        if ([IO.FileInfo]::new($Path).Length -eq $Asset.size -and (Get-UpdateFileHash $Path) -ceq $Asset.sha256) { return 'a verified copy kept from an earlier download' }
         Remove-UpdateItem $Path
     }
+    $addresses = @([string]$Asset.url)
+    if (Test-UpdateProperty $Asset 'mirrors') { $addresses += @($Asset.mirrors | ForEach-Object { [string]$_ }) }
+    $partial = "$Path.partial"
+    $failures = @()
+    $deadline = if ($addresses.Count -gt 1) { (Get-UpdateClock) + $UpdateDownloadSeconds } else { 0.0 }
+    for ($number = 0; $number -lt $addresses.Count; $number++) {
+        if ($deadline -gt 0 -and (Get-UpdateClock) -gt $deadline) {
+            $failures += "$($addresses[$number]) : not tried, the $($UpdateDownloadSeconds / 60) minutes allowed for this archive had run out."
+            continue
+        }
+        if ($number) {
+            if ([IO.File]::Exists($partial)) { Remove-UpdateItem $partial }
+            Write-Host "Trying the next address: $($addresses[$number])"
+        }
+        try {
+            $null = Save-UpdateFetch $Asset $addresses[$number] $Path ($addresses.Count -eq 1) $deadline
+            return $addresses[$number]
+        } catch {
+            if ($addresses.Count -eq 1) { throw }
+            $reason = Get-UpdateSafeText $_.Exception.Message
+            $failures += "$($addresses[$number]) : $reason"
+            Add-UpdateHistory 'mirror' "The download from $($addresses[$number]) failed: $reason"
+        }
+    }
+    if ([IO.File]::Exists($partial)) { Remove-UpdateItem $partial }
+    throw ('The archive could not be downloaded from any of its signed addresses. Nothing was changed.' + [Environment]::NewLine + ($failures -join [Environment]::NewLine))
+}
+
+# One attempt at one address. Gives the file its name only once its size and checksum match the signed index.
+function Save-UpdateFetch($Asset,[string]$Address,[string]$Path,[bool]$Resumable,[double]$Deadline = 0.0) {
     $partial = "$Path.partial"
     $have = 0L
     if ([IO.File]::Exists($partial)) {
@@ -514,12 +589,12 @@ function Save-UpdateDownload($Asset,[string]$Path) {
         if ($have -gt $Asset.size) { Remove-UpdateItem $partial; $have = 0L }
     }
     if ($have -lt $Asset.size) {
-        $response = Get-UpdateResponse $Asset.url $have
+        $response = Get-UpdateResponse $Address $have
         if ($have -gt 0 -and ($response.Status -eq 416 -or ($response.Status -eq 206 -and "$($response.ContentRange)" -cnotmatch "\Abytes $have-"))) {
             Close-UpdateResponse $response
             Remove-UpdateItem $partial
             $have = 0L
-            $response = Get-UpdateResponse $Asset.url 0
+            $response = Get-UpdateResponse $Address 0
         }
         try {
             if ($response.Status -eq 200) { $have = 0L }
@@ -530,8 +605,9 @@ function Save-UpdateDownload($Asset,[string]$Path) {
                 $buffer = New-Object byte[] 65536
                 while ($true) {
                     try { $read = $response.Stream.Read($buffer,0,$buffer.Length) }
-                    catch { throw 'The download was interrupted. Run the same command again to continue it.' }
+                    catch { throw ('The download was interrupted.' + $(if ($Resumable) { ' Run the same command again to continue it.' } else { '' })) }
                     if ($read -le 0) { break }
+                    if ($Deadline -gt 0 -and (Get-UpdateClock) -gt $Deadline) { throw "The $($UpdateDownloadSeconds / 60) minutes allowed for this archive ran out." }
                     if ($have + $read -gt $Asset.size) { $tooLarge = $true; break }
                     $out.Write($buffer,0,$read)
                     $have += $read
@@ -543,7 +619,7 @@ function Save-UpdateDownload($Asset,[string]$Path) {
                 throw 'The download is larger than the signed size. It was discarded.'
             }
         } finally { Close-UpdateResponse $response }
-        Require ($have -eq $Asset.size) 'The download is incomplete. Run the same command again to continue it.'
+        Require ($have -eq $Asset.size) ('The download is incomplete.' + $(if ($Resumable) { ' Run the same command again to continue it.' } else { '' }))
     }
     if ((Get-UpdateFileHash $partial) -cne $Asset.sha256) {
         Remove-UpdateItem $partial
@@ -865,12 +941,21 @@ function Get-UpdateVerdict([string]$Root,$Release) {
     catch { return [pscustomobject]@{State='refused'; Installed=$null; Detail='another program is holding its management scripts open. Close it and try again'} }
     if (-not $installed) { return [pscustomobject]@{State='refused'; Installed=$null; Detail='the version of its management scripts cannot be read'} }
     $order = Compare-UpdateVersion $Release.version $installed.Version
+    $revision = [Math]::Sign([int]$Release.revision - [int]$installed.Revision)
     $state = 'eligible'
+    $relation = 'newer'
     $detail = "$($installed.Version) to $($Release.version)"
-    if ($order -eq 0 -and $Release.revision -eq $installed.Revision) { $state = 'current'; $detail = "already on $($installed.Version)" }
-    elseif ($Release.revision -lt $installed.Revision -or $order -lt 0) {
-        $state = 'refused'
+    # One rule on both platforms: offered only when the version is newer and the revision is higher.
+    if ($order -eq 0 -and $revision -eq 0) { $state = 'current'; $relation = 'current'; $detail = "already on $($installed.Version)" }
+    elseif ($order -lt 0) {
+        $state = 'refused'; $relation = 'older'
         $detail = "has $($installed.Version) (revision $($installed.Revision)), and $($Release.version) (revision $($Release.revision)) would be a downgrade. Only rollback returns to an earlier version"
+    } elseif ($revision -lt 0) {
+        $state = 'refused'; $relation = 'older'
+        $detail = "has $($installed.Version) (revision $($installed.Revision)), and $($Release.version) is not newer: its manager revision $($Release.revision) is not above the installed $($installed.Revision). Only rollback returns to an earlier release"
+    } elseif ($order -le 0 -or $revision -le 0) {
+        $state = 'refused'; $relation = 'inconsistent'
+        $detail = "has $($installed.Version) (revision $($installed.Revision)), and $($Release.version) (revision $($Release.revision)) is not newer in both version and revision, so it is not offered"
     } else {
         try {
             $schema = Get-UpdateSettingsSchema $Root
@@ -880,7 +965,7 @@ function Get-UpdateVerdict([string]$Root,$Release) {
             }
         } catch { $state = 'refused'; $detail = 'its settings cannot be read' }
     }
-    return [pscustomobject]@{State=$state; Installed=$installed; Detail=$detail}
+    return [pscustomobject]@{State=$state; Relation=$relation; Installed=$installed; Detail=$detail}
 }
 
 function New-UpdateResult([string]$Name,[string]$Outcome,[string]$Detail) {
@@ -1188,10 +1273,12 @@ function Invoke-UpdateInstall([string]$Version,[string]$File,[switch]$Unattended
             if ((Get-UpdateFileHash "$archive.partial") -cne $asset.sha256) { Remove-UpdateItem "$archive.partial"; throw 'The file changed while it was being copied. Nothing was changed.' }
             if ([IO.File]::Exists($archive)) { Remove-UpdateItem $archive }
             [IO.File]::Move("$archive.partial",$archive)
+            $supplier = 'a local file'
         } else {
             Write-Host "Downloading $version ($([Math]::Ceiling($asset.size / 1MB)) MiB)..."
-            Save-UpdateDownload $asset $archive
+            $supplier = [string](Save-UpdateDownload $asset $archive)
         }
+        Add-UpdateHistory 'download' "$version archive came from $supplier"
         $tree = Join-Path $staging ('x-' + [guid]::NewGuid().ToString('N').Substring(0,8))
         New-PrivateRoot $tree
         try {
@@ -1713,8 +1800,11 @@ function Show-UpdateDiagnosis {
     } catch { Write-Host "Trust file: $($_.Exception.Message)" }
     try {
         $settings = Read-UpdateSettings
-        $source = if ($settings.source) { $settings.source } else { @($trust.Sources)[0] }
-        Write-Host "Index source: $source"
+        $listed = @(if ($settings.source) { [string]$settings.source })
+        foreach ($url in @($trust.Sources)) { if ($url -cnotin $listed) { $listed += [string]$url } }
+        Write-Host 'Index sources, in the order they are tried:'
+        $number = 0
+        foreach ($url in $listed) { $number++; Write-Host "  $number. $url" }
         Write-Host "Highest index number seen: $($settings.sequence)"
     } catch { Write-Host $_.Exception.Message }
     if ([IO.Directory]::Exists($state)) { Write-Host "Free disk: $([Math]::Floor((Get-UpdateFreeBytes $state) / 1MB)) MiB" }

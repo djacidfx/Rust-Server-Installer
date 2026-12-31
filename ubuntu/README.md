@@ -1,8 +1,14 @@
 # WildCat Studio · Ubuntu setup
 
-> This guide is for 2.0.1-beta.2, a pre-release built on 2.0.0-rc.3, which adds the Update Center. It has not yet been qualified on a real system. For the published 2.0.0-rc.2 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/ubuntu/README.md), and for 2.0.0-rc.1 [its guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+> **This branch builds 2.0.1-beta.2, a development version that has not been published or tried on a real system.** Where the text below describes 2.0.0 and its trials, those results belong to 2.0.0.
 
-Free software, release candidate, for Rust servers, vanilla by default. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. With 2.0.0-rc.1 a small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
+> I have not verified licensed gameplay, player connectivity over LAN or the internet, or player-visible behavior. I have deferred those checks and the first-time player walkthrough until after publication. A listening server or a successful local console query does not establish that a player can join.
+
+> This guide describes 2.0.0, which adds the Update Center. See the [qualification summary](../docs/PLATFORMS.md) for what was tested. For the published 2.0.0-rc.2 use its [own guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.2/ubuntu/README.md), and for 2.0.0-rc.1 [its guide](https://github.com/djacidfx/Rust-Server-Installer/blob/v2.0.0-rc.1/ubuntu/README.md). [Online Administrator Handbook](https://wildcatstudio.us/rust-server-installer/handbook/).
+
+The [test history](../docs/TEST_HISTORY.md) lists the trials and what was not verified. I tried the 2.0.0 test builds on real servers in disposable Ubuntu 24.04.5 guests.
+
+Free software for Rust servers, vanilla by default. Use an isolated Ubuntu 24.04 LTS x86-64 machine with systemd, sudo, Python 3 and a working internet connection. Allow 20 GiB free under /opt for setup, plus space for copies. With 2.0.0-rc.1 a small world was exercised with 14 GiB of VM RAM. Player load and larger maps need their own capacity test.
 
 **Menu and screens.** `sudo rustctl` shows a status summary read from the server and a grouped menu. See **Menu, status and appearance**.
 
@@ -11,7 +17,7 @@ Free software, release candidate, for Rust servers, vanilla by default. Use an i
 1. Extract the complete package. Open its folder in Files, right-click inside and choose **Open in Terminal**. On a remote machine, change into the extracted folder using your SSH session.
 2. Run `sudo bash ubuntu-install.sh`. Type your Linux password if asked. Nothing showing while typing a password is normal. Root access installs packages, a locked service account and systemd units. The server runs as **rustserver**.
 3. Press Enter for Install, then Enter for Quick Start. Setup prints the measured RAM and its starting point: under 12 GiB, world size 3000 and 25 players, otherwise 3500 and 50. It is not a performance guarantee, and values you enter under Advanced win. Give the server a name. Leave owner blank unless you have the correct personal Steam64 ID. An owner has full control.
-4. Quick Start binds the game to this computer. For a separate gaming PC choose Advanced and select 0.0.0.0 only on a protected network. Steam query can listen on all interfaces even in local mode. Keep inbound rules closed until needed. RCON remote administration is unavailable. Rust+ is disabled.
+4. Quick Start binds the game to this computer. For a separate gaming PC choose Advanced and select 0.0.0.0 only on a protected network. Steam query can listen on all interfaces even in local mode. Keep inbound rules closed until needed. The manager uses a local console. A response to `sudo rustctl players` confirms that the game answered locally. It does not verify a remote RCON login. Keep the administration port private. Rust+ is disabled.
 5. Read the preview and type INSTALL to proceed. The installer checks connectivity, enables i386 and adds Ubuntu multiverse if missing. Read the Steam license and decide whether to agree. SteamCMD uses anonymous login to download app 258550. This can take several minutes. Setup reports numbered stages as done or failed with the time each took.
 6. Select initial startup if desired. The first world takes time. Startup checks Rust's own completion message plus both UDP listeners. Confirm a real join separately. Press F1 in the game on the same PC and enter `client.connect 127.0.0.1:28015`. For network play use the server's LAN address and chosen game port.
 7. Automatic backups before launch and startup at boot are optional. UFW rules are offered only with network play and an active firewall. They allow inbound game and query UDP from any source. Decline on untrusted networks. The final voluntary support screen defaults to skip and prints a link on headless systems.
@@ -59,7 +65,7 @@ These three only read. Add `--instance NAME` for an added server.
 
 ## Settings, presets and maps
 
-These are new and have not yet been qualified on a real system. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. A different map seed, size or link starts a new world: you type `NEW WORLD IDENTITY`, a checked backup is made first and earlier saves are kept.
+The settings editor, presets, history, saved configurations and repair were tried on real servers on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. You do not need to edit any file. Every change is shown first, saved only after you type the phrase on screen, and recorded so it can be undone. Changes take effect at the next start. A different map seed, size or link starts a new world: you type `NEW WORLD IDENTITY`, a checked backup is made first and earlier saves are kept.
 
 `sudo rustctl config` opens the editor: server name, description, website and header image links, player limit, game mode, PvE, map seed and size, who can join, and ports. It explains each one and refuses values that are not allowed. Ports used by another server are refused. The save folder name and stable or staging build cannot be changed. Game mode, PvE, website and header image are passed to the game only once you choose them; `-` returns them to the game's default. Whether the game accepts them has not been confirmed on a real server.
 
@@ -94,7 +100,7 @@ Switching to another custom map with `map use`, `config load` or `config restore
 
 ## Manage whole servers
 
-The commands in this section and in **Uninstall** are new and have not yet been qualified on a real system. Make your own copy of anything you cannot afford to lose.
+Rename, clone, archive and uninstall were tried on real servers on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. Make your own copy of anything you cannot afford to lose.
 
 Each asks you to type a confirmation and makes a checked backup before changing a world. With more than one server, say which one with `--instance NAME`; the first server is named `default`. If one is interrupted, run the same command again to finish it. Until then other changes to that server are refused, while status and stop keep working.
 
@@ -106,7 +112,7 @@ Each asks you to type a confirmation and makes a checked backup before changing 
 
 ## Plugin frameworks, plugins and custom maps
 
-These are new and have not yet been qualified on a real system. Stop the server first. Each change makes a checked backup and asks you to type a confirmation.
+Installing Oxide/uMod, managing an Oxide plugin, migrating to Carbon, returning to vanilla, and game updates and rollback with either framework were tried on real servers in the 2.0.0 trials. A custom map link was tried on an earlier test build. Third-party plugins and plugins with real players were not tried. Stop the server first. Each change makes a checked backup and asks you to type a confirmation.
 
 **Plugins are programs.** They run with full access to everything the server account can reach: the world, player data, the admin list and backups. Install only plugins you trust.
 
@@ -140,7 +146,7 @@ Backups, export, archive and copies include the oxide and carbon plugins, settin
 
 ## History, automatic updates and notifications
 
-These are new and **have not yet been qualified on a real system** with a release candidate. Treat the timers, the service hooks, the health check, the automatic update and rollback, and delivery to a webhook as unproven. All of them are off until you turn them on. All are in the menu. Add `--instance NAME` for an added server.
+Player and FPS history, the restart of a frozen server, delivery to a webhook and the automatic game update were tried on real servers on earlier 2.0.0 test builds, with the same feature code, and not repeated on the final archives. The update check lowered the recorded build number to simulate a newer build, and I did not observe two different Steam builds. All of them are off until you turn them on. All are in the menu. Add `--instance NAME` for an added server.
 
 ### Player and FPS history
 
@@ -191,11 +197,11 @@ An export holds the identity folder, `manifest.json`, `settings.json` and, when 
 
 Extract the newer package, stop every server (`sudo rustctl stop`, and `--instance NAME` for others), then run `sudo bash ubuntu-install.sh --upgrade` from the new folder and type `UPGRADE`. It shows the installed and packaged versions, then installs the package's manager, service files and documents. Game files, saves, backups and settings are not touched. Service files added by a newer version are installed, and nothing new is turned on. The replaced manager and service files are kept in /etc/rust-dedicated; documents are simply replaced. Running it from an older package installs the older manager, so check the versions before typing UPGRADE. Update the game itself with `sudo rustctl update`.
 
-From 2.0.0-rc.3 the Update Center, below, can update the manager from a signed release without a new package. This manual upgrade is still needed to move up from 2.0.0-rc.1 or rc.2, which have no Update Center, and whenever the Update Center reports that it has no signing key. Step-by-step instructions are in [updating the management software](../docs/OPERATIONS.md#updating-the-management-software).
+From 2.0.0 the Update Center, below, can update the manager from a signed release without a new package. This manual upgrade is still needed to move up from 2.0.0-rc.1 or rc.2, which have no Update Center, and whenever the Update Center reports that it has no signing key. Step-by-step instructions are in [updating the management software](../docs/OPERATIONS.md#updating-the-management-software).
 
 ## Update Center: updating the installer itself
 
-The Update Center is new in 2.0.0-rc.3 and has not yet been qualified on a real system. It replaces this installer's own manager (`rustctl`), its service and timer files and the documents installed with it. It does not update the Rust game (that is `sudo rustctl update`), SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, player data, backups or schedules. A release may convert the settings files to a newer format; a copy is kept for rollback.
+I tested the Update Center on earlier builds with disposable signing keys. It replaces this installer's own manager (`rustctl`), its service and timer files and the documents installed with it. It does not update the Rust game (that is `sudo rustctl update`), SteamCMD, Oxide, Carbon or plugins, and it does not touch worlds, player data, backups or schedules. A release may convert the settings files to a newer format; a copy is kept for rollback.
 
 Open it with `sudo rustctl update-center`, or choose **Update Center** in the MAINTENANCE group of the menu. One manager serves every server on the computer, so one update covers them all.
 

@@ -10,12 +10,52 @@ import sys
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import package  # noqa: E402
+
+
+class PackageCommand(unittest.TestCase):
+    def test_help_and_invalid_options_do_not_create_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for option, expected in [('--help', 0), ('--unknown', 2)]:
+                result = subprocess.run([sys.executable, package.__file__, option], cwd=folder,
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, expected)
+                self.assertIn('usage:', (result.stdout + result.stderr).lower())
+                self.assertEqual(list(Path(folder).iterdir()), [])
+
+    def test_commit_cannot_be_an_option_after_the_separator(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder, 'unused')
+            for ref in ('--help', '--verify', '-n', ''):
+                with self.subTest(ref=ref):
+                    result = subprocess.run([sys.executable, package.__file__, str(output), '--', ref],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn('expected a commit', result.stderr)
+                    self.assertNotIn('Traceback', result.stderr)
+                    self.assertFalse(output.exists())
+
+    def test_source_mismatch_is_refused_before_output(self):
+        original = package.content
+        for path, old, new, reason in (
+            ('ubuntu/rustctl.py', b"| 2.0.0'", b"| 2.0.0-rc.3'", 'version mismatch'),
+            ('Start-Installer.bat', b'Installer 2.0.0', b'Installer 2.0.0-rc.3', 'version mismatch'),
+            ('windows/Common.ps1', b'ManagementRevision = 13', b'ManagementRevision = 12', 'revision mismatch'),
+        ):
+            def changed(commit, name):
+                data = original(commit, name)
+                return data.replace(old, new, 1) if name == path else data
+            with self.subTest(path=path), tempfile.TemporaryDirectory() as tmp, patch.object(package, 'content', changed):
+                output = Path(tmp) / 'release'
+                with self.assertRaisesRegex(ValueError, reason):
+                    package.build(output)
+                self.assertFalse(output.exists())
 
 
 class ReleaseArchives(unittest.TestCase):
@@ -45,6 +85,19 @@ class ReleaseArchives(unittest.TestCase):
         for line in sums.splitlines():
             digest, name = line.split('  ')
             self.assertEqual(hashlib.sha256((self.base / 'first' / name).read_bytes()).hexdigest(), digest)
+
+    def test_windows_archive_has_only_the_current_setup_launcher(self):
+        launchers = [name for name in self.files('windows') if '/' not in name and name.lower().endswith('.bat')]
+        self.assertEqual(launchers, ['Start-Installer.bat'])
+
+    def test_preflight_guidance_and_platform_script_are_available_offline(self):
+        for platform, path in [('windows', 'windows/Test-Prerequisites.ps1'),
+                               ('ubuntu', 'ubuntu/check-prerequisites.sh')]:
+            with self.subTest(platform=platform):
+                files = self.files(platform)
+                self.assertIn('docs/SYSTEM_REQUIREMENTS.md', files)
+                self.assertIn(f']({path})', files['README.md'].decode())
+                self.assertEqual(files[path], subprocess.check_output(['git', 'show', f'HEAD:{path}'], cwd=ROOT))
 
     def test_each_platform_gets_its_own_complete_set(self):
         tracked = subprocess.check_output(['git', 'ls-files'], cwd=ROOT, text=True).split()
