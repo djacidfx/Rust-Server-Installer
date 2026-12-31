@@ -1040,6 +1040,8 @@ def write_zip(path, entries):
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for arc, src in sorted(entries, key=lambda e: e[0]):
             info = zipfile.ZipInfo(arc, FIXED_ZIP_TIME)
+            # Match the committed Windows downloads on every build host.
+            info.create_system = 0
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o644 << 16
             z.writestr(info, download_bytes(src))
