@@ -2,12 +2,13 @@
 
 This covers the two remote clients, `remote/rustremote.py` (**py**) and `windows/Remote.ps1` with `Remote-RustServer.ps1` (**ps**). Read it with [remote maintenance](REMOTE.md) before you point either one at a server you care about. The feature is experimental and has not been tried on a real host or panel.
 
-Line numbers are for commit `bcd6ed4`. "Stand-in" means the behaviour was also tried against a local test server on Linux, not a real host; everything else comes from reading the code. Nothing here was tried on Windows.
+Line numbers are for commit `e067ff3`. "Stand-in" means the behaviour was also tried against a local stand-in on Linux, not a real host; everything else comes from reading the code. Nothing here was tried on Windows.
 
 ## Before you decide
 
 - Only connect to hosts and panels you trust. Whoever runs one controls your server, what you see and what you download.
-- After `upload` to a panel, open the saved copy and check that it is complete. The client does not check it.
+- On Windows, what an SSH session prints is **not filtered**.
+- A safety copy is checked by size only. Keep your own backup of anything important.
 - Use a panel key and an account with only the rights you need, and check the profile name before you type a confirmation.
 - On Windows use the PowerShell client. The Python client does not encrypt the panel key.
 
@@ -16,7 +17,7 @@ Line numbers are for commit `bcd6ed4`. "Stand-in" means the behaviour was also t
 - **Credentials:** the panel client key, the AMP password and session, and your SSH keys and `sudo` password.
 - **The remote server:** its world, settings, plugins and running state.
 - **This computer:** your files and your terminal.
-- **Copies and records:** downloaded files and backups, saved profiles and the audit log. Downloads can hold passwords and player data.
+- **Copies and records:** downloaded files and backups, saved profiles, the note of unfinished changes (`remote-pending.json`) and the audit log. Downloads can hold passwords and player data.
 
 ## Trust boundaries
 
@@ -32,38 +33,40 @@ Out of scope: someone who already controls your account or computer, the securit
 
 | Threat | Mitigation |
 |---|---|
-| Read or change panel or AMP traffic | HTTPS only (py:136, ps:32) with certificate checks on (py:255, 618; the ps client leaves the system's checks on). Stand-in: an untrusted certificate is refused before the key is sent. |
-| Redirect the key or password elsewhere | Redirects are refused (py:243, 255, 618; ps:189, 528). Stand-in: confirmed for a panel request in both clients. |
-| Read the key from a download link | Download requests carry no key and follow no redirect (py:344-350, ps:256-263). |
-| Pose as an SFTP host | `StrictHostKeyChecking=yes`: an unknown or changed key is refused (py:460, ps:364). |
-| Pose as an SSH host | **Partly.** The client does not set host key checking (py:236, ps:167), so your SSH settings decide. With the usual default, an unknown key is asked about and a changed one refused. Check the fingerprint the first time. |
+| Read or change panel or AMP traffic | HTTPS only (py:194, ps:118) with certificate checks on (py:365, 471, 749; the ps client leaves the system's checks on). Stand-in: an untrusted certificate is refused before the key is sent. |
+| Redirect the key or password elsewhere | Redirects are refused (py:353, 365, 749; ps:328, 690). Stand-in: confirmed for a panel request in both clients. |
+| Read the key from a download link | Download requests carry no key and follow no redirect (py:463-471, ps:401-408). |
+| Pose as an SFTP host | `StrictHostKeyChecking=yes`: an unknown or changed key is refused (py:586, ps:522). |
+| Pose as an SSH host | **Partly.** `capabilities` refuses an unknown or changed key (py:900, ps:842). Commands do not set host key checking (py:300, ps:255), so your SSH settings decide. With the usual default, an unknown key is asked about and a changed one refused. Check the fingerprint the first time. |
 
 ## Hostile or compromised host or panel
 
 | Threat | Mitigation |
 |---|---|
-| Send terminal control codes | SFTP listings and errors and most panel names are filtered (py:83, 470, 572; ps:385). **Not mitigated:** anything shown by an `ssh` session, and some values in panel listings, such as sizes and backup ids (py:322, 392, 705; ps:235, 322, 620). Stand-in: a control code in a size was passed through. |
+| Send terminal control codes from a panel or SFTP host | Names and messages are filtered and counts must be numbers (py:91-108, 596, 846; ps:36-55, 543, 786). Stand-in: a size holding a control code is refused. |
+| Send terminal control codes over SSH | **On Linux and macOS, partly:** titles, clipboard writes and terminal questions are removed; colours, cursor movement and erasing stay, so the host can still redraw your screen (py:304-350, ps:267-307). Stand-in: confirmed in both clients. **On Windows not mitigated:** output is shown as it is, after a notice (py:334-336, ps:290-294). |
 | Ask for passwords or phrases over SSH | **Not mitigated.** The session is interactive. A false prompt from the host looks like a real one. |
-| Use your forwarded SSH agent or other SSH settings | **Not mitigated.** The client does not turn agent forwarding off. Do not enable it for these hosts. |
-| Point a download at another address, including one on your network | Plain `https` only, no key, no redirect (py:346-350, ps:256-260). **The address itself is not restricted.** |
-| Fill your disk or memory | File and backup downloads are limited (py:366-367, 436-447; ps:275, 376-381). Python reads at most 4 MiB of a panel or AMP answer (py:258, 621). **Not mitigated:** the ps client's panel and AMP answers, and very long SFTP listings. |
-| Write a download outside the download folder, or over a file | The name comes from your checked path or a checked backup id, gets a date, and an existing file is not replaced (py:335, 358-359, 537-539; ps:268-270, 404). |
-| Give a cut-off or wrong safety copy before an upload | SFTP: the copy must match the listed size (py:590, ps:497). Panel: a download shorter than its own declared length is refused (py:373, ps:280). **Not mitigated:** a panel copy is not compared with the listed size. Stand-in: a short answer without a length was kept as the copy and the file was replaced, in both clients. |
-| Hide the file that an upload replaces | SFTP refuses when a listing cannot be read or names differ only in case (py:494-517, ps:441-462). **A dishonest host can still misreport.** A panel's listing is believed as sent. |
-| Answer in an unexpected form | Usually the action stops with a message. **Not always:** some panel answers cause a Python error report instead. |
+| Use your forwarded SSH agent or X11 | Both are turned off for `ssh` and `sftp` (py:296-300, 586; ps:21, 255, 522). Your other SSH settings still apply. |
+| Point a download at another address, including one on your network | Plain `https` only, no key, no redirect (py:466-471, ps:403-408). **The address itself is not restricted.** |
+| Fill your disk or memory | File and backup downloads are limited (py:488, 553-581; ps:422, 531-539). Python reads at most 4 MiB of a panel or AMP answer (py:368, 754). **Not mitigated:** the ps client's panel and AMP answers, very long SFTP listings, and the output of an SSH check. |
+| Write a download outside the download folder, or over a file | The name comes from your checked path or a checked backup id, gets a date, and an existing file is not replaced (py:454, 480, 663-664; ps:415-417, 562). |
+| Give a cut-off or wrong safety copy before an upload | The copy must have the listed size or nothing is sent (py:532-536, 716; ps:491-496, 655). Stand-in: confirmed for a panel in both clients. **Not mitigated:** content of the right size that is wrong. |
+| Cut off a download | A download shorter than its declared length is refused (py:494, ps:427). With no declared length, a panel download is only marked as unchecked (py:504, ps:459). |
+| Hide the file that an upload replaces | SFTP refuses when a listing cannot be read or names differ only in case (py:620-643, ps:599-620). **A dishonest host can still misreport.** A panel's listing is believed as sent. |
+| Answer in an unexpected form | The action stops with a message (py:104-108, 1187-1191; ps:44-55, 1191-1193). |
 | Take the AMP password or panel key | **Not mitigated** once you connect: the panel you named receives it. |
-| Lie about status, results or backups | **Not mitigated.** Check important results another way. |
+| Lie about status, results, rights or backups | **Not mitigated.** This includes what `capabilities` and `recheck` report. Check important results another way. |
 | Put harmful content in a download | The client does not run or unpack it. **You must treat it as untrusted.** |
-| Follow links out of the SFTP profile folder | **Not mitigated.** The folder limits what you can type (py:335, 476), not what the host does. |
+| Follow links out of the SFTP profile folder | **Not mitigated.** The folder limits what you can type (py:454, 602), not what the host does. |
 
 ## Other users of this computer
 
 | Threat | Mitigation |
 |---|---|
-| Read the key, profiles, log or downloads (Linux) | The client folder is made yours only before an action is logged, and files the Python client writes are owner-only (py:89-109, 125-132, 359). A key file others can read is refused (py:213). |
-| The same on Windows, ps client | The key is encrypted for your Windows account (ps:122, 135). Profiles, log and downloads rely on the folder's Windows permissions; **the client sets none**, which matters if you move `RUST_REMOTE_HOME` to a shared folder. |
+| Read the key, profiles, notes, log or downloads (Linux) | The client folder is made yours only before an action is logged, and files the Python client writes are owner-only (py:113-133, 149-156, 178, 480). A key file others can read is refused (py:272). |
+| The same on Windows, ps client | The key is encrypted for your Windows account (ps:209, 222). Profiles, notes, log and downloads rely on the folder's Windows permissions; **the client sets none**, which matters if you move `RUST_REMOTE_HOME` to a shared folder. |
 | The same on Windows, py client | **Not mitigated.** The key is not encrypted and no permissions are set. |
-| See secrets on a command line | The key and AMP password are typed hidden and sent only in the request (py:252, 743, 805, 908; ps:189-190, 540, 627). |
+| See secrets on a command line | The key and AMP password are typed hidden and sent only in the request (py:362, 1141, 1206, 1346; ps:328-329, 704, 1033). |
 | Run their own `ssh` or `sftp` in place of yours | **Not mitigated.** The clients use the one found on your system's program path. |
 
 Programs running as you can use everything you can, including the encrypted key. The audit log is an ordinary file that you, or such a program, can edit.
@@ -72,12 +75,13 @@ Programs running as you can use everything you can, including the encrypted key.
 
 | Threat | Mitigation |
 |---|---|
-| Change the wrong panel, SFTP or AMP server | Type `CHANGE NAME` first (py:730-731, ps:741-742). The phrase names the profile, **not the action or file**. A panel restore asks for the backup id (py:727-729, ps:739-740). |
-| Stop or restart the wrong SSH server | **Not mitigated.** The client asks nothing for SSH profiles, and the manager's `stop` and `restart` ask for no phrase. Some other manager commands do. |
-| Run something the profile type cannot do | Refused before anything is sent (py:722, ps:735). |
-| Inject a command or path through a typed word | Only checked words and plain paths are accepted (py:221-233, 335-341; ps:154-164, 248-253). Stand-in: confirmed for the Python client. |
+| Change the wrong panel, SFTP or AMP server | Type `CHANGE NAME` first (py:1151-1152, ps:1158-1159). The phrase names the profile, **not the action or file**. A panel restore asks for the backup id (py:1149-1150, ps:1156-1157). |
+| Stop or restart the wrong SSH server | **Not mitigated.** The client normally asks nothing for SSH profiles, and the manager's `stop` and `restart` ask for no phrase. Some other manager commands do. |
+| Run something the profile type cannot do | Refused before anything is sent (py:1129-1130, ps:1142). |
+| Inject a command or path through a typed word | Only checked words and plain paths are accepted (py:280-292, 454-460; ps:241-251, 393-398). Stand-in: confirmed for the Python client. |
 | Lose a file by uploading over it | `upload` saves a copy first (see the limit above). The file can also change between the copy and the write: **not mitigated**. |
 | Lose a plugin with `plugin-put` or `plugin-delete` | **Not mitigated.** Neither keeps a copy. |
-| Restore the wrong backup | The restore does not delete files first (py:421-422, ps:353-354), but it does replace files with the backup's versions. |
-| Believe a failed change did nothing | Unclear failures say the change may have happened (py:260-265, 455, 755; ps:196, 757). |
-| Need to know later what was done | Attempts are logged with profile, action and outcome (py:125, 732-757; ps:146, 744-759). **Not logged:** which file or backup, profile and key changes, or cancelled confirmations. |
+| Restore the wrong backup | The restore does not delete files first (py:548, ps:512), but it does replace files with the backup's versions. |
+| Believe a failed change did nothing, or send it again blindly | An unfinished change is noted, and what can be read about it is shown before the next one (py:161-189, 1143-1148; ps:57-86, 1145-1154). SSH profiles then ask for `RETRY NAME`. **Only one note is kept per profile**, and it cannot settle everything. |
+| Change something while only checking | `capabilities` only reads (py:898-1034, ps:839-957). `recheck` over SSH runs the manager's `status`, which on Windows can first finish an interrupted update of the manager. |
+| Need to know later what was done | Attempts are logged with profile, action and outcome (py:149-156, 1153-1193; ps:233-238, 1161-1194). **Not logged:** which file or backup, profile and key changes, or cancelled confirmations. |
