@@ -6,6 +6,8 @@
 Profiles name a place and what it allows. Nothing here installs software on the remote side, opens RCON, or
 turns off any check that SSH or HTTPS make by themselves. See docs/REMOTE.md.
 """
+import base64
+import codecs
 import contextlib
 import hashlib
 import http.client
@@ -14,12 +16,14 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import ssl
 import stat
 import subprocess
 import sys
 import tempfile
 import time
+import types
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -39,6 +43,10 @@ CAPABILITIES = {
     'sftp': {'files', 'download', 'upload', 'plugins', 'plugin-put', 'plugin-delete'},
     'amp': {'status', 'start', 'stop', 'restart', 'console', 'backup', 'backups'},
 }
+# Every profile can also be asked what it can do, and what became of a change whose outcome is unknown.
+LOOKS = ('capabilities', 'recheck')
+for actions in CAPABILITIES.values():
+    actions.update(LOOKS)
 HINT = {
     'pterodactyl': 'The panel decides what can be done here. Use your host\'s control panel for the rest.',
     'ssh-linux': 'That is not a command of the manager on the server.',
@@ -82,6 +90,22 @@ def require(ok, message):
 
 def printable(text):
     return ''.join(ch for ch in str(text) if ch.isprintable())
+
+
+ODD_ANSWER = 'The panel answered in a form not understood.'
+
+
+def number(value):
+    """A count from a panel, or a refusal."""
+    require(type(value) is int and 0 <= value < 1 << 63, ODD_ANSWER)
+    return value
+
+
+def listed(value):
+    """The attribute records of a panel listing, or a refusal."""
+    rows = value.get('data', []) if isinstance(value, dict) else None
+    require(isinstance(rows, list) and all(isinstance(row, dict) and isinstance(row.get('attributes'), dict) for row in rows), ODD_ANSWER)
+    return [row['attributes'] for row in rows]
 
 
 # Storage. The folder and every file in it can be read only by this account.
@@ -129,6 +153,40 @@ def audit(profile, action, outcome):
     descriptor = os.open(HOME / 'remote-audit.log', os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(descriptor, 'a', encoding='utf-8') as stream:
         stream.write(line + '\n')
+
+
+# A change is noted before it is sent and the note is dropped when its outcome is known. A ConnectionError, an
+# interruption or a killed client leaves it: the change may have happened. A ValueError is a definite refusal.
+
+def pending():
+    file = HOME / 'remote-pending.json'
+    if not file.is_file():
+        return {}
+    value = json.loads(file.read_text(encoding='utf-8'))
+    require(isinstance(value, dict), 'The note of unfinished changes cannot be read.')
+    return value
+
+
+def set_pending(name, record):
+    value = pending()
+    if record is None and name not in value:
+        return
+    value.pop(name, None)
+    if record is not None:
+        value[name] = record
+    write_private(HOME / 'remote-pending.json', json.dumps(value, indent=2, sort_keys=True).encode())
+
+
+@contextlib.contextmanager
+def changing(name, action, **detail):
+    earlier = pending().get(name)
+    set_pending(name, dict(action=action, time=int(time.time()), **detail))
+    try:
+        yield
+    except ValueError:
+        set_pending(name, earlier)
+        raise
+    set_pending(name, None)
 
 
 # Profiles.
@@ -197,6 +255,7 @@ def remove(name):
     require(name in profiles, f'No profile named {name}.')
     del profiles[name]
     save(profiles)
+    set_pending(name, None)
     (HOME / 'keys' / name).unlink(missing_ok=True)
 
 
@@ -233,9 +292,60 @@ def remote_words(profile, words):
             + ''.join(f' {word}' for word in rest))
 
 
+# The other computer is never handed this computer's SSH keys or screen.
+NO_FORWARDING = ('-o', 'ForwardAgent=no', '-o', 'ForwardX11=no')
+
+
 def ssh_command(profile, words):
-    return ['ssh', '-t', '-o', 'ConnectTimeout=15', '-o', 'BatchMode=no', '-p', str(profile['port']),
+    return ['ssh', '-t', *NO_FORWARDING, '-o', 'ConnectTimeout=15', '-o', 'BatchMode=no', '-p', str(profile['port']),
             '-l', profile['user'], '--', profile['host'], remote_words(profile, words)]
+
+
+class Screen:
+    """What the other computer prints, without what could drive this terminal beyond drawing text. Newlines, tabs,
+    carriage returns, backspaces, colours, cursor movement and erasing stay (a Windows host draws with them);
+    titles, clipboard writes, questions the terminal would answer and other control characters go."""
+    SAFE = r'\x1b\[(?:[0-9;]*[A-HJKXdfmsu]|\?25[hl])'
+    SEQUENCE = re.compile(r'\x1b(\[[0-?]*[ -/]*[@-~]|[\]P^_X][^\x07\x1b\n]*(?:\x07|\x1b\\)|[ -/]+[0-~]|[^\[\]P^_X\r\n])')
+    # A title or other string that never ends must not hold back what follows: it ends at a newline.
+    PARTIAL = re.compile(r'\x1b(\[[0-?]*[ -/]*|[\]P^_X][^\x07\x1b\n]*\x1b?|[ -/]*)?\Z')
+    CONTROL = re.compile(r'\x1b(?!' + SAFE[4:] + r')|[\x00-\x07\x0b\x0c\x0e-\x1a\x1c-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]')
+
+    def __init__(self):
+        self.held = ''
+
+    def clean(self, text):
+        text, self.held = self.held + text, ''
+        partial = self.PARTIAL.search(text)
+        if partial and len(partial[0]) <= 256:
+            # A sequence may be cut between two reads. A longer one is not waited for.
+            text, self.held = text[:partial.start()], partial[0]
+        text = self.SEQUENCE.sub(lambda m: m[0] if re.fullmatch(self.SAFE, m[0]) else '', text)
+        return self.CONTROL.sub('', text)
+
+
+UNFILTERED = 'Note: on Windows, what the other computer prints is shown as it is, without filtering.'
+
+
+def relayed_ssh(command):
+    """Run ssh with the keyboard as it is and its output passed through Screen as it arrives.
+
+    On Windows ssh keeps the console itself: it takes the window size from its output, which a relay would hide."""
+    if os.name == 'nt':
+        print(UNFILTERED, flush=True)
+        return subprocess.run(command)
+    screen, decoder = Screen(), codecs.getincrementaldecoder('utf-8')('replace')
+    sys.stdout.flush()
+    with subprocess.Popen(command, stdout=subprocess.PIPE) as process:
+        for block in iter(lambda: process.stdout.read1(4096), b''):
+            text = screen.clean(decoder.decode(block))
+            binary = getattr(sys.stdout, 'buffer', None)
+            if binary:
+                binary.write(text.encode('utf-8'))
+            else:
+                sys.stdout.write(text)
+            sys.stdout.flush()
+    return types.SimpleNamespace(returncode=process.returncode)
 
 
 # Pterodactyl client API over https. Keys are sent only to the panel's own address; redirects are refused.
@@ -257,13 +367,20 @@ def panel_request(profile, name, method, path, body=None, raw=None):
         with opener.open(request, timeout=30) as response:
             data = response.read(4 << 20)
     except urllib.error.HTTPError as error:
-        raise ValueError(f'The panel answered {error.code}. ' + ('Check the key and its rights.' if error.code in (401, 403) else
-                                                               'Nothing was changed.' if error.code == 404 else
-                                                               'The change may still have happened. Check status.' if error.code >= 500 and method != 'GET' else '')) from None
+        unsure = method != 'GET' and (error.code >= 500 or error.code == 408)
+        raise (ConnectionError if unsure else ValueError)(
+            f'The panel answered {error.code}. ' + ('Check the key and its rights.' if error.code in (401, 403) else
+                                                    'Nothing was changed.' if error.code == 404 else
+                                                    'The change may still have happened. Check status.' if unsure else '')) from None
     except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
         raise ConnectionError(f'The panel could not be reached: {printable(getattr(error, "reason", error))}'
                               + ('' if method == 'GET' else ' The change may still have happened. Check status.')) from None
-    return json.loads(data) if data else {}
+    try:
+        return json.loads(data) if data else {}
+    except ValueError:
+        if method == 'GET':
+            raise ValueError(ODD_ANSWER) from None
+        raise ConnectionError(ODD_ANSWER + ' The change may still have happened. Check status.') from None
 
 
 def checked_plugin_file(words):
@@ -318,16 +435,18 @@ def panel_plugins(profile, name, action, words):
     if action == 'plugins':
         require(not words, 'Usage: plugins')
         value = panel_request(profile, name, 'GET', f'{server}/files/list?directory=' + urllib.parse.quote(folder, safe=''))
-        rows = [item['attributes'] for item in value.get('data', [])]
-        shown = [f'{printable(row["name"])} | {row["size"]} bytes' for row in rows
+        rows = listed(value)
+        shown = [f'{printable(row.get("name"))} | {number(row.get("size"))} bytes' for row in rows
                  if row.get('is_file') and PLUGIN.fullmatch(str(row.get('name', '')))]
         return '\n'.join(shown) or f'No plugin files in {folder}.'
     if action == 'plugin-delete':
         require(len(words) == 1 and PLUGIN.fullmatch(words[0]), 'Usage: plugin-delete NAME.cs')
-        panel_request(profile, name, 'POST', f'{server}/files/delete', {'root': folder, 'files': [words[0]]})
+        with changing(name, action, path=f'{folder}/{words[0]}'):
+            panel_request(profile, name, 'POST', f'{server}/files/delete', {'root': folder, 'files': [words[0]]})
         return f'Asked the panel to delete {words[0]} from {folder}. Check with: plugins'
     data, digest, plain = checked_plugin_file(words)
-    panel_request(profile, name, 'POST', f'{server}/files/write?file=' + urllib.parse.quote(f'{folder}/{plain}', safe=''), raw=data)
+    with changing(name, action, path=f'{folder}/{plain}', size=len(data), sha256=digest):
+        panel_request(profile, name, 'POST', f'{server}/files/write?file=' + urllib.parse.quote(f'{folder}/{plain}', safe=''), raw=data)
     return (f'Sent {plain}, {len(data)} bytes, SHA-256 {digest}, to {folder}. '
             'A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins')
 
@@ -342,7 +461,9 @@ def remote_path(text):
 
 
 def fetch_signed(url, limit, folder, filename):
-    """Save what a one-time https address returns, never overwriting, never following a redirect, never sending the key."""
+    """Save what a one-time https address returns, never overwriting, never following a redirect, never sending the key.
+
+    Returns (path, bytes, SHA-256, whether the host said the length, so that a cut-off file would have been noticed)."""
     parts = urllib.parse.urlsplit(url)
     require(parts.scheme == 'https' and parts.hostname and not parts.username and not parts.password,
             'The panel gave a download address that is not plain https. Nothing was fetched.')
@@ -377,7 +498,10 @@ def fetch_signed(url, limit, folder, filename):
         if isinstance(error, (urllib.error.URLError, OSError, http.client.HTTPException)) and not isinstance(error, FileExistsError):
             raise ConnectionError(f'The download failed: {printable(getattr(error, "reason", error))}. Nothing was kept.') from None
         raise
-    return target, size, digest.hexdigest()
+    return target, size, digest.hexdigest(), bool(declared)
+
+
+UNCHECKED = '\nThe host did not say how long the file is, so whether it is complete could not be checked.'
 
 
 def panel_files(profile, name, action, words):
@@ -388,38 +512,40 @@ def panel_files(profile, name, action, words):
         require(len(words) <= 1, 'Usage: files [FOLDER]')
         directory = remote_path(words[0]) if words else '/'
         value = panel_request(profile, name, 'GET', f'{server}/files/list?directory=' + urllib.parse.quote(directory, safe=''))
-        rows = [item['attributes'] for item in value.get('data', [])]
-        return '\n'.join(f'{printable(row["name"])}{"" if row.get("is_file") else "/"} | {row.get("size", 0)} bytes'
-                         for row in rows) or f'Nothing in {directory}.'
+        return '\n'.join(f'{printable(row.get("name"))}{"" if row.get("is_file") else "/"} | {number(row.get("size", 0))} bytes'
+                         for row in listed(value)) or f'Nothing in {directory}.'
     if action == 'download':
         require(len(words) == 1, 'Usage: download FILE')
         path = remote_path(words[0])
         require(path != '/', 'Name a file, not the top folder.')
         link = panel_request(profile, name, 'GET', f'{server}/files/download?file=' + urllib.parse.quote(path, safe=''))
-        target, size, digest = fetch_signed(link['attributes']['url'], FILE_LIMIT, folder, path.rsplit('/', 1)[1])
-        return f'Saved {size} bytes to {target}\nSHA-256 {digest}'
+        target, size, digest, whole = fetch_signed(link['attributes']['url'], FILE_LIMIT, folder, path.rsplit('/', 1)[1])
+        return f'Saved {size} bytes to {target}\nSHA-256 {digest}' + ('' if whole else UNCHECKED)
     if action == 'upload':
         data, digest, path = checked_upload(words, PANEL_UPLOAD_LIMIT)
         parent, last = path.rsplit('/', 1)
         value = panel_request(profile, name, 'GET', f'{server}/files/list?directory=' + urllib.parse.quote(parent or '/', safe=''))
-        found = [item['attributes'] for item in value.get('data', []) if item['attributes'].get('name') == last]
+        found = [row for row in listed(value) if row.get('name') == last]
         saved = None
         if found:
             require(found[0].get('is_file') and not found[0].get('is_symlink'), 'That is not an ordinary file. Nothing was sent.')
-            require(found[0].get('size', FILE_LIMIT + 1) <= FILE_LIMIT,
-                    'The file there is too large to keep a copy of, so it is not replaced.')
+            expected = number(found[0].get('size'))
+            require(expected <= FILE_LIMIT, 'The file there is too large to keep a copy of, so it is not replaced.')
             link = panel_request(profile, name, 'GET', f'{server}/files/download?file=' + urllib.parse.quote(path, safe=''))
-            saved = fetch_signed(link['attributes']['url'], FILE_LIMIT, folder, last)[0]
-        with keeping(saved):
+            saved, got = fetch_signed(link['attributes']['url'], FILE_LIMIT, folder, last)[:2]
+            require(got == expected, f'The copy in {saved} is not the size the panel lists. Nothing was sent.')
+        with keeping(saved), changing(name, action, path=path, size=len(data), sha256=digest, saved=str(saved or '')):
             panel_request(profile, name, 'POST', f'{server}/files/write?file=' + urllib.parse.quote(path, safe=''), raw=data)
         return uploaded(data, digest, path, saved)
     require(len(words) == 1 and UUID.fullmatch(words[0]), f'Usage: {action} BACKUP-ID (the long id shown by: backups)')
     if action == 'backup-download':
         link = panel_request(profile, name, 'GET', f'{server}/backups/{words[0]}/download')
-        target, size, digest = fetch_signed(link['attributes']['url'], BACKUP_LIMIT, folder, f'backup-{words[0]}.tar.gz')
-        return f'Saved {size} bytes to {target}\nSHA-256 {digest}\nA backup copy on this computer is only as private as this folder.'
+        target, size, digest, whole = fetch_signed(link['attributes']['url'], BACKUP_LIMIT, folder, f'backup-{words[0]}.tar.gz')
+        return (f'Saved {size} bytes to {target}\nSHA-256 {digest}\nA backup copy on this computer is only as private as this folder.'
+                + ('' if whole else UNCHECKED))
     # Never asks the panel to delete the existing files first; files not in the backup stay.
-    panel_request(profile, name, 'POST', f'{server}/backups/{words[0]}/restore', {'truncate': False})
+    with changing(name, action, id=words[0]):
+        panel_request(profile, name, 'POST', f'{server}/backups/{words[0]}/restore', {'truncate': False})
     return ('Restore requested. The panel needs the server stopped, replaces files with the backup\'s versions and keeps files '
             'that are not in it. Watch the result with: status')
 
@@ -457,7 +583,7 @@ def watched_run(arguments, input, cwd=None, timeout=300, **options):
 
 def sftp_run(profile, commands, folder=None, runner=None):
     """Run file commands over OpenSSH's sftp with a key, a known host key and a batch from this program only."""
-    arguments = ['sftp', '-b', '-', '-P', str(profile['port']), '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=20',
+    arguments = ['sftp', '-b', '-', '-P', str(profile['port']), '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=20', *NO_FORWARDING,
                  '--', f'{profile["user"]}@{profile["host"]}']
     try:
         done = (runner or watched_run)(arguments, input=''.join(line + '\n' for line in commands), capture_output=True, text=True,
@@ -588,7 +714,7 @@ def panel_sftp(profile, name, action, words, runner=None):
             require(size <= FILE_LIMIT, 'The file there is too large to keep a copy of, so it is not replaced.')
             saved, copy = sftp_fetch(profile, path, folder, run_sftp)
             require(len(copy) == size, f'The copy in {saved} is not the size the host lists. Nothing was sent.')
-        with keeping(saved):
+        with keeping(saved), changing(name, action, path=path, size=len(data), sha256=digest, saved=str(saved or '')):
             sftp_send(profile, data, sftp_join(profile, path), run_sftp)
         return uploaded(data, digest, path, saved)
     plugins = sftp_join(profile, PLUGIN_FOLDER[profile['framework']])
@@ -600,12 +726,17 @@ def panel_sftp(profile, name, action, words, runner=None):
         return ('\n'.join(shown) or f'No plugin files in {PLUGIN_FOLDER[profile["framework"]]}.') + unread_note(text, rows)
     if action == 'plugin-delete':
         require(len(words) == 1 and PLUGIN.fullmatch(words[0]), 'Usage: plugin-delete NAME.cs')
-        run_sftp(profile, [f'rm {quote(plugins + "/" + words[0])}'])
+        with changing(name, action, path=f'{PLUGIN_FOLDER[profile["framework"]]}/{words[0]}'):
+            run_sftp(profile, [f'rm {quote(plugins + "/" + words[0])}'])
         return f'Deleted {words[0]} from {PLUGIN_FOLDER[profile["framework"]]}. Check with: plugins'
     data, digest, plain = checked_plugin_file(words)
-    sftp_send(profile, data, plugins + '/' + plain, run_sftp)
+    with changing(name, action, path=f'{PLUGIN_FOLDER[profile["framework"]]}/{plain}', size=len(data), sha256=digest):
+        sftp_send(profile, data, plugins + '/' + plain, run_sftp)
     return (f'Sent {plain}, {len(data)} bytes, SHA-256 {digest}, to {PLUGIN_FOLDER[profile["framework"]]}. '
             'A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins')
+
+
+AMP_READS = ('Core/Login', 'Core/GetStatus', 'Core/Logout', 'LocalFileBackupPlugin/GetBackups')
 
 
 def amp_call(profile, path, body):
@@ -616,18 +747,20 @@ def amp_call(profile, path, body):
                                      headers={'Accept': 'text/javascript', 'Content-Type': 'application/json',
                                               'User-Agent': 'rust-server-installer-remote'})
     opener = urllib.request.build_opener(Refuse, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    changes = path not in AMP_READS
+    maybe = ' The change may still have happened. Check status.' if changes else ''
     try:
         with opener.open(request, timeout=30) as response:
             data = response.read(4 << 20)
     except urllib.error.HTTPError as error:
-        raise ValueError(f'AMP answered {error.code}. The change may still have happened. Check status.') from None
+        unsure = changes and (error.code >= 500 or error.code == 408)
+        raise (ConnectionError if unsure else ValueError)(f'AMP answered {error.code}.{maybe if unsure else ""}') from None
     except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
-        raise ConnectionError(f'AMP could not be reached: {printable(getattr(error, "reason", error))} '
-                              'The change may still have happened. Check status.') from None
+        raise ConnectionError(f'AMP could not be reached: {printable(getattr(error, "reason", error))}{maybe}') from None
     try:
         value = json.loads(data) if data else {}
     except ValueError:
-        raise ValueError('AMP answered in a form not understood.') from None
+        raise (ConnectionError if changes else ValueError)('AMP answered in a form not understood.' + maybe) from None
     require(not (isinstance(value, dict) and value.get('Status') is False), 'AMP refused: ' + printable(value.get('Title') or value.get('Message') or ''))
     return value
 
@@ -650,20 +783,25 @@ def amp(profile, name, action, words, password, call=None):
                 if isinstance(raw, (int, float)):
                     parts.append(f'{label.lower()} {raw:g}')
             return ' | '.join(parts)
+        if action == 'capabilities':
+            return amp_capabilities(profile, name, session, call)
         if action in ('start', 'stop', 'restart'):
-            call(profile, 'Core/' + action.capitalize(), {'SESSIONID': session})
+            with changing(name, action):
+                call(profile, 'Core/' + action.capitalize(), {'SESSIONID': session})
             return f'Sent {action}. AMP carries it out; check status. Whether the game saved first is not reported.'
         if action == 'console':
             require(len(words) >= 1, 'Usage: console LINE')
             line = ' '.join(words)
             require(len(line) <= 200 and line.isascii() and line.isprintable(), 'A console line is up to 200 plain characters.')
-            call(profile, 'Core/SendConsoleMessage', {'SESSIONID': session, 'message': line})
+            with changing(name, action):
+                call(profile, 'Core/SendConsoleMessage', {'SESSIONID': session, 'message': line})
             return 'Sent. The console output is not read back here.'
         if action == 'backup':
             require(not words, 'Usage: backup')
-            call(profile, 'LocalFileBackupPlugin/TakeBackup',
-                 {'SESSIONID': session, 'Title': 'Remote backup ' + time.strftime('%Y-%m-%d %H:%M:%S'),
-                  'Description': 'Taken by the remote client', 'Sticky': False})
+            title = 'Remote backup ' + time.strftime('%Y-%m-%d %H:%M:%S')
+            with changing(name, action, title=title):
+                call(profile, 'LocalFileBackupPlugin/TakeBackup',
+                     {'SESSIONID': session, 'Title': title, 'Description': 'Taken by the remote client', 'Sticky': False})
             return 'Backup requested. Check with: backups'
         require(action == 'backups' and not words, 'Usage: backups')
         value = call(profile, 'LocalFileBackupPlugin/GetBackups', {'SESSIONID': session})
@@ -680,30 +818,298 @@ def amp(profile, name, action, words, password, call=None):
 def panel(profile, name, action, words):
     server = f'/servers/{profile["server"]}'
     if action == 'status':
-        value = panel_request(profile, name, 'GET', server + '/resources')['attributes']
+        value = panel_request(profile, name, 'GET', server + '/resources').get('attributes')
+        require(isinstance(value, dict) and isinstance(value.get('resources'), dict), ODD_ANSWER)
         resources = value['resources']
-        return (f'{printable(value["current_state"])} | memory {resources["memory_bytes"] >> 20} MiB | '
-                f'disk {resources["disk_bytes"] >> 20} MiB | uptime {resources["uptime"] // 1000} s')
+        return (f'{printable(value.get("current_state"))} | memory {number(resources.get("memory_bytes")) >> 20} MiB | '
+                f'disk {number(resources.get("disk_bytes")) >> 20} MiB | uptime {number(resources.get("uptime")) // 1000} s')
     if action in ('start', 'stop', 'restart'):
-        panel_request(profile, name, 'POST', server + '/power', {'signal': action})
+        with changing(name, action):
+            panel_request(profile, name, 'POST', server + '/power', {'signal': action})
         return f'Sent {action}. The panel carries it out; check status. Whether the game saved first is not reported.'
     if action == 'console':
         require(len(words) >= 1, 'Usage: console LINE')
         line = ' '.join(words)
         require(len(line) <= 200 and line.isascii() and line.isprintable(), 'A console line is up to 200 plain characters.')
-        panel_request(profile, name, 'POST', server + '/command', {'command': line})
+        with changing(name, action):
+            panel_request(profile, name, 'POST', server + '/command', {'command': line})
         return 'Sent. The server does not report whether it understood.'
     if action == 'backup':
-        panel_request(profile, name, 'POST', server + '/backups', {})
+        with changing(name, action):
+            panel_request(profile, name, 'POST', server + '/backups', {})
         return 'Backup requested. It is made on the host; list it with: backups'
     if action in ('plugins', 'plugin-put', 'plugin-delete'):
         return panel_plugins(profile, name, action, words)
     if action in ('files', 'download', 'upload', 'backup-download', 'backup-restore'):
         return panel_files(profile, name, action, words)
     value = panel_request(profile, name, 'GET', server + '/backups')
-    rows = [item['attributes'] for item in value.get('data', [])]
-    return '\n'.join(f'{row["uuid"]} | {printable(row["name"])} | {row["bytes"] >> 20} MiB | {"done" if row.get("completed_at") else "running"}'
-                     for row in rows) or 'No backups.'
+    return '\n'.join(f'{printable(row.get("uuid"))} | {printable(row.get("name"))} | {number(row.get("bytes")) >> 20} MiB | '
+                     f'{"done" if row.get("completed_at") else "running"}' for row in listed(value)) or 'No backups.'
+
+
+# What a profile can really do, found by reading only. Anything that could only be learned by doing it is unknown.
+
+READ_ERRORS = (ValueError, ConnectionError, OSError, KeyError, TypeError, AttributeError)
+
+
+def reason_of(error):
+    return 'the answer was not in the expected form' if isinstance(error, (KeyError, TypeError, AttributeError)) else printable(error)
+
+
+def capability_report(name, kind, facts, found):
+    """found maps each action to (yes, no or unknown, reason)."""
+    lines = [f'Checked {name} ({kind}). Nothing was changed.', *facts]
+    for state, label in (('yes', 'Available'), ('no', 'Not available'), ('unknown', 'Unknown')):
+        groups = {}
+        for action in sorted(found):
+            if found[action][0] == state:
+                groups.setdefault(found[action][1], []).append(action)
+        lines += [f'{label}: {", ".join(actions)}' + (f' - {why}' if why else '') for why, actions in groups.items()]
+    if kind in NO_SHELL:
+        lines.append(HINT[kind])
+    return '\n'.join(lines)
+
+
+def every(kind, state, why):
+    return {action: (state, why) for action in CAPABILITIES[kind] if action not in LOOKS}
+
+
+# Fixed read-only commands. The Linux one has no quotes inside, so it survives the sign-in shell as one word.
+LINUX_PROBE = ("sh -c 'if test -r /usr/local/bin/rustctl; then echo manager=present; grep -m1 ^PRODUCT /usr/local/bin/rustctl; "
+               "grep -m1 ^MANAGER_REVISION /usr/local/bin/rustctl; elif test -e /usr/local/bin/rustctl; then echo manager=unreadable; "
+               "else echo manager=absent; fi; if sudo -n /usr/local/bin/rustctl about >/dev/null 2>&1; then echo sudo=ok; "
+               "else echo sudo=ask; fi'")
+
+
+def windows_probe(root):
+    # root is a checked Windows folder, which cannot hold a quote.
+    script = '\n'.join([
+        "$ProgressPreference='SilentlyContinue'",
+        "$m='" + root + "\\management'",
+        "if (Test-Path -LiteralPath \"$m\\Manage-RustServer.ps1\") { 'manager=present' } else { 'manager=absent' }",
+        "foreach ($pair in @(@('Interface.ps1','^\\$Product = '),@('Common.ps1','^\\$ManagementRevision = '))) {",
+        "  $file = \"$m\\windows\\$($pair[0])\"",
+        "  if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file | Where-Object { $_ -match $pair[1] } | Select-Object -First 1 }",
+        "}"])
+    return ('powershell.exe -NoProfile -NonInteractive -EncodedCommand '
+            + base64.b64encode(script.encode('utf-16-le')).decode('ascii'))
+
+
+def ssh_capabilities(profile, name, ssh):
+    kind = profile['type']
+    command = ['ssh', *NO_FORWARDING, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'ConnectTimeout=15',
+               '-p', str(profile['port']), '-l', profile['user'], '--', profile['host'],
+               LINUX_PROBE if kind == 'ssh-linux' else windows_probe(profile['root'])]
+    try:
+        done = ssh(command, capture_output=True, text=True, errors='replace', stdin=subprocess.DEVNULL, timeout=60)
+    except FileNotFoundError:
+        raise ValueError('The OpenSSH client (ssh) is not installed.') from None
+    except subprocess.TimeoutExpired:
+        return capability_report(name, kind, ['The host did not answer in time.'], every(kind, 'unknown', 'the host did not answer in time'))
+    out = done.stdout or ''
+    present = re.search(r'(?m)^manager=(present|absent|unreadable)\r?$', out)
+    if done.returncode == 255 or not present:
+        lines = (done.stderr or '').strip().splitlines()
+        facts = [f'The check could not run there: {printable(lines[-1]) if lines else f"exit {done.returncode}"}',
+                 'This check never asks for a password or accepts a new host key. Connect once by hand with ssh, and use an SSH key.']
+        return capability_report(name, kind, facts, every(kind, 'unknown', 'the check could not run'))
+    if present[1] != 'present':
+        why = 'the manager of this project is not there' if present[1] == 'absent' else 'the manager there cannot be read by this account'
+        return capability_report(name, kind, [why[0].upper() + why[1:] + '.'],
+                                 every(kind, 'no' if present[1] == 'absent' else 'unknown', why))
+    version = re.search(r"(?m)^\$?(?:PRODUCT|Product) = '[^'|]*\|[^'|]*\| ([^'|]+)'", out)
+    revision = re.search(r'(?m)^\$?(?:MANAGER_REVISION|ManagementRevision) = (\d{1,9})', out)
+    facts = [f'Manager found, version {printable(version[1]) if version else "unknown"}, revision {revision[1] if revision else "unknown"}. '
+             'An older manager may not have every command.']
+    state = ('yes', 'the manager asks its own questions')
+    if kind == 'ssh-linux':
+        sudo = re.search(r'(?m)^sudo=ok\r?$', out)
+        facts.append('sudo runs the manager without a password.' if sudo else 'sudo would not run the manager without a password.')
+        if not sudo:
+            state = ('unknown', 'sudo may ask for a password, or may not allow this account')
+        if profile['instance'] != 'default':
+            facts.append(f'Whether the server named {profile["instance"]} exists there was not checked.')
+    return capability_report(name, kind, facts, every(kind, *state))
+
+
+# The permission the panel's own client API asks for, from the public Pterodactyl panel source.
+PANEL_PERMISSION = {'status': (), 'start': ('control.start',), 'stop': ('control.stop',), 'restart': ('control.restart',),
+                    'console': ('control.console',), 'backups': ('backup.read',), 'backup': ('backup.create',),
+                    'backup-download': ('backup.download',), 'backup-restore': ('backup.restore',), 'files': ('file.read',),
+                    'download': ('file.read-content',), 'upload': ('file.read', 'file.read-content', 'file.create'),
+                    'plugins': ('file.read',),
+                    'plugin-put': ('file.create',), 'plugin-delete': ('file.delete',)}
+
+
+def panel_capabilities(profile, name):
+    server = f'/servers/{profile["server"]}'
+    try:
+        value = panel_request(profile, name, 'GET', server)
+        attributes = value['attributes']
+        require(isinstance(attributes, dict), ODD_ANSWER)
+    except READ_ERRORS as error:
+        return capability_report(name, 'pterodactyl', [f'The panel did not describe the server: {reason_of(error)}'],
+                                 every('pterodactyl', 'unknown', 'the server could not be read'))
+    meta = value.get('meta') if isinstance(value.get('meta'), dict) else {}
+    granted = meta.get('user_permissions') if isinstance(meta.get('user_permissions'), list) else None
+    owner = meta.get('is_server_owner') is True
+    facts = ['The key belongs to the owner of this server.' if owner else
+             'The panel did not say what this key may do.' if granted is None else 'The panel listed what this key may do.']
+    blocked = next((text for field, text in (('is_suspended', 'the server is suspended'), ('is_installing', 'the server is installing'),
+                                             ('is_transferring', 'the server is being moved'),
+                                             ('is_node_under_maintenance', 'the panel\'s node is under maintenance'))
+                    if attributes.get(field) is True), None)
+    found = {}
+    for action, needed in PANEL_PERMISSION.items():
+        missing = [] if owner or granted is None or '*' in granted else [p for p in needed if p not in granted]
+        if missing:
+            found[action] = ('no', f'the key lacks {", ".join(missing)}')
+        elif needed and granted is None and not owner:
+            found[action] = ('unknown', 'the panel did not list permissions')
+        else:
+            found[action] = ('yes', '')
+    limits = attributes.get('feature_limits')
+    if isinstance(limits, dict) and limits.get('backups') == 0:
+        found['backup'] = ('no', 'the panel allows this server no backups')
+    folder = PLUGIN_FOLDER[profile.get('framework', 'oxide')]
+    reads = (('/resources', ('status',), 'the panel did not answer for the status'),
+             ('/files/list?directory=%2F', ('files', 'download', 'upload'), 'the top folder could not be listed'),
+             ('/files/list?directory=' + urllib.parse.quote(folder, safe=''), ('plugins', 'plugin-put', 'plugin-delete'),
+              f'{folder} could not be listed'),
+             ('/backups', ('backups', 'backup-download', 'backup-restore'), 'the backups could not be listed'))
+    for path, actions, what in reads:
+        if found[actions[0]][0] == 'no':
+            continue
+        try:
+            listing = panel_request(profile, name, 'GET', server + path)
+            if path != '/resources':
+                listed(listing)
+        except READ_ERRORS as error:
+            found.update({a: ('unknown', f'{what}: {reason_of(error)}') for a in actions if found[a][0] == 'yes'})
+    if blocked:
+        facts.append(blocked[0].upper() + blocked[1:] + '.')
+        found = {a: (('no', blocked) if a != 'status' else state) for a, state in found.items()}
+    facts.append('A permission listed by the panel is not a promise that the action succeeds.')
+    return capability_report(name, 'pterodactyl', facts, found)
+
+
+def sftp_folder(profile, path, run_sftp):
+    """(yes, no or unknown, reason) for whether path is a folder there. cd changes nothing."""
+    try:
+        run_sftp(profile, [f'cd "{path}"'])
+    except ConnectionError as error:
+        if any(text in str(error) for text in (f'"{path}" not found', 'No such file', 'is not a directory')):
+            return 'no', f'there is no folder {path}'
+        return 'unknown', printable(error)
+    return 'yes', ''
+
+
+def sftp_capabilities(profile, name, run_sftp):
+    root = profile['root']
+    top = sftp_folder(profile, root, run_sftp)
+    if top[0] != 'yes':
+        return capability_report(name, 'sftp', [f'The server folder could not be opened: {top[1]}'], every('sftp', *top))
+    folder = sftp_join(profile, PLUGIN_FOLDER[profile['framework']])
+    plugins = sftp_folder(profile, folder, run_sftp)
+    write = ('unknown', 'nothing is written by this check, so the right to write is not known')
+    found = {'files': top, 'download': top, 'upload': write, 'plugins': plugins,
+             'plugin-put': write if plugins[0] == 'yes' else plugins, 'plugin-delete': write if plugins[0] == 'yes' else plugins}
+    facts = [f'The server folder {root} is there.',
+             f'The plugin folder {folder} is there.' if plugins[0] == 'yes' else f'Plugin folder: {plugins[1]}']
+    return capability_report(name, 'sftp', facts, found)
+
+
+def amp_capabilities(profile, name, session, call):
+    found = every('amp', 'unknown', 'only doing it would show whether AMP allows it')
+    for action, path, expected in (('status', 'Core/GetStatus', lambda v: isinstance(v, dict) and 'State' in v),
+                                   ('backups', 'LocalFileBackupPlugin/GetBackups',
+                                    lambda v: isinstance(v, list) or isinstance(v, dict) and isinstance(v.get('result'), list))):
+        try:
+            found[action] = (('yes', '') if expected(call(profile, path, {'SESSIONID': session})) else
+                             ('unknown', 'AMP\'s answer was not in the expected form'))
+        except READ_ERRORS as error:
+            found[action] = ('unknown', reason_of(error))
+    return capability_report(name, 'amp', ['AMP accepted the sign-in.'], found)
+
+
+# What became of a change whose outcome is unknown.
+
+def pending_line(record):
+    what = ' '.join(printable(record[k]) for k in ('action', 'path', 'id') if record.get(k))
+    when = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(record.get('time', 0)))
+    return f'An earlier change has no known outcome: {what}, sent {when}.'
+
+
+def file_state(profile, name, record, run_sftp):
+    """(text, settled) for a file that was to be written or deleted. Only reads."""
+    path = remote_path(record['path'])
+    parent, last = path.rsplit('/', 1)
+    if profile['type'] == 'sftp':
+        size = existing_size(profile, path, run_sftp)
+    else:
+        server = f'/servers/{profile["server"]}'
+        value = panel_request(profile, name, 'GET', f'{server}/files/list?directory=' + urllib.parse.quote(parent or '/', safe=''))
+        size = next((number(row.get('size')) for row in listed(value) if row.get('name') == last), None)
+    if record['action'] == 'plugin-delete':
+        return (f'{path} is not there: the delete happened.', True) if size is None else (f'{path} is still there.', False)
+    if size is None:
+        return f'{path} is not there: the file has not been written.', False
+    if size != record['size']:
+        return (f'{path} has {size} bytes, not the {record["size"]} that were sent: it is not your file. '
+                'It may be the old one or only part of the new one.'), False
+    stage = Path(tempfile.mkdtemp(dir=private_folder(HOME / 'recheck')))
+    try:
+        if profile['type'] == 'sftp':
+            digest = hashlib.sha256(sftp_fetch(profile, path, stage, run_sftp)[1]).hexdigest()
+        else:
+            link = panel_request(profile, name, 'GET', f'{server}/files/download?file=' + urllib.parse.quote(path, safe=''))
+            digest = fetch_signed(link['attributes']['url'], FILE_LIMIT, stage, last)[2]
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+    if digest == record['sha256']:
+        return f'{path} is exactly what was sent: the change happened.', True
+    return f'{path} has the size of your file but other content: it is not your file.', False
+
+
+def recheck(profile, name, password=None, ssh=None):
+    """Read what can be read about the noted change and say it. Returns True when that settles it."""
+    record = pending().get(name)
+    if not record:
+        print(f'Nothing is waiting to be checked for {name}.')
+        return True
+    print(pending_line(record))
+    kind, action, settled = profile['type'], record.get('action'), False
+    try:
+        if kind.startswith('ssh-'):
+            print('Its status now, from the manager there:')
+            require((ssh or relayed_ssh)(ssh_command(profile, ('status',))).returncode != 255, 'The connection failed.')
+            text = f'The status does not say by itself whether {printable(action)} finished.'
+        elif kind == 'amp':
+            text = 'Server now: ' + amp(profile, name, 'status', (), password)
+            if action == 'backup':
+                text += '\nBackups:\n' + amp(profile, name, 'backups', (), password) + f'\nLook for: {printable(record.get("title", ""))}'
+            elif action == 'console':
+                text += '\nWhether the console line arrived cannot be read here.'
+        elif record.get('path'):
+            text, settled = file_state(profile, name, record, sftp_run)
+            if record.get('saved'):
+                text += f'\nThe copy of what was there before the change is saved as {record["saved"]}'
+        elif action == 'backup':
+            text = 'Backups:\n' + panel(profile, name, 'backups', ()) + '\nLook for one made since the request.'
+        else:
+            text = 'Server now: ' + panel(profile, name, 'status', ())
+            if action == 'backup-restore':
+                text += '\nWhich files the restore replaced cannot be read here.'
+            elif action == 'console':
+                text += '\nWhether the console line arrived cannot be read here.'
+            else:
+                text += f'\nThe request was sent {max(0, int(time.time() - record.get("time", 0)))} s ago.'
+    except READ_ERRORS as error:
+        text = f'The state could not be read: {reason_of(error)}'
+    print(text)
+    if settled:
+        set_pending(name, None)
+    return settled
 
 
 # Commands.
@@ -716,7 +1122,7 @@ def confirm(phrase, ask=input):
     require(ask(f'Type {phrase} to go on: ').strip() == phrase, 'Cancelled. Nothing was changed.')
 
 
-def run(name, action, words=(), ask=input, ssh=subprocess.run, secret=None):
+def run(name, action, words=(), ask=input, ssh=None, secret=None):
     profiles = load()
     require(name in profiles, f'No profile named {name}. Run: remote list')
     profile = profiles[name]
@@ -724,35 +1130,65 @@ def run(name, action, words=(), ask=input, ssh=subprocess.run, secret=None):
             f'{profile["type"]} servers cannot do "{printable(action)}" from here. {HINT[profile["type"]]}')
     # The remote manager asks for its own phrases. Over the panel's API nothing else would, so this does.
     changes = CHANGES - {'plugins'} if profile['type'] in NO_SHELL else CHANGES
-    if profile['type'] == 'pterodactyl' and action == 'backup-restore':
+    require(action not in LOOKS or not words, f'Usage: {action}')
+    restore = profile['type'] == 'pterodactyl' and action == 'backup-restore'
+    if restore:
         require(len(words) == 1 and UUID.fullmatch(words[0]), 'Usage: backup-restore BACKUP-ID (the long id shown by: backups)')
+    password = None
+
+    def amp_password():
+        import getpass
+        return (secret or getpass.getpass)(f'AMP password for {profile["user"]} (hidden, never stored): ')
+
+    # Before anything is changed again, say what can be read about a change whose outcome is unknown.
+    if action in changes and name in pending():
+        if profile['type'] == 'amp':
+            password = amp_password()
+        if not recheck(profile, name, password, ssh) and profile['type'] not in NO_SHELL:
+            confirm(f'RETRY {name}', ask)
+    if restore:
         confirm(f'RESTORE {words[0]}', ask)
     elif profile['type'] in NO_SHELL and action in changes:
         confirm(f'CHANGE {name}', ask)
     audit(name, action, 'started')
     outcome = 'interrupted'
     try:
-        if profile['type'] == 'pterodactyl':
-            print(panel(profile, name, action, tuple(words)))
-            code = 0
+        code = 0
+        if action == 'recheck':
+            recheck(profile, name, amp_password() if profile['type'] == 'amp' and name in pending() else None, ssh)
+        elif profile['type'] == 'pterodactyl':
+            print(panel_capabilities(profile, name) if action == 'capabilities' else panel(profile, name, action, tuple(words)))
         elif profile['type'] == 'sftp':
-            print(panel_sftp(profile, name, action, tuple(words)))
-            code = 0
+            print(sftp_capabilities(profile, name, sftp_run) if action == 'capabilities' else panel_sftp(profile, name, action, tuple(words)))
         elif profile['type'] == 'amp':
-            import getpass
-            print(amp(profile, name, action, tuple(words), (secret or getpass.getpass)(f'AMP password for {profile["user"]} (hidden, never stored): ')))
-            code = 0
+            print(amp(profile, name, action, tuple(words), password if password is not None else amp_password()))
+        elif action == 'capabilities':
+            print(ssh_capabilities(profile, name, ssh or subprocess.run))
         else:
-            code = ssh(ssh_command(profile, (action, *words))).returncode
+            command = ssh_command(profile, (action, *words))
+            earlier = pending().get(name)
+            # These forms may only have looked, so they never replace or drop an earlier note.
+            looking = (action == 'plugins' and not words or action == 'config' and tuple(words[:1]) in (('show',), ('history',), ('saved',))
+                       or action == 'map' and tuple(words[:1]) == ('list',))
+            noting = action in changes and not (looking and earlier)
+            if noting:
+                set_pending(name, dict(action=action, time=int(time.time())))
+            try:
+                code = (ssh or relayed_ssh)(command).returncode
+            except FileNotFoundError:
+                set_pending(name, earlier)
+                raise
             # 255 is ssh's own failure, so nothing is known about what the other side did.
             require(code != 255, 'The connection failed or broke off. What happened on the server is not known: '
-                    f'look at it with: remote {name} status')
+                    f'look at it with: remote {name} status' + (f', or: remote {name} recheck' if action in changes else ''))
+            if noting:
+                set_pending(name, None)
         outcome = 'finished' if code == 0 else f'exit {code}'
-    except (ValueError, ConnectionError, OSError, KeyError) as error:
+    except (ValueError, ConnectionError, OSError, KeyError, TypeError, AttributeError) as error:
         outcome = 'failed' if action not in changes else 'outcome unknown or failed'
         if isinstance(error, ValueError):
             raise
-        raise ValueError(printable(error) if not isinstance(error, KeyError) else 'The panel answered in a form not understood.') from None
+        raise ValueError(ODD_ANSWER if isinstance(error, (KeyError, TypeError, AttributeError)) else printable(error)) from None
     finally:
         audit(name, action, outcome)
     return code
@@ -819,6 +1255,8 @@ def setup(ask=input, secret=None, test=None):
 
 # What the menu shows for each action: a plain description and, when the action needs more, what to type.
 ACTION_TEXT = {
+    'capabilities': ('Check what can be done here (changes nothing)', None),
+    'recheck': ('Look at a change whose outcome is unknown', None),
     'status': ('Show whether the server is running', None), 'logs': ('Show recent log lines', None),
     'start': ('Start the server', None), 'stop': ('Stop the server', None), 'restart': ('Restart the server', None),
     'backup': ('Make a backup now', None), 'backups': ('List the backups', None), 'snapshots': ('List the saved snapshots', None),
@@ -860,7 +1298,7 @@ def menu(ask=input, runner=None):
         name = profiles[int(choice) - 1]
         kind = load()[name]['type']
         changes = CHANGES - {'plugins'} if kind in NO_SHELL else CHANGES
-        actions = sorted(CAPABILITIES[kind], key=lambda action: (action in changes, action))
+        actions = sorted(CAPABILITIES[kind], key=lambda action: (action in changes, action in LOOKS, action))
         while True:
             print(f'\n{name}')
             for number, action in enumerate(actions, 1):
