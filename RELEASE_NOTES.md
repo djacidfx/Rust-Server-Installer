@@ -10,6 +10,11 @@
 
 2.1.0-alpha.1 has no Update Center, so it needs one manual upgrade from this version's package.
 
+### Remote maintenance
+
+- `upload LOCAL-FILE /remote/path` sends one file to a host that offers only SFTP, or through a Pterodactyl panel, after saving a copy of the file it replaces. Tried with stand-ins only, not on a real host or panel.
+- On Ubuntu, `bash ubuntu-install.sh --remote` opens the remote menu.
+
 ### Update Center fixes from 2.0.0-rc.3
 
 - Windows: a server is stopped for a release that needs a restart only after every check that could leave it unchanged has passed. A server restarted without the update is reported as such.

@@ -28,10 +28,16 @@ stopped() {
 trap 'stopped $LINENO' ERR
 cd -- "$(dirname -- "$0")"
 instance='' upgrade=''
+# The menu for servers on other computers. It runs as the person, not as root: its profiles and keys are theirs.
+if [[ $# == 1 && $1 == --remote ]]; then
+  if (( ! EUID )); then echo 'Run it without sudo: bash ubuntu-install.sh --remote'; exit 1; fi
+  command -v python3 >/dev/null || { echo 'Install python3 with apt first.'; exit 1; }
+  exec python3 -I remote/rustremote.py menu
+fi
 if [[ $# == 1 && $1 == --upgrade ]]; then
   upgrade=1
 elif (( $# )); then
-  if [[ $# != 2 || $1 != --instance ]]; then echo 'Usage: sudo bash ubuntu-install.sh [--instance NAME | --upgrade]'; exit 1; fi
+  if [[ $# != 2 || $1 != --instance ]]; then echo 'Usage: sudo bash ubuntu-install.sh [--instance NAME | --upgrade], or without sudo: bash ubuntu-install.sh --remote'; exit 1; fi
   instance=$2
   # The name becomes part of account, unit and folder names. Keep in step with rustctl.py.
   if [[ ! $instance =~ ^[a-z]([a-z0-9-]{0,22}[a-z0-9])?$ || $instance =~ ^(default|rustserver|con|prn|aux|nul|com[0-9]|lpt[0-9])$ ]]; then
