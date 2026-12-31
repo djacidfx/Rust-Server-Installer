@@ -345,8 +345,8 @@ class Remote(unittest.TestCase):
                 m.run('files', 'plugin-put', (str(good),), ask=lambda prompt: 'no')
             count = len(sent)
             m.run('files', 'plugin-put', (str(good),), ask=lambda prompt: 'CHANGE files')
-            self.assertEqual(sent[count][1], ['put "Mine.cs" "/home/rust/server/carbon/plugins/Mine.cs"'])
-            self.assertFalse((m.HOME / 'sftp-stage' / 'Mine.cs').exists())
+            self.assertEqual(sent[count][1], ['put "payload" "/home/rust/server/carbon/plugins/Mine.cs"'])
+            self.assertEqual(list((m.HOME / 'sftp-stage').iterdir()), [])
             m.run('files', 'plugin-delete', ('Mine.cs',), ask=lambda prompt: 'CHANGE files')
             self.assertEqual(sent[-1][1], ['rm "/home/rust/server/carbon/plugins/Mine.cs"'])
             count = len(sent)
@@ -366,39 +366,59 @@ class Remote(unittest.TestCase):
         local = self.temp / 'server.cfg'
         local.write_bytes(b'new')
         sent = []
-        listing = ['-rw-r--r--    1 rust rust     3 Dec 15 08:00 /srv/cfg/server.cfg\n']
+        state = {'listing': '-rw-r--r--    1 rust rust     3 Dec 15 08:00 /srv/cfg/server.cfg\n', 'probe': None, 'missing': False}
 
         def fake(profile, commands, folder=None, runner=None):
             sent.append(commands[0])
+            words = commands[0].split('"')
             if commands[0].startswith('get '):
-                (folder / commands[0].split('"')[3]).write_bytes(b'old')
+                (folder / words[3]).write_bytes(b'old')
             elif commands[0].startswith('put '):
-                self.assertEqual((folder / commands[0].split('"')[1]).read_bytes(), b'new')
-            return listing[0] if commands[0].startswith('ls ') else ''
+                self.assertEqual((folder / words[1]).read_bytes(), b'new')
+            elif words[1] != '/srv/cfg':
+                if state['missing']:
+                    raise ConnectionError(f'The file connection failed or was refused: Can\'t ls: "{words[1]}" not found.')
+                return 'sftp> ' + commands[0] + '\n' + (state['listing'] if state['probe'] is None else state['probe'])
+            return 'sftp> ' + commands[0] + '\n' + state['listing'] if commands[0].startswith('ls ') else ''
 
         with patch.object(m, 'sftp_run', fake):
+            def upload(name='server.cfg'):
+                sent.clear()
+                return m.panel_sftp(m.load()['files'], 'files', 'upload', (str(local), '/cfg/' + name))
+
             with self.assertRaisesRegex(ValueError, 'Cancelled'):
                 m.run('files', 'upload', (str(local), '/cfg/server.cfg'), ask=lambda prompt: 'no')
             self.assertEqual(sent, [])
-            out = m.panel_sftp(m.load()['files'], 'files', 'upload', (str(local), '/cfg/server.cfg'))
-            self.assertEqual([command.split()[0] for command in sent], ['ls', 'get', 'put'])
-            self.assertEqual(sent[-1], 'put "server.cfg" "/srv/cfg/server.cfg"')
+            out = upload()
+            self.assertEqual([command.split()[0] for command in sent], ['ls', 'ls', 'get', 'put'])
+            self.assertEqual(sent[-1], 'put "payload" "/srv/cfg/server.cfg"')
             copy = next((m.HOME / 'downloads' / 'files').iterdir())
             self.assertEqual(copy.read_bytes(), b'old')
             self.assertIn(str(copy), out)
-            self.assertFalse((m.HOME / 'sftp-stage' / 'server.cfg').exists())
-            # No file of that name: nothing to copy. A folder, a link or an unreadable line: nothing is sent.
-            listing[0] = ''
-            sent.clear()
-            self.assertIn('no file of that name', m.panel_sftp(m.load()['files'], 'files', 'upload', (str(local), '/cfg/server.cfg')))
-            self.assertEqual([command.split()[0] for command in sent], ['ls', 'put'])
-            for listing[0] in ('drwxr-xr-x    2 rust rust  4096 Dec 15 08:00 server.cfg\n',
-                               'lrwxrwxrwx    1 rust rust     9 Dec 15 08:00 server.cfg\n',
-                               '-rw-r--r--    1 rust rust     3 15 dec 08:00 server.cfg\n'):
-                sent.clear()
-                with self.assertRaisesRegex(ValueError, 'Nothing was sent', msg=listing[0]):
-                    m.panel_sftp(m.load()['files'], 'files', 'upload', (str(local), '/cfg/server.cfg'))
-                self.assertEqual(len(sent), 1)
+            self.assertEqual(list((m.HOME / 'sftp-stage').iterdir()), [])
+            copy.unlink()
+            # Absent only when the folder does not name it and the host says the path is not found.
+            state.update(listing='', missing=True)
+            self.assertIn('no file of that name', upload())
+            self.assertEqual([command.split()[0] for command in sent], ['ls', 'ls', 'put'])
+            row = '-rw-r--r--    1 rust rust     3 Dec 15 08:00 '
+            for listing, missing, name in (
+                    (row + 'Server.cfg\n', True, 'server.cfg'), (row + 'server.cfg.\n', True, 'server.cfg'),
+                    (row + 'server.cfg \n', True, 'server.cfg'), ('server.cfg\n', True, 'server.cfg'),
+                    (row + 'server.cfg\n', True, 'server.cfg'), ('', False, 'server.cfg'),
+                    ('lrwxrwxrwx    1 rust rust     9 Dec 15 08:00 server.cfg -> /etc/x\n', False, 'server.cfg'),
+                    ('drwxr-xr-x    2 rust rust  4096 Dec 15 08:00 server.cfg\n', False, 'server.cfg'),
+                    ('-rw-r--r--    1 rust rust     3 15 dec 08:00 server.cfg\n', False, 'server.cfg'),
+                    (row + 'server.cfg\n', False, 'server.cfg.')):
+                state.update(listing=listing, missing=missing)
+                with self.assertRaises((ValueError, ConnectionError), msg=repr(listing)):
+                    upload(name)
+                self.assertFalse([c for c in sent if c.startswith('put ')], repr(listing))
+            # A copy of another size than listed is not trusted.
+            state.update(listing=row.replace('     3 ', '     9 ') + 'server.cfg\n', missing=False)
+            with self.assertRaisesRegex(ValueError, 'not the size'):
+                upload()
+            self.assertFalse([c for c in sent if c.startswith('put ')])
             for words in ((str(local),), (str(local), '/cfg/.env'), (str(local), '/cfg/'), (str(local), '/'),
                           (str(local), '/a/../b'), (str(self.temp), '/cfg/x')):
                 sent.clear()

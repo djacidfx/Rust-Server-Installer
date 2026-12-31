@@ -1458,7 +1458,7 @@ Write-Host 'Uninstall all checks passed.'
         $count = $script:sent.Count
         $script:answers.Clear(); $script:answers.Enqueue('CHANGE files')
         $null = Invoke-RemoteAction 'files' 'plugin-put' @($good) 6>$null
-        Require ($script:sent[$count][0][0] -ceq 'put "Mine.cs" "/home/rust/server/carbon/plugins/Mine.cs"' -and -not (Test-Path (Join-Path $env:RUST_REMOTE_HOME 'sftp-stage\Mine.cs'))) 'Sftp put.'
+        Require ($script:sent[$count][0][0] -ceq 'put "payload" "/home/rust/server/carbon/plugins/Mine.cs"' -and -not (Get-ChildItem -LiteralPath (Join-Path $env:RUST_REMOTE_HOME 'sftp-stage'))) 'Sftp put.'
         $script:answers.Clear(); $script:answers.Enqueue('CHANGE files')
         $null = Invoke-RemoteAction 'files' 'plugin-delete' @('Mine.cs') 6>$null
         Require ($script:sent[-1][0][0] -ceq 'rm "/home/rust/server/carbon/plugins/Mine.cs"') 'Sftp delete.'
@@ -1472,19 +1472,24 @@ Write-Host 'Uninstall all checks passed.'
         $cfg = Join-Path $env:RUST_REMOTE_HOME 'users.cfg'; [IO.File]::WriteAllText($cfg,'new')
         function Invoke-Sftp($Profile,[string[]]$Commands,[string]$Folder) {
             $script:sent += ,@($Commands,$Folder)
-            if ($Commands[0] -like 'ls *') { return $script:listing }
-            if ($Commands[0] -like 'get *') { [IO.File]::WriteAllBytes((Join-Path $Folder ($Commands[0].Split('"')[3])),[Text.Encoding]::ASCII.GetBytes('old')) }
-            return ''
+            if ($Commands[0] -like 'get *') { [IO.File]::WriteAllBytes((Join-Path $Folder ($Commands[0].Split('"')[3])),[Text.Encoding]::ASCII.GetBytes('old')); return '' }
+            if ($Commands[0] -notlike 'ls *') { return '' }
+            $asked = $Commands[0].Split('"')[1]
+            if ($asked.EndsWith('users.cfg') -and $script:missing) { throw "Can't ls: `"$asked`" not found." }
+            return $script:listing
         }
-        $script:listing = "-rw-r--r--    1 rust rust     3 Dec 15 08:00 /home/rust/server/server/cfg/users.cfg`n"
+        $row = "-rw-r--r--    1 rust rust     3 Dec 15 08:00 "
+        $script:listing = "$($row)users.cfg`n"; $script:missing = $false
+        Remove-Item -LiteralPath (Join-Path $env:RUST_REMOTE_HOME 'downloads') -Recurse -Force -ErrorAction SilentlyContinue
         $count = $script:sent.Count
         $sentUp = Invoke-PanelSftp $sf 'files' 'upload' @($cfg,'/server/cfg/users.cfg')
         $verbs = @($script:sent[$count..($script:sent.Count - 1)] | ForEach-Object { $_[0][0].Split(' ')[0] }) -join ' '
-        Require ($verbs -ceq 'ls get put' -and $sentUp.Contains('is saved as') -and -not (Test-Path (Join-Path $env:RUST_REMOTE_HOME 'sftp-stage\users.cfg'))) "Sftp upload: $verbs"
-        foreach ($script:listing in @("lrwxrwxrwx    1 rust rust     9 Dec 15 08:00 users.cfg`n","-rw-r--r--    1 rust rust     3 15 dec 08:00 users.cfg`n")) {
-            $count = $script:sent.Count
+        Require ($verbs -ceq 'ls ls get put' -and $sentUp.Contains('is saved as') -and -not (Get-ChildItem -LiteralPath (Join-Path $env:RUST_REMOTE_HOME 'sftp-stage'))) "Sftp upload: $verbs"
+        foreach ($case in @(@("$($row)Users.cfg`n",$true),@("$($row)users.cfg.`n",$true),@("users.cfg`n",$true),@("$($row)users.cfg`n",$true),@('',$false),
+                @("lrwxrwxrwx    1 rust rust     9 Dec 15 08:00 users.cfg -> /etc/x`n",$false),@("-rw-r--r--    1 rust rust     3 15 dec 08:00 users.cfg`n",$false))) {
+            $script:listing = $case[0]; $script:missing = $case[1]; $count = $script:sent.Count
             Reject { Invoke-PanelSftp $sf 'files' 'upload' @($cfg,'/server/cfg/users.cfg') }
-            Require ($script:sent.Count -eq $count + 1) 'Sftp upload sent a file it could not check.'
+            Require (-not @($script:sent | Select-Object -Skip $count | Where-Object { $_[0][0] -like 'put *' }).Count) "Sftp upload sent over: $($case[0])"
         }
         $count = $script:sent.Count
         foreach ($path in '/server/.env','/server/','/','/a/../b') { Reject { Invoke-PanelSftp $sf 'files' 'upload' @($cfg,$path) } }
@@ -1654,7 +1659,6 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
         $before = @(Get-Process ping -ErrorAction SilentlyContinue).Count
         $stuck = Invoke-Limited 'cmd.exe' @('/c','ping -n 120 127.0.0.1 >nul') 2 6>$null
         Require ($stuck.TimedOut -and $stuck.ExitCode -eq -1 -and $stuck.Seconds -lt 30) 'A step that never ends was not stopped.'
-        Start-Sleep -Seconds 1
         Require (@(Get-Process ping -ErrorAction SilentlyContinue).Count -le $before) 'A child of the stopped step is still running.'
         # A child that keeps the output pipe open after its parent ended still counts against the limit.
         $held = Invoke-Limited 'cmd.exe' @('/c','start /b ping -n 9 127.0.0.1 >nul & exit') 2 6>$null
@@ -1687,8 +1691,7 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
             for ($i=0; $i -lt 300 -and -not (Test-Path -LiteralPath "$dir/proof file.txt"); $i++) { Start-Sleep -Milliseconds 200 }
             Require (Test-Path -LiteralPath "$dir/proof file.txt") 'The launch helper did not start the program.'
             Require (-not $env:WILDCAT_LAUNCH_LINE) 'The launch line was left in the environment.'
-            Start-Sleep -Seconds 1
-        } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
+            } finally { Remove-Item -LiteralPath $dir -Recurse -Force }
     }
     Write-Host 'Server launch helper check passed.'
     # The server process can take a moment to appear, and may never.
@@ -1884,8 +1887,7 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
             Require ($LASTEXITCODE -ne 0 -and $said.Contains('blocks these scripts')) 'A blocking setting was not explained.'
             $window = Start-Process -FilePath $env:ComSpec -ArgumentList '/d /c "ping -n 30 127.0.0.1 >nul & rem StartServer.bat"' -PassThru -WindowStyle Hidden
             try {
-                Start-Sleep -Seconds 1
-                Require (@(Get-OpenLaunchers).Count -ge 1) 'Open launcher window not found.'
+                        Require (@(Get-OpenLaunchers).Count -ge 1) 'Open launcher window not found.'
             } finally { & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $window.Id | Out-Null }
         } finally { Remove-Item -LiteralPath $root -Recurse -Force }
         # The real Start-Installer.bat beside a stand-in installer: announce, pause, then pass the setting on.
@@ -2280,8 +2282,7 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
             Set-Content -LiteralPath "$root/management/Manage-RustServer.ps1" -Encoding ASCII -Value 'param($Action,$InstallRoot) Set-Content -LiteralPath (Join-Path $InstallRoot "watch-proof.txt") -Value $Action'
             Start-CrashWatch $root
             for ($i=0; $i -lt 100 -and -not (Test-Path -LiteralPath "$root/watch-proof.txt"); $i++) { Start-Sleep -Milliseconds 200 }
-            Start-Sleep -Seconds 1
-            Require ((Get-Content -LiteralPath "$root/watch-proof.txt") -ceq 'watch') 'The watch did not start.'
+                Require ((Get-Content -LiteralPath "$root/watch-proof.txt") -ceq 'watch') 'The watch did not start.'
             # Real watch processes: one takes up the server, and a second start replaces it.
             $windows = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../windows')).Path
             $lines = @('param($Action,$InstallRoot)') + @(foreach ($name in 'Common','Interface','Lifecycle') { ". '$windows\$name.ps1'" }) +
@@ -2306,8 +2307,7 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
         } finally {
             # Windows can hold the ended stand-in program for a moment.
             foreach ($attempt in 1..10) {
-                Start-Sleep -Seconds 1
-                try { Remove-Item -LiteralPath $root -Recurse -Force; break } catch { if ($attempt -eq 10) { throw } }
+                        try { Remove-Item -LiteralPath $root -Recurse -Force; break } catch { if ($attempt -eq 10) { throw } }
             }
         }
     }

@@ -6,6 +6,7 @@
 Profiles name a place and what it allows. Nothing here installs software on the remote side, opens RCON, or
 turns off any check that SSH or HTTPS make by themselves. See docs/REMOTE.md.
 """
+import contextlib
 import hashlib
 import http.client
 import json
@@ -17,6 +18,7 @@ import ssl
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -288,8 +290,8 @@ def checked_upload(words, limit):
     require(len(words) == 2, 'Usage: upload LOCAL-FILE /remote/path/name')
     path = remote_path(words[1])
     last = path.rsplit('/', 1)[1]
-    require(last and not last.startswith(('.', '-')) and not words[1].endswith('/'),
-            'Name the file to write. Names that start with a dot or a hyphen are not written.')
+    require(last and not last.startswith(('.', '-')) and not last.endswith(('.', ' ')) and not words[1].endswith('/'),
+            'Name the file to write. Names that start with a dot or a hyphen, or end with a dot, are not written.')
     local = Path(words[0])
     try:
         info = os.lstat(local)
@@ -408,7 +410,8 @@ def panel_files(profile, name, action, words):
                     'The file there is too large to keep a copy of, so it is not replaced.')
             link = panel_request(profile, name, 'GET', f'{server}/files/download?file=' + urllib.parse.quote(path, safe=''))
             saved = fetch_signed(link['attributes']['url'], FILE_LIMIT, folder, last)[0]
-        panel_request(profile, name, 'POST', f'{server}/files/write?file=' + urllib.parse.quote(path, safe=''), raw=data)
+        with keeping(saved):
+            panel_request(profile, name, 'POST', f'{server}/files/write?file=' + urllib.parse.quote(path, safe=''), raw=data)
         return uploaded(data, digest, path, saved)
     require(len(words) == 1 and UUID.fullmatch(words[0]), f'Usage: {action} BACKUP-ID (the long id shown by: backups)')
     if action == 'backup-download':
@@ -442,8 +445,14 @@ def watched_run(arguments, input, cwd=None, timeout=300, **options):
                     raise
     finally:
         if process.poll() is None:
-            process.kill()
-            process.communicate()
+            # terminate lets sftp stop its ssh child; never wait without a limit.
+            for stop in (process.terminate, process.kill):
+                stop()
+                try:
+                    process.communicate(timeout=10)
+                    break
+                except subprocess.TimeoutExpired:
+                    pass
 
 
 def sftp_run(profile, commands, folder=None, runner=None):
@@ -468,8 +477,55 @@ def sftp_join(profile, path):
     return ('' if profile['root'] == '/' else profile['root']) + path
 
 
+def listing_lines(text):
+    """The lines of a listing, without sftp's echo of the command."""
+    return [line for line in text.split('\n') if line.strip() and not line.startswith('sftp> ')]
+
+
 def sftp_entries(text):
-    return [(m.group(1), int(m.group(2)), m.group(3)) for m in map(LISTING.fullmatch, text.splitlines()) if m]
+    return [(m.group(1), int(m.group(2)), m.group(3)) for m in map(LISTING.fullmatch, listing_lines(text)) if m]
+
+
+def unread_note(text, rows):
+    unread = len(listing_lines(text)) - len(rows)
+    return f'\n{unread} line(s) of the listing were not understood and are not shown.' if unread else ''
+
+
+def existing_size(profile, path, run_sftp):
+    """The size of the ordinary file that upload would replace, or None when the host says nothing is there.
+
+    Anything that cannot be told for certain is refused, so that a file is never replaced without a copy."""
+    parent, last = path.rsplit('/', 1)
+    listing = run_sftp(profile, [f'ls -l "{sftp_join(profile, parent or "/")}"'])
+    rows = sftp_entries(listing)
+    require(len(rows) == len(listing_lines(listing)), 'The host lists that folder in a form not understood. Nothing was sent.')
+    names = [(row[0], row[1], (row[2].split(' -> ')[0] if row[0] == 'l' else row[2]).rsplit('/', 1)[-1]) for row in rows]
+    # Some hosts treat names that differ in case, or by a dot or space at the end, as the same file.
+    near = [entry for entry in names if entry[2].rstrip(' .').casefold() == last.casefold()]
+    require(len(near) <= 1 and all(entry[2] == last for entry in near),
+            'The folder has a name that differs from yours only in case or at the end. Use the exact name. Nothing was sent.')
+    full = sftp_join(profile, path)
+    try:
+        probe = run_sftp(profile, [f'ls -l "{full}"'])
+    except ConnectionError as error:
+        if not near and (f'"{full}" not found' in str(error)):
+            return None
+        raise ConnectionError(f'{error} Nothing was sent.') from None
+    exact = sftp_entries(probe)
+    require(near and near[0][0] == '-' and len(listing_lines(probe)) == 1 and len(exact) == 1 and exact[0][0] == '-',
+            'What is at that path is not an ordinary file, or cannot be read. Nothing was sent.')
+    return max(near[0][1], exact[0][1])
+
+
+@contextlib.contextmanager
+def keeping(saved):
+    """A failure while writing must still say where the old copy is."""
+    try:
+        yield
+    except (ValueError, ConnectionError) as error:
+        if not saved:
+            raise
+        raise type(error)(f'{error} The file that was there is saved as {saved}') from None
 
 
 def sftp_fetch(profile, path, folder, run_sftp):
@@ -489,15 +545,16 @@ def sftp_fetch(profile, path, folder, run_sftp):
     return target, data
 
 
-def sftp_send(profile, data, local, remote, run_sftp):
-    """Send bytes already read and checked, through a private staging file."""
-    stage = private_folder(HOME / 'sftp-stage')
-    staged = stage / local
-    write_private(staged, data)
+def sftp_send(profile, data, remote, run_sftp):
+    """Send bytes already read and checked, through a staging folder of this call's own."""
+    stage = Path(tempfile.mkdtemp(dir=private_folder(HOME / 'sftp-stage')))
+    staged = stage / 'payload'
     try:
-        run_sftp(profile, [f'put "{local}" "{remote}"'], stage)
+        write_private(staged, data)
+        run_sftp(profile, [f'put "payload" "{remote}"'], stage)
     finally:
         staged.unlink(missing_ok=True)
+        stage.rmdir()
 
 
 def panel_sftp(profile, name, action, words, runner=None):
@@ -511,7 +568,7 @@ def panel_sftp(profile, name, action, words, runner=None):
         text = run_sftp(profile, [f'ls -l {quote(sftp_join(profile, directory))}'])
         rows = sftp_entries(text)
         shown = [f'{printable(row[2].rsplit("/", 1)[-1])}{"/" if row[0] == "d" else ""} | {row[1]} bytes' for row in rows]
-        return '\n'.join(shown) or f'Nothing in {directory}.'
+        return ('\n'.join(shown) or f'Nothing in {directory}.') + unread_note(text, rows)
     if action == 'download':
         require(len(words) == 1, 'Usage: download FILE')
         path = remote_path(words[0])
@@ -523,31 +580,28 @@ def panel_sftp(profile, name, action, words, runner=None):
         return f'Saved {len(data)} bytes to {target}\nSHA-256 {hashlib.sha256(data).hexdigest()}'
     if action == 'upload':
         data, digest, path = checked_upload(words, FILE_LIMIT)
-        parent, last = path.rsplit('/', 1)
-        listing = run_sftp(profile, [f'ls -l {quote(sftp_join(profile, parent or "/"))}'])
-        found = [row for row in sftp_entries(listing) if row[2].rsplit('/', 1)[-1] == last]
-        # A line that names the file but cannot be read as an entry must not pass for "no such file".
-        named = [line for line in listing.splitlines() if line.endswith((' ' + last, '/' + last))]
-        require(len(found) >= len(named), 'The host lists that file in a form not understood. Nothing was sent.')
+        size = existing_size(profile, path, run_sftp)
         saved = None
-        if found:
-            require(found[0][0] == '-', 'That is not an ordinary file. Nothing was sent.')
-            require(found[0][1] <= FILE_LIMIT, 'The file there is too large to keep a copy of, so it is not replaced.')
-            saved = sftp_fetch(profile, path, folder, run_sftp)[0]
-        sftp_send(profile, data, last, sftp_join(profile, path), run_sftp)
+        if size is not None:
+            require(size <= FILE_LIMIT, 'The file there is too large to keep a copy of, so it is not replaced.')
+            saved, copy = sftp_fetch(profile, path, folder, run_sftp)
+            require(len(copy) == size, f'The copy in {saved} is not the size the host lists. Nothing was sent.')
+        with keeping(saved):
+            sftp_send(profile, data, sftp_join(profile, path), run_sftp)
         return uploaded(data, digest, path, saved)
     plugins = sftp_join(profile, PLUGIN_FOLDER[profile['framework']])
     if action == 'plugins':
         require(not words, 'Usage: plugins')
-        rows = sftp_entries(run_sftp(profile, [f'ls -l {quote(plugins)}']))
+        text = run_sftp(profile, [f'ls -l {quote(plugins)}'])
+        rows = sftp_entries(text)
         shown = [f'{printable(n.rsplit("/", 1)[-1])} | {size} bytes' for kind, size, n in rows if kind == '-' and PLUGIN.fullmatch(n.rsplit('/', 1)[-1])]
-        return '\n'.join(shown) or f'No plugin files in {PLUGIN_FOLDER[profile["framework"]]}.'
+        return ('\n'.join(shown) or f'No plugin files in {PLUGIN_FOLDER[profile["framework"]]}.') + unread_note(text, rows)
     if action == 'plugin-delete':
         require(len(words) == 1 and PLUGIN.fullmatch(words[0]), 'Usage: plugin-delete NAME.cs')
         run_sftp(profile, [f'rm {quote(plugins + "/" + words[0])}'])
         return f'Deleted {words[0]} from {PLUGIN_FOLDER[profile["framework"]]}. Check with: plugins'
     data, digest, plain = checked_plugin_file(words)
-    sftp_send(profile, data, plain, plugins + '/' + plain, run_sftp)
+    sftp_send(profile, data, plugins + '/' + plain, run_sftp)
     return (f'Sent {plain}, {len(data)} bytes, SHA-256 {digest}, to {PLUGIN_FOLDER[profile["framework"]]}. '
             'A plugin is a program that runs inside the game server: only use ones you trust. Check with: plugins')
 
